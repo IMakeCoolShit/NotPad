@@ -22,6 +22,17 @@ namespace NotPad.Services;
 /// </remarks>
 internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) : IDialogService
 {
+    /// <summary>The owner window, or null when there is none or it has already closed.</summary>
+    /// <remarks>
+    /// A command that fails while its window is closing (a shutdown, a test tearing its window down)
+    /// still reports the failure. Showing a modal over a closed owner throws, so that counts as no owner.
+    /// </remarks>
+    private Window? OpenOwner()
+    {
+        var owner = ownerProvider();
+        return owner?.PlatformImpl == null ? null : owner;
+    }
+
     public async Task<bool> ConfirmAsync(
         string title,
         string message,
@@ -29,7 +40,7 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
         string cancelText = DialogButtons.CANCEL,
         bool destructive = false)
     {
-        var owner = ownerProvider();
+        var owner = OpenOwner();
         if (owner == null)
         {
             log.Warn($"DialogService - Confirm suppressed because there is no owner window. Title={title}");
@@ -42,7 +53,7 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
 
     public async Task ShowErrorAsync(string title, string message, string? details = null)
     {
-        var owner = ownerProvider();
+        var owner = OpenOwner();
         if (owner == null)
         {
             // The log is the only remaining channel, and losing the message entirely would make
@@ -57,7 +68,7 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
 
     public async Task<string?> PromptTextAsync(string title, string message, string initialValue)
     {
-        var owner = ownerProvider();
+        var owner = OpenOwner();
         if (owner == null)
         {
             return null;
@@ -69,7 +80,7 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
 
     public async Task<SaveChangesResult> AskSaveChangesAsync(string displayName)
     {
-        var owner = ownerProvider();
+        var owner = OpenOwner();
         if (owner == null)
         {
             return SaveChangesResult.Cancel;
@@ -81,7 +92,7 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
 
     public async Task<string?> OpenFolderAsync(string title)
     {
-        var storage = ownerProvider()?.StorageProvider;
+        var storage = OpenOwner()?.StorageProvider;
         if (storage == null || !storage.CanPickFolder)
         {
             log.Warn("DialogService - Folder picker is unavailable in this session.");
@@ -97,7 +108,7 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
         bool allowMultiple,
         IReadOnlyList<FilePickerFileType> filters)
     {
-        var storage = ownerProvider()?.StorageProvider;
+        var storage = OpenOwner()?.StorageProvider;
         if (storage == null || !storage.CanOpen)
         {
             log.Warn("DialogService - Open-file picker is unavailable in this session.");
@@ -151,7 +162,7 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
         string defaultExtension,
         IReadOnlyList<FilePickerFileType> filters)
     {
-        var storage = ownerProvider()?.StorageProvider;
+        var storage = OpenOwner()?.StorageProvider;
         if (storage == null || !storage.CanSave)
         {
             log.Warn("DialogService - Save-file picker is unavailable in this session.");
