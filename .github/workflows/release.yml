@@ -8,6 +8,11 @@ on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      test_filter:
+        description: 'Run only the tests matching this dotnet test --filter (blank runs them all)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -32,6 +37,7 @@ jobs:
           dotnet test tests/NotPad.Tests -c Release
           --blame-hang-timeout 4m --blame-hang-dump-type none
           --logger "console;verbosity=normal"
+          ${{ inputs.test_filter && format('--filter "{0}"', inputs.test_filter) || '' }}
 
       - name: Install Inno Setup
         shell: pwsh
@@ -72,8 +78,21 @@ jobs:
       - name: Test
         run: >
           xvfb-run -a dotnet test tests/NotPad.Tests -c Release
-          --blame-hang-timeout 4m --blame-hang-dump-type none
+          --blame-hang-timeout 4m --blame-hang-dump-type full
           --logger "console;verbosity=normal"
+          ${{ inputs.test_filter && format('--filter "{0}"', inputs.test_filter) || '' }}
+
+      # A hang leaves a dump; print every managed thread's stack so the log says where it stuck.
+      - name: Show where a hung test was stuck
+        if: failure()
+        run: |
+          dumps=$(find tests/NotPad.Tests/TestResults -name '*.dmp' 2>/dev/null)
+          [ -z "$dumps" ] && exit 0
+          dotnet tool install -g dotnet-dump >/dev/null
+          for d in $dumps; do
+            echo "== $d"
+            ~/.dotnet/tools/dotnet-dump analyze "$d" -c "clrstack -all" -c exit | grep -v '^\s*$' | head -400
+          done
 
       - name: Build the packages
         run: |
