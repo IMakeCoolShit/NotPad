@@ -44,6 +44,9 @@ internal sealed class SingleInstanceChannel(string pipeName, FileStream? lockStr
     private const int CLIENT_READ_TIMEOUT_MS = 2000;
     private const int MAX_CONSECUTIVE_FAILURES = 3;
 
+    /// <summary>Two, so the next listener can open before the current one closes; only this process ever serves the name.</summary>
+    private const int MAX_SERVER_INSTANCES = 2;
+
     /// <summary>The waits before the listener is rebuilt after it failed; the last one repeats. It never gives up for good.</summary>
     private static readonly int[] _listenerRetryDelaysMs = [1000, 5000, 30000];
     private const int LISTENER_STOP_WAIT_MS = 1000;
@@ -306,39 +309,43 @@ internal sealed class SingleInstanceChannel(string pipeName, FileStream? lockStr
     {
         var staleSocketRemoved = false;
         var failures = 0;
+        NamedPipeServerStream? next = null;
 
         while (!cancellationToken.IsCancellationRequested)
         {
             NamedPipeServerStream server;
-            try
+            if (next != null)
             {
-                server = new NamedPipeServerStream(
-                    pipeName,
-                    PipeDirection.In,
-                    1,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                server = next;
+                next = null;
             }
-            catch (IOException exception) when (!staleSocketRemoved && !OperatingSystem.IsWindows())
+            else
             {
-                // This copy holds the lock, so no other primary can be listening on this name: the socket file is left
-                // over from a run that crashed, and removing it is safe.
-                staleSocketRemoved = true;
-                Log.Warn($"SingleInstanceChannel - removing a stale socket - Error={exception.GetType().Name}");
-                AtomicFile.TryDelete(Path.Combine(Path.GetTempPath(), UNIX_PIPE_FILE_PREFIX + pipeName));
-                continue;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
-            {
-                // Retried rather than given up on: a dead listener makes every later launch silently do nothing.
-                failures++;
-                Log.Warn($"SingleInstanceChannel - not listening yet; retrying - Error={exception.GetType().Name} Failures={failures}");
-                if (!await WaitBeforeRetryAsync(failures, cancellationToken))
+                try
                 {
-                    return;
+                    server = CreateServer();
                 }
+                catch (IOException exception) when (!staleSocketRemoved && !OperatingSystem.IsWindows())
+                {
+                    // This copy holds the lock, so no other primary can be listening on this name: the socket file is left
+                    // over from a run that crashed, and removing it is safe.
+                    staleSocketRemoved = true;
+                    Log.Warn($"SingleInstanceChannel - removing a stale socket - Error={exception.GetType().Name}");
+                    AtomicFile.TryDelete(Path.Combine(Path.GetTempPath(), UNIX_PIPE_FILE_PREFIX + pipeName));
+                    continue;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+                {
+                    // Retried rather than given up on: a dead listener makes every later launch silently do nothing.
+                    failures++;
+                    Log.Warn($"SingleInstanceChannel - not listening yet; retrying - Error={exception.GetType().Name} Failures={failures}");
+                    if (!await WaitBeforeRetryAsync(failures, cancellationToken))
+                    {
+                        return;
+                    }
 
-                continue;
+                    continue;
+                }
             }
 
             try
@@ -363,8 +370,42 @@ internal sealed class SingleInstanceChannel(string pipeName, FileStream? lockStr
             }
             finally
             {
+                // The next instance exists before this one goes. On Unix the listening socket lives only while an instance
+                // does, so closing first would let a sender connect to a socket that is being torn down: its bytes are
+                // accepted and then lost, and it reports success. With the next instance open, the socket never closes.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    next = TryCreateNextServer();
+                }
+
                 await server.DisposeAsync();
             }
+        }
+
+        if (next != null)
+        {
+            await next.DisposeAsync();
+        }
+    }
+
+    private NamedPipeServerStream CreateServer() => new(
+        pipeName,
+        PipeDirection.In,
+        MAX_SERVER_INSTANCES,
+        PipeTransmissionMode.Byte,
+        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+    /// <summary>The instance that takes over from the current one, or null to let the loop build one the usual way.</summary>
+    private NamedPipeServerStream? TryCreateNextServer()
+    {
+        try
+        {
+            return CreateServer();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Log.Warn($"SingleInstanceChannel - could not open the next listener early - Error={exception.GetType().Name}");
+            return null;
         }
     }
 

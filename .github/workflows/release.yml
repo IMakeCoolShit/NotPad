@@ -22,9 +22,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
@@ -35,7 +35,7 @@ jobs:
       - name: Test
         run: >
           dotnet test tests/NotPad.Tests -c Release
-          --blame-hang-timeout 4m --blame-hang-dump-type none
+          --blame-hang-timeout 2m --blame-hang-dump-type none
           --logger "console;verbosity=normal"
           ${{ inputs.test_filter && format('--filter "{0}"', inputs.test_filter) || '' }}
 
@@ -52,7 +52,7 @@ jobs:
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '' }
           if ($version) { ./build/build-windows.ps1 -SkipTests -Version $version } else { ./build/build-windows.ps1 -SkipTests }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: artifacts/NotPad-*-setup.exe
@@ -62,9 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
@@ -78,7 +78,7 @@ jobs:
       - name: Test
         run: >
           xvfb-run -a dotnet test tests/NotPad.Tests -c Release
-          --blame-hang-timeout 4m --blame-hang-dump-type full
+          --blame-hang-timeout 2m --blame-hang-dump-type full
           --logger "console;verbosity=normal"
           ${{ inputs.test_filter && format('--filter "{0}"', inputs.test_filter) || '' }}
 
@@ -102,7 +102,7 @@ jobs:
             bash build/build-linux.sh --skip-tests
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: |
@@ -118,7 +118,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
