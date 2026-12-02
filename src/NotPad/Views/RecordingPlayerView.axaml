@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NotPad.ViewModels"
+             x:Class="NotPad.Views.RecordingPlayerView"
+             x:DataType="vm:RecordingPlayerViewModel"
+             x:CompileBindings="True">
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <Border Grid.Row="0"
+            Classes="banner"
+            Margin="8,8,8,0"
+            IsVisible="{Binding IsTruncated}">
+      <TextBlock Text="{Binding TruncatedText}" />
+    </Border>
+
+    <Border Grid.Row="1" Background="{DynamicResource ViewerCanvasBrush}" ClipToBounds="True">
+      <Image Source="{Binding CurrentFrame}"
+             Stretch="Uniform"
+             StretchDirection="DownOnly" />
+    </Border>
+
+    <Border Grid.Row="2" Classes="transportBar">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
+
+        <Button Grid.Column="0"
+                Classes="transport"
+                Content="|&lt;"
+                Command="{Binding StepBackCommand}"
+                ToolTip.Tip="Previous frame" />
+
+        <Button Grid.Column="1"
+                Classes="transport"
+                Command="{Binding TogglePlayCommand}"
+                ToolTip.Tip="Play or pause">
+          <Panel>
+            <TextBlock Text="Play" IsVisible="{Binding !IsPlaying}" />
+            <TextBlock Text="Pause" IsVisible="{Binding IsPlaying}" />
+          </Panel>
+        </Button>
+
+        <Button Grid.Column="2"
+                Classes="transport"
+                Content="&gt;|"
+                Command="{Binding StepForwardCommand}"
+                ToolTip.Tip="Next frame" />
+
+        <TextBlock Grid.Column="3"
+                   Classes="muted"
+                   VerticalAlignment="Center"
+                   Margin="8,0,0,0"
+                   Text="{Binding PositionText}" />
+
+        <TextBlock Grid.Column="4"
+                   Classes="muted"
+                   VerticalAlignment="Center"
+                   Text="/" />
+
+        <Slider Grid.Column="5"
+                x:Name="ScrubSlider"
+                Minimum="0"
+                Maximum="{Binding DurationMs}"
+                Value="{Binding PositionMs, Mode=TwoWay}"
+                VerticalAlignment="Center"
+                Margin="8,0" />
+
+        <TextBlock Grid.Column="6"
+                   Classes="muted"
+                   VerticalAlignment="Center"
+                   Text="{Binding DurationText}" />
+
+        <ComboBox Grid.Column="7"
+                  Width="82"
+                  Margin="8,0,0,0"
+                  ItemsSource="{Binding SpeedOptions}"
+                  SelectedItem="{Binding SelectedSpeed, Mode=TwoWay}"
+                  ToolTip.Tip="Playback speed">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PlaybackSpeedOption">
+              <TextBlock Text="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+
+      </Grid>
+    </Border>
+
+  </Grid>
+
+</UserControl>

@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NotPad.ViewModels"
+             xmlns:views="using:NotPad.Views"
+             x:Class="NotPad.Views.RightPanelView"
+             x:DataType="vm:RightPanelViewModel"
+             x:CompileBindings="True">
+
+  <!-- One tab per panel; the index is the RightPanelTab value, so the order here is the enum's. -->
+  <TabControl x:Name="Tabs"
+              Classes="rightPanel"
+              Background="{DynamicResource PanelBackgroundBrush}"
+              SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+    <TabItem>
+      <!-- The count shows only when the note has quick notes waiting. -->
+      <TabItem.Header>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock Text="Quick notes" />
+          <TextBlock Text="{Binding QuickNotes.TotalCount, StringFormat='({0})'}"
+                     IsVisible="{Binding QuickNotes.HasItems}" />
+        </StackPanel>
+      </TabItem.Header>
+      <views:QuickNotesPanelView DataContext="{Binding QuickNotes}" />
+    </TabItem>
+    <TabItem Header="Todos" IsVisible="{Binding Todos, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <views:TodoPanelView DataContext="{Binding Todos}" />
+    </TabItem>
+  </TabControl>
+
+</UserControl>

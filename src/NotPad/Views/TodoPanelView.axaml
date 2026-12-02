@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NotPad.ViewModels"
+             xmlns:notes="using:NotPad.Core.Notes"
+             x:Class="NotPad.Views.TodoPanelView"
+             x:DataType="vm:TodoPanelViewModel"
+             x:CompileBindings="True">
+
+  <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource PanelBackgroundBrush}">
+
+    <!-- The current note's todos only; the pill counts the open ones. -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*" Margin="10,8,10,6">
+      <TextBlock Grid.Column="0" Classes="panelHeader" Text="TODOS" />
+      <Border Grid.Column="1" Classes="countPill" Margin="6,0,0,0" IsVisible="{Binding HasOpen}">
+        <TextBlock Text="{Binding OpenCount}" />
+      </Border>
+    </Grid>
+
+    <!-- Type and press Enter: the todo goes at the end of this note, as one undo step. Focus stays for the next one. -->
+    <TextBox Grid.Row="1"
+             x:Name="NewTodoBox"
+             Margin="10,0,10,6"
+             Text="{Binding NewTodoText, Mode=TwoWay}"
+             PlaceholderText="Add a todo"
+             IsEnabled="{Binding CanAddTodo}"
+             AcceptsReturn="False"
+             ToolTip.Tip="Type a todo and press Enter to add it to the end of this note">
+      <TextBox.KeyBindings>
+        <KeyBinding Gesture="Enter" Command="{Binding AddTodoCommand}" />
+      </TextBox.KeyBindings>
+    </TextBox>
+
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,0">
+      <Panel>
+        <TextBlock Classes="muted"
+                   Margin="2,10"
+                   TextWrapping="Wrap"
+                   IsVisible="{Binding HasEmptyText}"
+                   Text="{Binding EmptyText}" />
+
+        <!-- One section per state, in order; an empty section hides its header. -->
+        <ItemsControl ItemsSource="{Binding Groups}" Margin="0,4,0,8">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TodoStateGroupViewModel">
+              <StackPanel Margin="0,0,0,6">
+                <TextBlock Classes="todoGroupTitle" Margin="0,4,0,2" Text="{Binding Title}" IsVisible="{Binding HasItems}" />
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TodoItemViewModel">
+                      <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto">
+                        <!-- Tick it done, or back to To do, in the note: one undo step. -->
+                        <CheckBox Grid.Column="0"
+                                  Grid.RowSpan="2"
+                                  VerticalAlignment="Top"
+                                  MinWidth="0"
+                                  Margin="0,0,4,0"
+                                  IsChecked="{Binding IsDone, Mode=OneWay}"
+                                  Command="{Binding ToggleDoneCommand}"
+                                  ToolTip.Tip="Mark done / not done" />
+                        <!-- The line's function; the flyout changes it in the note, as one undo step. -->
+                        <Button Grid.Column="1"
+                                Classes="todoState"
+                                Content="{Binding StateName}"
+                                ToolTip.Tip="Change this line's function (Ctrl+Z in the note undoes it)">
+                          <Button.Flyout>
+                            <MenuFlyout>
+                              <MenuItem Header="{x:Static notes:LineFunctions.TODO_NAME}" Command="{Binding SetStateCommand}" CommandParameter="{x:Static notes:LineFunction.ToDo}" />
+                              <MenuItem Header="{x:Static notes:LineFunctions.IN_PROGRESS_NAME}" Command="{Binding SetStateCommand}" CommandParameter="{x:Static notes:LineFunction.InProgress}" />
+                              <MenuItem Header="{x:Static notes:LineFunctions.IN_REVIEW_NAME}" Command="{Binding SetStateCommand}" CommandParameter="{x:Static notes:LineFunction.InReview}" />
+                              <MenuItem Header="{x:Static notes:LineFunctions.DONE_NAME}" Command="{Binding SetStateCommand}" CommandParameter="{x:Static notes:LineFunction.Done}" />
+                              <Separator />
+                              <MenuItem Header="{x:Static notes:LineFunctions.NONE_NAME}" Command="{Binding SetStateCommand}" CommandParameter="{x:Static notes:LineFunction.None}" />
+                            </MenuFlyout>
+                          </Button.Flyout>
+                        </Button>
+                        <Button Grid.Column="2"
+                                Classes="todoLink"
+                                VerticalAlignment="Center"
+                                Command="{Binding SelectCommand}"
+                                ToolTip.Tip="Go to this line in the note">
+                          <TextBlock TextWrapping="Wrap" Text="{Binding Text}" Classes.todoDone="{Binding IsDone}" />
+                        </Button>
+                        <!-- Where it is: the editor's own line number. -->
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="1"
+                                   Grid.ColumnSpan="2"
+                                   Classes="muted"
+                                   FontSize="11"
+                                   Margin="2,0,0,2"
+                                   Text="{Binding LineLabel}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Panel>
+    </ScrollViewer>
+
+  </Grid>
+
+</UserControl>

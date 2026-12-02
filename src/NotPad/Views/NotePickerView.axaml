@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NotPad.ViewModels"
+             x:Class="NotPad.Views.NotePickerView"
+             x:DataType="vm:NotePickerViewModel"
+             x:CompileBindings="True">
+
+  <Border Classes="notePicker">
+    <StackPanel>
+      <TextBox x:Name="QueryBox"
+               Text="{Binding Query, Mode=TwoWay}"
+               PlaceholderText="Search notes" />
+      <ListBox x:Name="Results"
+               MaxHeight="220"
+               ItemsSource="{Binding Items}"
+               SelectedItem="{Binding SelectedItem, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:NotePickerItemViewModel">
+            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </StackPanel>
+  </Border>
+
+</UserControl>

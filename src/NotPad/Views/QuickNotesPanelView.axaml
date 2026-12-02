@@ -1,0 +1,189 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NotPad.ViewModels"
+             xmlns:views="using:NotPad.Views"
+             x:Class="NotPad.Views.QuickNotesPanelView"
+             x:DataType="vm:QuickNotesPanelViewModel"
+             x:CompileBindings="True">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" Background="{DynamicResource PanelBackgroundBrush}" Margin="0">
+
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*" Margin="10,8,10,6">
+      <TextBlock Grid.Column="0" Classes="panelHeader" Text="QUICK NOTES" />
+      <Border Grid.Column="1" Classes="countPill" Margin="6,0,0,0" IsVisible="{Binding HasItems}">
+        <TextBlock Text="{Binding TotalCount}" />
+      </Border>
+    </Grid>
+
+    <!-- Filter as you type; Ctrl+F from anywhere in the panel, Esc clears. -->
+    <TextBox Grid.Row="1"
+             x:Name="FilterBox"
+             Classes="quickNotesFilter"
+             Margin="10,0,10,6"
+             PlaceholderText="Filter quick notes"
+             Text="{Binding Filter, Mode=TwoWay}"
+             IsVisible="{Binding HasItems}"
+             ToolTip.Tip="Show only the quick notes containing this text (Ctrl+F)" />
+
+    <TextBlock Grid.Row="2"
+               Classes="quickNotesCount faint"
+               FontSize="11"
+               Margin="10,0,10,6"
+               TextWrapping="Wrap"
+               Text="{Binding CountText}"
+               IsVisible="{Binding HasCountText}" />
+
+    <TextBlock Grid.Row="3"
+               Classes="muted"
+               FontSize="11.5"
+               Margin="10,0,10,6"
+               TextWrapping="Wrap"
+               Text="{Binding StatusText}"
+               IsVisible="{Binding HasStatus}" />
+
+    <!-- Every delete can be taken back, so none asks first. -->
+    <Border Grid.Row="4" Classes="quickNotesUndoBar" Margin="10,0,10,6" IsVisible="{Binding HasPendingUndo}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding UndoText}" />
+        <Button Grid.Column="1"
+                x:Name="UndoButton"
+                Classes="panelAction primary"
+                Content="Undo"
+                Command="{Binding UndoDeleteCommand}"
+                ToolTip.Tip="Bring the deleted quick notes back (Ctrl+Z)" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="5" Classes="selectionBar" Margin="10,0,10,6" IsVisible="{Binding HasSelection}">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <TextBlock Grid.Column="0"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   Text="{Binding SelectionCount, StringFormat='{}{0} selected'}" />
+        <Button Grid.Column="1" Classes="panelAction primary" Margin="4,0,0,0" Content="Insert" Command="{Binding InsertSelectedCommand}" ToolTip.Tip="Put the selected quick notes into the note at the caret, in the order they were selected" />
+        <Button Grid.Column="2" Classes="panelAction destructive" Margin="4,0,0,0" Content="Delete" Command="{Binding DeleteSelectedCommand}" ToolTip.Tip="Delete the selected quick notes (Del; Ctrl+Z brings them back)" />
+        <Button Grid.Column="3" Classes="panelAction" Margin="4,0,0,0" Padding="6,3" Content="&#10005;" Command="{Binding ClearSelectionCommand}" ToolTip.Tip="Clear the selection (Esc)" />
+      </Grid>
+    </Border>
+
+    <!-- "Send to note": the picker sits inline above the cards while it is open. -->
+    <ContentControl Grid.Row="6" x:Name="PickerHost" Margin="10,0,10,6" Content="{Binding ActivePicker}">
+      <ContentControl.ContentTemplate>
+        <DataTemplate x:DataType="vm:NotePickerViewModel">
+          <views:NotePickerView />
+        </DataTemplate>
+      </ContentControl.ContentTemplate>
+    </ContentControl>
+
+    <Panel Grid.Row="7">
+      <StackPanel IsVisible="{Binding !HasItems}" Margin="12,10" Spacing="6">
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Nothing jotted yet." />
+        <TextBlock Classes="faint"
+                   FontSize="11.5"
+                   TextWrapping="Wrap"
+                   Text="In the quick-note box (Ctrl+Shift+3), choose &quot;Beside current note&quot; to park a jot here. Jots wait until you drag them into the text or delete them." />
+      </StackPanel>
+
+      <TextBlock Classes="muted"
+                 Margin="12,10"
+                 TextWrapping="Wrap"
+                 Text="No quick notes match the filter."
+                 IsVisible="{Binding HasNoMatches}" />
+
+      <!-- Virtualized: only the cards on screen are built, so thousands of jots stay quick. -->
+      <ItemsControl x:Name="Cards" ItemsSource="{Binding ShownItems}" IsVisible="{Binding HasItems}" Padding="10,0">
+        <ItemsControl.Template>
+          <ControlTemplate TargetType="ItemsControl">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" Margin="{TemplateBinding Padding}" />
+            </ScrollViewer>
+          </ControlTemplate>
+        </ItemsControl.Template>
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:QuickNoteItemViewModel">
+            <Border Classes="quickNote quickNoteCard"
+                    Classes.selected="{Binding IsSelected}"
+                    Classes.pinned="{Binding IsPinned}"
+                    Focusable="True"
+                    PointerPressed="OnCardPointerPressed"
+                    PointerMoved="OnCardPointerMovedAsync"
+                    PointerReleased="OnCardPointerReleased"
+                    DoubleTapped="OnCardDoubleTapped"
+                    KeyDown="OnCardKeyDown"
+                    ToolTip.Tip="Drag into the note, or onto another card to reorder. Double-click inserts at the caret.">
+              <Border.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Insert into note" InputGesture="Enter" Command="{Binding InsertCommand}" />
+                  <MenuItem Header="Edit" InputGesture="F2" Click="OnEditMenuClick" />
+                  <MenuItem Header="Copy" InputGesture="Ctrl+C" Command="{Binding CopyCommand}" />
+                  <MenuItem Header="Pin / Unpin" InputGesture="Ctrl+Shift+P" Command="{Binding TogglePinCommand}" />
+                  <MenuItem Header="Move up" InputGesture="Alt+Up" Command="{Binding MoveUpCommand}" />
+                  <MenuItem Header="Move down" InputGesture="Alt+Down" Command="{Binding MoveDownCommand}" />
+                  <MenuItem Header="Send to note..." Command="{Binding SendToNoteCommand}" />
+                  <MenuItem Header="Move to new note" Command="{Binding MoveToNewNoteCommand}" />
+                  <Separator />
+                  <MenuItem Header="Delete" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+                </ContextMenu>
+              </Border.ContextMenu>
+
+              <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                <Border Grid.Column="0" Grid.RowSpan="2"
+                        Classes="quickNoteCheck"
+                        PointerPressed="OnCardCheckPressed"
+                        ToolTip.Tip="Select (Space; Ctrl+click and Shift+click also work)">
+                  <TextBlock Text="&#10003;" />
+                </Border>
+                <Panel Grid.Column="1" Grid.Row="0">
+                  <TextBlock Classes="quickNoteText"
+                             TextWrapping="Wrap"
+                             Text="{Binding DisplayText}"
+                             IsVisible="{Binding !IsEditing}" />
+                  <!-- Enter saves, Shift+Enter is a new line, Esc cancels. -->
+                  <TextBox Classes="quickNoteEdit"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           MaxHeight="240"
+                           Text="{Binding EditText, Mode=TwoWay}"
+                           IsVisible="{Binding IsEditing}" />
+                </Panel>
+                <StackPanel Grid.Column="1" Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,3,0,0">
+                  <TextBlock FontSize="10" Text="&#128204;" IsVisible="{Binding IsPinned}" ToolTip.Tip="Pinned (Ctrl+Shift+P)" />
+                  <TextBlock Classes="faint" FontSize="10" VerticalAlignment="Center" Text="{Binding CreatedText}" />
+                  <Button Classes="quickCaptureLink"
+                          FontSize="10"
+                          Padding="0"
+                          Content="{Binding ExpandText}"
+                          Command="{Binding ToggleExpandCommand}"
+                          IsVisible="{Binding IsTruncated}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Grid.RowSpan="2" Orientation="Vertical" Spacing="2" VerticalAlignment="Top">
+                  <Border Classes="quickNoteAction" PointerPressed="OnCardInsertPressed" ToolTip.Tip="Insert into the note at the caret">
+                    <TextBlock Text="&#8626;" />
+                  </Border>
+                  <Border Classes="quickNoteAction" PointerPressed="OnCardDeletePressed" ToolTip.Tip="Delete this quick note (Ctrl+Z brings it back)">
+                    <TextBlock Text="&#10005;" />
+                  </Border>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Panel>
+
+    <TextBlock Grid.Row="8"
+               Classes="faint"
+               FontSize="10.5"
+               Margin="10,6,10,8"
+               TextWrapping="Wrap"
+               IsVisible="{Binding HasItems}"
+               Text="Drag a card into the text to move it there. F2 edits, Ctrl+Shift+P pins, Alt+Up/Down reorders, Ctrl+F filters." />
+
+  </Grid>
+
+</UserControl>

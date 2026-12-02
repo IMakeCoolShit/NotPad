@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:NotPad.Views.Controls"
+             xmlns:conv="using:NotPad.Converters"
+             xmlns:vm="using:NotPad.ViewModels"
+             x:Class="NotPad.Views.ImageViewerView"
+             x:DataType="vm:ImageViewerViewModel"
+             x:CompileBindings="True">
+
+  <UserControl.Resources>
+    <conv:EnumEqualsConverter x:Key="EnumEquals" />
+  </UserControl.Resources>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- The markup strip: tools on the left, colours in the middle, save on the right. -->
+    <Border Grid.Row="0" Classes="editorToolbar" IsVisible="{Binding CanEdit}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <WrapPanel Grid.Column="0" Orientation="Horizontal">
+          <Border Classes="toolbarGroup">
+            <StackPanel Orientation="Horizontal">
+              <Button Classes="toolbar glyph tool" Classes.active="{Binding ActiveTool, Converter={StaticResource EnumEquals}, ConverterParameter=Arrow}"
+                      Content="&#8599;" Command="{Binding SelectToolCommand}" CommandParameter="Arrow" ToolTip.Tip="Arrow (A)" />
+              <Button Classes="toolbar glyph tool" Classes.active="{Binding ActiveTool, Converter={StaticResource EnumEquals}, ConverterParameter=Rectangle}"
+                      Content="&#9645;" Command="{Binding SelectToolCommand}" CommandParameter="Rectangle" ToolTip.Tip="Box (R)" />
+              <Button Classes="toolbar glyph tool" Classes.active="{Binding ActiveTool, Converter={StaticResource EnumEquals}, ConverterParameter=Ellipse}"
+                      Content="&#9711;" Command="{Binding SelectToolCommand}" CommandParameter="Ellipse" ToolTip.Tip="Oval (E)" />
+              <Button Classes="toolbar glyph tool" Classes.active="{Binding ActiveTool, Converter={StaticResource EnumEquals}, ConverterParameter=Pen}"
+                      Content="&#9998;" Command="{Binding SelectToolCommand}" CommandParameter="Pen" ToolTip.Tip="Pen (P)" />
+              <Button Classes="toolbar glyph tool" Classes.active="{Binding ActiveTool, Converter={StaticResource EnumEquals}, ConverterParameter=Highlight}"
+                      Content="&#9644;" Command="{Binding SelectToolCommand}" CommandParameter="Highlight" ToolTip.Tip="Highlighter (H)" />
+              <Button Classes="toolbar glyph tool" Classes.active="{Binding ActiveTool, Converter={StaticResource EnumEquals}, ConverterParameter=Text}"
+                      Command="{Binding SelectToolCommand}" CommandParameter="Text" ToolTip.Tip="Text label (T)">
+                <TextBlock Text="T" FontWeight="Bold" />
+              </Button>
+              <Button Classes="toolbar glyph tool" Classes.active="{Binding ActiveTool, Converter={StaticResource EnumEquals}, ConverterParameter=Redact}"
+                      Content="&#9638;" Command="{Binding SelectToolCommand}" CommandParameter="Redact" ToolTip.Tip="Blur out: pixelates anything private (X)" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="toolbarGroup">
+            <ItemsControl ItemsSource="{Binding Palette}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ColorSwatchViewModel">
+                  <Button Classes="swatch"
+                          Classes.active="{Binding IsSelected}"
+                          Command="{Binding $parent[ItemsControl].((vm:ImageViewerViewModel)DataContext).SetColorCommand}"
+                          CommandParameter="{Binding}"
+                          ToolTip.Tip="{Binding Name}">
+                    <Border Classes="swatchDot" Background="{Binding Brush}" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+
+          <Border Classes="toolbarGroup">
+            <StackPanel Orientation="Horizontal">
+              <Button Classes="toolbar glyph" Content="&#8630;" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="Undo the last mark (Ctrl+Z)" />
+              <Button Classes="toolbar glyph" Content="&#8631;" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="Redo (Ctrl+Y)" />
+              <Button Classes="toolbar text" Content="Clear" Command="{Binding ClearAnnotationsCommand}" IsEnabled="{Binding HasAnnotations}" ToolTip.Tip="Remove every unsaved mark" />
+            </StackPanel>
+          </Border>
+        </WrapPanel>
+
+        <TextBlock Grid.Column="1"
+                   Classes="muted"
+                   FontSize="11.5"
+                   VerticalAlignment="Center"
+                   Margin="6,0"
+                   TextTrimming="CharacterEllipsis"
+                   Text="{Binding ToolHint}" />
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+          <Button Classes="panelAction"
+                  Content="Revert to original"
+                  IsVisible="{Binding HasOriginal}"
+                  Command="{Binding RevertCommand}"
+                  ToolTip.Tip="Throw away every saved mark and go back to the untouched screenshot" />
+          <Button Classes="panelAction primary"
+                  Content="Save marks"
+                  Command="{Binding SaveCommand}"
+                  IsEnabled="{Binding HasAnnotations}"
+                  ToolTip.Tip="Burn the marks into the attachment (Ctrl+S). The original is kept so you can revert." />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Background="{DynamicResource ViewerCanvasBrush}" ClipToBounds="True">
+      <controls:ZoomPanImage x:Name="Canvas"
+                             Source="{Binding Image}"
+                             Zoom="{Binding Zoom, Mode=TwoWay}"
+                             OffsetX="{Binding OffsetX, Mode=TwoWay}"
+                             OffsetY="{Binding OffsetY, Mode=TwoWay}"
+                             IsFitToWindow="{Binding IsFitToWindow, Mode=TwoWay}"
+                             Annotations="{Binding Annotations}"
+                             ActiveTool="{Binding ActiveTool}"
+                             AnnotationColor="{Binding AnnotationColor}" />
+    </Border>
+
+    <Border Grid.Row="2" Classes="transportBar">
+      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button Classes="transport" Content="-" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out" />
+        <Button Classes="transport" Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in" />
+        <Button Classes="transport" Content="1:1" Command="{Binding ActualSizeCommand}" ToolTip.Tip="Actual size" />
+        <Button Classes="transport" Content="Fit" Command="{Binding FitToWindowCommand}" ToolTip.Tip="Fit to window" />
+        <TextBlock Classes="muted" VerticalAlignment="Center" Margin="10,0,0,0" Text="{Binding ZoomText}" />
+        <TextBlock Classes="muted" VerticalAlignment="Center" Margin="10,0,0,0" Text="{Binding DimensionsText}" />
+      </StackPanel>
+    </Border>
+
+  </Grid>
+
+</UserControl>

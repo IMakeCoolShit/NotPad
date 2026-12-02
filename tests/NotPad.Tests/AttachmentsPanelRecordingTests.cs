@@ -1,0 +1,171 @@
+using Avalonia.Headless;
+using Avalonia.Threading;
+using NotPad.Core.Capture;
+using NotPad.Core.Models;
+using NotPad.Core.Recording;
+using NotPad.Core.Services;
+using NotPad.ViewModels;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>The panel's record/stop flow while a stop is still saving.</summary>
+/// <remarks>
+/// The bug: the pill's Stop called the toggle, so a second click during the save found no live
+/// session and started a recording nobody asked for. Now nothing starts while a save is pending,
+/// the pill says Saving until the save ends, and an unreadable result is reported in words.
+/// </remarks>
+public sealed class AttachmentsPanelRecordingTests
+{
+    private static readonly Lazy<HeadlessUnitTestSession> _session = TestHeadless.Session;
+
+    [Fact]
+    public Task ClicksWhileSaving_NeverStartASecondRecordingAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeRecordingSession session = new();
+                FakeCaptureService capture = new(session);
+                FakeShellHost host = new();
+                StatusBarViewModel statusBar = new();
+                CaptureOptionsViewModel captureOptions = new(capture, services.AppMeta, services.Dialogs, services.Log);
+                using AttachmentsPanelViewModel panel = new(
+                    services.Attachments,
+                    capture,
+                    services.Thumbnails,
+                    services.Clipboard,
+                    services.Shell,
+                    services.FileStore,
+                    services.Paths,
+                    services.Mp4Exporter,
+                    captureOptions,
+                    statusBar,
+                    services.Dialogs,
+                    services.Log)
+                {
+                    Host = host,
+                    NoteId = Guid.NewGuid()
+                };
+
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+                Assert.Equal(1, capture.Starts);
+                var stopFromPill = Assert.IsType<Func<Task>>(host.StopCallback);
+
+                var firstStop = stopFromPill();
+                Assert.False(firstStop.IsCompleted);
+                Assert.Equal(RecordingIndicatorMode.Saving, host.Events[^1].Mode);
+
+                await stopFromPill();
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+                Assert.Equal(1, capture.Starts);
+                Assert.Equal(1, session.StopCalls);
+
+                session.Finish(new RecordingResult(string.Empty, 0, 0, 0, 0, 0, false, RecordingOutcome.DiscardedUnreadable));
+                await firstStop;
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal(1, capture.Starts);
+                Assert.Equal(RecordingIndicatorMode.Saving, host.Events[^2].Mode);
+                Assert.Null(host.Events[^1].Mode);
+                Assert.Contains("could not be saved", statusBar.WarningText, StringComparison.Ordinal);
+                Assert.False(panel.IsRecording);
+                return true;
+            },
+            CancellationToken.None);
+
+    private sealed class FakeCaptureService(IRecordingSession session) : ICaptureService
+    {
+        public int Starts { get; private set; }
+
+        public Task<CaptureSupport> GetSupportAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CaptureSupport(true, null, false));
+
+        public Task<IReadOnlyList<CaptureDisplay>> GetDisplaysAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CaptureDisplay>>([]);
+
+        public Task<ScreenshotResult> CaptureScreenshotAsync(CaptureRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task WarmUpRecordingAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<IRecordingSession> StartRecordingAsync(
+            Guid noteId, RecordingOptions options, CaptureRequest request, CancellationToken cancellationToken = default)
+        {
+            Starts++;
+            return Task.FromResult(session);
+        }
+    }
+
+    private sealed class FakeRecordingSession : IRecordingSession
+    {
+        private readonly TaskCompletionSource<RecordingResult> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public event EventHandler<string>? Failed
+        {
+            add { }
+            remove { }
+        }
+
+        public int StopCalls { get; private set; }
+
+        public bool IsRunning => !_result.Task.IsCompleted;
+
+        public int Width => 640;
+
+        public int Height => 480;
+
+        public RecordingStats ReadStats() => RecordingStats.Empty;
+
+        public Task<RecordingResult> StopAsync()
+        {
+            StopCalls++;
+            return _result.Task;
+        }
+
+        public Task AbortAsync() => Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public void Finish(RecordingResult result) => _result.SetResult(result);
+    }
+
+    /// <summary>Records what the pill was told; a null mode is a hide.</summary>
+    private sealed class FakeShellHost : IShellHost
+    {
+        public List<(RecordingIndicatorMode? Mode, string Text)> Events { get; } = [];
+
+        public Func<Task>? StopCallback { get; private set; }
+
+        public bool IsStatusVisibleToUser => false;
+
+        public Task FlushPendingEditsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task OpenNoteForCaptureAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task PrepareForCaptureAsync(bool hideWindow) => Task.CompletedTask;
+
+        public void FinishCapture()
+        {
+        }
+
+        public Task<RegionSelection> SelectCaptureRegionAsync() => Task.FromResult(RegionSelection.WholeScreen);
+
+        public void ShowRecordingIndicator(Func<Task> stopAsync) => StopCallback = stopAsync;
+
+        public void UpdateRecordingIndicator(RecordingIndicatorState state) => Events.Add((state.Mode, state.ElapsedText));
+
+        public void HideRecordingIndicator() => Events.Add((null, string.Empty));
+
+        public Task OpenViewerAsync(
+            IReadOnlyList<Attachment> attachments, Guid selectedId, bool startAnnotating = false, long? startPositionMs = null) =>
+            Task.CompletedTask;
+
+        public Task NotifyAttachmentsChangedAsync(Guid noteId) => Task.CompletedTask;
+
+        public Task NotifyAttachmentRemovedAsync(Guid attachmentId) => Task.CompletedTask;
+    }
+}

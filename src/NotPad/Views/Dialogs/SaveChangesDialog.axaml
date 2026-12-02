@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NotPad.Views.Dialogs.SaveChangesDialog"
+        Title="Unsaved file changes"
+        Width="480"
+        SizeToContent="Height"
+        MinHeight="150"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+  <Grid RowDefinitions="*,Auto" Margin="20,18,20,14">
+
+    <TextBlock x:Name="MessageText"
+               Grid.Row="0"
+               TextWrapping="Wrap"
+               MinHeight="44"
+               Text="" />
+
+    <StackPanel Grid.Row="1"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,18,0,0">
+      <Button Content="Cancel"
+              MinWidth="96"
+              IsCancel="True"
+              Click="OnCancelClick" />
+      <Button Content="Don't save"
+              MinWidth="96"
+              Click="OnDiscardClick" />
+      <Button Content="Save"
+              MinWidth="96"
+              IsDefault="True"
+              Click="OnSaveClick" />
+    </StackPanel>
+
+  </Grid>
+
+</Window>

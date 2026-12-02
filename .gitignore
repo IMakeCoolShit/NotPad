@@ -1,0 +1,42 @@
+# Build output
+bin/
+obj/
+artifacts/
+build/cache/
+TestResults/
+*.dmp
+
+# Source-generator output, written to disk for reading only; every build recreates it.
+**/Generated/
+
+# IDE and per-user state
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+*.DotSettings.user
+
+# Local tool settings
+.claude/
+
+# Icons are produced by tools/IconGen during the build — never committed.
+src/NotPad/Assets/*.png
+src/NotPad/Assets/*.ico
+
+# Local databases and logs: notes are personal data and never belong in the repository.
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.log
+
+# Secrets
+.env
+.env.*
+*.pfx
+*.snk
+
+# Code only: no documentation or working notes in the public repository.
+docs/
+*.md

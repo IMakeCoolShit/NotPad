@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NotPad.ViewModels"
+             xmlns:views="using:NotPad.Views"
+             x:Class="NotPad.Views.SidePanelView"
+             x:DataType="vm:MainWindowViewModel"
+             x:CompileBindings="True">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,*" Background="{DynamicResource PanelBackgroundBrush}">
+
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="8,8,8,0">
+      <TextBlock Grid.Column="0" Classes="panelHeader" Text="NOTES" />
+      <Button Grid.Column="1"
+              Classes="panelAction primary"
+              MinWidth="0"
+              Padding="10,3"
+              Content="+ New"
+              Command="{Binding NewNoteCommand}"
+              ToolTip.Tip="New note (Ctrl+N)" />
+    </Grid>
+
+    <!-- Folders: the dropdown picks what the list below and the tab strip show; the menu beside it creates,
+         renames and deletes ("…" is plain text, so it renders in any font). The outer panel takes the shell's
+         Folders, the inner grid is compiled against it. -->
+    <Panel Grid.Row="1" DataContext="{Binding Folders}">
+      <Grid x:Name="FolderSection"
+            x:DataType="vm:FolderListViewModel"
+            ColumnDefinitions="*,Auto"
+            Margin="8,6,8,0">
+        <ComboBox x:Name="FolderPicker"
+                  Grid.Column="0"
+                  HorizontalAlignment="Stretch"
+                  ItemsSource="{Binding Items}"
+                  SelectedItem="{Binding Selected, Mode=TwoWay}"
+                  KeyDown="OnFolderPickerKeyDown"
+                  AutomationProperties.Name="Folder"
+                  ToolTip.Tip="Folder: the notes and tabs shown (F2 renames, Delete deletes)">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FolderItemViewModel">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           TextTrimming="CharacterEllipsis"
+                           Text="{Binding DisplayName}" />
+                <TextBlock Grid.Column="1"
+                           Classes="noteMeta"
+                           Margin="6,0,0,0"
+                           VerticalAlignment="Center"
+                           Text="{Binding CountText}"
+                           IsVisible="{Binding HasCount}" />
+              </Grid>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button x:Name="FolderMenuButton"
+                Grid.Column="1"
+                Classes="panelAction"
+                Margin="4,0,0,0"
+                MinWidth="0"
+                Padding="8,2"
+                Content="&#8230;"
+                AutomationProperties.Name="Folder actions"
+                ToolTip.Tip="New, rename or delete a folder (F2 and Delete also work on the dropdown)">
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="New folder..." Command="{Binding NewFolderCommand}" />
+              <MenuItem Header="Rename folder..."
+                        Command="{Binding RenameFolderCommand}"
+                        CommandParameter="{Binding Selected}"
+                        IsEnabled="{Binding IsRealFolderSelected}" />
+              <MenuItem Header="Delete folder..."
+                        Command="{Binding DeleteFolderCommand}"
+                        CommandParameter="{Binding Selected}"
+                        IsEnabled="{Binding IsRealFolderSelected}" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+      </Grid>
+    </Panel>
+
+    <TextBox Grid.Row="2"
+             Margin="8,6,8,4"
+             PlaceholderText="Search titles and text"
+             Text="{Binding SearchTerm, Mode=TwoWay}" />
+
+    <!-- KeyDown is handled here rather than on the template's Grid. Key events bubble from the
+         focused element, which is the ListBoxItem container; the template's Grid is its
+         descendant, so it was never on the route and Enter, F2 and Delete did nothing at all. -->
+    <ListBox Grid.Row="3"
+             x:Name="NoteList"
+             Classes="noteList"
+             Margin="4,0,4,0"
+             ItemsSource="{Binding Notes}"
+             SelectedItem="{Binding SelectedNoteItem, Mode=TwoWay}"
+             KeyDown="OnNoteListKeyDown"
+             SelectionMode="Multiple">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:NoteListItemViewModel">
+          <Grid ColumnDefinitions="Auto,*,Auto"
+                Background="Transparent"
+                DoubleTapped="OnNoteDoubleTapped"
+                AutomationProperties.Name="{Binding Title}"
+                ToolTip.Tip="{Binding TooltipText}">
+            <Grid.ContextMenu>
+              <ContextMenu Opened="OnNoteContextMenuOpened">
+                <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+                <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
+                <MenuItem Header="Move to Folder" Tag="moveToFolder" />
+                <Separator />
+                <MenuItem Header="Delete" Tag="deleteNotes" Click="OnNoteDeleteClick" />
+              </ContextMenu>
+            </Grid.ContextMenu>
+
+            <!-- An accent bar marks the note whose row is selected. -->
+            <Border Grid.Column="0"
+                    Width="3"
+                    Margin="0,1,8,1"
+                    CornerRadius="2"
+                    Background="{DynamicResource AccentForegroundBrush}"
+                    IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="noteTitle"
+                         TextTrimming="CharacterEllipsis"
+                         Text="{Binding Title}" />
+              <TextBlock Classes="noteMeta"
+                         TextTrimming="CharacterEllipsis"
+                         Text="{Binding Snippet}"
+                         IsVisible="{Binding HasSnippet}" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Classes="noteMeta" Text="{Binding RelativeUpdatedText}" />
+                <TextBlock Classes="noteMeta"
+                           Text="&#8226; linked file"
+                           IsVisible="{Binding HasLinkedFile}"
+                           ToolTip.Tip="This note is backed by a file on disk" />
+              </StackPanel>
+            </StackPanel>
+
+            <Border Grid.Column="2"
+                    Classes="countPill"
+                    Margin="6,0,0,0"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding HasAttachments}"
+                    ToolTip.Tip="Attachments on this note">
+              <TextBlock Text="{Binding AttachmentCount}" />
+            </Border>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <!-- Only shown while notes are being withheld. Without it every note past the page size was
+         invisible, and therefore impossible to delete: the delete verb lives on a row the board
+         never built. -->
+    <Grid Grid.Row="4"
+          ColumnDefinitions="*,Auto"
+          Margin="8,4,8,2"
+          IsVisible="{Binding HasMoreNotes}">
+      <TextBlock Grid.Column="0"
+                 Classes="muted"
+                 FontSize="10"
+                 VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis"
+                 Text="{Binding NoteCountText}" />
+      <Button Grid.Column="1"
+              Classes="panelAction"
+              Content="Load more"
+              Command="{Binding LoadMoreNotesCommand}"
+              ToolTip.Tip="Show the next page of notes" />
+    </Grid>
+
+    <Border Grid.Row="5" Height="1" Background="{DynamicResource ChromeBorderBrush}" Margin="8,8,8,0" />
+
+    <views:AttachmentsPanelView Grid.Row="6"
+                                MinHeight="210"
+                                DataContext="{Binding Attachments}" />
+
+  </Grid>
+
+</UserControl>

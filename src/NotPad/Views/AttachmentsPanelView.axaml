@@ -1,0 +1,244 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NotPad.ViewModels"
+             x:Class="NotPad.Views.AttachmentsPanelView"
+             x:DataType="vm:AttachmentsPanelViewModel"
+             x:CompileBindings="True">
+
+  <Grid x:Name="DropRoot"
+        RowDefinitions="Auto,Auto,*,Auto"
+        Margin="8,6,8,8"
+        Background="Transparent"
+        DragDrop.AllowDrop="True">
+
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,0,0,6">
+      <TextBlock Grid.Column="0" Classes="panelHeader" Text="ATTACHMENTS" />
+      <Border Grid.Column="1" Classes="countPill" Margin="6,0,0,0" IsVisible="{Binding HasItems}">
+        <TextBlock Text="{Binding Items.Count}" />
+      </Border>
+      <Ellipse Grid.Column="3"
+               Classes="recPulse"
+               VerticalAlignment="Center"
+               Margin="0,0,5,0"
+               IsVisible="{Binding IsRecording}" />
+      <TextBlock Grid.Column="4"
+                 Classes="recText"
+                 IsVisible="{Binding IsRecording}"
+                 Text="{Binding RecordingElapsedText}" />
+    </Grid>
+
+    <StackPanel Grid.Row="1">
+
+      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6" IsVisible="{Binding HasItems}">
+        <TextBox Grid.Column="0"
+                 PlaceholderText="Filter attachments"
+                 Text="{Binding FilterText, Mode=TwoWay}" />
+        <ComboBox Grid.Column="1"
+                  Margin="6,0,0,0"
+                  MinWidth="110"
+                  ItemsSource="{Binding SortModes}"
+                  SelectedItem="{Binding SortMode, Mode=TwoWay}"
+                  ToolTip.Tip="Sort and group the tiles" />
+      </Grid>
+
+      <Border Classes="banner" IsVisible="{Binding !CaptureOptions.IsSupported}">
+        <TextBlock Text="{Binding CaptureOptions.UnsupportedReason}" />
+      </Border>
+
+      <Border Classes="banner" IsVisible="{Binding CaptureOptions.ShowXWaylandBanner}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Column="0"
+                     Text="This looks like a Wayland session. Capture works through XWayland, so native Wayland windows may come out black." />
+          <Button Grid.Column="1"
+                  Classes="panelAction"
+                  MinWidth="52"
+                  Margin="6,0,0,0"
+                  VerticalAlignment="Top"
+                  Content="Got it"
+                  Command="{Binding CaptureOptions.DismissXWaylandBannerCommand}" />
+        </Grid>
+      </Border>
+
+      <!-- The batch strip. Sits in the flow, so tiles move down rather than being covered. -->
+      <Border Classes="selectionBar" IsVisible="{Binding HasMultiSelection}">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+          <TextBlock Grid.Column="0"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis"
+                     Text="{Binding SelectionCount, StringFormat='{}{0} selected'}"
+                     ToolTip.Tip="Ctrl+A selects every attachment shown" />
+          <Button Grid.Column="1" Classes="panelAction" Margin="4,0,0,0" Content="Copy" Command="{Binding CopySelectedCommand}" ToolTip.Tip="Copy the selected files to the clipboard" />
+          <Button Grid.Column="2" Classes="panelAction destructive" Margin="4,0,0,0" Content="Delete" Command="{Binding DeleteSelectedCommand}" />
+          <Button Grid.Column="3" Classes="panelAction" Margin="4,0,0,0" Padding="6,3" Content="&#10005;" Command="{Binding ClearSelectionCommand}" ToolTip.Tip="Clear the selection (Esc)" />
+        </Grid>
+      </Border>
+
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Panel>
+
+        <StackPanel IsVisible="{Binding !HasItems}" Margin="2,16" Spacing="10">
+          <TextBlock Classes="muted" Text="Nothing attached yet." />
+          <StackPanel Spacing="5">
+            <TextBlock Classes="faint" FontSize="11.5" Text="&#8226;&#160;&#160;Drop files here" />
+            <TextBlock Classes="faint" FontSize="11.5" Text="&#8226;&#160;&#160;Paste with Ctrl+Shift+V" />
+            <TextBlock Classes="faint" FontSize="11.5" Text="&#8226;&#160;&#160;Screenshot with Ctrl+Shift+1" />
+          </StackPanel>
+          <TextBlock Classes="faint"
+                     FontSize="11"
+                     TextWrapping="Wrap"
+                     Text="They link into the text by name — [Screenshot1] becomes a live link." />
+        </StackPanel>
+
+        <ItemsControl ItemsSource="{Binding Groups}" IsVisible="{Binding HasItems}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AttachmentGroupViewModel">
+              <StackPanel IsVisible="{Binding IsVisible}">
+                <TextBlock Classes="groupHeader"
+                           Margin="2,8,2,4"
+                           IsVisible="{Binding HasHeader}"
+                           Text="{Binding Title}" />
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AttachmentItemViewModel">
+                      <Border Classes="thumbTile"
+                              Width="132"
+                              IsVisible="{Binding IsMatch}"
+                              Classes.fresh="{Binding IsFresh}"
+                              Classes.selected="{Binding IsSelected}"
+                              Focusable="True"
+                              PointerPressed="OnTilePointerPressed"
+                              PointerMoved="OnTilePointerMovedAsync"
+                              PointerReleased="OnTilePointerReleased"
+                              DoubleTapped="OnTileDoubleTapped"
+                              KeyDown="OnTileKeyDown"
+                              ToolTip.Tip="{Binding TooltipText}">
+                        <Border.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Open in viewer" Command="{Binding OpenCommand}" />
+                            <MenuItem Header="Mark up"
+                                      InputGesture="M"
+                                      Command="{Binding MarkUpCommand}"
+                                      IsVisible="{Binding CanMarkUp}"
+                                      ToolTip.Tip="Arrows, boxes, text and blur, drawn onto the picture" />
+                            <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
+                            <Separator />
+                            <MenuItem Header="Open externally"
+                                      Command="{Binding OpenExternallyCommand}"
+                                      IsEnabled="{Binding CanOpenExternally}" />
+                            <MenuItem Header="Reveal in folder" Command="{Binding RevealCommand}" />
+                            <MenuItem Header="Copy file" InputGesture="Ctrl+C" Command="{Binding CopyCommand}" />
+                            <Separator />
+                            <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+                          </ContextMenu>
+                        </Border.ContextMenu>
+
+                        <StackPanel>
+                          <Panel Height="94" Background="{DynamicResource TileMediaBackgroundBrush}">
+                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" StretchDirection="DownOnly" />
+                            <TextBlock Classes="muted"
+                                       IsVisible="{Binding IsFileMissing}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       FontSize="10"
+                                       Text="missing" />
+                            <Border Classes="selectWash" />
+                            <Border Classes="kindBadge">
+                              <TextBlock Text="{Binding KindBadge}" />
+                            </Border>
+                            <!-- The tick: a click here toggles this tile in or out of the selection
+                                 without Ctrl, and without opening anything. -->
+                            <Border Classes="selectCheck"
+                                    PointerPressed="OnTileCheckPressed"
+                                    ToolTip.Tip="Select (Ctrl+click and Shift+click also work)">
+                              <TextBlock Text="&#10003;" />
+                            </Border>
+                            <!-- The pencil: opens the viewer with the arrow in hand. Only on images. -->
+                            <Border Classes="tileAction"
+                                    IsVisible="{Binding CanMarkUp}"
+                                    PointerPressed="OnTileMarkUpPressed"
+                                    ToolTip.Tip="Mark up: arrows, boxes, text and blur (M)">
+                              <TextBlock Text="&#9998;" />
+                            </Border>
+                          </Panel>
+                          <TextBlock Margin="8,6,8,0"
+                                     FontSize="11.5"
+                                     FontWeight="Medium"
+                                     TextTrimming="CharacterEllipsis"
+                                     Text="{Binding DisplayName}" />
+                          <TextBlock Classes="muted"
+                                     Margin="8,1,8,1"
+                                     FontSize="10"
+                                     TextTrimming="CharacterEllipsis"
+                                     Text="{Binding DetailText}" />
+                          <TextBlock Classes="faint"
+                                     Margin="8,0,8,3"
+                                     FontSize="10"
+                                     TextTrimming="CharacterEllipsis"
+                                     Text="{Binding RelativeCreatedText}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+      </Panel>
+    </ScrollViewer>
+
+    <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
+
+      <Button Classes="panelAction"
+              Margin="0,0,4,4"
+              Content="&#9635; Shot"
+              Command="{Binding TakeScreenshotCommand}"
+              IsEnabled="{Binding CanCapture}"
+              ToolTip.Tip="Capture the screen (Ctrl+Shift+1)" />
+
+      <Button Classes="panelAction"
+              Classes.recording="{Binding IsRecording}"
+              Margin="0,0,4,4"
+              Command="{Binding ToggleRecordingCommand}"
+              IsEnabled="{Binding CanCapture}"
+              ToolTip.Tip="Start or stop a screen recording (Ctrl+Shift+2)">
+        <Panel>
+          <TextBlock Text="&#9679; Record" IsVisible="{Binding !IsRecording}" />
+          <TextBlock Text="&#9632; Stop" IsVisible="{Binding IsRecording}" />
+        </Panel>
+      </Button>
+
+      <Button Classes="panelAction"
+              Margin="0,0,4,4"
+              Content="Import"
+              Command="{Binding ImportFilesCommand}"
+              IsEnabled="{Binding CanAttach}"
+              ToolTip.Tip="Import a file: copies it into the note (Ctrl+Shift+I)" />
+
+      <Button Classes="panelAction"
+              Margin="0,0,4,4"
+              Content="Paste"
+              Command="{Binding PasteImageCommand}"
+              IsEnabled="{Binding CanPasteImage}"
+              ToolTip.Tip="Paste an image, or link copied files in place (Ctrl+Shift+V)" />
+
+      <Button Classes="panelAction"
+              Margin="0,0,0,4"
+              Content="Copy all"
+              Command="{Binding CopyAllAttachmentsCommand}"
+              IsEnabled="{Binding HasItems}"
+              ToolTip.Tip="Copy every attachment to the clipboard as files, ready to paste into a folder" />
+
+    </WrapPanel>
+
+  </Grid>
+
+</UserControl>

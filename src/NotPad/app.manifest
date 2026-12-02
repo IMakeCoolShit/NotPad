@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+
+    <assemblyIdentity version="1.0.0.0" name="NotPad.Desktop" />
+
+    <!--
+        Per-monitor-v2 DPI awareness is not cosmetic here, it is a correctness requirement.
+        Without it Windows virtualises the screen metrics for this process, so
+        GetSystemMetrics(SM_CXVIRTUALSCREEN) reports scaled logical pixels and BitBlt copies a
+        stretched, blurry surface. Every screenshot taken on a 150% display would come out looking
+        like the rendering bug the user was trying to report.
+
+        The value list degrades left to right: Windows 10 1703 and later take PerMonitorV2,
+        anything older falls back to PerMonitor and then to System.
+    -->
+    <application xmlns="urn:schemas-microsoft-com:asm.v3">
+        <windowsSettings>
+            <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor, System</dpiAwareness>
+            <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+            <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+        </windowsSettings>
+    </application>
+
+    <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+        <application>
+            <!-- Windows 10 and 11. Older versions are out of scope for this build. -->
+            <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+        </application>
+    </compatibility>
+
+</assembly>

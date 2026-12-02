@@ -1,0 +1,1293 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!--
+    The whole visual identity of the application. There is deliberately no theme switcher and no
+    settings dialog anywhere: the product requirement is a notepad "without all the settings and
+    shit at the top", so the chrome is one dark theme, decided here, and never asked about again.
+
+    The look, in one paragraph: a deep blue-black canvas with the side panel one step lighter and
+    tiles one step lighter again, so depth comes from three flat layers rather than from lines;
+    exactly one accent, an electric blue, spent only on the things that are live - the selected
+    tab, the focused field, a link, a hovered tile, a ticked tile; a red that is reserved for
+    recording and for destruction; and motion only where it reports something happened.
+
+    This is a place to write, not an IDE. The text sits in a wide, calm page with room around it;
+    the formatting bar is a row of quiet pills that light up under the pointer; nothing flashes,
+    nothing is numbered unless asked for.
+  -->
+
+  <Styles.Resources>
+    <ResourceDictionary>
+      <!-- Theme-invariant. -->
+      <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- Night. The original deep blue-black identity. -->
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="ChromeBackgroundBrush" Color="#121317" />
+          <SolidColorBrush x:Key="EditorBackgroundBrush" Color="#121317" />
+          <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#191B20" />
+          <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#80000000" />
+          <SolidColorBrush x:Key="TileBackgroundBrush" Color="#22252C" />
+          <SolidColorBrush x:Key="TileMediaBackgroundBrush" Color="#15171B" />
+          <SolidColorBrush x:Key="ViewerCanvasBrush" Color="#0C0D10" />
+          <SolidColorBrush x:Key="ChromeBorderBrush" Color="#272A32" />
+          <SolidColorBrush x:Key="SplitterBrush" Color="#191B20" />
+          <SolidColorBrush x:Key="ForegroundBrush" Color="#E7E9EE" />
+          <SolidColorBrush x:Key="MutedForegroundBrush" Color="#8A909C" />
+          <SolidColorBrush x:Key="FaintForegroundBrush" Color="#5C6270" />
+          <SolidColorBrush x:Key="LineNumberBrush" Color="#3E434E" />
+          <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#171A20" />
+          <SolidColorBrush x:Key="AccentForegroundBrush" Color="#5EA0FF" />
+          <SolidColorBrush x:Key="TodoGroupBrush" Color="#C586C0" />
+          <!-- Line functions: the glyphs in the column beside the line numbers. -->
+          <SolidColorBrush x:Key="FunctionToDoBrush" Color="#5EA0FF" />
+          <SolidColorBrush x:Key="FunctionInProgressBrush" Color="#E2B93B" />
+          <SolidColorBrush x:Key="FunctionInReviewBrush" Color="#C586C0" />
+          <SolidColorBrush x:Key="FunctionDoneBrush" Color="#4EC27A" />
+          <SolidColorBrush x:Key="FunctionCommentBrush" Color="#8A909C" />
+          <SolidColorBrush x:Key="FunctionNoteBrush" Color="#E88B4A" />
+          <!-- Spelling squiggles under misspelt words, and the find bar's "Invalid pattern" message. -->
+          <SolidColorBrush x:Key="SpellErrorBrush" Color="#F14C4C" />
+          <!-- Version history diff rows: added, removed, and the collapsed "unchanged lines" gap. -->
+          <SolidColorBrush x:Key="DiffAddedBrush" Color="#1A3D2A" />
+          <SolidColorBrush x:Key="DiffRemovedBrush" Color="#45201F" />
+          <SolidColorBrush x:Key="DiffGapBrush" Color="#1E2027" />
+          <SolidColorBrush x:Key="AccentTintBrush" Color="#16243A" />
+          <SolidColorBrush x:Key="AccentTintStrongBrush" Color="#1D3354" />
+          <SolidColorBrush x:Key="AccentGlowBrush" Color="#5EA0FF" Opacity="0.35" />
+          <SolidColorBrush x:Key="TileSelectedBrush" Color="#16243A" />
+          <SolidColorBrush x:Key="RecordingBrush" Color="#FF4D57" />
+          <SolidColorBrush x:Key="SuccessBrush" Color="#3DD68C" />
+          <SolidColorBrush x:Key="EditorForegroundBrush" Color="#E7E9EE" />
+          <SolidColorBrush x:Key="EditorSelectionBrush" Color="#663A6EA5" />
+          <SolidColorBrush x:Key="OnAccentBrush" Color="#0B1220" />
+          <SolidColorBrush x:Key="BannerBackgroundBrush" Color="#2A2410" />
+          <SolidColorBrush x:Key="BannerBorderBrush" Color="#6E5A1C" />
+          <SolidColorBrush x:Key="BannerForegroundBrush" Color="#E9D9A6" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#22252C" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#2C3039" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1B1D23" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#2C3039" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#5EA0FF" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#5EA0FF" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#E7E9EE" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#191B20" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#1E2127" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#15171B" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#272A32" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#3A3F4B" />
+          <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#5EA0FF" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5C6270" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#22252C" />
+          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#2C3039" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#2C3039" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#5EA0FF" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#191B20" />
+          <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#1E2127" />
+          <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#16243A" />
+          <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#1B2C47" />
+          <SolidColorBrush x:Key="ListBoxItemForegroundSelected" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#191B20" />
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#272A32" />
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#22252C" />
+          <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#5EA0FF" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="#8A909C" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="#E7E9EE" />
+          <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#2C3039" />
+          <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#3A3F4B" />
+          <SolidColorBrush x:Key="ToolTipBackground" Color="#191B20" />
+          <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#2C3039" />
+        </ResourceDictionary>
+
+        <!-- Day. A calm off-white page; same electric-blue accent deepened for contrast. -->
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="ChromeBackgroundBrush" Color="#F4F5F7" />
+          <SolidColorBrush x:Key="EditorBackgroundBrush" Color="#FBFBFA" />
+          <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#ECEEF1" />
+          <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#40000000" />
+          <SolidColorBrush x:Key="TileBackgroundBrush" Color="#E2E5EA" />
+          <SolidColorBrush x:Key="TileMediaBackgroundBrush" Color="#E8EAEE" />
+          <SolidColorBrush x:Key="ViewerCanvasBrush" Color="#DDE0E5" />
+          <SolidColorBrush x:Key="ChromeBorderBrush" Color="#D2D6DD" />
+          <SolidColorBrush x:Key="SplitterBrush" Color="#ECEEF1" />
+          <SolidColorBrush x:Key="ForegroundBrush" Color="#1B1D22" />
+          <SolidColorBrush x:Key="MutedForegroundBrush" Color="#5C626D" />
+          <SolidColorBrush x:Key="FaintForegroundBrush" Color="#9AA0AB" />
+          <SolidColorBrush x:Key="LineNumberBrush" Color="#B0B5BE" />
+          <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#EEF1F5" />
+          <SolidColorBrush x:Key="AccentForegroundBrush" Color="#2563EB" />
+          <SolidColorBrush x:Key="TodoGroupBrush" Color="#9333A8" />
+          <!-- Line functions: the glyphs in the column beside the line numbers. -->
+          <SolidColorBrush x:Key="FunctionToDoBrush" Color="#2563EB" />
+          <SolidColorBrush x:Key="FunctionInProgressBrush" Color="#B7791F" />
+          <SolidColorBrush x:Key="FunctionInReviewBrush" Color="#9333A8" />
+          <SolidColorBrush x:Key="FunctionDoneBrush" Color="#2E8B57" />
+          <SolidColorBrush x:Key="FunctionCommentBrush" Color="#5C626D" />
+          <SolidColorBrush x:Key="FunctionNoteBrush" Color="#C2581A" />
+          <!-- Spelling squiggles under misspelt words, and the find bar's "Invalid pattern" message. -->
+          <SolidColorBrush x:Key="SpellErrorBrush" Color="#D32F2F" />
+          <!-- Version history diff rows: added, removed, and the collapsed "unchanged lines" gap. -->
+          <SolidColorBrush x:Key="DiffAddedBrush" Color="#DDF5E4" />
+          <SolidColorBrush x:Key="DiffRemovedBrush" Color="#FBE1E0" />
+          <SolidColorBrush x:Key="DiffGapBrush" Color="#E9EBEF" />
+          <SolidColorBrush x:Key="AccentTintBrush" Color="#E4EDFD" />
+          <SolidColorBrush x:Key="AccentTintStrongBrush" Color="#D3E2FC" />
+          <SolidColorBrush x:Key="AccentGlowBrush" Color="#2563EB" Opacity="0.35" />
+          <SolidColorBrush x:Key="TileSelectedBrush" Color="#E4EDFD" />
+          <SolidColorBrush x:Key="RecordingBrush" Color="#E5484D" />
+          <SolidColorBrush x:Key="SuccessBrush" Color="#1A9E5F" />
+          <SolidColorBrush x:Key="EditorForegroundBrush" Color="#1B1D22" />
+          <SolidColorBrush x:Key="EditorSelectionBrush" Color="#552563EB" />
+          <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="BannerBackgroundBrush" Color="#FBF3D6" />
+          <SolidColorBrush x:Key="BannerBorderBrush" Color="#E4C86A" />
+          <SolidColorBrush x:Key="BannerForegroundBrush" Color="#6B5A20" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#E7EAEF" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#DCE0E7" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#CFD4DC" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#D2D6DD" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#2563EB" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#2563EB" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#1B1D22" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#0B1220" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FBFBFB" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#CDD2DA" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#AEB4BF" />
+          <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#2563EB" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9AA0AB" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#E7EAEF" />
+          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#DCE0E7" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#D2D6DD" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#2563EB" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#ECEEF1" />
+          <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#D3E2FC" />
+          <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#C3D7FA" />
+          <SolidColorBrush x:Key="ListBoxItemForegroundSelected" Color="#0B1220" />
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#D2D6DD" />
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#ECEEF1" />
+          <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#2563EB" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#0B1220" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="#5C626D" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="#1B1D22" />
+          <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#C4C9D2" />
+          <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#AEB4BF" />
+          <SolidColorBrush x:Key="ToolTipBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#D2D6DD" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource ChromeBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    <Setter Property="FontFamily" Value="fonts:Inter#Inter, Segoe UI, sans-serif" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <Style Selector="ToolTip">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <!-- A slim menu bar. The default Fluent metrics give it the height of a toolbar. -->
+  <Style Selector="Menu">
+    <Setter Property="Background" Value="{DynamicResource ChromeBackgroundBrush}" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="MinHeight" Value="30" />
+  </Style>
+
+  <Style Selector="Menu > MenuItem">
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Menu > MenuItem:pointerover, Menu > MenuItem:open">
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <!-- Panel headers: the small all-caps labels above the notes list and the attachments grid. -->
+  <Style Selector="TextBlock.panelHeader">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.4" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <!-- The find bar's "Invalid pattern" / "Pattern too slow" message. Declared after .muted so it wins. -->
+  <Style Selector="TextBlock.findError">
+    <Setter Property="Foreground" Value="{DynamicResource SpellErrorBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.faint">
+    <Setter Property="Foreground" Value="{DynamicResource FaintForegroundBrush}" />
+  </Style>
+
+  <!-- A small rounded count, next to a header or on a note row. -->
+  <Style Selector="Border.countPill">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.countPill > TextBlock">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <!-- Version history diff rows. -->
+  <Style Selector="ListBox.diffList > ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <Style Selector="Grid.diffAdded">
+    <Setter Property="Background" Value="{DynamicResource DiffAddedBrush}" />
+  </Style>
+
+  <Style Selector="Grid.diffRemoved">
+    <Setter Property="Background" Value="{DynamicResource DiffRemovedBrush}" />
+  </Style>
+
+  <Style Selector="Grid.diffGap">
+    <Setter Property="Background" Value="{DynamicResource DiffGapBrush}" />
+  </Style>
+
+  <Style Selector="Grid.diffGap TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource FaintForegroundBrush}" />
+    <Setter Property="FontStyle" Value="Italic" />
+  </Style>
+
+  <!-- The hour / day / kind captions between runs of tiles. -->
+  <Style Selector="TextBlock.groupHeader">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+
+  <!--
+    The formatting bar above the editor: groups of quiet pills. A group is one rounded surface;
+    the buttons inside are flat until the pointer reaches them, so the bar reads as a few shapes
+    rather than thirty labels.
+  -->
+  <Style Selector="Border.editorToolbar">
+    <Setter Property="Background" Value="{DynamicResource ChromeBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+
+  <Style Selector="Border.toolbarGroup">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="Margin" Value="0,0,8,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Focusable is off on purpose: a click on a formatting button must not take the keyboard
+       away from the text, or the very selection the button is meant to format stops being the
+       active one and the next keystroke goes nowhere. -->
+  <Style Selector="Button.toolbar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="30" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.1" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.toolbar.glyph">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="30" />
+  </Style>
+
+  <Style Selector="Button.toolbar:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="Button.toolbar:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Foreground" Value="#0B1220" />
+  </Style>
+
+  <!-- The Find / Replace / Go to pills at the right end of the bar. -->
+  <Style Selector="Button.toolbar.text">
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="Padding" Value="10,0" />
+  </Style>
+
+  <!-- A tool that is in hand stays lit until it is put down. -->
+  <Style Selector="Button.toolbar.tool.active /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Foreground" Value="#0B1220" />
+  </Style>
+
+  <Style Selector="Button.swatch">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.swatch:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+  </Style>
+
+  <Style Selector="Border.swatchDot">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="BorderBrush" Value="#60000000" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.1" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button.swatch.active Border.swatchDot">
+    <Setter Property="BorderBrush" Value="#FFFFFF" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="RenderTransform" Value="scale(1.25)" />
+  </Style>
+
+  <Style Selector="Border.toolbarDivider">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Margin" Value="4,6" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+
+  <!-- The status bar and its cells. -->
+  <Style Selector="Border.statusBar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="14,4" />
+  </Style>
+
+  <Style Selector="Border.statusBar TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.statusBar TextBlock.statusDot">
+    <Setter Property="Foreground" Value="{DynamicResource FaintForegroundBrush}" />
+  </Style>
+
+  <!--
+    Tab headers. The strip is a TabStrip, not a TabControl, so the selector is TabStripItem — a
+    TabItem selector compiles fine and then silently matches nothing, leaving the Fluent default's
+    twenty-pixel headings on what is supposed to be compact chrome.
+  -->
+  <Style Selector="TabStrip">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="Padding" Value="8,4,0,0" />
+  </Style>
+
+  <Style Selector="TabStripItem">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="14,4" />
+    <Setter Property="Margin" Value="0,0,2,0" />
+    <Setter Property="CornerRadius" Value="8,8,0,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <!-- The top edge is always reserved so the accent on the selected tab shifts nothing. -->
+    <Setter Property="BorderThickness" Value="0,2,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <Style Selector="TabStripItem:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+  </Style>
+
+  <Style Selector="TabStripItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Button.tabClose">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="Margin" Value="8,0,0,0" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.tabClose:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource RecordingBrush}" />
+  </Style>
+
+  <!-- The new-tab (+) button at the end of the tab strip. -->
+  <Style Selector="Button.tabNew">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Margin" Value="4,2,0,0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.tabNew:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <!-- Back/Forward at the left of the tab bar: the new-tab look, faded while there is nowhere to go. -->
+  <Style Selector="Button.tabNav">
+    <Setter Property="Margin" Value="2,2,0,0" />
+  </Style>
+
+  <Style Selector="Button.tabNav:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+
+  <!-- Destructive confirmation buttons. Only ever the confirm side of a delete. -->
+  <Style Selector="Button.destructive">
+    <Setter Property="Background" Value="{DynamicResource RecordingBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource RecordingBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
+  <Style Selector="Button.destructive:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#E0424B" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
+  <!-- Compact action buttons in the side panel. -->
+  <Style Selector="Button.panelAction">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="MinWidth" Value="64" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.12" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- The one filled button per panel: New note, and Record while recording. -->
+  <Style Selector="Button.panelAction.primary">
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentTintStrongBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Button.panelAction.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Foreground" Value="#0B1220" />
+  </Style>
+
+  <Style Selector="Button.panelAction.recording">
+    <Setter Property="Background" Value="#3A1A1E" />
+    <Setter Property="BorderBrush" Value="{DynamicResource RecordingBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource RecordingBrush}" />
+  </Style>
+
+  <!--
+    Attachment thumbnail tiles: cards that lift on hover. The border is two pixels wide at all
+    times so that selecting a tile changes its colour and nothing else; a one-to-two switch used to
+    nudge every neighbour by a pixel.
+  -->
+  <Style Selector="Border.thumbTile">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="Margin" Value="0,0,8,8" />
+    <Setter Property="Padding" Value="0,0,0,4" />
+    <Setter Property="BoxShadow" Value="0 1 2 0 #40000000" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
+        <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.15" />
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.thumbTile:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentGlowBrush}" />
+    <Setter Property="BoxShadow" Value="0 8 20 0 #80000000" />
+    <Setter Property="RenderTransform" Value="translateY(-2px)" />
+  </Style>
+
+  <Style Selector="Border.thumbTile:focus">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentGlowBrush}" />
+  </Style>
+
+  <Style Selector="Border.thumbTile.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+  </Style>
+
+  <Style Selector="Border.thumbTile.selected:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <!-- A blue wash over the picture of a selected tile, so the selection reads from across the room. -->
+  <Style Selector="Border.thumbTile Border.selectWash">
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.thumbTile.selected Border.selectWash">
+    <Setter Property="Opacity" Value="0.18" />
+  </Style>
+
+  <!--
+    The tick in the top-left corner of a tile. Hidden until the tile is hovered, so a quiet grid
+    stays quiet; a ring while hovered, so it is plainly a thing to click; filled blue with a tick
+    while selected, so a selection is obvious without holding Ctrl to remember what you did.
+  -->
+  <Style Selector="Border.thumbTile Border.selectCheck">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="Margin" Value="7" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Background" Value="#CC0F1116" />
+    <Setter Property="BorderBrush" Value="#B0E7E9EE" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+        <BrushTransition Property="Background" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.thumbTile Border.selectCheck > TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+
+  <Style Selector="Border.thumbTile:pointerover Border.selectCheck">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.thumbTile Border.selectCheck:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.thumbTile.selected Border.selectCheck">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.thumbTile.selected Border.selectCheck > TextBlock">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- The pencil in a tile's bottom-right corner: hidden until hovered, like the tick. -->
+  <Style Selector="Border.thumbTile Border.tileAction">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Margin" Value="7" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="Background" Value="#CC0F1116" />
+    <Setter Property="BorderBrush" Value="#B0E7E9EE" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+        <BrushTransition Property="Background" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.thumbTile Border.tileAction > TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.thumbTile:pointerover Border.tileAction">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.thumbTile Border.tileAction:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <!-- The "N selected" strip with its batch verbs, shown only for a multi-selection. -->
+  <Style Selector="Border.selectionBar">
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+
+  <Style Selector="Border.selectionBar TextBlock">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.selectionBar Button.panelAction">
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+
+  <Style Selector="Border.thumbTile.fresh">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="BoxShadow" Value="0 0 18 0 #805EA0FF" />
+  </Style>
+
+  <Style Selector="Border.kindBadge">
+    <Setter Property="Background" Value="#CC0F1116" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="Margin" Value="7" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+
+  <Style Selector="Border.kindBadge > TextBlock">
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <!--
+    The REC indicator. The pulse is a looping opacity animation rather than a DispatcherTimer,
+    so it costs the render thread and not the UI thread — which is already polling the recorder's
+    counters four times a second while this is on screen.
+  -->
+  <Style Selector="Ellipse.recPulse">
+    <Setter Property="Width" Value="9" />
+    <Setter Property="Height" Value="9" />
+    <Setter Property="Fill" Value="{DynamicResource RecordingBrush}" />
+    <Style.Animations>
+      <Animation Duration="0:0:1.2" IterationCount="INFINITE">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="1.0" />
+        </KeyFrame>
+        <KeyFrame Cue="50%">
+          <Setter Property="Opacity" Value="0.25" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1.0" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <Style Selector="TextBlock.recText">
+    <Setter Property="Foreground" Value="{DynamicResource RecordingBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- The notes list in the side panel. -->
+  <Style Selector="ListBox.noteList">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="ListBox.noteList ListBoxItem">
+    <Setter Property="Padding" Value="9,7" />
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <!-- A note row: a strong title over a quiet "when it changed" line. -->
+  <Style Selector="TextBlock.noteTitle">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.noteMeta">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <!-- The empty-editor welcome. -->
+  <Style Selector="TextBlock.wordmark">
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.5" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.keycap">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="MinWidth" Value="88" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+  </Style>
+
+  <Style Selector="Border.keycap > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <!-- A fresh note's drop zone: a quiet dashed frame that is plainly a target. -->
+  <Style Selector="Border.dropZone">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FaintForegroundBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.dropZone:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.dropZoneGlyph">
+    <Setter Property="FontSize" Value="40" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.dropZoneTitle">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <!-- The "loading a large file" pill, top right of the text. -->
+  <Style Selector="Border.streamingBanner">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,5" />
+  </Style>
+
+  <!-- The gutter number in the large-file view. -->
+  <Style Selector="TextBlock.lineNumber">
+    <Setter Property="Foreground" Value="{DynamicResource LineNumberBrush}" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="MinWidth" Value="72" />
+    <Setter Property="Padding" Value="10,0,8,0" />
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+  </Style>
+
+  <!-- The viewer's transport row. -->
+  <Style Selector="Border.transportBar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
+
+  <Style Selector="Button.transport">
+    <Setter Property="MinWidth" Value="36" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- A one-line banner: the XWayland warning and the capture-unsupported explanation. -->
+  <Style Selector="Border.banner">
+    <Setter Property="Background" Value="#2A2410" />
+    <Setter Property="BorderBrush" Value="#6E5A1C" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+
+  <Style Selector="Border.banner TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Foreground" Value="#E9D9A6" />
+  </Style>
+
+  <!-- The side panel's search and filter boxes. -->
+  <Style Selector="TextBox">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+
+  <Style Selector="ComboBox">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+
+  <!-- The side panel handle: a slim strip with a chevron in the middle. -->
+  <Style Selector="Border.panelHandle">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="Button.panelHandleButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="64" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+
+  <Style Selector="Button.panelHandleButton:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <!-- Quick note cards in the right-hand panel. -->
+  <Style Selector="Border.quickNote">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8,8,6,8" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.quickNote:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentGlowBrush}" />
+  </Style>
+
+  <Style Selector="Border.quickNote.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.quickNoteText">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    <Setter Property="MaxLines" Value="6" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <Style Selector="Border.quickNote Border.quickNoteCheck">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Margin" Value="0,1,8,0" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FaintForegroundBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Border.quickNote Border.quickNoteCheck > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+
+  <Style Selector="Border.quickNote.selected Border.quickNoteCheck">
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.quickNote.selected Border.quickNoteCheck > TextBlock">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.quickNote Border.quickNoteAction">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.quickNote Border.quickNoteAction > TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.quickNote:pointerover Border.quickNoteAction">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.quickNote Border.quickNoteAction:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+  </Style>
+
+  <!-- The floating quick-note box. -->
+  <Style Selector="Border.quickCapture">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14,10,14,12" />
+    <Setter Property="BoxShadow" Value="0 12 32 0 #A0000000" />
+  </Style>
+
+  <!-- The Ctrl+P switcher: a dimmed backdrop and a card near the top, like quick capture's. -->
+  <Style Selector="Border.switcherBackdrop">
+    <Setter Property="Background" Value="{DynamicResource OverlayBackdropBrush}" />
+  </Style>
+
+  <Style Selector="Border.switcher">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="8" />
+    <Setter Property="MaxWidth" Value="560" />
+    <Setter Property="MaxHeight" Value="440" />
+    <Setter Property="Margin" Value="16,70,16,0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="BoxShadow" Value="0 8 28 0 #60000000" />
+  </Style>
+
+  <!-- The right column's tabs: compact headers in the panel-header voice. -->
+  <Style Selector="TabControl.rightPanel">
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="TabControl.rightPanel TabItem">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="10,4" />
+  </Style>
+
+  <Style Selector="TextBox.quickCaptureInput">
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="MinHeight" Value="96" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
+
+  <Style Selector="Border.quickCaptureTile">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="4,4,8,4" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Border.quickCaptureTile:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+  </Style>
+
+  <!-- The box's header is its drag handle: it has no title bar. -->
+  <Style Selector="Border.quickCaptureHeader">
+    <Setter Property="Cursor" Value="SizeAll" />
+  </Style>
+
+  <!-- The box's target: reads as a label in the accent colour, clicks (or Ctrl+T) to open the note picker. -->
+  <Style Selector="Button.quickCaptureTarget">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.quickCaptureTarget:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Button.quickCaptureClose">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.quickCaptureClose:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.quickCaptureStatus">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <!-- A flat text link: the box's Undo, and a card's more / less. -->
+  <Style Selector="Button.quickCaptureLink">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.quickCaptureLink:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.resizeGrip">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="Cursor" Value="BottomRightCorner" />
+  </Style>
+
+  <!-- The note picker: search box and results, shown inline. -->
+  <Style Selector="Border.notePicker">
+    <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="6" />
+  </Style>
+
+  <Style Selector="Border.notePicker ListBox">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Margin" Value="0,6,0,0" />
+  </Style>
+
+  <Style Selector="Border.notePicker ListBoxItem">
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+
+  <!-- The quick notes panel: filter, count, undo bar, and the card states. -->
+  <Style Selector="TextBox.quickNotesFilter">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="TextBlock.quickNotesCount">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.quickNotesUndoBar">
+    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentGlowBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="10,4,4,4" />
+  </Style>
+
+  <Style Selector="Border.quickNotesUndoBar TextBlock">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <Style Selector="TextBox.quickNoteEdit">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="6,4" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+  </Style>
+
+  <!-- Declared after .quickNote's hover and selection, so a pinned card keeps its border except when selected. -->
+  <Style Selector="Border.quickNoteCard.pinned:not(.selected)">
+    <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrush}" />
+  </Style>
+
+  <!-- The keyboard focus ring, distinct from the accent of a selected card. -->
+  <Style Selector="Border.quickNoteCard:focus">
+    <Setter Property="BorderBrush" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.quickNoteCard:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource ForegroundBrush}" />
+  </Style>
+
+  <!-- A status line that reports a limitation (the quick-note shortcut). Declared after .muted so it wins. -->
+  <Style Selector="TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+  </Style>
+
+  <!-- Todos and Links panels: an item's text (or a note title) is a link into the note. -->
+  <Style Selector="Button.todoLink">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.todoLink:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="Button.todoLink:pointerover TextBlock">
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+
+  <!-- Todos panel: the state button before a todo's text; its flyout changes the line's function. -->
+  <Style Selector="Button.todoState">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.todoState:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.todoGroupTitle">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TodoGroupBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.todoDone">
+    <Setter Property="TextDecorations" Value="Strikethrough" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+  </Style>
+
+  <!-- The splitter: invisible until you reach for it. -->
+  <Style Selector="GridSplitter">
+    <Setter Property="Background" Value="{DynamicResource SplitterBrush}" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="GridSplitter:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+  </Style>
+
+</Styles>

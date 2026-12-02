@@ -1,0 +1,579 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="using:NotPad.Converters"
+        xmlns:vm="using:NotPad.ViewModels"
+        xmlns:views="using:NotPad.Views"
+        xmlns:controls="using:NotPad.Views.Controls"
+        x:Class="NotPad.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        x:CompileBindings="True"
+        Title="NotPad"
+        Width="1180"
+        Height="760"
+        MinWidth="520"
+        MinHeight="360"
+        Background="{DynamicResource ChromeBackgroundBrush}"
+        Topmost="{Binding IsWindowTopmost}"
+        WindowStartupLocation="CenterScreen">
+
+  <Window.Resources>
+    <conv:EnumEqualsConverter x:Key="EnumEquals" />
+    <conv:PixelGridLengthConverter x:Key="PixelGridLength" />
+  </Window.Resources>
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+N" Command="{Binding NewNoteCommand}" />
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenFileCommand}" />
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+    <KeyBinding Gesture="Ctrl+W" Command="{Binding CloseTabCommand}" />
+    <KeyBinding Gesture="Ctrl+P" Command="{Binding ShowQuickSwitcherCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+D" Command="{Binding OpenDailyNoteCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+L" Command="{Binding ShowTodosCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+T" Command="{Binding ReopenClosedTabCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+W" Command="{Binding ToggleWordWrapCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+E" Command="{Binding ToggleFunctionColumnCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+H" Command="{Binding ShowHistoryCommand}" />
+    <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="Ctrl+Add" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Gesture="Ctrl+Subtract" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Gesture="Ctrl+D0" Command="{Binding ResetZoomCommand}" />
+    <KeyBinding Gesture="F9" Command="{Binding ToggleSidePanelCommand}" />
+    <KeyBinding Gesture="Ctrl+G" Command="{Binding GoToLineCommand}" />
+    <KeyBinding Gesture="F10" Command="{Binding ToggleQuickNotesCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+D3" Command="{Binding ToggleQuickCaptureCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+D1" Command="{Binding Attachments.TakeScreenshotCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+D2" Command="{Binding Attachments.ToggleRecordingCommand}" />
+    <!-- Ctrl+Shift+I, not Ctrl+Shift+O: Teams claims the latter as a global camera-toggle hotkey
+         and swallows it before any application sees it. -->
+    <KeyBinding Gesture="Ctrl+Shift+I" Command="{Binding Attachments.ImportFilesCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+V" Command="{Binding Attachments.PasteImageCommand}" />
+  </Window.KeyBindings>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- File, Edit, View, Capture. That is the whole menu bar, on purpose. -->
+    <Menu Grid.Row="0">
+
+      <MenuItem Header="_File">
+        <MenuItem Header="New Note" InputGesture="Ctrl+N" Command="{Binding NewNoteCommand}" />
+        <MenuItem Header="Open File..." InputGesture="Ctrl+O" Command="{Binding OpenFileCommand}" />
+        <MenuItem Header="Save" InputGesture="Ctrl+S" Command="{Binding SaveCommand}" IsEnabled="{Binding HasSelectedTab}" />
+        <MenuItem Header="Save As..." InputGesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" IsEnabled="{Binding HasSelectedTab}" />
+        <Separator />
+        <MenuItem Header="Close Tab" InputGesture="Ctrl+W" Command="{Binding CloseTabCommand}" IsEnabled="{Binding HasSelectedTab}" />
+        <MenuItem Header="Reopen Closed Tab" InputGesture="Ctrl+Shift+T" Command="{Binding ReopenClosedTabCommand}" />
+        <MenuItem Header="Version History..." InputGesture="Ctrl+Shift+H" IsEnabled="{Binding CanShowHistory}" Command="{Binding ShowHistoryCommand}" />
+        <MenuItem Header="Go to Note..." InputGesture="Ctrl+P" Command="{Binding ShowQuickSwitcherCommand}" />
+        <MenuItem Header="Next Tab" InputGesture="Ctrl+Tab" Command="{Binding SelectNextTabCommand}" />
+        <MenuItem Header="Previous Tab" InputGesture="Ctrl+Shift+Tab" Command="{Binding SelectPreviousTabCommand}" />
+        <Separator />
+        <MenuItem Header="Today's Note" InputGesture="Ctrl+Shift+D" Command="{Binding OpenDailyNoteCommand}" />
+        <MenuItem Header="Open Inbox" Command="{Binding OpenInboxCommand}" />
+        <!-- Templates are notes titled "Template: <name>"; both lists follow them as they are made and renamed. -->
+        <MenuItem Header="New Note from Template" ItemsSource="{Binding NewFromTemplateChoices}" IsEnabled="{Binding HasTemplates}">
+          <MenuItem.ItemContainerTheme>
+            <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuChoiceViewModel">
+              <Setter Property="Header" Value="{Binding Label}" />
+              <Setter Property="Command" Value="{Binding Command}" />
+              <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+            </ControlTheme>
+          </MenuItem.ItemContainerTheme>
+        </MenuItem>
+        <MenuItem Header="New Template" Command="{Binding CreateTemplateCommand}" />
+        <Separator />
+        <MenuItem Header="{Binding DataFolderText}" IsEnabled="False" />
+        <MenuItem Header="Open Data Folder" Command="{Binding OpenDataFolderCommand}" />
+        <MenuItem Header="Move Data Folder..." Command="{Binding MoveDataFolderCommand}" />
+        <Separator />
+        <MenuItem Header="Settings..." Command="{Binding OpenSettingsCommand}" />
+        <Separator />
+        <!-- No Alt+F4 label: with "keep running in the tray" on, Alt+F4 is a window close, which hides rather than exits. -->
+        <MenuItem Header="Exit" Command="{Binding ExitCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_Edit" SubmenuOpened="OnEditMenuOpened">
+        <MenuItem Header="Undo" InputGesture="Ctrl+Z" Command="{Binding RunEditorActionCommand}" CommandParameter="Undo" />
+        <MenuItem Header="Redo" InputGesture="Ctrl+Y" Command="{Binding RunEditorActionCommand}" CommandParameter="Redo" />
+        <Separator />
+        <MenuItem Header="Cut" InputGesture="Ctrl+X" Command="{Binding RunEditorActionCommand}" CommandParameter="Cut" />
+        <MenuItem Header="Copy" InputGesture="Ctrl+C" Command="{Binding RunEditorActionCommand}" CommandParameter="Copy" />
+        <!-- No shortcut: Ctrl+Alt+C is AltGr+C on European layouts. -->
+        <MenuItem x:Name="CopyWithFunctionsMenuItem" Header="Copy with Functions" Command="{Binding RunEditorActionCommand}" CommandParameter="CopyWithFunctions" />
+        <MenuItem Header="Paste" InputGesture="Ctrl+V" Command="{Binding RunEditorActionCommand}" CommandParameter="Paste" />
+        <Separator />
+        <MenuItem Header="Find" InputGesture="Ctrl+F" Command="{Binding RunEditorActionCommand}" CommandParameter="Find" />
+        <MenuItem Header="Replace" InputGesture="Ctrl+H" Command="{Binding RunEditorActionCommand}" CommandParameter="Replace" />
+        <MenuItem Header="Select All" InputGesture="Ctrl+A" Command="{Binding RunEditorActionCommand}" CommandParameter="SelectAll" />
+        <MenuItem Header="Go to Line..." InputGesture="Ctrl+G" Command="{Binding GoToLineCommand}" />
+        <Separator />
+        <MenuItem Header="Indentation">
+          <MenuItem Header="Indent" InputGesture="Tab" Command="{Binding RunEditorActionCommand}" CommandParameter="IndentLines" />
+          <MenuItem Header="Outdent" InputGesture="Shift+Tab" Command="{Binding RunEditorActionCommand}" CommandParameter="OutdentLines" />
+          <Separator />
+          <MenuItem Command="{Binding RunEditorActionCommand}" CommandParameter="ToggleComment">
+            <MenuItem.Header>
+              <Grid ColumnDefinitions="*,Auto" MinWidth="220">
+                <TextBlock Grid.Column="0" Text="Toggle Comment" />
+                <TextBlock Grid.Column="1" Classes="muted" Margin="24,0,0,0" Text="Ctrl+/" />
+              </Grid>
+            </MenuItem.Header>
+          </MenuItem>
+        </MenuItem>
+        <MenuItem Header="Lines">
+          <MenuItem Header="Move Up" InputGesture="Alt+Up" Command="{Binding RunEditorActionCommand}" CommandParameter="MoveLinesUp" />
+          <MenuItem Header="Move Down" InputGesture="Alt+Down" Command="{Binding RunEditorActionCommand}" CommandParameter="MoveLinesDown" />
+          <MenuItem Header="Duplicate" InputGesture="Ctrl+D" Command="{Binding RunEditorActionCommand}" CommandParameter="DuplicateLines" />
+          <MenuItem Header="Delete" InputGesture="Ctrl+Shift+K" Command="{Binding RunEditorActionCommand}" CommandParameter="DeleteLines" />
+          <MenuItem Header="Join" InputGesture="Ctrl+J" Command="{Binding RunEditorActionCommand}" CommandParameter="JoinLines" />
+          <MenuItem x:Name="ToggleTodoMenuItem" Header="Toggle Todo" InputGesture="Ctrl+Enter" Command="{Binding RunEditorActionCommand}" CommandParameter="ToggleTodo" />
+          <MenuItem Header="Sort" Command="{Binding RunEditorActionCommand}" CommandParameter="SortLines" />
+          <MenuItem Header="Remove Duplicates" Command="{Binding RunEditorActionCommand}" CommandParameter="RemoveDuplicateLines" />
+          <Separator />
+          <MenuItem Header="UPPERCASE" InputGesture="Ctrl+Shift+U" Command="{Binding RunEditorActionCommand}" CommandParameter="Uppercase" />
+          <MenuItem Header="lowercase" InputGesture="Ctrl+U" Command="{Binding RunEditorActionCommand}" CommandParameter="Lowercase" />
+          <MenuItem Header="Title Case" Command="{Binding RunEditorActionCommand}" CommandParameter="TitleCase" />
+          <Separator />
+          <MenuItem Header="Trim Trailing Whitespace" Command="{Binding RunEditorActionCommand}" CommandParameter="TrimTrailingWhitespace" />
+        </MenuItem>
+        <MenuItem Header="Folding">
+          <MenuItem Command="{Binding RunEditorActionCommand}" CommandParameter="CollapseSelection">
+            <MenuItem.Header>
+              <Grid ColumnDefinitions="*,Auto" MinWidth="220">
+                <TextBlock Grid.Column="0" Text="Collapse Selection" />
+                <TextBlock Grid.Column="1" Classes="muted" Margin="24,0,0,0" Text="Ctrl+Shift+[" />
+              </Grid>
+            </MenuItem.Header>
+          </MenuItem>
+          <MenuItem Command="{Binding RunEditorActionCommand}" CommandParameter="ExpandAtCaret">
+            <MenuItem.Header>
+              <Grid ColumnDefinitions="*,Auto" MinWidth="220">
+                <TextBlock Grid.Column="0" Text="Expand at Caret" />
+                <TextBlock Grid.Column="1" Classes="muted" Margin="24,0,0,0" Text="Ctrl+Shift+]" />
+              </Grid>
+            </MenuItem.Header>
+          </MenuItem>
+          <Separator />
+          <MenuItem Header="Unfold All" Command="{Binding RunEditorActionCommand}" CommandParameter="UnfoldAll" />
+        </MenuItem>
+        <Separator />
+        <MenuItem x:Name="ConvertTypedCheckboxesMenuItem" Header="Convert Typed Checkboxes to Functions" Command="{Binding RunEditorActionCommand}" CommandParameter="ConvertTypedCheckboxes" />
+        <MenuItem Header="Insert Date and Time" InputGesture="F5" Command="{Binding RunEditorActionCommand}" CommandParameter="InsertDateTime" />
+        <MenuItem Header="Insert Template" ItemsSource="{Binding InsertTemplateChoices}" IsEnabled="{Binding HasTemplates}">
+          <MenuItem.ItemContainerTheme>
+            <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuChoiceViewModel">
+              <Setter Property="Header" Value="{Binding Label}" />
+              <Setter Property="Command" Value="{Binding Command}" />
+              <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+            </ControlTheme>
+          </MenuItem.ItemContainerTheme>
+        </MenuItem>
+      </MenuItem>
+
+      <MenuItem Header="_View">
+        <MenuItem Header="Word Wrap"
+                  InputGesture="Ctrl+Shift+W"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding SelectedTab.WordWrap, Mode=OneWay}"
+                  Command="{Binding ToggleWordWrapCommand}"
+                  IsEnabled="{Binding HasSelectedTab}" />
+        <MenuItem Header="Check Spelling"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding SelectedTab.SpellCheck, Mode=OneWay, FallbackValue=False}"
+                  IsEnabled="{Binding CanToggleSpellCheck}"
+                  Command="{Binding ToggleSpellCheckCommand}" />
+        <MenuItem Header="Always on Top"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding AlwaysOnTop, Mode=OneWay}"
+                  Command="{Binding ToggleAlwaysOnTopCommand}" />
+        <MenuItem Header="Line Numbers"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding ShowLineNumbers, Mode=OneWay}"
+                  Command="{Binding ToggleLineNumbersCommand}" />
+        <MenuItem Header="Function Column"
+                  InputGesture="Ctrl+Shift+E"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding ShowFunctionColumn, Mode=OneWay}"
+                  Command="{Binding ToggleFunctionColumnCommand}" />
+        <MenuItem Header="Right Panel"
+                  InputGesture="F10"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding IsQuickNotesVisible, Mode=OneWay}"
+                  Command="{Binding ToggleQuickNotesCommand}" />
+        <MenuItem Header="Todos" InputGesture="Ctrl+Shift+L" Command="{Binding ShowTodosCommand}" />
+        <Separator />
+        <!-- KeyGesture.Parse reads a bare digit as an enum ordinal, so "Ctrl+0" rendered as a lone
+             "Ctrl" and "Ctrl+Shift+1" as "Ctrl+Shift+Cancel". The key names parse correctly; the
+             three that read worst as key names carry their shortcut in the header instead. The
+             KeyBindings above are untouched — they were always right. -->
+        <MenuItem Header="Zoom In" InputGesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+        <MenuItem Header="Zoom Out" InputGesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+        <MenuItem Command="{Binding ResetZoomCommand}">
+          <MenuItem.Header>
+            <Grid ColumnDefinitions="*,Auto" MinWidth="220">
+              <TextBlock Grid.Column="0" Text="Reset Zoom" />
+              <TextBlock Grid.Column="1" Classes="muted" Margin="24,0,0,0" Text="Ctrl+0" />
+            </Grid>
+          </MenuItem.Header>
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="Side Panel"
+                  InputGesture="F9"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding IsSidePanelVisible, Mode=OneWay}"
+                  Command="{Binding ToggleSidePanelCommand}" />
+        <Separator />
+        <MenuItem Header="Language" ItemsSource="{Binding Languages}" IsEnabled="{Binding HasSelectedTab}">
+          <MenuItem.ItemContainerTheme>
+            <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuChoiceViewModel">
+              <Setter Property="Header" Value="{Binding Label}" />
+              <Setter Property="Command" Value="{Binding Command}" />
+              <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+            </ControlTheme>
+          </MenuItem.ItemContainerTheme>
+        </MenuItem>
+      </MenuItem>
+
+      <MenuItem Header="_Settings" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Background colour, microphone, screen and more" />
+
+      <MenuItem Header="_Capture">
+        <MenuItem Command="{Binding Attachments.TakeScreenshotCommand}"
+                  IsEnabled="{Binding CaptureOptions.IsSupported}"
+                  ToolTip.Tip="{Binding CaptureOptions.UnsupportedReason}">
+          <MenuItem.Header>
+            <Grid ColumnDefinitions="*,Auto" MinWidth="220">
+              <TextBlock Grid.Column="0" Text="Screenshot" />
+              <TextBlock Grid.Column="1" Classes="muted" Margin="24,0,0,0" Text="Ctrl+Shift+1" />
+            </Grid>
+          </MenuItem.Header>
+        </MenuItem>
+        <MenuItem Command="{Binding Attachments.ToggleRecordingCommand}"
+                  IsEnabled="{Binding CaptureOptions.IsSupported}"
+                  ToolTip.Tip="{Binding CaptureOptions.UnsupportedReason}">
+          <MenuItem.Header>
+            <Grid ColumnDefinitions="*,Auto" MinWidth="220">
+              <TextBlock Grid.Column="0" Text="Start/Stop Recording" />
+              <TextBlock Grid.Column="1" Classes="muted" Margin="24,0,0,0" Text="Ctrl+Shift+2" />
+            </Grid>
+          </MenuItem.Header>
+        </MenuItem>
+        <MenuItem Command="{Binding ShowQuickCaptureCommand}"
+                  ToolTip.Tip="A small floating box for jotting a line from anywhere. Enter adds it to the end of your Inbox note; Ctrl+T in the box aims it at the current note instead, where it waits in the Quick Notes panel.">
+          <MenuItem.Header>
+            <Grid ColumnDefinitions="*,Auto" MinWidth="220">
+              <TextBlock Grid.Column="0" Text="Quick Note" />
+              <TextBlock Grid.Column="1" Classes="muted" Margin="24,0,0,0" Text="Ctrl+Shift+3" />
+            </Grid>
+          </MenuItem.Header>
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="Import File..." InputGesture="Ctrl+Shift+I" Command="{Binding Attachments.ImportFilesCommand}" />
+        <MenuItem Header="Paste Image"
+                  InputGesture="Ctrl+Shift+V"
+                  Command="{Binding Attachments.PasteImageCommand}"
+                  IsEnabled="{Binding Attachments.CanPasteImage}" />
+        <Separator />
+
+        <MenuItem Header="Display" ItemsSource="{Binding CaptureOptions.Displays}">
+          <MenuItem.ItemContainerTheme>
+            <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuChoiceViewModel">
+              <Setter Property="Header" Value="{Binding Label}" />
+              <Setter Property="Command" Value="{Binding Command}" />
+              <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+              <Setter Property="ToggleType" Value="Radio" />
+              <Setter Property="IsChecked" Value="{Binding IsChecked, Mode=OneWay}" />
+            </ControlTheme>
+          </MenuItem.ItemContainerTheme>
+        </MenuItem>
+
+        <MenuItem Header="Delay">
+          <MenuItem Header="None"
+                    ToggleType="Radio"
+                    Command="{Binding CaptureOptions.SetDelayCommand}"
+                    CommandParameter="0"
+                    IsChecked="{Binding CaptureOptions.DelaySeconds, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=0}" />
+          <MenuItem Header="3 seconds"
+                    ToggleType="Radio"
+                    Command="{Binding CaptureOptions.SetDelayCommand}"
+                    CommandParameter="3"
+                    IsChecked="{Binding CaptureOptions.DelaySeconds, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=3}" />
+          <MenuItem Header="5 seconds"
+                    ToggleType="Radio"
+                    Command="{Binding CaptureOptions.SetDelayCommand}"
+                    CommandParameter="5"
+                    IsChecked="{Binding CaptureOptions.DelaySeconds, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=5}" />
+        </MenuItem>
+
+        <MenuItem Header="Frame rate">
+          <MenuItem Header="30 fps"
+                    ToggleType="Radio"
+                    Command="{Binding CaptureOptions.SetFrameRateCommand}"
+                    CommandParameter="30"
+                    IsChecked="{Binding CaptureOptions.FramesPerSecond, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=30}" />
+          <MenuItem Header="45 fps"
+                    ToggleType="Radio"
+                    Command="{Binding CaptureOptions.SetFrameRateCommand}"
+                    CommandParameter="45"
+                    IsChecked="{Binding CaptureOptions.FramesPerSecond, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=45}" />
+          <MenuItem Header="60 fps"
+                    ToggleType="Radio"
+                    Command="{Binding CaptureOptions.SetFrameRateCommand}"
+                    CommandParameter="60"
+                    IsChecked="{Binding CaptureOptions.FramesPerSecond, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=60}" />
+        </MenuItem>
+
+        <MenuItem Header="Record system audio"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding CaptureOptions.RecordSystemAudio, Mode=OneWay}"
+                  Command="{Binding CaptureOptions.ToggleSystemAudioCommand}" />
+        <MenuItem Header="Record microphone"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding CaptureOptions.RecordMicrophone, Mode=OneWay}"
+                  Command="{Binding CaptureOptions.ToggleMicrophoneCommand}" />
+        <MenuItem Header="Hide window during capture"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding CaptureOptions.HideMainWindow, Mode=OneWay}"
+                  Command="{Binding CaptureOptions.ToggleHideWindowCommand}" />
+      </MenuItem>
+
+    </Menu>
+
+    <Grid Grid.Row="1">
+
+      <!-- The width lives on the column, because that is the only thing a GridSplitter can write.
+           MinWidth is bound so that hiding the panel collapses the column to nothing rather than
+           leaving 260 px of empty chrome behind F9. -->
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="{Binding SidePanelColumnWidth, Mode=TwoWay, Converter={StaticResource PixelGridLength}}"
+                          MinWidth="{Binding SidePanelMinWidth}"
+                          MaxWidth="520" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <views:SidePanelView Grid.Column="0" IsVisible="{Binding IsSidePanelVisible}" />
+
+      <GridSplitter Grid.Column="1"
+                    Width="5"
+                    ResizeDirection="Columns"
+                    IsVisible="{Binding IsSidePanelVisible}" />
+
+      <!-- The handle: a chevron at the vertical centre that slides the side panel open or closed. -->
+      <Border Grid.Column="2" Classes="panelHandle">
+        <Button Classes="panelHandleButton"
+                Command="{Binding ToggleSidePanelCommand}"
+                ToolTip.Tip="Show or hide the side panel (F9)">
+          <TextBlock Text="{Binding SidePanelHandleGlyph}" />
+        </Button>
+      </Border>
+
+      <Grid Grid.Column="3" RowDefinitions="Auto,Auto,*">
+
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*" Background="{DynamicResource PanelBackgroundBrush}">
+          <!-- Back and Forward between notes (the switcher, search), like a browser. -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal">
+            <Button x:Name="BackButton"
+                    Classes="tabNew tabNav"
+                    Content="&#8592;"
+                    Command="{Binding GoBackCommand}"
+                    IsEnabled="{Binding CanGoBack}"
+                    ToolTip.Tip="Back (Alt+Left)"
+                    ToolTip.ShowOnDisabled="True" />
+            <Button x:Name="ForwardButton"
+                    Classes="tabNew tabNav"
+                    Content="&#8594;"
+                    Command="{Binding GoForwardCommand}"
+                    IsEnabled="{Binding CanGoForward}"
+                    ToolTip.Tip="Forward (Alt+Right)"
+                    ToolTip.ShowOnDisabled="True" />
+          </StackPanel>
+
+          <TabStrip Grid.Column="1"
+                    ItemsSource="{Binding VisibleTabs}"
+                    SelectedItem="{Binding SelectedTab, Mode=TwoWay}">
+            <TabStrip.ItemTemplate>
+              <DataTemplate x:DataType="vm:NoteTabViewModel">
+                <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip.Tip="{Binding TabTooltip}">
+                  <StackPanel.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Close" InputGesture="Ctrl+W" Command="{Binding CloseCommand}" />
+                      <MenuItem Header="Close Others" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CloseOthers}" />
+                      <MenuItem Header="Close Tabs to the Right" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CloseToTheRight}" />
+                      <Separator />
+                      <MenuItem Header="Copy File Path" IsEnabled="{Binding HasLinkedFile}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CopyFilePath}" />
+                      <MenuItem Header="Show in Folder" IsEnabled="{Binding HasLinkedFile}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.RevealInFolder}" />
+                      <Separator />
+                      <MenuItem Header="Version History..." InputGesture="Ctrl+Shift+H" IsEnabled="{Binding CanShowHistory}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.ShowHistory}" />
+                    </ContextMenu>
+                  </StackPanel.ContextMenu>
+                  <TextBlock VerticalAlignment="Center" Text="{Binding HeaderText}" />
+                  <Button Classes="tabClose"
+                          Content="x"
+                          Command="{Binding CloseCommand}"
+                          ToolTip.Tip="Close tab (Ctrl+W)" />
+                </StackPanel>
+              </DataTemplate>
+            </TabStrip.ItemTemplate>
+          </TabStrip>
+
+          <!-- A new-tab button at the end of the strip, like a browser. -->
+          <Button Grid.Column="2"
+                  Classes="tabNew"
+                  Content="&#43;"
+                  Command="{Binding NewNoteCommand}"
+                  ToolTip.Tip="New note (Ctrl+N)" />
+        </Grid>
+
+        <!-- The formatting bar: what a text editor shows above the text, and nothing more.
+             Groups of quiet pills; buttons are not focusable (see Button.toolbar), so clicking
+             one keeps the caret and selection live in the editor. -->
+        <Border Grid.Row="1" Classes="editorToolbar" IsVisible="{Binding IsEditorActive}">
+          <Grid ColumnDefinitions="*,Auto">
+            <WrapPanel Grid.Column="0" Orientation="Horizontal">
+
+              <Border Classes="toolbarGroup">
+                <StackPanel Orientation="Horizontal">
+                  <Button Classes="toolbar glyph" Content="&#8630;" Command="{Binding RunEditorActionCommand}" CommandParameter="Undo" ToolTip.Tip="Undo (Ctrl+Z)" />
+                  <Button Classes="toolbar glyph" Content="&#8631;" Command="{Binding RunEditorActionCommand}" CommandParameter="Redo" ToolTip.Tip="Redo (Ctrl+Y)" />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="toolbarGroup">
+                <StackPanel Orientation="Horizontal">
+                  <Button Classes="toolbar glyph" Content="&#8676;" Command="{Binding RunEditorActionCommand}" CommandParameter="OutdentLines" ToolTip.Tip="Outdent (Shift+Tab)" />
+                  <Button Classes="toolbar glyph" Content="&#8677;" Command="{Binding RunEditorActionCommand}" CommandParameter="IndentLines" ToolTip.Tip="Indent (Tab, or with a selection)" />
+                  <Button Classes="toolbar glyph" Command="{Binding RunEditorActionCommand}" CommandParameter="ToggleComment" ToolTip.Tip="Comment or uncomment the lines, in the note's language (Ctrl+/)">
+                    <TextBlock Text="//" FontSize="12" FontWeight="SemiBold" />
+                  </Button>
+                </StackPanel>
+              </Border>
+
+              <!-- Fonts: on the selected text, or on the caret's line when nothing is selected (one undo step each). -->
+              <Border Classes="toolbarGroup">
+                <controls:FontToolbar x:Name="FontBar" />
+              </Border>
+
+            </WrapPanel>
+
+            <Border Grid.Column="1" Classes="toolbarGroup" Margin="8,0,0,2" VerticalAlignment="Top">
+              <StackPanel Orientation="Horizontal">
+                <Button Classes="toolbar text" Content="Find" Command="{Binding RunEditorActionCommand}" CommandParameter="Find" ToolTip.Tip="Find (Ctrl+F)" />
+                <Button Classes="toolbar text" Content="Replace" Command="{Binding RunEditorActionCommand}" CommandParameter="Replace" ToolTip.Tip="Replace (Ctrl+H)" />
+                <Button Classes="toolbar text" Content="Go to" Command="{Binding GoToLineCommand}" ToolTip.Tip="Go to line (Ctrl+G)" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+
+        <views:NoteEditorView x:Name="EditorHost"
+                              Grid.Row="2"
+                              DataContext="{Binding SelectedTab}" />
+
+      </Grid>
+
+      <!-- The quick notes handle and panel, mirrored on the right. -->
+      <Border Grid.Column="4" Classes="panelHandle">
+        <Button Classes="panelHandleButton"
+                Command="{Binding ToggleQuickNotesCommand}"
+                ToolTip.Tip="Show or hide the quick notes panel (F10)">
+          <TextBlock Text="{Binding QuickNotesHandleGlyph}" />
+        </Button>
+      </Border>
+
+      <Border Grid.Column="5"
+              Width="{Binding QuickNotesPanelWidth}"
+              IsVisible="{Binding IsQuickNotesVisible}"
+              BorderBrush="{DynamicResource ChromeBorderBrush}"
+              BorderThickness="1,0,0,0">
+        <views:RightPanelView DataContext="{Binding RightPanel}" />
+      </Border>
+
+    </Grid>
+
+    <Border Grid.Row="2" Classes="statusBar">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Grid.Column="0" Text="{Binding SelectedTab.PositionText}" />
+        <TextBlock Grid.Column="1" Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
+        <TextBlock Grid.Column="2" Text="{Binding SelectedTab.LengthText}" />
+        <TextBlock Grid.Column="4" Margin="6,0,0,0" Text="{Binding SelectedTab.EditorStatusText}" />
+        <TextBlock Grid.Column="5"
+                   Margin="8,0"
+                   TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding StatusBar.HasMessage}"
+                   Text="{Binding StatusBar.WarningText}" />
+        <Ellipse Grid.Column="6"
+                 Classes="recPulse"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding StatusBar.IsRecording}" />
+        <TextBlock Grid.Column="7"
+                   Classes="recText"
+                   IsVisible="{Binding StatusBar.IsRecording}"
+                   Text="{Binding StatusBar.RecordingText}" />
+        <TextBlock Grid.Column="8" Text="{Binding SelectedTab.LanguageDisplayName}" />
+        <TextBlock Grid.Column="9" Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
+        <TextBlock Grid.Column="10" Text="{Binding SelectedTab.EncodingName}" />
+        <TextBlock Grid.Column="11" Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
+        <TextBlock Grid.Column="12" Text="{Binding EditorFontSize, StringFormat='{}{0} pt'}" />
+        <TextBlock Grid.Column="13" Classes="statusDot" Text="&#183;" IsVisible="{Binding IsEditorActive}" />
+        <CheckBox Grid.Column="14"
+                  Content="Line numbers"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding IsEditorActive}"
+                  IsChecked="{Binding ShowLineNumbers, Mode=OneWay}"
+                  Command="{Binding ToggleLineNumbersCommand}" />
+      </Grid>
+    </Border>
+
+    <!-- Ctrl+P. A click on the dimmed backdrop dismisses it. -->
+    <Panel Grid.Row="0"
+           Grid.RowSpan="3"
+           ZIndex="100"
+           IsVisible="{Binding Switcher.IsOpen}">
+      <Border Classes="switcherBackdrop" PointerPressed="OnSwitcherBackdropPressed" />
+      <Border x:Name="SwitcherCard" Classes="switcher" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <TextBox x:Name="SwitcherQueryBox"
+                   Grid.Row="0"
+                   PlaceholderText="Go to a note: type part of its title or text"
+                   Text="{Binding Switcher.Query, Mode=TwoWay}" />
+          <ListBox Grid.Row="1"
+                   Classes="noteList"
+                   Margin="0,6,0,0"
+                   ItemsSource="{Binding Switcher.Results}"
+                   SelectedItem="{Binding Switcher.SelectedResult, Mode=TwoWay}"
+                   DoubleTapped="OnSwitcherResultDoubleTapped">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:NoteListItemViewModel">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Classes="noteTitle" TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+                    <TextBlock Classes="noteMeta"
+                               TextTrimming="CharacterEllipsis"
+                               Text="{Binding Snippet}"
+                               IsVisible="{Binding HasSnippet}" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1"
+                             Classes="noteMeta"
+                             Margin="12,0,0,0"
+                             VerticalAlignment="Center"
+                             Text="{Binding RelativeUpdatedText}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="2"
+                     Classes="noteMeta"
+                     Margin="4,6,4,0"
+                     Text="No matching notes"
+                     IsVisible="{Binding Switcher.ShowNoMatches}" />
+        </Grid>
+      </Border>
+    </Panel>
+
+  </Grid>
+
+</Window>

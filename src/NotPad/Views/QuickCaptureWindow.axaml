@@ -1,0 +1,120 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NotPad.ViewModels"
+        xmlns:views="using:NotPad.Views"
+        x:Class="NotPad.Views.QuickCaptureWindow"
+        x:DataType="vm:QuickCaptureViewModel"
+        x:CompileBindings="True"
+        Title="Quick note"
+        SizeToContent="Height"
+        CanResize="True"
+        Topmost="True"
+        ShowInTaskbar="False"
+        WindowDecorations="None"
+        WindowStartupLocation="Manual"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent">
+
+  <Border Classes="quickCapture">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
+
+      <!-- The header is the drag handle: the box has no title bar. -->
+      <Border x:Name="Header" Grid.Row="0" Classes="quickCaptureHeader" Background="Transparent">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <TextBlock Grid.Column="0" Classes="panelHeader" Text="QUICK NOTE &#8594;" VerticalAlignment="Center" />
+          <Button x:Name="TargetButton"
+                  Grid.Column="1"
+                  Classes="quickCaptureTarget"
+                  Margin="8,0"
+                  HorizontalAlignment="Left"
+                  Command="{Binding OpenPickerCommand}"
+                  ToolTip.Tip="{Binding TargetToolTip}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock MaxWidth="360" TextTrimming="CharacterEllipsis" Text="{Binding TargetTitle}" />
+              <TextBlock Classes="muted" Text="&#9662;" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="CloseButton"
+                  Grid.Column="2"
+                  Classes="quickCaptureClose"
+                  Content="&#10005;"
+                  ToolTip.Tip="Close (Esc). The text is kept for next time." />
+        </Grid>
+      </Border>
+
+      <!-- Inline, never a popup: a popup is a second window, and focus moving to it would hide the box. -->
+      <Panel Grid.Row="1" IsVisible="{Binding Picker.IsOpen}">
+        <views:NotePickerView x:Name="PickerView" DataContext="{Binding Picker}" />
+      </Panel>
+
+      <!-- Plain text, on purpose. Never disabled: a disabled box cannot take Esc or Ctrl+T, and sending is gated instead. -->
+      <TextBox x:Name="Input"
+               Grid.Row="2"
+               Classes="quickCaptureInput"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               MinHeight="72"
+               Text="{Binding Text, Mode=TwoWay}"
+               PlaceholderText="{Binding Placeholder}" />
+
+      <!-- The six newest attachments of the current note; each drags into the text as a [link]. -->
+      <StackPanel Grid.Row="3" IsVisible="{Binding ShowRecentAttachments}">
+        <ItemsControl ItemsSource="{Binding RecentAttachments}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AttachmentItemViewModel">
+              <Border Classes="quickCaptureTile"
+                      Width="180"
+                      Margin="0,0,4,4"
+                      PointerPressed="OnTilePointerPressed"
+                      PointerMoved="OnTilePointerMovedAsync"
+                      PointerReleased="OnTilePointerReleased"
+                      ToolTip.Tip="{Binding TooltipText}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Width="40" Height="28" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource TileMediaBackgroundBrush}">
+                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                  </Border>
+                  <TextBlock VerticalAlignment="Center"
+                             FontSize="11"
+                             MaxWidth="120"
+                             TextTrimming="CharacterEllipsis"
+                             Text="{Binding DisplayName}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+        <TextBlock Grid.Column="0"
+                   Classes="quickCaptureStatus"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   Text="{Binding StatusText}" />
+        <Button Grid.Column="1"
+                Classes="quickCaptureLink"
+                Content="{Binding UndoText}"
+                IsVisible="{Binding CanUndoLastJot}"
+                Command="{Binding UndoLastJotCommand}"
+                ToolTip.Tip="{Binding UndoToolTip}" />
+        <Button Grid.Column="2"
+                Classes="panelAction primary"
+                Content="Add"
+                Command="{Binding CommitCommand}"
+                IsEnabled="{Binding CanCommit}"
+                ToolTip.Tip="{Binding AddToolTip}" />
+        <Border x:Name="ResizeGrip"
+                Grid.Column="3"
+                Classes="resizeGrip"
+                Background="Transparent" />
+      </Grid>
+
+    </Grid>
+  </Border>
+
+</Window>

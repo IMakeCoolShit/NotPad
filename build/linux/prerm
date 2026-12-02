@@ -1,0 +1,9 @@
+#!/bin/sh
+# Pre-removal for notpad.
+#
+# This deliberately removes NOTHING from the user's home directory. Notes, screenshots and
+# recordings live in ~/.local/share/notpad and the product's promise is that they survive
+# until the user deletes them from inside the application. Uninstalling is not that.
+set -e
+
+exit 0

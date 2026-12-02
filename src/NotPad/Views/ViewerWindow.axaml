@@ -1,0 +1,70 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NotPad.ViewModels"
+        xmlns:views="using:NotPad.Views"
+        x:Class="NotPad.Views.ViewerWindow"
+        x:DataType="vm:ViewerWindowViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Title}"
+        Width="960"
+        Height="640"
+        MinWidth="360"
+        MinHeight="260"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen">
+
+  <Grid RowDefinitions="Auto,*">
+
+    <Border Grid.Row="0"
+            Background="{DynamicResource PanelBackgroundBrush}"
+            BorderBrush="{DynamicResource ChromeBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="8,5">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <Button Grid.Column="0"
+                Classes="transport"
+                Content="&lt;"
+                Command="{Binding PreviousCommand}"
+                IsEnabled="{Binding CanGoPrevious}"
+                ToolTip.Tip="Previous attachment" />
+        <Button Grid.Column="1"
+                Classes="transport"
+                Content="&gt;"
+                Margin="6,0,0,0"
+                Command="{Binding NextCommand}"
+                IsEnabled="{Binding CanGoNext}"
+                ToolTip.Tip="Next attachment" />
+        <TextBlock Grid.Column="2"
+                   Classes="muted"
+                   VerticalAlignment="Center"
+                   Margin="12,0"
+                   TextTrimming="CharacterEllipsis"
+                   Text="{Binding Title}" />
+        <TextBlock Grid.Column="3"
+                   Classes="muted"
+                   VerticalAlignment="Center"
+                   Text="{Binding PositionText}" />
+      </Grid>
+    </Border>
+
+    <Panel Grid.Row="1">
+
+      <views:ImageViewerView DataContext="{Binding ImageViewer}"
+                             IsVisible="{Binding $parent[Window].((vm:ViewerWindowViewModel)DataContext).IsImage}" />
+
+      <views:RecordingPlayerView DataContext="{Binding Player}"
+                                 IsVisible="{Binding $parent[Window].((vm:ViewerWindowViewModel)DataContext).IsRecording}" />
+
+      <TextBlock IsVisible="{Binding HasFailure}"
+                 Text="{Binding FailureText}"
+                 TextWrapping="Wrap"
+                 MaxWidth="440"
+                 TextAlignment="Center"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center" />
+
+    </Panel>
+
+  </Grid>
+
+</Window>

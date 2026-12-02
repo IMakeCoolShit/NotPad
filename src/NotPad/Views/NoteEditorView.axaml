@@ -1,0 +1,159 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:NotPad.Views.Controls"
+             xmlns:views="using:NotPad.Views"
+             xmlns:vm="using:NotPad.ViewModels"
+             x:Class="NotPad.Views.NoteEditorView"
+             x:DataType="vm:NoteTabViewModel"
+             x:CompileBindings="True">
+
+  <!-- One editor for every tab. A fresh, empty note keeps the top fifth for typing and offers the
+       rest as a drop zone for an existing file; the moment there is text, or a file, the editor
+       takes both rows. A huge file is the same editor over a disk-backed document, with a one-time
+       indexing overlay until it is ready. -->
+  <Grid Background="{DynamicResource EditorBackgroundBrush}" RowDefinitions="*,4*">
+
+    <Grid x:Name="EditorArea"
+          Grid.Row="0"
+          Grid.RowSpan="2"
+          RowDefinitions="Auto,*">
+
+      <!-- Find / replace bar, shown on Ctrl+F / Ctrl+H. Works over both editors. -->
+      <Border x:Name="FindBar"
+              Grid.Row="0"
+              IsVisible="False"
+              Background="{DynamicResource PanelBackgroundBrush}"
+              BorderBrush="{DynamicResource ChromeBorderBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="12,7">
+        <!-- Wraps onto a second row in a narrow window rather than clipping the close button. -->
+        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+          <TextBox x:Name="FindBox" Width="200" PlaceholderText="Find" />
+          <Button x:Name="FindPrevButton" Content="&#8593;" ToolTip.Tip="Find previous (Shift+Enter)" />
+          <Button x:Name="FindNextButton" Content="&#8595;" ToolTip.Tip="Find next (Enter)" />
+          <TextBox x:Name="ReplaceBox" Width="200" PlaceholderText="Replace with" />
+          <Button x:Name="ReplaceButton" Content="Replace" />
+          <Button x:Name="ReplaceAllButton" Content="Replace all" />
+          <CheckBox x:Name="MatchCaseCheck" Content="Match case" VerticalAlignment="Center" />
+          <CheckBox x:Name="WholeWordCheck" Content="Whole word" VerticalAlignment="Center"
+                    ToolTip.Tip="Match whole words only" />
+          <CheckBox x:Name="RegexCheck" Content="Regex" VerticalAlignment="Center"
+                    ToolTip.Tip="Regular expression; $1 in Replace inserts group 1" />
+          <TextBlock Text="Lines" Classes="muted" VerticalAlignment="Center" />
+          <TextBox x:Name="FromLineBox" Width="54" PlaceholderText="from" VerticalAlignment="Center"
+                   ToolTip.Tip="Restrict find/replace to lines from here..." />
+          <TextBlock Text="&#8211;" Classes="muted" VerticalAlignment="Center" />
+          <TextBox x:Name="ToLineBox" Width="54" PlaceholderText="to" VerticalAlignment="Center"
+                   ToolTip.Tip="...to here. Leave both blank for the whole document." />
+          <TextBlock x:Name="FindInfo" Classes="muted" VerticalAlignment="Center" />
+          <Button x:Name="FindCloseButton" Content="&#10005;" ToolTip.Tip="Close (Esc)" />
+        </WrapPanel>
+      </Border>
+
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+        <controls:HugeEditor Grid.Column="0" x:Name="Editor" />
+
+        <ScrollBar Grid.Column="1"
+                   x:Name="VScroll"
+                   Orientation="Vertical"
+                   Width="14"
+                   Minimum="0"
+                   SmallChange="1"
+                   AllowAutoHide="False" />
+      </Grid>
+    </Grid>
+
+    <!-- The drop zone of a fresh note. -->
+    <Border x:Name="DropZone"
+            Grid.Row="1"
+            Classes="dropZone"
+            IsVisible="False"
+            Margin="22,4,22,22"
+            DragDrop.AllowDrop="True">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
+        <TextBlock Classes="dropZoneGlyph" Text="&#8613;" HorizontalAlignment="Center" />
+        <TextBlock Classes="dropZoneTitle" Text="Drop an existing text file here" HorizontalAlignment="Center" />
+        <TextBlock Classes="muted"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Text="It opens in this note, linked to the file, however large it is. Or click above and start typing: this area goes away." />
+        <Button x:Name="BrowseButton"
+                Classes="panelAction primary"
+                HorizontalAlignment="Center"
+                Margin="0,6,0,0"
+                Padding="16,6"
+                Content="Browse for a file..." />
+      </StackPanel>
+    </Border>
+
+    <!-- The streaming banner: a large file arriving chunk by chunk (small linked files only). -->
+    <Border x:Name="StreamingBanner"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            IsVisible="False"
+            IsHitTestVisible="False"
+            VerticalAlignment="Top"
+            HorizontalAlignment="Right"
+            Classes="streamingBanner"
+            Margin="0,10,26,0">
+      <TextBlock x:Name="StreamingText" Classes="muted" FontSize="11.5" />
+    </Border>
+
+    <!-- The one-time indexing pass for a huge file, before any line can be shown. -->
+    <StackPanel x:Name="IndexingOverlay"
+                Grid.Row="0"
+                Grid.RowSpan="2"
+                IsVisible="False"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="12"
+                MaxWidth="440">
+      <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                 Text="Reading the file once to count its lines. It is never loaded into memory; only the part you scroll to is read." />
+      <ProgressBar IsIndeterminate="True" Width="260" Height="4" />
+    </StackPanel>
+
+    <TextBlock x:Name="IndexingFailure"
+               Grid.Row="0"
+               Grid.RowSpan="2"
+               IsVisible="False"
+               Classes="muted"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               MaxWidth="440"
+               TextAlignment="Center"
+               TextWrapping="Wrap" />
+
+    <!-- The welcome, shown only when no note is open. -->
+    <StackPanel x:Name="EmptyHint"
+                Grid.Row="0"
+                Grid.RowSpan="2"
+                IsVisible="False"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="6"
+                MaxWidth="360">
+      <TextBlock Classes="wordmark" Text="NotPad" />
+      <TextBlock Classes="muted"
+                 HorizontalAlignment="Center"
+                 TextAlignment="Center"
+                 TextWrapping="Wrap"
+                 Margin="0,0,0,16"
+                 Text="Notes, screenshots and recordings in one place." />
+
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+        <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="New note" />
+        <Border Grid.Row="0" Grid.Column="1" Classes="keycap"><TextBlock Text="Ctrl+N" /></Border>
+        <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="Open a file" />
+        <Border Grid.Row="1" Grid.Column="1" Classes="keycap"><TextBlock Text="Ctrl+O" /></Border>
+        <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="Screenshot, from anywhere" />
+        <Border Grid.Row="2" Grid.Column="1" Classes="keycap"><TextBlock Text="Ctrl+Shift+1" /></Border>
+        <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="Record the screen, from anywhere" />
+        <Border Grid.Row="3" Grid.Column="1" Classes="keycap"><TextBlock Text="Ctrl+Shift+2" /></Border>
+      </Grid>
+    </StackPanel>
+
+  </Grid>
+
+</UserControl>

@@ -1,0 +1,332 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NotPad.ViewModels"
+        x:Class="NotPad.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        x:CompileBindings="True"
+        Title="Settings"
+        Width="560"
+        Height="560"
+        MaxHeight="760"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource ChromeBackgroundBrush}">
+
+  <!-- Taller than a small screen once every section is in: the content scrolls, the Close button stays. -->
+  <Grid RowDefinitions="*,Auto">
+
+    <TabControl x:Name="SettingsTabs" Grid.Row="0" Margin="4,8,4,0">
+      <TabItem Header="Appearance">
+        <ScrollViewer x:Name="SettingsScroller" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="20,16,20,8" Spacing="22">
+        <StackPanel Spacing="8">
+          <TextBlock Text="APPEARANCE" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <TextBlock Text="Switch between a light (day) and dark (night) look." Classes="muted" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="18" Margin="0,4,0,0">
+            <RadioButton GroupName="theme"
+                         Content="Day (light)"
+                         IsChecked="{Binding !IsDarkMode, Mode=OneWay}"
+                         Command="{Binding UseLightCommand}" />
+            <RadioButton GroupName="theme"
+                         Content="Night (dark)"
+                         IsChecked="{Binding IsDarkMode, Mode=OneWay}"
+                         Command="{Binding UseDarkCommand}" />
+          </StackPanel>
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="FONT" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <ComboBox x:Name="FontChoice" HorizontalAlignment="Stretch"
+                    ItemsSource="{Binding EditorColor.Fonts}"
+                    SelectedItem="{Binding EditorColor.SelectedFont, Mode=TwoWay}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FontChoice">
+                <TextBlock Text="{Binding Name}" FontFamily="{Binding Value}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="Monospaced fonts only, so text lines up. A font that isn't installed falls back to the default." Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="LINE SPACING" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <ComboBox x:Name="SpacingChoice" HorizontalAlignment="Stretch"
+                    ItemsSource="{Binding EditorColor.Spacings}"
+                    SelectedItem="{Binding EditorColor.SelectedSpacing, Mode=TwoWay}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SpacingChoice">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <CheckBox Content="Highlight the line the cursor is on"
+                    IsChecked="{Binding EditorColor.HighlightCurrentLine, Mode=TwoWay}" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="FONT SIZE" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="panelAction" Content="A-" Command="{Binding Shell.ZoomOutCommand, FallbackValue={x:Null}}" ToolTip.Tip="Smaller (Ctrl+-)" />
+            <TextBlock VerticalAlignment="Center" MinWidth="44" TextAlignment="Center"
+                       Text="{Binding Shell.EditorFontSize, StringFormat='{}{0} pt', FallbackValue=''}" />
+            <Button Classes="panelAction" Content="A+" Command="{Binding Shell.ZoomInCommand, FallbackValue={x:Null}}" ToolTip.Tip="Larger (Ctrl+=)" />
+            <Button Classes="panelAction" Content="Reset" Command="{Binding Shell.ResetZoomCommand, FallbackValue={x:Null}}" />
+          </StackPanel>
+          <TextBlock Text="The size of the text in every note." Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="EDITOR BACKGROUND" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <ComboBox x:Name="BackgroundChoice"
+                    HorizontalAlignment="Stretch"
+                    ItemsSource="{Binding EditorColor.Choices}"
+                    SelectedItem="{Binding EditorColor.SelectedChoice, Mode=TwoWay}"
+                    PlaceholderText="Custom">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:EditorColorChoice">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Width="14" Height="14" CornerRadius="3" BorderThickness="1"
+                          BorderBrush="{DynamicResource ChromeBorderBrush}"
+                          Background="{Binding Hex}" IsVisible="{Binding Hex.Length}" />
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" PlaceholderText="Custom colour, e.g. #1E1E1E" Text="{Binding EditorColor.CustomHex, Mode=TwoWay}" />
+            <Button Grid.Column="1" Classes="panelAction" Content="Apply" Command="{Binding EditorColor.ApplyCustomCommand}" />
+          </Grid>
+          <TextBlock Foreground="{DynamicResource RecordingBrush}" TextWrapping="Wrap"
+                     Text="{Binding EditorColor.ErrorText}" IsVisible="{Binding EditorColor.ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Text="The text colour follows so it stays readable." Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="LINE COLOURS" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <TextBlock Text="A line set to a function (Comment, Note, To do...) shows its text in that colour. Leave blank for the default."
+                     Classes="muted" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding EditorColor.FunctionColors}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FunctionColorItem">
+                <Grid ColumnDefinitions="100,Auto,*" ColumnSpacing="8" Margin="0,2">
+                  <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" />
+                  <ItemsControl Grid.Column="1" ItemsSource="{Binding Swatches}" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="3" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Button Width="18" Height="18" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="3"
+                                Background="{Binding}"
+                                BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="1"
+                                ToolTip.Tip="{Binding}"
+                                Command="{Binding $parent[ItemsControl].((vm:FunctionColorItem)DataContext).PickCommand}"
+                                CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBox Grid.Column="2" PlaceholderText="Default or #hex" Text="{Binding Hex, Mode=TwoWay}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="panelAction primary" Content="Apply" Command="{Binding EditorColor.ApplyFunctionColorsCommand}" />
+            <Button Classes="panelAction" Content="Reset" Command="{Binding EditorColor.ResetFunctionColorsCommand}" />
+          </StackPanel>
+        </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Editor">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="20,16,20,8" Spacing="22">
+        <StackPanel Spacing="8">
+          <TextBlock Text="TABS AND INDENTING" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="Tab inserts" VerticalAlignment="Center" />
+            <ComboBox x:Name="IndentChoice" MinWidth="70"
+                      ItemsSource="{Binding EditorColor.IndentSizes}"
+                      SelectedItem="{Binding EditorColor.IndentSize, Mode=TwoWay}" />
+            <TextBlock Text="spaces" VerticalAlignment="Center" />
+          </StackPanel>
+          <CheckBox Content="Enter keeps the indentation (and indents after { [ ( )"
+                    IsChecked="{Binding EditorColor.AutoIndent, Mode=TwoWay}" />
+          <CheckBox Content="Close brackets and quotes as you type (code notes)"
+                    IsChecked="{Binding EditorColor.AutoClose, Mode=TwoWay}" />
+          <TextBlock Text="Tab on several selected lines indents them all; Shift+Tab takes a level off."
+                     Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="CODE" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <TextBlock Text="Opening a code file (.cs, .js, .py, .json...) colours it. Pasting code into an empty note detects the language and colours it too. View &gt; Language changes it by hand."
+                     Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="EDITOR" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <CheckBox x:Name="SpellingCheckBox"
+                      Content="Check spelling"
+                      IsChecked="{Binding Spelling.IsEnabled, Mode=TwoWay}" />
+            <TextBlock x:Name="SpellingStatus"
+                       Classes="muted"
+                       VerticalAlignment="Center"
+                       Text="{Binding Spelling.StatusText}" />
+          </StackPanel>
+          <TextBlock Text="Underlines misspelled words in prose notes. Each note can also turn it off for itself."
+                     Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Devices">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="20,16,20,8" Spacing="22">
+        <StackPanel Spacing="8">
+          <TextBlock Text="SCREEN" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <ComboBox x:Name="DisplayChoice"
+                    HorizontalAlignment="Stretch"
+                    ItemsSource="{Binding Capture.Displays}"
+                    SelectedItem="{Binding Capture.SelectedDisplayChoice, Mode=TwoWay}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:MenuChoiceViewModel">
+                <TextBlock Text="{Binding Label}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="Which screen screenshots and recordings capture." Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="INPUT DEVICE" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <CheckBox Content="Record the microphone"
+                    IsChecked="{Binding Capture.RecordMicrophone, Mode=OneWay}"
+                    Command="{Binding Capture.ToggleMicrophoneCommand}" />
+          <ComboBox x:Name="MicrophoneChoice"
+                    HorizontalAlignment="Stretch"
+                    ItemsSource="{Binding Capture.Microphones}"
+                    SelectedItem="{Binding Capture.SelectedMicrophone, Mode=TwoWay}" />
+          <CheckBox Content="Record system audio (what the computer plays)"
+                    IsChecked="{Binding Capture.RecordSystemAudio, Mode=OneWay}"
+                    Command="{Binding Capture.ToggleSystemAudioCommand}" />
+          <TextBlock Text="Plug in a headset and reopen Settings to see it in the list." Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="RECORDING" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <CheckBox Content="Hide NotPad while capturing"
+                    IsChecked="{Binding Capture.HideMainWindow, Mode=OneWay}"
+                    Command="{Binding Capture.ToggleHideWindowCommand}" />
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource ChromeBorderBrush}" />
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="CAPTURES" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <CheckBox Content="Auto-add screenshots and recordings to the clipboard"
+                    IsChecked="{Binding Capture.AutoAddCapturesToClipboard, Mode=OneWay}"
+                    Command="{Binding Capture.ToggleAutoClipboardCommand}" />
+          <TextBlock Text="When on, a capture is copied to the clipboard so you can paste it straight into another app."
+                     Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Sync">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="20,16,20,8" Spacing="22">
+        <StackPanel Spacing="8">
+          <TextBlock Text="FOLDER SYNC" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="SyncFolderPath"
+                     Grid.Column="0"
+                     IsReadOnly="True"
+                     PlaceholderText="No folder chosen"
+                     Text="{Binding Sync.FolderPath, Mode=OneWay}"
+                     ToolTip.Tip="{Binding Sync.FolderPath}" />
+            <Button Grid.Column="1"
+                    Classes="panelAction"
+                    Content="Choose..."
+                    Command="{Binding Sync.BrowseCommand}" />
+          </Grid>
+          <CheckBox x:Name="SyncEnabledCheckBox"
+                    Content="Mirror my notes into this folder"
+                    IsChecked="{Binding Sync.IsEnabled, Mode=TwoWay}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="panelAction primary" Content="Apply" Command="{Binding Sync.ApplyCommand}" />
+            <Button Classes="panelAction" Content="Sync now" Command="{Binding Sync.SyncNowCommand}" />
+          </StackPanel>
+          <TextBlock x:Name="SyncError"
+                     Foreground="{DynamicResource RecordingBrush}"
+                     TextWrapping="Wrap"
+                     Text="{Binding Sync.ErrorText}"
+                     IsVisible="{Binding Sync.HasError}" />
+          <TextBlock x:Name="SyncLastResult"
+                     Classes="muted"
+                     TextWrapping="Wrap"
+                     Text="{Binding Sync.LastResultText}"
+                     IsVisible="{Binding Sync.HasLastResult}" />
+          <TextBlock Text="Each note is mirrored as a .md file; folders become subfolders. Conflicting edits keep both copies."
+                     Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Quick notes">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="20,16,20,8" Spacing="22">
+        <StackPanel Spacing="8">
+          <TextBlock Text="QUICK NOTES" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <CheckBox x:Name="KeepRunningInTrayCheckBox"
+                    Content="Keep running in the tray when the window is closed"
+                    IsChecked="{Binding QuickNotes.KeepRunningInTray, Mode=TwoWay}" />
+          <CheckBox x:Name="StampJotsCheckBox"
+                    Content="Start each line added to a note with the date and time"
+                    IsChecked="{Binding QuickNotes.StampJots, Mode=TwoWay}" />
+          <TextBlock x:Name="HotkeyStatus"
+                     Classes="muted"
+                     Classes.warning="{Binding QuickNotes.HasHotkeyProblem}"
+                     TextWrapping="Wrap"
+                     Text="{Binding QuickNotes.HotkeyStatus}" />
+          <TextBlock Text="With the tray on, closing the window keeps the quick-note shortcut working on Windows and macOS; Exit in the File or tray menu quits. On Linux closing the window quits."
+                     Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+    <Button x:Name="CloseButton"
+            Grid.Row="1"
+            Classes="panelAction primary"
+            HorizontalAlignment="Right"
+            Margin="24,8,24,20"
+            Padding="18,6"
+            Content="Close" />
+
+  </Grid>
+
+</Window>

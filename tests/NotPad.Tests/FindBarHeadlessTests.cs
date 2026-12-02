@@ -1,0 +1,147 @@
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using NotPad.Core.Models;
+using NotPad.ViewModels;
+using NotPad.Views;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>The find bar's Whole word / Regex options, driven through the real shell off-screen.</summary>
+public sealed class FindBarHeadlessTests
+{
+    private const string INVALID_PREFIX = "Invalid pattern: ";
+    private const string PATTERNS_OFF_TIP = "Regex and whole word are off for very large files: they are searched as a byte stream.";
+    private const int NARROW_WIDTH = 800;
+
+    [Fact]
+    public Task InvalidRegex_ShowsMessageAndNoHighlightAsync() =>
+        HeadlessShell.RunAsync((window, _, _) =>
+        {
+            var editor = window.EditorHost;
+            editor.InsertTextAtCaret("abc def");
+            editor.Invoke(EditorAction.Find);
+            Dispatcher.UIThread.RunJobs();
+
+            editor.RegexCheck.IsChecked = true;
+            editor.FindBox.Text = "(abc";
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.StartsWith(INVALID_PREFIX, editor.FindInfo.Text);
+            Assert.Contains("findError", editor.FindInfo.Classes);
+            Assert.Null(editor.Editor.SearchHighlight);
+
+            // Fixing the pattern clears the error and highlights again.
+            editor.FindBox.Text = "(abc)";
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("findError", editor.FindInfo.Classes);
+            Assert.NotNull(editor.Editor.SearchHighlight);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public Task HugeTab_DisablesWholeWordAndRegexWithReasonAsync() =>
+        HeadlessShell.RunAsync(async (_, _, services) =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "notpad-findbar-" + Guid.NewGuid().ToString("N") + ".txt");
+            await File.WriteAllTextAsync(path, "alpha\nbeta\n", new UTF8Encoding(false));
+            NoteEditorView view = new();
+            Window host = new() { Width = 900, Height = 400, Content = view };
+            using var huge = new LargeFileViewModel(path, services.Log);
+            try
+            {
+                await huge.InitializeAsync();
+                Note note = new() { Title = "huge", Content = string.Empty, LinkedFilePath = path };
+                using var tab = NoteTabViewModel.CreateHugeFile(note, huge, services.Notes, services.NoteRows, services.Languages, services.Dialogs, services.Log);
+
+                host.Show();
+                view.RegexCheck.IsChecked = true;
+                view.WholeWordCheck.IsChecked = true;
+                view.DataContext = tab;
+                view.Invoke(EditorAction.Find);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.False(view.RegexCheck.IsEnabled);
+                Assert.False(view.WholeWordCheck.IsEnabled);
+                Assert.False(view.RegexCheck.IsChecked == true);
+                Assert.False(view.WholeWordCheck.IsChecked == true);
+                Assert.Equal(PATTERNS_OFF_TIP, ToolTip.GetTip(view.RegexCheck));
+                Assert.Equal(PATTERNS_OFF_TIP, ToolTip.GetTip(view.WholeWordCheck));
+                view.DataContext = null;
+            }
+            finally
+            {
+                host.Close();
+                File.Delete(path);
+            }
+        });
+
+    [Fact]
+    public Task ReplaceOne_RegexGroup_ReplacesSelectionOnlyAsync() =>
+        HeadlessShell.RunAsync((window, viewModel, _) =>
+        {
+            var editor = window.EditorHost;
+            editor.InsertTextAtCaret("john@example and jane@test");
+            editor.Invoke(EditorAction.Replace);
+            Dispatcher.UIThread.RunJobs();
+
+            editor.RegexCheck.IsChecked = true;
+            editor.FindBox.Text = @"(\w+)@(\w+)";
+            editor.ReplaceBox.Text = "$2 at $1";
+            Click(editor.FindNextButton);   // selects the first match (wraps from the end)
+            Click(editor.ReplaceButton);    // replaces only that one, then selects the next
+
+            var document = viewModel.SelectedTab!.EditorDocument;
+            Assert.Equal("example at john and jane@test", document.GetLine(0));
+            Assert.Equal((0L, 20, 0L, 29), editor.Editor.Selection);
+
+            document.Undo();
+            Assert.Equal("john@example and jane@test", document.GetLine(0));
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public Task CtrlH_OpensReplaceAsync() =>
+        HeadlessShell.RunAsync((window, _, _) =>
+        {
+            var editor = window.EditorHost;
+            editor.Invoke(EditorAction.Focus);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(editor.FindBar.IsVisible);
+
+            HeadlessShell.Press(window, PhysicalKey.H, RawInputModifiers.Control);
+
+            Assert.True(editor.FindBar.IsVisible);
+            Assert.True(editor.ReplaceBox.IsVisible);
+            Assert.True(editor.ReplaceAllButton.IsVisible);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public Task FindBar_FitsAt800pxAsync() =>
+        HeadlessShell.RunAsync((window, _, _) =>
+        {
+            window.Width = NARROW_WIDTH;
+            var editor = window.EditorHost;
+            editor.Invoke(EditorAction.Replace);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var close = editor.FindCloseButton;
+            var corner = close.TranslatePoint(new Point(close.Bounds.Width, close.Bounds.Height), editor.FindBar);
+            Assert.NotNull(corner);
+            Assert.True(corner.Value.X <= editor.FindBar.Bounds.Width, $"close button ends at {corner.Value.X}, bar is {editor.FindBar.Bounds.Width}");
+            Assert.True(close.IsEffectivelyVisible);
+            return Task.CompletedTask;
+        });
+
+    private static void Click(Button button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+}

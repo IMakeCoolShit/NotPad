@@ -1,0 +1,27 @@
+Package: notpad
+Version: __VERSION__
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: NotPad <noreply@localhost>
+Installed-Size: __SIZE_KB__
+Depends: libc6 (>= 2.31), libgcc-s1, libstdc++6, zlib1g, libfontconfig1, libfreetype6, libx11-6, libxext6, libxi6, libxrandr2, libxcursor1, libice6, libsm6
+Recommends: ffmpeg, pulseaudio-utils, xdg-desktop-portal, pipewire, libpipewire-0.3-0, gstreamer1.0-pipewire, gstreamer1.0-tools, gstreamer1.0-plugins-base
+Suggests: xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-wlr, grim, libxinerama1
+Description: Notepad-style editor with screenshots and screen recordings
+ NotPad is a tabbed text and code editor for bug triage. Every tab is a
+ persistent note that can carry screenshots and built-in screen recordings,
+ viewable and replayable inside the app. Notes and attachments are stored
+ locally and are only removed when you delete them.
+ .
+ The application is self-contained: the .NET runtime, its native libraries and a static
+ ffmpeg are inside the package, and no libicu is needed. The distribution's ffmpeg is
+ recommended only because it can capture PulseAudio; the bundled one records the screen
+ and, through ALSA, the audio.
+ .
+ On X11 nothing beyond the hard dependencies is needed. On Wayland, screen
+ capture goes through the XDG desktop portal, so xdg-desktop-portal and the
+ backend for your desktop are recommended; recording additionally needs
+ PipeWire and GStreamer's pipewiresrc element. These are Recommends rather
+ than Depends so that the package still installs on a minimal X11 system,
+ where none of them is used.

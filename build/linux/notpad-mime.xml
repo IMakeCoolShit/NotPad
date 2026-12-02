@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The shared-mime-info definition for NotPad recordings.
+
+    notpad.desktop claims MimeType=application/x-nxrec, and without this file that type does
+    not exist on the system: the association is inert, and double-clicking a recording in a file
+    manager opens whatever the manager guesses instead. Installed to
+    /usr/share/mime/packages/ and registered by update-mime-database in postinst.
+
+    The magic rule matches the container's own 8-byte header magic - ASCII NXREC followed by three
+    zero bytes - so the type is recognised by content rather than only by extension. That matters
+    because a recording attached to a bug report is frequently renamed on the way.
+-->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+    <mime-type type="application/x-nxrec">
+        <comment>NotPad screen recording</comment>
+        <glob pattern="*.nxrec"/>
+        <magic priority="60">
+            <match type="string" value="NXREC\0\0\0" offset="0"/>
+        </magic>
+        <icon name="notpad"/>
+    </mime-type>
+</mime-info>

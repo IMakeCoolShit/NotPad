@@ -1,0 +1,107 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <AssemblyName>NotPad</AssemblyName>
+        <RootNamespace>NotPad</RootNamespace>
+        <!-- System-audio capture goes through WASAPI, which is COM. Disabling built-in COM made
+             NAudio throw "Built-in COM has been disabled via a feature switch" on every start. -->
+        <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+        <!-- Both files are produced later in the build order: app.manifest by the UI phase and
+             the .ico by tools/IconGen. MSBuild hard-errors on a missing manifest or icon, so both
+             are conditional and simply absent until they exist. -->
+        <ApplicationManifest Condition="Exists('app.manifest')">app.manifest</ApplicationManifest>
+        <ApplicationIcon Condition="Exists('Assets\notpad.ico')">Assets\notpad.ico</ApplicationIcon>
+    </PropertyGroup>
+
+    <!-- Publish: self-contained single file, on both RIDs.
+         PublishTrimmed MUST stay false. Avalonia XAML resolves types by name at runtime and
+         TextMateSharp loads its grammars through reflection-adjacent paths, so a trimmed build
+         compiles cleanly and then throws XamlLoadException on launch. A 52 MB exe is the correct trade.
+         DebugType none keeps libSkiaSharp.pdb (84 MB) and libHarfBuzzSharp.pdb (21 MB) out of the
+         publish folder, which would otherwise bloat both installers for nothing. -->
+    <PropertyGroup>
+        <SelfContained>true</SelfContained>
+        <PublishSingleFile>true</PublishSingleFile>
+        <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+        <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+        <DebugType Condition="'$(_IsPublishing)' == 'true'">none</DebugType>
+        <!-- EmbedAllSources (Directory.Build.props) requires a PDB, and DebugType=none removes it.
+             Leaving both on fails the publish with CS2045 rather than producing a smaller binary. -->
+        <EmbedAllSources Condition="'$(_IsPublishing)' == 'true'">false</EmbedAllSources>
+        <!-- Linux: no ICU. .NET otherwise dlopens the system libicu, whose package name changes with
+             every distro release (libicu70, 72, 74, 76...), and a self-contained build that still
+             needs it is not self-contained. Invariant globalization formats dates and compares
+             strings the same way on every machine, which for a notepad is the better behaviour. -->
+        <InvariantGlobalization Condition="'$(RuntimeIdentifier)' == 'linux-x64'">true</InvariantGlobalization>
+        <PublishTrimmed>false</PublishTrimmed>
+        <PublishReadyToRun>false</PublishReadyToRun>
+        <PublishAot>false</PublishAot>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <AvaloniaResource Include="Assets\**" />
+    </ItemGroup>
+
+    <!--
+        Strip debug symbols and the XML documentation from the publish output.
+
+        DebugType=none removes the MANAGED pdb, but SkiaSharp and HarfBuzzSharp ship their native
+        pdbs as ordinary content: libSkiaSharp.pdb is 84 MB and libHarfBuzzSharp.pdb is 21 MB, and
+        both would otherwise land next to the executable and be swept into the installer, which is
+        105 MB of symbols nobody installing this application will ever open. The generated XML
+        documentation goes with them for the same reason.
+
+        This runs after ComputeFilesToPublish, which is the point at which the full publish set
+        exists and can still be edited.
+    -->
+    <Target Name="TrimPublishSymbols" AfterTargets="ComputeFilesToPublish">
+        <ItemGroup>
+            <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' Or '%(Filename)%(Extension)' == '$(AssemblyName).xml'" />
+        </ItemGroup>
+    </Target>
+
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="12.1.2" />
+        <PackageReference Include="Avalonia.Desktop" Version="12.1.2" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.2" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
+        <PackageReference Include="TextMateSharp" Version="2.0.4" />
+        <PackageReference Include="TextMateSharp.Grammars" Version="2.0.4" />
+        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+        <!-- Vectorised CRC-32 for the recorder's per-frame checksum and duplicate detection. The
+             hand-rolled table loop it replaced cost 12.2 ms per 1080p frame on the capture thread. -->
+        <PackageReference Include="System.IO.Hashing" Version="10.0.12" />
+        <!-- Must match what Avalonia.Skia 12.1.2 depends on. SkiaSharp 4.x exists but would put
+             two native libSkiaSharp versions into the publish output. -->
+        <PackageReference Include="SkiaSharp" Version="3.119.4" />
+        <!-- The XDG desktop portals that make Wayland capture possible are D-Bus services, and
+             this is the low-level protocol library for talking to them. Referenced explicitly and
+             pinned to the version Avalonia.FreeDesktop 12.1.2 already resolves, so the Wayland
+             capture code and Avalonia's own portal code cannot end up wanting two of it. The
+             reflection-based Tmds.DBus package is deliberately NOT used: it generates proxies at
+             runtime, which is exactly what PublishSingleFile makes fragile. -->
+        <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
+        <!-- System-audio capture on Windows: WASAPI loopback of the default output device. -->
+        <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+        <!-- Spell check (N1). Pure managed Hunspell port, no native code; used unmodified under
+             MPL 1.1 (notice in build/installer/THIRD-PARTY-NOTICES.txt). -->
+        <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
+    </ItemGroup>
+
+    <!-- The en_US Hunspell dictionary (dictionary-en 4.0.0, SCOWL 2020.12.07), embedded so spell check
+         works offline with no files beside the exe. Its licence text ships in THIRD-PARTY-NOTICES.txt. -->
+    <ItemGroup>
+        <EmbeddedResource Include="Core\Spelling\Dictionaries\en_US.dic" LogicalName="NotPad.Spelling.en_US.dic" />
+        <EmbeddedResource Include="Core\Spelling\Dictionaries\en_US.aff" LogicalName="NotPad.Spelling.en_US.aff" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Replaces the old Avalonia.Diagnostics package, which is stuck at 11.3.21. -->
+        <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" Condition="'$(Configuration)' == 'Debug'" />
+    </ItemGroup>
+
+</Project>
