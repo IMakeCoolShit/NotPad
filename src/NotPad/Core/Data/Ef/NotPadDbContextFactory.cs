@@ -19,6 +19,9 @@ namespace NotPad.Core.Data.Ef;
 internal sealed class NotPadDbContextFactory
 {
     private const int BUSY_TIMEOUT_SECONDS = 5;
+
+    /// <summary>SQLite virtual-machine steps between checks of a read's cancellation token.</summary>
+    private const int CANCELLATION_CHECK_STEPS = 100;
     private const string WRITE_PROBE_FILE_NAME = ".write-probe";
 
     private static readonly byte[] _writeProbeContent = [0x6E, 0x78];
@@ -80,8 +83,10 @@ internal sealed class NotPadDbContextFactory
     /// <summary>As <see cref="ExecuteAsync{T}"/>, but cancelling the token aborts the running statement. Reads only.</summary>
     /// <remarks>
     /// EF's token does not stop a SQLite statement already stepping, so a search a newer keystroke has superseded would run
-    /// to the end. The connection is opened here and <c>sqlite3_interrupt</c> is wired to the token; an interrupted write
-    /// would roll its transaction back, hence reads only.
+    /// to the end. The connection is opened here and <c>sqlite3_interrupt</c> is wired to the token, which stops a running
+    /// statement at once. SQLite drops an interrupt that lands while no statement runs, so a progress handler also checks
+    /// the token every few steps: a cancel just before a statement starts is not lost. An interrupted write would roll its
+    /// transaction back, hence reads only.
     /// </remarks>
     public Task<T> ExecuteReadInterruptibleAsync<T>(
         Func<NotPadDbContext, CancellationToken, Task<T>> work, CancellationToken cancellationToken = default) =>
@@ -92,9 +97,18 @@ internal sealed class NotPadDbContextFactory
                 await context.Database.OpenConnectionAsync(cancellationToken);
                 var connection = (SqliteConnection)context.Database.GetDbConnection();
                 await using var registration = cancellationToken.Register(() => SQLitePCL.raw.sqlite3_interrupt(connection.Handle));
+                SQLitePCL.raw.sqlite3_progress_handler(
+                    connection.Handle,
+                    CANCELLATION_CHECK_STEPS,
+                    static state => ((CancellationToken)state).IsCancellationRequested ? 1 : 0,
+                    cancellationToken);
                 try
                 {
-                    return await work(context, cancellationToken);
+                    var result = await work(context, cancellationToken);
+
+                    // A cancel that arrived after the last statement finished still means the caller no longer wants this.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return result;
                 }
                 catch (Exception exception) when (cancellationToken.IsCancellationRequested && FindSqlite(exception) is { } sqlite && DataStoreException.IsInterrupt(sqlite))
                 {
@@ -103,6 +117,11 @@ internal sealed class NotPadDbContextFactory
                 catch (Exception exception) when (TryTranslate(exception) is { } translated)
                 {
                     throw translated;
+                }
+                finally
+                {
+                    // The connection goes back to the pool; the next user must not inherit this token.
+                    SQLitePCL.raw.sqlite3_progress_handler(connection.Handle, 0, null, null);
                 }
             },
             cancellationToken);

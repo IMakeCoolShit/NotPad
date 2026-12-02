@@ -537,6 +537,9 @@ public sealed class NoteRepositoryTests : IAsyncLifetime
             await _repository.InsertAsync(note, CancellationToken.None);
         }
 
+        // The first run compiles the query and warms the page cache, so the timings below compare scans alone.
+        await _repository.ListSummariesAsync("no such text", AppConstants.NOTE_LIST_PAGE_SIZE, 0, CancellationToken.None);
+
         using CancellationTokenSource cancellation = new(TimeSpan.FromMilliseconds(15));
         var cancelled = Stopwatch.StartNew();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
