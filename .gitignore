@@ -37,6 +37,7 @@ src/NotPad/Assets/*.ico
 *.pfx
 *.snk
 
-# Code only: no documentation or working notes in the public repository.
+# Code only: no documentation or working notes in the public repository, apart from the README.
 docs/
 *.md
+!/README.md
