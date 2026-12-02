@@ -1,10 +1,13 @@
 name: Release
 
-# Pushing a version tag (v1.2.3) builds both installers from that exact commit and publishes them
-# as a GitHub Release. The build scripts in build/ do the work, so a local build and this one match.
+# Pushing a version tag (v1.2.3) tests, builds both installers from that exact commit and publishes
+# them as a GitHub Release. Running it by hand (Actions > Release > Run workflow) does the same
+# without publishing, to check a build. The build scripts in build/ do the packaging, so a local
+# build and this one match.
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,12 +15,23 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Generate icons
+        run: dotnet run --project tools/IconGen -c Release -- src/NotPad/Assets
+
+      # Tests run on their own so a hung test is named and stopped instead of stalling the job.
+      - name: Test
+        run: >
+          dotnet test tests/NotPad.Tests -c Release
+          --blame-hang-timeout 4m --blame-hang-dump-type none
+          --logger "console;verbosity=normal"
 
       - name: Install Inno Setup
         shell: pwsh
@@ -28,7 +42,9 @@ jobs:
 
       - name: Build the installer
         shell: pwsh
-        run: ./build/build-windows.ps1 -Version ('${{ github.ref_name }}'.TrimStart('v'))
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '' }
+          if ($version) { ./build/build-windows.ps1 -SkipTests -Version $version } else { ./build/build-windows.ps1 -SkipTests }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -38,6 +54,7 @@ jobs:
 
   linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -45,8 +62,26 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Install a virtual display
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb
+
+      - name: Generate icons
+        run: dotnet run --project tools/IconGen -c Release -- src/NotPad/Assets
+
+      # The runner has no screen; the UI and capture tests get a virtual X display.
+      - name: Test
+        run: >
+          xvfb-run -a dotnet test tests/NotPad.Tests -c Release
+          --blame-hang-timeout 4m --blame-hang-dump-type none
+          --logger "console;verbosity=normal"
+
       - name: Build the packages
-        run: bash build/build-linux.sh --version "${GITHUB_REF_NAME#v}"
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            bash build/build-linux.sh --skip-tests --version "${GITHUB_REF_NAME#v}"
+          else
+            bash build/build-linux.sh --skip-tests
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -57,8 +92,10 @@ jobs:
           if-no-files-found: error
 
   release:
+    if: github.ref_type == 'tag'
     needs: [windows, linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
