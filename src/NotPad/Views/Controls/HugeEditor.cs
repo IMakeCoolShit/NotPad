@@ -33,6 +33,14 @@ internal sealed class HugeEditor : Control
 {
     private const int COPY_CHAR_LIMIT = 64 * 1024 * 1024;
     private const double TEXT_PADDING = 8;
+
+    /// <summary>
+    /// Past this many cells a line is drawn only where it shows, plus <see cref="LONG_LINE_DRAW_MARGIN_CELLS"/> either side.
+    /// Text layout is linear in the string it is given, every frame, so drawing a multi-megabyte line (minified JSON, one
+    /// long log entry) whole froze the window on every repaint.
+    /// </summary>
+    private const int LONG_LINE_DRAW_CELLS = 4096;
+    private const int LONG_LINE_DRAW_MARGIN_CELLS = 64;
     private const double GUTTER_GAP = 12;
 
     /// <summary>Pixels a press may move before its release counts as a drag rather than a click.</summary>
@@ -1625,6 +1633,23 @@ internal sealed class HugeEditor : Control
         return top;
     }
 
+    /// <summary>
+    /// The cells of a plain line worth drawing: all of them for an ordinary line, and for a very long one only those
+    /// between the gutter and the right edge (with a margin), given where the row is drawn and how far it is shifted.
+    /// </summary>
+    private (int Start, int End) VisibleCellWindow(int cells, double textLeft, double shiftX)
+    {
+        if (cells <= LONG_LINE_DRAW_CELLS || _charWidth <= 0)
+        {
+            return (0, cells);
+        }
+
+        var first = (int)Math.Floor((_gutterWidth - textLeft + shiftX) / _charWidth) - LONG_LINE_DRAW_MARGIN_CELLS;
+        var last = (int)Math.Ceiling((Bounds.Width - textLeft + shiftX) / _charWidth) + LONG_LINE_DRAW_MARGIN_CELLS;
+        var start = Math.Clamp(first, 0, cells);
+        return (start, Math.Clamp(last, start, cells));
+    }
+
     /// <summary>The on-screen cell of <paramref name="column"/> in plain <paramref name="text"/>: tabs advance to the next tab stop.</summary>
     private static int PlainCellOf(string text, int column)
     {
@@ -1948,8 +1973,12 @@ internal sealed class HugeEditor : Control
                 if (styled == null)
                 {
                     var drawn = ExpandTabs(text);
-                    var formatted = new FormattedText(drawn, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, lineBrush);
                     var tabbed = !ReferenceEquals(drawn, text);
+
+                    // The drawn string is in cells (tabs expanded), so a long line is cut to the cells on screen.
+                    var (windowStart, windowEnd) = VisibleCellWindow(drawn.Length, textLeft, shiftX);
+                    var shown = windowStart == 0 && windowEnd == drawn.Length ? drawn : drawn[windowStart..windowEnd];
+                    var formatted = new FormattedText(shown, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, lineBrush);
                     if (lineFunction == LineFunction.Done)
                     {
                         formatted.SetTextDecorations(TextDecorations.Strikethrough);
@@ -1958,15 +1987,22 @@ internal sealed class HugeEditor : Control
                     foreach (var (start, length, brush, underline) in spans)
                     {
                         var spanStart = tabbed ? PlainCellOf(text, start) : start;
-                        var spanLength = tabbed ? PlainCellOf(text, start + length) - spanStart : length;
-                        formatted.SetForegroundBrush(brush, spanStart, spanLength);
+                        var spanEnd = tabbed ? PlainCellOf(text, start + length) : start + length;
+                        var from = Math.Max(spanStart, windowStart) - windowStart;
+                        var to = Math.Min(spanEnd, windowEnd) - windowStart;
+                        if (to <= from)
+                        {
+                            continue;
+                        }
+
+                        formatted.SetForegroundBrush(brush, from, to - from);
                         if (underline)
                         {
-                            formatted.SetTextDecorations(TextDecorations.Underline, spanStart, spanLength);
+                            formatted.SetTextDecorations(TextDecorations.Underline, from, to - from);
                         }
                     }
 
-                    context.DrawText(formatted, new Point(textLeft, y));
+                    context.DrawText(formatted, new Point(textLeft + (windowStart * _charWidth), y));
                 }
                 else
                 {
