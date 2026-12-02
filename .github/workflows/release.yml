@@ -1,0 +1,77 @@
+name: Release
+
+# Pushing a version tag (v1.2.3) builds both installers from that exact commit and publishes them
+# as a GitHub Release. The build scripts in build/ do the work, so a local build and this one match.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version 6.5.4 -y --no-progress
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./build/build-windows.ps1 -Version ('${{ github.ref_name }}'.TrimStart('v'))
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: artifacts/NotPad-*-setup.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the packages
+        run: bash build/build-linux.sh --version "${GITHUB_REF_NAME#v}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            artifacts/notpad-*-linux-x64.tar.gz
+            artifacts/notpad_*_amd64.deb
+          if-no-files-found: error
+
+  release:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "NotPad ${GITHUB_REF_NAME#v}" \
+            --generate-notes
