@@ -62,6 +62,9 @@ Download the latest release from the [Releases page](https://github.com/IMakeCoo
 Everything needed is included, ffmpeg for recording too. The installer is not code-signed yet, so
 Windows SmartScreen may warn the first time: choose **More info > Run anyway**.
 
+Recordings are H.264 MP4. On Linux the .deb pulls in `gstreamer1.0-libav` so the desktop's own video player
+can play them; with the .tar.gz, install it yourself if your player asks for an H.264 decoder.
+
 ## Shortcuts
 
 | Action | Shortcut |

@@ -199,6 +199,14 @@ command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t 
 echo "Installed to ${BIN_DIR}."
 echo "Run it with: ${LINK_DIR}/notpad"
 echo "Your notes will be stored in \${XDG_DATA_HOME:-\$HOME/.local/share}/notpad."
+
+# Recordings are H.264 MP4. GStreamer players (GNOME Videos, Showtime, Totem) need gstreamer1.0-libav to play them.
+if command -v gst-inspect-1.0 >/dev/null 2>&1 && ! gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
+    echo ""
+    echo "To play recordings in your desktop's video player, install its H.264 decoder:"
+    echo "  Debian/Ubuntu: sudo apt install gstreamer1.0-libav"
+    echo "  Fedora:        sudo dnf install gstreamer1-libav"
+fi
 INSTALLER
 
 chmod 755 "${TAR_ROOT}/install.sh"

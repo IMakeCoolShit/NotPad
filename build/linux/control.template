@@ -6,7 +6,7 @@ Architecture: amd64
 Maintainer: NotPad <noreply@localhost>
 Installed-Size: __SIZE_KB__
 Depends: libc6 (>= 2.31), libgcc-s1, libstdc++6, zlib1g, libfontconfig1, libfreetype6, libx11-6, libxext6, libxi6, libxrandr2, libxcursor1, libice6, libsm6
-Recommends: ffmpeg, pulseaudio-utils, xdg-desktop-portal, pipewire, libpipewire-0.3-0, gstreamer1.0-pipewire, gstreamer1.0-tools, gstreamer1.0-plugins-base
+Recommends: ffmpeg, pulseaudio-utils, xdg-desktop-portal, pipewire, libpipewire-0.3-0, gstreamer1.0-pipewire, gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-libav
 Suggests: xdg-desktop-portal-gnome | xdg-desktop-portal-kde | xdg-desktop-portal-wlr, grim, libxinerama1
 Description: Notepad-style editor with screenshots and screen recordings
  NotPad is a tabbed text and code editor for bug triage. Every tab is a
@@ -25,3 +25,6 @@ Description: Notepad-style editor with screenshots and screen recordings
  PipeWire and GStreamer's pipewiresrc element. These are Recommends rather
  than Depends so that the package still installs on a minimal X11 system,
  where none of them is used.
+ .
+ Recordings are H.264 MP4. gstreamer1.0-libav gives the desktop's own video
+ player (GNOME Videos, Showtime, Totem) the decoder it otherwise lacks.

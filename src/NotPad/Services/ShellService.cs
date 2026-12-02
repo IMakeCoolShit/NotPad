@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using NotPad.Core;
+using NotPad.Core.Capture.Linux;
 
 namespace NotPad.Services;
 
@@ -31,6 +32,18 @@ internal sealed class ShellService(IAppPaths paths, ILogSink log) : IShellServic
             return false;
         }
 
+        // On Linux the portal opens the file by descriptor, so a sandboxed (snap, flatpak) default application
+        // can read it although it sits in a hidden folder. See PortalFileOpener.
+        if (OperatingSystem.IsLinux() && PortalFileOpener.TryStart(fullPath, () => OpenWithShell(fullPath, out _), log))
+        {
+            return true;
+        }
+
+        return OpenWithShell(fullPath, out refusalReason);
+    }
+
+    private bool OpenWithShell(string fullPath, out string? refusalReason)
+    {
         try
         {
             ProcessStartInfo startInfo = new(fullPath) { UseShellExecute = true };
@@ -38,6 +51,7 @@ internal sealed class ShellService(IAppPaths paths, ILogSink log) : IShellServic
             // Disposing the handle immediately does not stop the launched application; it only
             // releases the wait handle this process would otherwise hold for its whole lifetime.
             Process.Start(startInfo)?.Dispose();
+            refusalReason = null;
             return true;
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)

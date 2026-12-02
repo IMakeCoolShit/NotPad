@@ -46,6 +46,9 @@ internal static class PortalNames
     internal const string LIST_SHORTCUTS_METHOD = "ListShortcuts";
     internal const string ACTIVATED_SIGNAL = "Activated";
 
+    internal const string OPEN_URI_INTERFACE = "org.freedesktop.portal.OpenURI";
+    internal const string OPEN_FILE_METHOD = "OpenFile";
+
     internal const string PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties";
     internal const string PROPERTIES_GET_METHOD = "Get";
     internal const string VERSION_PROPERTY = "version";
@@ -72,6 +75,8 @@ internal static class PortalNames
     internal const string SHORTCUTS_OPTION = "shortcuts";
     internal const string DESCRIPTION_OPTION = "description";
     internal const string PREFERRED_TRIGGER_OPTION = "preferred_trigger";
+    internal const string WRITABLE_OPTION = "writable";
+    internal const string ASK_OPTION = "ask";
 
     internal const string URI_RESULT = "uri";
     internal const string SESSION_HANDLE_RESULT = "session_handle";
