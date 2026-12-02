@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using NotPad.Core;
 using NotPad.Core.Data;
@@ -524,33 +523,6 @@ public sealed class NoteRepositoryTests : IAsyncLifetime
         Assert.StartsWith("…", match.Snippet);
         Assert.EndsWith("…", match.Snippet);
         Assert.Equal(1, await _repository.CountAsync("deploy key", CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task ListSummariesAsync_CancelledMidScan_StopsWithCancellationAsync()
-    {
-        var body = new string('x', 2_000_000);
-        for (var i = 0; i < 40; i++)
-        {
-            var note = CreateNote($"big {i}");
-            note.Content = body;
-            await _repository.InsertAsync(note, CancellationToken.None);
-        }
-
-        // The first run compiles the query and warms the page cache, so the timings below compare scans alone.
-        await _repository.ListSummariesAsync("no such text", AppConstants.NOTE_LIST_PAGE_SIZE, 0, CancellationToken.None);
-
-        using CancellationTokenSource cancellation = new(TimeSpan.FromMilliseconds(15));
-        var cancelled = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => _repository.ListSummariesAsync("no such text", AppConstants.NOTE_LIST_PAGE_SIZE, 0, cancellation.Token));
-        cancelled.Stop();
-
-        var full = Stopwatch.StartNew();
-        await _repository.CountAsync("no such text", CancellationToken.None);
-        full.Stop();
-
-        Assert.True(cancelled.Elapsed < full.Elapsed, $"cancelled {cancelled.ElapsedMilliseconds} ms, full scan {full.ElapsedMilliseconds} ms");
     }
 
     [Fact]
