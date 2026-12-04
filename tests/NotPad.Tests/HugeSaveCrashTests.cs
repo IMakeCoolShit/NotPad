@@ -62,45 +62,56 @@ public sealed class HugeSaveCrashTests : IDisposable
     {
         SaveJournal.ChunkBytes = 24;   // tiny, so the move spans many chunks even on a small file
 
-        for (var crashAfter = 0; crashAfter < 80; crashAfter++)
+        // Each crash point is its own file and its own (async-local) hook. Nearly all the time is disk flushes, so
+        // side by side a slow CI disk's latency overlaps instead of adding up past the hang timeout.
+        var crashed = await Task.WhenAll(
+            Enumerable.Range(0, 80).Select(crashAfter => Task.Run(() => CrashThenRecoverAsync(baseContent, edit, crashAfter))));
+
+        // The hook is async-local: proof it reached the save, or every point would pass without crashing at all.
+        Assert.True(crashed[0], "the save never crashed at the first commit point");
+    }
+
+    private async Task<bool> CrashThenRecoverAsync(string baseContent, Action<HugeTextDocument> edit, int crashAfter)
+    {
+        var path = Write(baseContent);
+        var model = LargeFileModel.Open(path);
+        await model.BuildIndexAsync(null, CancellationToken.None);
+        var doc = new HugeTextDocument(model);
+
+        edit(doc);
+        var expected = DocText(doc, finalNewline: true);
+
+        var commits = 0;
+        HugeTextDocument.CommitHookForTest = () =>
         {
-            var path = Write(baseContent);
-            var model = LargeFileModel.Open(path);
-            await model.BuildIndexAsync(null, CancellationToken.None);
-            var doc = new HugeTextDocument(model);
-
-            edit(doc);
-            var expected = DocText(doc, finalNewline: true);
-
-            var commits = 0;
-            HugeTextDocument.CommitHookForTest = () =>
+            if (++commits > crashAfter)
             {
-                if (++commits > crashAfter)
-                {
-                    throw new TestCrash();
-                }
-
-                return default;
-            };
-
-            try
-            {
-                await doc.SaveInPlaceAsync(CancellationToken.None);
-            }
-            catch (TestCrash)
-            {
-                // Simulated crash mid-save; the journal and a partly-written file are left behind.
+                throw new TestCrash();
             }
 
-            HugeTextDocument.CommitHookForTest = null;
-            model.Dispose();
+            return default;
+        };
 
-            await HugeTextDocument.RecoverAsync(path, CancellationToken.None);
-
-            var actual = File.ReadAllText(path, new UTF8Encoding(false));
-            Assert.True(expected == actual, $"crashAfter={crashAfter}: expected {expected.Length} bytes, got {actual.Length}");
-            Assert.False(SaveJournal.Exists(path), $"crashAfter={crashAfter}: journal not cleared after recovery");
+        var crashed = false;
+        try
+        {
+            await doc.SaveInPlaceAsync(CancellationToken.None);
         }
+        catch (TestCrash)
+        {
+            // Simulated crash mid-save; the journal and a partly-written file are left behind.
+            crashed = true;
+        }
+
+        HugeTextDocument.CommitHookForTest = null;
+        model.Dispose();
+
+        await HugeTextDocument.RecoverAsync(path, CancellationToken.None);
+
+        var actual = File.ReadAllText(path, new UTF8Encoding(false));
+        Assert.True(expected == actual, $"crashAfter={crashAfter}: expected {expected.Length} bytes, got {actual.Length}");
+        Assert.False(SaveJournal.Exists(path), $"crashAfter={crashAfter}: journal not cleared after recovery");
+        return crashed;
     }
 
     private static string ManyLines(int count)

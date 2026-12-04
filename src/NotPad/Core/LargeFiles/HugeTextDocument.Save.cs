@@ -7,8 +7,15 @@ internal sealed partial class HugeTextDocument
     /// <summary>Most bytes an in-place save will lift into memory to resolve overlapping moves.</summary>
     private const long IN_PLACE_BUFFER_CAP = 256L * 1024 * 1024;
 
+    private static readonly AsyncLocal<Func<ValueTask>?> _commitHookForTest = new();
+
     /// <summary>Test seam: awaited after each durable commit, so a test can simulate a crash mid-save.</summary>
-    internal static Func<ValueTask>? CommitHookForTest;
+    /// <remarks>Async-local, so saves running side by side in one test each see only their own hook.</remarks>
+    internal static Func<ValueTask>? CommitHookForTest
+    {
+        get => _commitHookForTest.Value;
+        set => _commitHookForTest.Value = value;
+    }
 
     /// <summary>Saves back to the same file, in place, with no temporary copy. See the overload for detail.</summary>
     public Task SaveInPlaceAsync(CancellationToken cancellationToken) => SaveInPlaceAsync(null, cancellationToken);
@@ -307,9 +314,9 @@ internal sealed partial class HugeTextDocument
             file.Flush(flushToDisk: true);
             frontier = newFrontier;
             await SaveJournal.CommitAsync(journal, frontier, cancellationToken);
-            if (CommitHookForTest != null)
+            if (CommitHookForTest is { } commitHook)
             {
-                await CommitHookForTest();
+                await commitHook();
             }
         }
 
