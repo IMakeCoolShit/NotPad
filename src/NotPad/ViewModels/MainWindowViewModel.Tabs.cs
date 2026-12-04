@@ -234,9 +234,10 @@ internal sealed partial class MainWindowViewModel
 
         await tab.FlushAsync(cancellationToken);
 
-        // A save the database refused (locked by another copy) leaves the typing only in the buffer, which closing
-        // disposes: it goes to the conflicts folder as at shutdown, and if even that fails the tab stays open.
-        if (tab.HasPendingEdits)
+        // A save the database refused (locked by another copy), or one lost to another copy with no conflict file, leaves
+        // the text only in the buffer, which closing disposes: it goes to the conflicts folder as at shutdown, and if even
+        // that fails the tab stays open.
+        if (tab.HoldsUnsavedText)
         {
             if (await tab.SaveUnsavedCopyIfPendingAsync(cancellationToken) is not { } copyPath)
             {

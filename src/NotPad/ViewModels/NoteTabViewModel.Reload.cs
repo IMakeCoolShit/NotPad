@@ -34,7 +34,7 @@ internal sealed partial class NoteTabViewModel
     /// <param name="retryRepair">Whether a rebuilt value that lost its write may reload once more.</param>
     private async Task ReloadCoreAsync(bool retryRepair, CancellationToken cancellationToken)
     {
-        if (IsHugeFile || IsFileBacked || _hasPendingContent)
+        if (IsHugeFile || IsFileBacked || HoldsUnsavedText)
         {
             return;
         }
@@ -54,7 +54,7 @@ internal sealed partial class NoteTabViewModel
 
         // Re-check the dirty flag: the user may have started typing during the await, in which case
         // their edits win and the conflict path takes over on the next autosave.
-        if (note == null || _hasPendingContent || _disposed || _lastKnownUpdatedUtc != knownUpdatedUtc)
+        if (note == null || HoldsUnsavedText || _disposed || _lastKnownUpdatedUtc != knownUpdatedUtc)
         {
             return;
         }
@@ -65,7 +65,7 @@ internal sealed partial class NoteTabViewModel
         if (!exact)
         {
             functions = await RebuildFunctionsAsync(note.LineFunctions, newLines, cancellationToken);
-            if (_hasPendingContent || _disposed || _lastKnownUpdatedUtc != knownUpdatedUtc)
+            if (HoldsUnsavedText || _disposed || _lastKnownUpdatedUtc != knownUpdatedUtc)
             {
                 return;
             }

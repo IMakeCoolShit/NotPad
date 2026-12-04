@@ -105,6 +105,7 @@ internal sealed partial class NoteTabViewModel
 
             if (result.Applied)
             {
+                _textOnlyInBuffer = false;
                 _savedLineFunctions = lineFunctions;
                 LastSavedUtc = DateTime.UtcNow;
                 return;
@@ -112,6 +113,7 @@ internal sealed partial class NoteTabViewModel
 
             // The row now holds the winner's text; this buffer's next save writes text again, over theirs.
             _pendingTouchedText = true;
+            _textOnlyInBuffer = result.ConflictFilePath == null && !result.NoteWasDeleted;
             ReportBlockedAutosave(result);
         }
         catch (DataStoreException exception)
@@ -233,7 +235,7 @@ internal sealed partial class NoteTabViewModel
     /// </summary>
     public async Task<string?> SaveUnsavedCopyIfPendingAsync(CancellationToken cancellationToken = default)
     {
-        if (!_hasPendingContent || _disposed)
+        if (!HoldsUnsavedText || _disposed)
         {
             return null;
         }

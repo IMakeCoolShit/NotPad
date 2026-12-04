@@ -273,6 +273,7 @@ internal sealed partial class NoteTabViewModel
 
         _hasPendingContent = false;
         _pendingTouchedText = false;
+        _textOnlyInBuffer = false;
         _savedLineFunctions = _inMemory.EncodeFunctions();
         IsFileDirty = false;
         _savedContentHash = _inMemory.ComputeContentHash();

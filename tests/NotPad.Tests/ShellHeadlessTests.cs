@@ -635,6 +635,49 @@ public sealed class ShellHeadlessTests
             },
             CancellationToken.None);
 
+    /// <summary>
+    /// After a lost save whose conflict file could not be written, the tab keeps the only copy of its text: a later outside
+    /// write does not replace it, and the unsaved copy still writes it out.
+    /// </summary>
+    [Fact]
+    public Task AutosaveConflict_NoConflictFile_KeepsTheTabsTextAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync(cancellationToken: CancellationToken.None);
+                using var tab = CreateTab(note, services.Notes, services);
+
+                var document = (InMemoryDocument)tab.EditorDocument;
+                document.InsertText(0, 0, "mine");
+                await tab.FlushAsync(CancellationToken.None);
+                await services.Notes.SaveContentAsync(note.Id, "theirs", 0, CancellationToken.None);
+                var conflicts = services.Paths.ConflictsDirectory;
+                if (Directory.Exists(conflicts))
+                {
+                    Directory.Delete(conflicts, recursive: true);
+                }
+
+                await File.WriteAllTextAsync(conflicts, string.Empty, CancellationToken.None);
+                document.InsertText(0, "mine".Length, " more");
+                await tab.FlushAsync(CancellationToken.None);
+                Assert.True(tab.HoldsUnsavedText);
+
+                await Task.Delay(TIMESTAMP_TICK_MS);
+                await services.Notes.SaveContentAsync(note.Id, "a third write", 0, CancellationToken.None);
+                await tab.ReloadFromDatabaseIfChangedAsync(CancellationToken.None);
+                Assert.Equal("mine more", tab.GetContentForSave());
+
+                File.Delete(conflicts);
+                var copyPath = await tab.SaveUnsavedCopyIfPendingAsync(CancellationToken.None);
+                Assert.NotNull(copyPath);
+                Assert.Equal("mine more", await File.ReadAllTextAsync(copyPath, CancellationToken.None));
+                return true;
+            },
+            CancellationToken.None);
+
     /// <summary>A file dropped onto an empty note, then typed into, saves with no false "changed by another copy".</summary>
     [Fact]
     public Task DropFileOntoEmptyNote_ThenType_SavesWithoutAConflictAsync() =>

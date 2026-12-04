@@ -52,6 +52,12 @@ internal sealed partial class NoteTabViewModel : ViewModelBase, IDisposable
     /// </summary>
     private bool _pendingTouchedText;
 
+    /// <summary>
+    /// A save lost to another writer and its conflict file could not be written: this buffer holds the only copy of its
+    /// text, so no reload may replace it and closing the tab writes it out.
+    /// </summary>
+    private bool _textOnlyInBuffer;
+
     /// <summary>The functions the row is known to hold for the buffer's text (encoded), to tell this tab's changes from another writer's.</summary>
     private string? _savedLineFunctions;
     private bool _loading;
@@ -343,6 +349,9 @@ internal sealed partial class NoteTabViewModel : ViewModelBase, IDisposable
 
     /// <summary>True while there are edits not yet written to the database. Safe to read from any thread.</summary>
     public bool HasPendingEdits => _hasPendingContent;
+
+    /// <summary>True while the buffer holds text the database does not: pending edits, or a lost save with no conflict file.</summary>
+    public bool HoldsUnsavedText => _hasPendingContent || _textOnlyInBuffer;
 
     /// <summary>This note's own "Check spelling" setting (the global toggle is applied on top by the view).</summary>
     [ObservableProperty]
