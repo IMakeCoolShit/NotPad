@@ -11,29 +11,15 @@ namespace NotPad.ViewModels;
 
 /// <summary>The shell: tabs, the notes board, the menus and everything shutdown has to finish.</summary>
 /// <remarks>
-/// <para>
-/// <b>Closing a tab is not deleting a note.</b> It sets <c>is_open = 0</c> and the note stays in
-/// the side panel forever. The only path in this class that removes anything is
-/// <see cref="DeleteNoteAsync"/>, and it is behind a confirmation that names the note and counts
-/// its attachments. That separation is the product's central promise.
-/// </para>
-/// <para>
-/// <b>There is no Settings menu and there will not be one.</b> File, Edit, View and Capture is
-/// the whole menu bar. The four Capture submenus are the only configurable state in the
-/// application, and they live in the menu that uses them.
-/// </para>
-/// <para>
-/// <b>Every command body runs inside <c>ExecuteGuardedAsync</c>.</b> A failure becomes a log line
-/// naming the operation and a dialog the user can read, and the application keeps running with
-/// their notes intact.
-/// </para>
-/// <para>
-/// <b>The board pages.</b> Everything past the two-hundredth note used to be invisible — and
-/// therefore undeletable, because the delete verb only exists on a row the panel never built.
-/// </para>
+/// Closing a tab only sets <c>is_open = 0</c>; the note stays on the board. The one path that removes a note is
+/// <see cref="DeleteNoteAsync"/>, behind a confirmation. Every command body runs inside <c>ExecuteGuardedAsync</c>,
+/// so a failure is logged and shown, and the app keeps running. The class is split into partial files by concern
+/// (<c>MainWindowViewModel.Tabs.cs</c>, <c>.Folders.cs</c>, <c>.NoteList.cs</c>, ...).
 /// </remarks>
 internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, INoteListCommands, INoteNavigator, INoteWriter, IDisposable
 {
+    private readonly IAppPaths _paths;
+    private readonly IShellService _shell;
     private readonly INoteService _notes;
     private readonly INoteRepository _noteRows;
     private readonly INoteFolderService _noteFolders;
@@ -138,21 +124,15 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
         };
     }
 
-    /// <summary>Assigned by the window's code-behind. Null before the window is constructed, and
-    /// again after it closes.</summary>
+    /// <summary>Assigned by the window's code-behind. Null before the window is constructed, and again after it closes.</summary>
     /// <remarks>
-    /// It is nulled on close because <c>ReadBounds</c> against a closed window reads a platform
-    /// implementation that is gone: the position degrades to the origin while the size keeps its
-    /// last value, and the resulting rectangle looks valid enough to persist. The next launch then
-    /// opens the shell jammed into the top-left corner of the primary monitor.
+    /// Nulled on close because <c>ReadBounds</c> on a closed window returns the origin with the last size, a rectangle
+    /// that looks valid enough to persist and would reopen the shell in the top-left corner.
     /// </remarks>
     public IMainWindowView? View { get; set; }
 
     /// <summary>The window's code-behind reports a failure here so that it reaches the log.</summary>
-    /// <remarks>
-    /// The code-behind holds no services by design, so a shutdown or viewer failure is handed to
-    /// the ViewModel rather than swallowed or sent to a static logger.
-    /// </remarks>
+    /// <remarks>The code-behind holds no services by design.</remarks>
     public void ReportViewFailure(string message, Exception exception) =>
         Log.Error($"MainWindow - {message}", exception);
 
@@ -169,11 +149,8 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
 
     /// <summary>Restores the previous session: tabs, selection, panel geometry and capture options.</summary>
     /// <remarks>
-    /// <para>
-    /// An untitled note is created only when the database holds no notes at all, which is the
-    /// plan's rule. A user who deliberately closed every tab gets an empty editor area and their
-    /// board intact, rather than having a tab reopened for them that they just dismissed.
-    /// </para>
+    /// An untitled note is created only when the database holds no notes at all; a user who closed every tab
+    /// gets an empty editor area, not a tab reopened for them.
     /// </remarks>
     public async Task InitializeAsync(string? startupFilePath, CancellationToken cancellationToken = default)
     {
@@ -221,8 +198,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
         await SelectRestoredTabAsync(cancellationToken);
         await RefreshNotesAsync(cancellationToken);
 
-        // Now that the first load is on screen, start watching the database so writes from another
-        // process (a second copy of the app, say) show up without a manual reload.
+        // Started after the first load, so writes from another process show up without a manual reload.
         _databaseWatcher = new DatabaseChangeWatcher(_paths.DatabasePath);
         _databaseWatcher.Changed += OnDatabaseChangedExternally;
         _databaseWatcher.Start();
@@ -263,10 +239,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
 
         foreach (var tab in OpenTabs)
         {
-            tab.CloseRequested -= OnTabCloseRequested;
-            tab.TabCommandRequested -= OnTabCommandRequested;
-            tab.PropertyChanged -= OnTabPropertyChanged;
-            tab.AutosaveBlocked -= OnAutosaveBlocked;
+            UnsubscribeTab(tab);
             tab.Dispose();
         }
 
@@ -283,10 +256,6 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
 
     [RelayCommand]
     private void Exit() => View?.RequestClose();
-
-    private readonly IAppPaths _paths;
-
-    private readonly IShellService _shell;
 
     /// <summary>Shown in the File menu so the answer to "where is my data" is one click away.</summary>
     public string DataFolderText => "Data folder: " + _paths.RootDirectory;

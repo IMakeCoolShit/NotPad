@@ -26,10 +26,7 @@ internal sealed partial class MainWindowViewModel
     public bool CanToggleSpellCheck => SelectedTab is { IsHugeFile: false } tab && ProseLanguages.IsProse(tab.LanguageId);
 
     /// <summary>Every language the View menu offers, from the TextMate corpus.</summary>
-    /// <remarks>
-    /// Built once, in the constructor. The corpus does not change while the app is running, and
-    /// rebuilding several hundred menu items on every tab switch would be visible.
-    /// </remarks>
+    /// <remarks>Built once: rebuilding several hundred menu items on every tab switch would be visible.</remarks>
     public IReadOnlyList<MenuChoiceViewModel> Languages { get; }
 
     /// <summary>The grammar registry the editor control needs. Passed through, never used here.</summary>
@@ -46,7 +43,7 @@ internal sealed partial class MainWindowViewModel
     [ObservableProperty]
     public partial bool ShowFunctionColumn { get; set; } = true;
 
-    /// <summary>The monospace face instead of the writing face. Off by default, for the same reason.</summary>
+    /// <summary>The monospace face instead of the writing face. Off by default.</summary>
     [ObservableProperty]
     public partial bool UseMonospaceFont { get; set; }
 

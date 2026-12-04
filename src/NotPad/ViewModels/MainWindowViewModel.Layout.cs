@@ -19,18 +19,8 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>The width actually given to the grid column. Zero collapses it entirely.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The width has to live on the column, not on the child.</b> A <c>GridSplitter</c> writes a
-    /// <c>GridLength</c> into the adjacent <c>ColumnDefinition</c>; it cannot write the child's
-    /// <c>Width</c>. The panel used to carry a two-way binding on its own width inside an
-    /// <c>Auto</c> column, so dragging moved the column while the child stayed put, the binding
-    /// never fired back, and the persisted width was always the field initialiser.
-    /// </para>
-    /// <para>
-    /// It is a second property rather than binding <see cref="SidePanelWidth"/> directly because
-    /// hiding the panel has to collapse the column to nothing — and writing that zero into the
-    /// persisted width would mean F9 permanently forgot how wide the panel was.
-    /// </para>
+    /// The width lives on the column because a <c>GridSplitter</c> writes the <c>ColumnDefinition</c>, not the child.
+    /// It is separate from <see cref="SidePanelWidth"/> so hiding the panel (zero) never overwrites the persisted width.
     /// </remarks>
     [ObservableProperty]
     public partial double SidePanelColumnWidth { get; set; } = AppConstants.DEFAULT_SIDE_PANEL_WIDTH;
@@ -84,8 +74,7 @@ internal sealed partial class MainWindowViewModel
 
     partial void OnSidePanelColumnWidthChanged(double value)
     {
-        // The splitter writes here. A collapsed column is F9, not a width the user chose, so it is
-        // deliberately not carried back into the value that gets persisted.
+        // The splitter writes here. A collapsed column (F9) is not a width the user chose, so it is not persisted.
         if (IsSidePanelVisible && value >= AppConstants.MIN_SIDE_PANEL_WIDTH)
         {
             SidePanelWidth = value;
@@ -186,8 +175,7 @@ internal sealed partial class MainWindowViewModel
         await RunSyncStepAsync(() => RefreshTemplatesAsync(cancellationToken), nameof(RefreshTemplatesAsync));
         await RunSyncStepAsync(RestoreScopeAsync, nameof(RestoreScopeAsync));
 
-        // Applied after both, because the column width depends on the visibility as well as the
-        // width, and the change handler above only fires when the value actually changes.
+        // Applied after both: the column width depends on visibility and width, and the change handlers only fire on a change.
         SidePanelColumnWidth = IsSidePanelVisible ? SidePanelWidth : 0d;
         OnPropertyChanged(nameof(SidePanelMinWidth));
 

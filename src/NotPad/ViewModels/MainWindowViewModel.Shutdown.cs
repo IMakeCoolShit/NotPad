@@ -19,17 +19,10 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>Everything that must finish before the process may exit. Runs at most once.</summary>
     /// <remarks>
-    /// <para>
-    /// Order matters. The recording is stopped first so its frames become an attachment rather
-    /// than a swept staging file; the buffers are written next; the layout is written last,
-    /// because it is the only part whose loss costs nothing.
-    /// </para>
-    /// <para>
-    /// <b>Single-shot.</b> An operating-system logoff arriving while the user's own close is
-    /// mid-flush would otherwise run two concurrent passes over the same tabs — and
-    /// <c>NoteTabViewModel.FlushAsync</c> is not re-entrant. Every caller is on the UI thread, so
-    /// the assignment needs no lock.
-    /// </para>
+    /// Order matters: the recording is stopped first so its frames become an attachment, then the buffers are written,
+    /// and the layout last, as the only part whose loss costs nothing. Single-shot because a logoff during the user's
+    /// own close would otherwise run two passes, and <c>NoteTabViewModel.FlushAsync</c> is not re-entrant. Every caller
+    /// is on the UI thread, so no lock is needed.
     /// </remarks>
     public Task ShutdownAsync() => _shutdownTask ??= ShutdownCoreAsync();
 
@@ -144,8 +137,8 @@ internal sealed partial class MainWindowViewModel
         }
         catch (Exception exception)
         {
-            // A failed stop must not prevent the note buffers below from being written. The
-            // session's own error handling has already preserved whatever frames reached disk.
+            // A failed stop must not prevent the note buffers below from being written; the session has already
+            // preserved whatever frames reached disk.
             Log.Error("MainWindow - Recording could not be stopped during shutdown.", exception);
         }
 

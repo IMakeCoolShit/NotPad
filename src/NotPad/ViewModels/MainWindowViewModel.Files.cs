@@ -74,17 +74,8 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>Handles the path the process was launched with, whatever kind of file it is.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>An attachment is not text.</b> Both installers register <c>.nxrec</c>, so double-clicking
-    /// a recording in Explorer or a file manager is a normal, expected gesture — and it used to
-    /// read up to sixty-four megabytes of JPEG frame data through a UTF-8 <c>StreamReader</c> and
-    /// persist the mojibake as a note. That is the one place where an ordinary action wrote garbage
-    /// into the store this product exists to protect.
-    /// </para>
-    /// <para>
-    /// The note has to exist before an attachment can hang off it, so an empty board gets the
-    /// untitled note it would have got anyway.
-    /// </para>
+    /// An attachment (the installers register <c>.nxrec</c>) is imported onto the selected note, never read as text.
+    /// The note has to exist first, so an empty board gets an untitled one.
     /// </remarks>
     private async Task OpenStartupPathAsync(string path, CancellationToken cancellationToken)
     {
@@ -133,20 +124,9 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>Opens a text file, reattaching to the note that already owns it when there is one.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The path is resolved first, and every comparison uses the resolved form.</b> A tab's
-    /// stored path is always absolute; the argument is whatever was passed in. Launching
-    /// <c>notpad notes.txt</c> from the folder holding an already-open <c>C:\work\notes.txt</c>
-    /// used to miss the match, create a second note bound to the same file, and then let Ctrl+S in
-    /// either tab silently overwrite the other's work — in the user's own file, outside the
-    /// application's storage, while the losing tab reported itself as saved.
-    /// </para>
-    /// <para>
-    /// <b>Reopening a file reattaches to its note rather than forking one.</b> Opening
-    /// <c>crash.log</c>, attaching three screenshots, closing the tab and opening it again next
-    /// week used to produce a brand-new row, with the evidence on a note the user was no longer
-    /// looking at.
-    /// </para>
+    /// The path is resolved first and every comparison uses the resolved form: a tab's stored path is absolute, and a
+    /// missed relative match would bind two notes to one file, each saving over the other. Reopening a file reattaches
+    /// to its existing note, so its attachments stay with it.
     /// </remarks>
     private async Task OpenPathAsync(string path, CancellationToken cancellationToken)
     {
@@ -163,13 +143,10 @@ internal sealed partial class MainWindowViewModel
             return;
         }
 
-        foreach (var tab in OpenTabs)
+        if (FindTabByLinkedPath(fullPath) is { } open)
         {
-            if (string.Equals(tab.LinkedFilePath, fullPath, StringComparison.OrdinalIgnoreCase))
-            {
-                ActivateTab(tab);
-                return;
-            }
+            ActivateTab(open);
+            return;
         }
 
         try
@@ -196,8 +173,7 @@ internal sealed partial class MainWindowViewModel
         catch (Exception exception) when (exception
             is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
-            // A file that cannot be opened is a normal outcome — it may be locked, gone, or a
-            // gigabyte of log. The rest of the multi-select still opens.
+            // A locked or vanished file is a normal outcome; the rest of a multi-select still opens.
             Log.Error($"MainWindow - File could not be opened. File={Path.GetFileName(fullPath)}", exception);
             await Dialogs.ShowErrorAsync("Could not open file", $"{Path.GetFileName(fullPath)} was not opened. {Describe(exception)}");
         }
@@ -221,12 +197,7 @@ internal sealed partial class MainWindowViewModel
     }
 
     /// <summary>Writes the buffer to disk and brings the tab and the board back into agreement.</summary>
-    /// <remarks>
-    /// <c>SaveToFileAsync</c> renames the note to the file's name, so the tab header and the side
-    /// panel both have to follow. Without this the tab strip kept reading "Untitled" while the
-    /// database — and therefore the next launch — said <c>bug-123.txt</c>, and a rename straight
-    /// afterwards prompted with the stale title.
-    /// </remarks>
+    /// <remarks><c>SaveToFileAsync</c> renames the note to the file's name, so the tab header and the board follow.</remarks>
     private async Task WriteTabToFileAsync(NoteTabViewModel tab, string path, CancellationToken cancellationToken)
     {
         var encoding = tab.ResolveEncoding();
@@ -248,30 +219,26 @@ internal sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// A file dropped onto, or browsed from, a fresh empty note: the note takes the file over
-    /// instead of a new tab opening. A note with text or a link of its own gets the ordinary
-    /// open-in-a-new-tab behaviour.
+    /// A file dropped onto, or browsed from, a fresh empty note: the note takes the file over. A note with text or a
+    /// file of its own opens the file in a new tab instead.
     /// </summary>
     public Task OpenFileIntoSelectedTabAsync(string path) => ExecuteGuardedAsync(
         async () =>
         {
             var fullPath = Path.GetFullPath(path);
 
-            // A file too large for the ordinary editor never gets adopted into the current note; it
-            // opens as its own huge-file tab (a real note) through the normal open path.
+            // A file too large for the ordinary editor is never adopted; it opens as its own huge-file tab.
             var tab = SelectedTab;
             if (IsHugeLinkedFile(fullPath) || tab == null || tab.LinkedFilePath != null || tab.ContentLength > 0 || tab.IsStreaming)
             {
                 await OpenPathAsync(path, CancellationToken.None);
                 return;
             }
-            foreach (var other in OpenTabs)
+
+            if (FindTabByLinkedPath(fullPath) is { } other)
             {
-                if (string.Equals(other.LinkedFilePath, fullPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    ActivateTab(other);
-                    return;
-                }
+                ActivateTab(other);
+                return;
             }
 
             var note = await _notes.ReloadFromFileAsync(tab.Id, fullPath, CancellationToken.None);

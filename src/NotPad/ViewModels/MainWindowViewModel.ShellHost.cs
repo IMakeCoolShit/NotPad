@@ -36,8 +36,7 @@ internal sealed partial class MainWindowViewModel
 
         View?.MinimiseForCapture();
 
-        // Without this the capture lands during the minimise animation and the screenshot is a
-        // picture of the application fading out.
+        // Otherwise the capture lands during the minimise animation.
         await Task.Delay(CAPTURE_SETTLE_MS);
     }
 
@@ -58,11 +57,8 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>Opens the viewer on one attachment, with its siblings for next/previous.</summary>
     /// <remarks>
-    /// The window is given the ViewModel <i>before</i> it is loaded, because handing it over is
-    /// what disposes the previous one. Loading first meant a second reader and up to a cache of
-    /// decoded frames were resident alongside the ones they were replacing — and a load that threw
-    /// left the new ViewModel owned by nobody, with its file handle open for the life of the
-    /// process, which on Windows also blocks deleting that attachment.
+    /// The window is given the ViewModel before it is loaded, because handing it over disposes the previous one;
+    /// loading first would keep two readers and frame caches resident at once.
     /// </remarks>
     public async Task OpenViewerAsync(
         IReadOnlyList<Attachment> attachments, Guid selectedId, bool startAnnotating = false, long? startPositionMs = null)
@@ -94,8 +90,7 @@ internal sealed partial class MainWindowViewModel
         var row = FindRow(noteId);
         if (row == null)
         {
-            // The note is not on the current page — or the search filtered it out — so there is no
-            // badge to correct and no reason to re-query two hundred rows.
+            // Not on the current page or filtered out by the search: no badge to correct.
             return;
         }
 
@@ -106,11 +101,7 @@ internal sealed partial class MainWindowViewModel
         View?.NotifyViewerAttachmentRemovedAsync(attachmentId) ?? Task.CompletedTask;
 
     /// <summary>A fresh viewer ViewModel. The window disposes whichever one it is showing.</summary>
-    /// <remarks>
-    /// One instance per open rather than one for the lifetime of the app: a viewer holds a
-    /// recording reader, a decode task and a cache of decoded frames, and keeping that resident
-    /// after the window is closed would be tens of megabytes held for nothing.
-    /// </remarks>
+    /// <remarks>One per open: a viewer holds a recording reader and a frame cache, too much to keep after it closes.</remarks>
     private ViewerWindowViewModel CreateViewer() =>
         new(_fileStore, _codec, _attachmentService, _thumbnails, Attachments.RefreshItemAsync, Dialogs, Log);
 }

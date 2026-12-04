@@ -7,7 +7,7 @@ internal sealed partial class MainWindowViewModel
     /// <summary>Back/Forward between notes, this session only.</summary>
     private readonly NoteNavigationHistory _history = new();
 
-    /// <summary>Set while Back or Forward runs, so the opens it makes are not recorded as new jumps.</summary>
+    /// <summary>Set while Back or Forward runs; a second press meanwhile is ignored.</summary>
     private bool _navigatingHistory;
 
     /// <summary>The Ctrl+P overlay.</summary>
@@ -21,14 +21,7 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>Selects the note's tab, reopening it from the store when it is closed. A jump to another note is Back history.</summary>
     public Task OpenNoteAsync(Guid noteId) => ExecuteGuardedAsync(
-        async () =>
-        {
-            var origin = CaptureHistoryEntry();
-            if (await OpenNoteCoreAsync(noteId, CancellationToken.None))
-            {
-                RecordJump(origin, noteId, allowSameNote: false);
-            }
-        },
+        () => OpenNoteAsJumpAsync(noteId, CancellationToken.None),
         nameof(OpenNoteAsync));
 
     public async Task<bool> OpenNoteAtAsync(Guid noteId, int? lineOneBased, CancellationToken cancellationToken = default)
@@ -36,16 +29,7 @@ internal sealed partial class MainWindowViewModel
         cancellationToken.ThrowIfCancellationRequested();
 
         // The open reports its own failures; whether the tab is now the selected one is the answer.
-        var origin = CaptureHistoryEntry();
-        await ExecuteGuardedAsync(
-            async () =>
-            {
-                if (await OpenNoteCoreAsync(noteId, cancellationToken))
-                {
-                    RecordJump(origin, noteId, allowSameNote: false);
-                }
-            },
-            nameof(OpenNoteAtAsync));
+        await ExecuteGuardedAsync(() => OpenNoteAsJumpAsync(noteId, cancellationToken), nameof(OpenNoteAtAsync));
 
         if (SelectedTab?.Id != noteId)
         {
@@ -67,13 +51,10 @@ internal sealed partial class MainWindowViewModel
     /// <returns>True when the note ended up as the selected tab.</returns>
     private async Task<bool> OpenNoteCoreAsync(Guid noteId, CancellationToken cancellationToken)
     {
-        foreach (var tab in OpenTabs)
+        if (FindOpenTab(noteId) is { } open)
         {
-            if (tab.Id == noteId)
-            {
-                ActivateTab(tab);
-                return SelectedTab?.Id == noteId;
-            }
+            ActivateTab(open);
+            return SelectedTab?.Id == noteId;
         }
 
         await _notes.ReopenTabAsync(noteId, cancellationToken);
@@ -81,8 +62,7 @@ internal sealed partial class MainWindowViewModel
         var note = await _noteRows.GetAsync(noteId, cancellationToken);
         if (note == null)
         {
-            // The row went away between the list being built and the row being clicked, which
-            // means another action deleted it. Refreshing shows the user the truth.
+            // Deleted since the list was built; the refresh drops its row.
             Log.Warn($"MainWindow - Note to open no longer exists. NoteId={noteId}");
             await RefreshNotesAsync(cancellationToken);
             return false;
@@ -161,20 +141,19 @@ internal sealed partial class MainWindowViewModel
         return tab == null ? null : new NoteHistoryEntry(tab.Id, View?.ReadEditorPlace());
     }
 
-    /// <summary>Records a finished jump from <paramref name="origin"/> to <paramref name="toId"/>.</summary>
+    /// <summary>Opens a note and, when that moved to another note, records where the user was as Back history.</summary>
     /// <remarks>
-    /// Back/Forward's own step never comes here (it opens through <see cref="OpenNoteCoreAsync"/>), so a link or switcher
-    /// jump the user makes while a step is still awaiting is recorded like any other.
+    /// Back/Forward's own step opens through <see cref="OpenNoteCoreAsync"/> instead, so a link or switcher jump the
+    /// user makes while a step is still awaiting is recorded like any other.
     /// </remarks>
-    private void RecordJump(NoteHistoryEntry? origin, Guid toId, bool allowSameNote)
+    private async Task OpenNoteAsJumpAsync(Guid noteId, CancellationToken cancellationToken)
     {
-        if (origin == null || (!allowSameNote && origin.NoteId == toId))
+        var origin = CaptureHistoryEntry();
+        if (await OpenNoteCoreAsync(noteId, cancellationToken) && origin != null && origin.NoteId != noteId)
         {
-            return;
+            _history.Record(origin);
+            NotifyHistoryChanged();
         }
-
-        _history.Record(origin);
-        NotifyHistoryChanged();
     }
 
     private void NotifyHistoryChanged()

@@ -171,7 +171,7 @@ internal sealed partial class MainWindowViewModel
     /// <summary>The tab to show when the dropdown changes: the folder's last active one, else the current one if it stays, else the first.</summary>
     private NoteTabViewModel? PickTabForScope()
     {
-        if (_activeTabByScope.TryGetValue(Folders.Scope, out var lastId) && FindTab(lastId) is { } last && IsShown(last))
+        if (_activeTabByScope.TryGetValue(Folders.Scope, out var lastId) && FindOpenTab(lastId) is { } last && IsShown(last))
         {
             return last;
         }

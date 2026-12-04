@@ -81,10 +81,7 @@ internal sealed partial class MainWindowViewModel
     }
 
     /// <summary>Rebuilds the template submenus, only when the set of templates or their names changed.</summary>
-    /// <remarks>
-    /// Called on load and after every database change, the shell's own autosaves included, so a template
-    /// appears, renames and disappears without a restart. An unchanged list leaves the menus alone.
-    /// </remarks>
+    /// <remarks>Called on load and after every database change, the shell's own autosaves included.</remarks>
     internal async Task RefreshTemplatesAsync(CancellationToken cancellationToken)
     {
         var templates = await _notes.ListTemplatesAsync(cancellationToken);

@@ -11,8 +11,6 @@ internal sealed partial class MainWindowViewModel
     /// </summary>
     private readonly Dictionary<Guid, (string Appended, DateTime? UpdatedUtc)> _lastAppends = [];
 
-    public NoteTabViewModel? FindOpenTab(Guid noteId) => OpenTabs.FirstOrDefault(tab => tab.Id == noteId);
-
     public async Task<NoteAppendReceipt> AppendToNoteAsync(Guid noteId, string text, CancellationToken cancellationToken = default)
     {
         // Before the tabs are restored, a write to the store would land underneath the Inbox's own tab.

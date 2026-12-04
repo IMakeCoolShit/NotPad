@@ -44,7 +44,7 @@ internal sealed partial class MainWindowViewModel
             var row = FindRow(noteId);
 
             // An open tab knows its title even when its row is not on a loaded page; failing both, the row says.
-            var current = FindTab(noteId)?.Title
+            var current = FindOpenTab(noteId)?.Title
                 ?? row?.Title
                 ?? await _noteRows.GetTitleAsync(noteId, CancellationToken.None)
                 ?? AppConstants.UNTITLED_NOTE_TITLE;
@@ -55,7 +55,7 @@ internal sealed partial class MainWindowViewModel
                 return;
             }
 
-            var tab = FindTab(noteId);
+            var tab = FindOpenTab(noteId);
             if (tab != null)
             {
                 // The row follows through OnTabPropertyChanged.
@@ -71,17 +71,8 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>The one path in the application that removes a note. Confirmed, and never silent.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The row is deleted before the tab is removed.</b> The reverse order disposed the tab —
-    /// discarding whatever had been typed in the last debounce interval — and only then attempted
-    /// a delete that could fail on a lock or a full disk, leaving the user watching the note
-    /// disappear, reading an error, and finding it back as an open tab on the next launch.
-    /// </para>
-    /// <para>
-    /// <b>A note being recorded cannot be deleted.</b> The recording's insert would fail its
-    /// foreign key on stop, and the bytes are the irreplaceable half: the bug it captured has
-    /// already happened.
-    /// </para>
+    /// The row is deleted before the tab is removed, so a failed delete leaves the tab and its unsaved typing intact.
+    /// A note being recorded cannot be deleted: the recording's insert on stop would fail its foreign key.
     /// </remarks>
     public Task DeleteNoteAsync(Guid noteId) => ExecuteGuardedAsync(
         async () =>
@@ -116,19 +107,10 @@ internal sealed partial class MainWindowViewModel
                 return;
             }
 
-            // The thumbnail ids have to be read before the cascade removes the rows that name them.
-            var attachmentIds = await ReadAttachmentIdsAsync(noteId, CancellationToken.None);
-
-            await _notes.DeleteAsync(noteId, CancellationToken.None);
-            _history.Forget(noteId);
+            await DeleteNoteRowAsync(noteId);
             NotifyHistoryChanged();
 
-            foreach (var attachmentId in attachmentIds)
-            {
-                _thumbnails.Invalidate(attachmentId);
-            }
-
-            var tab = FindTab(noteId);
+            var tab = FindOpenTab(noteId);
             if (tab != null)
             {
                 // Only the deleted active tab hands focus on, to its neighbour as a close does; any other keeps it.
@@ -205,17 +187,10 @@ internal sealed partial class MainWindowViewModel
                 {
                     foreach (var noteId in ids)
                     {
-                        // The thumbnail ids have to be read before the cascade removes the rows that name them.
-                        var attachmentIds = await ReadAttachmentIdsAsync(noteId, CancellationToken.None);
-                        await _notes.DeleteAsync(noteId, CancellationToken.None);
+                        await DeleteNoteRowAsync(noteId);
                         deleted++;
-                        _history.Forget(noteId);
-                        foreach (var attachmentId in attachmentIds)
-                        {
-                            _thumbnails.Invalidate(attachmentId);
-                        }
 
-                        if (FindTab(noteId) is { } tab)
+                        if (FindOpenTab(noteId) is { } tab)
                         {
                             RemoveTab(tab);
                         }
@@ -255,10 +230,8 @@ internal sealed partial class MainWindowViewModel
 
     partial void OnSelectedNoteItemChanged(NoteListItemViewModel? value)
     {
-        // Single-click a row to open it. When the change came from syncing to the active tab the note is
-        // already the selected tab, so this is a no-op — which is also what keeps select and open from
-        // looping into each other. A programmatic list rebuild ( _refreshingNotes ) is not a click, so
-        // it never opens a note: that would let a background write steal the user's current tab.
+        // Single-click a row to open it. A change synced from the active tab is already that tab, so select and open
+        // do not loop. A list rebuild (_refreshingNotes) is not a click: a background write must not steal the tab.
         if (value != null && !_refreshingNotes && SelectedTab?.Id != value.Id)
         {
             _ = OpenNoteAsync(value.Id);
@@ -298,18 +271,18 @@ internal sealed partial class MainWindowViewModel
         },
         nameof(LoadMoreNotesAsync));
 
-    /// <summary>The attachment ids on a note, read before anything deletes the rows.</summary>
-    private async Task<IReadOnlyList<Guid>> ReadAttachmentIdsAsync(Guid noteId, CancellationToken cancellationToken)
+    /// <summary>Deletes the note's row, then drops it from Back/Forward and its attachments' thumbnails from the cache.</summary>
+    private async Task DeleteNoteRowAsync(Guid noteId)
     {
-        var attachments = await _attachmentRows.ListForNoteAsync(noteId, cancellationToken);
+        // The attachment ids have to be read before the cascade removes the rows that name them.
+        var attachments = await _attachmentRows.ListForNoteAsync(noteId, CancellationToken.None);
 
-        List<Guid> ids = new(attachments.Count);
+        await _notes.DeleteAsync(noteId, CancellationToken.None);
+        _history.Forget(noteId);
         foreach (var attachment in attachments)
         {
-            ids.Add(attachment.Id);
+            _thumbnails.Invalidate(attachment.Id);
         }
-
-        return ids;
     }
 
     private async Task RefreshNotesAsync(CancellationToken cancellationToken)
@@ -324,10 +297,8 @@ internal sealed partial class MainWindowViewModel
             return;
         }
 
-        // Rebuilding the rows makes the list control momentarily move its selection, which writes
-        // back through SelectedNoteItem. Suppress the open-on-select for the duration so a data
-        // refresh — a note created by another process, say — never yanks the user onto another tab.
-        // The single click that opens a note happens outside this window and is unaffected.
+        // Rebuilding the rows makes the list control move its selection, which writes back through SelectedNoteItem;
+        // open-on-select is suppressed meanwhile so a refresh never switches the user's tab.
         _refreshingNotes = true;
         try
         {
@@ -340,7 +311,7 @@ internal sealed partial class MainWindowViewModel
             TotalNoteCount = total;
             OnPropertyChanged(nameof(HasMoreNotes));
             OnPropertyChanged(nameof(NoteCountText));
-            SyncSelectedNoteToActiveTab();   // the rows were rebuilt; re-point the selection at the active note
+            SyncSelectedNoteToActiveTab();
         }
         finally
         {
@@ -350,15 +321,13 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>A board row for a summary, titled from the note's open tab when it has one.</summary>
     /// <remarks>
-    /// <b>The tab's title is newer than any row read.</b> A refresh queries before it renders, and a title typed into a
-    /// new note in between (Ctrl+N, then straight into the first line) used to be renamed in place on the old rows and
-    /// then lost when the refresh replaced them with rows read before the save: the board said "Untitled" until the next
-    /// change, and nothing renamed it again.
+    /// The tab's title is newer than any row read: a title typed between the refresh's query and its render would
+    /// otherwise be lost until the next change.
     /// </remarks>
     private NoteListItemViewModel CreateRow(NoteSummary summary)
     {
         NoteListItemViewModel row = new(summary, _languages.GetDisplayName(summary.LanguageId), this);
-        if (FindTab(summary.Id) is { } tab)
+        if (FindOpenTab(summary.Id) is { } tab)
         {
             row.ApplyTitle(tab.Title);
         }

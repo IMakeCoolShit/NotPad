@@ -95,8 +95,7 @@ internal sealed partial class MainWindowViewModel
         }
     }
 
-    // The database changed on disk. It may have been this process — the watcher cannot tell — so the
-    // sync below applies only what is genuinely new and does nothing when the change was our own.
+    // The watcher cannot tell our own writes from another process's, so the sync applies only what is new.
     private void OnDatabaseChangedExternally(object? sender, EventArgs e)
     {
         // Our own saves arrive here too; the sync loop debounces and coalesces the requests.
@@ -245,7 +244,7 @@ internal sealed partial class MainWindowViewModel
         foreach (var summary in summaries)
         {
             // An open tab's title is the newest there is; the summary may have been read before its last save.
-            var title = FindTab(summary.Id)?.Title ?? summary.Title;
+            var title = FindOpenTab(summary.Id)?.Title ?? summary.Title;
             foreach (var row in shown[summary.Id])
             {
                 row.ApplyTitle(title);

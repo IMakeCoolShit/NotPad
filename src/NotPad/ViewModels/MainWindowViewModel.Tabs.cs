@@ -37,7 +37,6 @@ internal sealed partial class MainWindowViewModel
 
     public bool HasSelectedTab => SelectedTab != null;
 
-    /// <summary>The rich-editor toolbar applies to notes, not to a huge file's own editor, so it hides there.</summary>
     /// <summary>The editor toolbar and status extras apply to any editable tab, huge or not (but not while streaming).</summary>
     public bool IsEditorActive => SelectedTab is { IsStreaming: false };
 
@@ -115,7 +114,7 @@ internal sealed partial class MainWindowViewModel
             while (_recentlyClosed.Count > 0)
             {
                 var noteId = _recentlyClosed[^1];
-                if (FindTab(noteId) != null)
+                if (FindOpenTab(noteId) != null)
                 {
                     _recentlyClosed.Remove(noteId);
                     continue;
@@ -132,7 +131,7 @@ internal sealed partial class MainWindowViewModel
                 await OpenNoteAsync(noteId);
 
                 // OpenNoteAsync reports its own failure; a tab that did not open stays reopenable.
-                if (FindTab(noteId) == null)
+                if (FindOpenTab(noteId) == null)
                 {
                     RememberClosedTab(noteId);
                 }
@@ -243,7 +242,7 @@ internal sealed partial class MainWindowViewModel
         }
 
         // Hash compare, not the optimistic dirty flag: a note edited then reverted to exactly the file's
-        // content has "no changes" and must not prompt (report #2).
+        // content has "no changes" and must not prompt.
         if (tab.HasUnsavedFileChanges)
         {
             var answer = await Dialogs.AskSaveChangesAsync(tab.DescribeForPrompt());
@@ -268,7 +267,7 @@ internal sealed partial class MainWindowViewModel
 
         await tab.FlushAsync(cancellationToken);
 
-        // Closing sets is_open = 0 and nothing else. The note stays in the board forever.
+        // Closing sets is_open = 0 and nothing else; the note stays on the board.
         await _notes.CloseTabAsync(tab.Id, cancellationToken);
 
         RememberClosedTab(tab.Id);
@@ -276,11 +275,6 @@ internal sealed partial class MainWindowViewModel
         return true;
     }
 
-    /// <summary>
-    /// A file too large to load into the ordinary editor opens in the custom huge-file editor instead:
-    /// it is read, edited and searched straight from disk and saved back to the same file, so a file of
-    /// any size costs almost no memory and never a temporary copy. Returns true when it took the file.
-    /// </summary>
     /// <summary>Whether a note's linked file is too large for the ordinary editor and belongs in the huge-file one.</summary>
     private static bool IsHugeLinkedFile(string? path)
     {
@@ -304,10 +298,9 @@ internal sealed partial class MainWindowViewModel
         string.Equals(Path.GetExtension(path), AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Adds a tab for a note. A note whose linked file is too large for the ordinary editor opens in
-    /// the huge-file editor (read, edited and saved straight from disk); every note — huge or not — is
-    /// a real database row, so screenshots, quick notes and formatting attach to it correctly.
-    /// Shown in the strip only when the selected folder shows it; callers activate it with <see cref="ActivateTab"/>.
+    /// Adds a tab for a note; a note whose linked file is too large for the ordinary editor gets the huge-file editor,
+    /// which works straight from disk. Shown in the strip only when the selected folder shows it; callers activate it
+    /// with <see cref="ActivateTab"/>.
     /// </summary>
     private NoteTabViewModel AddTab(Note note)
     {
@@ -315,16 +308,7 @@ internal sealed partial class MainWindowViewModel
         {
             LargeFileViewModel largeFile = new(note.LinkedFilePath!, Log, _languages);
             var hugeTab = NoteTabViewModel.CreateHugeFile(note, largeFile, _notes, _noteRows, _languages, Dialogs, Log);
-            hugeTab.CloseRequested += OnTabCloseRequested;
-            hugeTab.TabCommandRequested += OnTabCommandRequested;
-            hugeTab.PropertyChanged += OnTabPropertyChanged;
-            hugeTab.AutosaveBlocked += OnAutosaveBlocked;
-            OpenTabs.Add(hugeTab);
-            _openTabsById[hugeTab.Id] = hugeTab;
-            if (IsShown(hugeTab))
-            {
-                VisibleTabs.Add(hugeTab);
-            }
+            TrackTab(hugeTab);
 
             // The one-time scan runs in the background; the tab is already on screen showing progress.
             _ = largeFile.InitializeAsync();
@@ -332,6 +316,20 @@ internal sealed partial class MainWindowViewModel
         }
 
         NoteTabViewModel tab = new(note, _notes, _noteRows, _languages, Dialogs, Log);
+        TrackTab(tab);
+
+        if (tab.IsFileBacked)
+        {
+            // The text is on disk, not in the row: stream it in while the tab is already on screen.
+            _ = ExecuteGuardedAsync(() => tab.StreamFromFileAsync(CancellationToken.None), nameof(AddTab));
+        }
+
+        return tab;
+    }
+
+    /// <summary>Subscribes to a new tab and adds it to the open tabs (and the strip, when its folder is shown).</summary>
+    private void TrackTab(NoteTabViewModel tab)
+    {
         tab.CloseRequested += OnTabCloseRequested;
         tab.TabCommandRequested += OnTabCommandRequested;
         tab.PropertyChanged += OnTabPropertyChanged;
@@ -342,23 +340,19 @@ internal sealed partial class MainWindowViewModel
         {
             VisibleTabs.Add(tab);
         }
-
-        if (tab.IsFileBacked)
-        {
-            // The text is on disk, not in the row: fetch it in the background while the tab is
-            // already on screen. Async void boundary through the guard, which reports failures.
-            _ = ExecuteGuardedAsync(() => tab.StreamFromFileAsync(CancellationToken.None), nameof(AddTab));
-        }
-
-        return tab;
     }
 
-    private void RemoveTab(NoteTabViewModel tab)
+    private void UnsubscribeTab(NoteTabViewModel tab)
     {
         tab.CloseRequested -= OnTabCloseRequested;
         tab.TabCommandRequested -= OnTabCommandRequested;
         tab.PropertyChanged -= OnTabPropertyChanged;
         tab.AutosaveBlocked -= OnAutosaveBlocked;
+    }
+
+    private void RemoveTab(NoteTabViewModel tab)
+    {
+        UnsubscribeTab(tab);
         VisibleTabs.Remove(tab);
         OpenTabs.Remove(tab);
 
@@ -373,10 +367,8 @@ internal sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// Hands the memory a just-closed large note used back to the operating system. .NET keeps
-    /// freed gigabytes on its own heap by default, so after a streamed file is closed the process
-    /// stays as large as it was until this runs: a compacting collection that shrinks the working
-    /// set. Rare and deliberate, only after a multi-gigabyte note closes.
+    /// Gives a just-closed large note's memory back to the operating system. .NET keeps freed gigabytes on its own
+    /// heap, so only a compacting collection shrinks the working set; run only after a multi-gigabyte note closes.
     /// </summary>
     private static void ReclaimLargeAllocations()
     {
@@ -384,12 +376,7 @@ internal sealed partial class MainWindowViewModel
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
-    /// <summary>Creates an untitled note when the last one has just been deleted.</summary>
-    /// <remarks>
-    /// The application is never empty. Deleting the only note used to leave an empty editor and an
-    /// empty board until the user thought to press Ctrl+N, which is the one moment where "there is
-    /// always a note open" is visibly untrue.
-    /// </remarks>
+    /// <summary>Creates an untitled note when the last one has just been deleted, so the app is never empty.</summary>
     private async Task EnsureANoteIsOpenAsync(CancellationToken cancellationToken)
     {
         if (OpenTabs.Count > 0 || TotalNoteCount > 0)
@@ -488,18 +475,11 @@ internal sealed partial class MainWindowViewModel
         return _notes.PersistTabOrderAsync(ordered, cancellationToken);
     }
 
-    private NoteTabViewModel? FindTab(Guid noteId)
-    {
-        foreach (var tab in OpenTabs)
-        {
-            if (tab.Id == noteId)
-            {
-                return tab;
-            }
-        }
+    public NoteTabViewModel? FindOpenTab(Guid noteId) => OpenTabs.FirstOrDefault(tab => tab.Id == noteId);
 
-        return null;
-    }
+    /// <summary>The open tab bound to <paramref name="fullPath"/>, compared case-insensitively.</summary>
+    private NoteTabViewModel? FindTabByLinkedPath(string fullPath) =>
+        OpenTabs.FirstOrDefault(tab => string.Equals(tab.LinkedFilePath, fullPath, StringComparison.OrdinalIgnoreCase));
 
     private void OnTabCloseRequested(object? sender, EventArgs e)
     {
