@@ -1,18 +1,13 @@
 using System.Globalization;
-using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
-using NotPad.Core;
-using NotPad.Core.Data;
-using NotPad.Core.Hotkeys;
 using NotPad.Core.Instance;
 using NotPad.Services;
 using NotPad.ViewModels;
 using NotPad.Views;
-using NotPad.Views.Dialogs;
 
 namespace NotPad;
 
@@ -45,12 +40,6 @@ namespace NotPad;
 /// </remarks>
 public partial class App : Application
 {
-    /// <summary>Suffix for a database moved aside after the user chose to start fresh.</summary>
-    private const string CORRUPT_DATABASE_SUFFIX_FORMAT = ".corrupt-yyyyMMdd-HHmmss";
-
-    /// <summary>The SQLite side files that must travel with the database when it is moved.</summary>
-    private static readonly string[] _databaseSideCarSuffixes = ["-wal", "-shm"];
-
     private AppServices? _services;
     private MainWindowViewModel? _viewModel;
     private TrayIconService? _tray;
@@ -324,15 +313,6 @@ public partial class App : Application
         }
     }
 
-    /// <summary>A chord that could not be taken system-wide is said on the status strip, never silently.</summary>
-    private static void ShowHotkeyProblem(AppServices services, StatusBarViewModel statusBar)
-    {
-        if (services.Hotkeys.Problem is { } problem)
-        {
-            statusBar.ShowStickyMessage(problem);
-        }
-    }
-
     /// <summary>The first step of shutdown: nothing outside the app can start new work on it after this.</summary>
     private void ReleaseForShutdown(AppServices services, MainWindow window, MainWindowViewModel shell)
     {
@@ -372,196 +352,6 @@ public partial class App : Application
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             services.Log.Error("App - The spelling settings could not be loaded.", exception);
-        }
-    }
-
-    /// <summary>Takes the chords system-wide, once the shell is ready to act on them.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The command objects are the same ones the key bindings use.</b> A hotkey press and a
-    /// keystroke inside the window therefore go through one code path with one
-    /// <c>CanExecute</c> guard, rather than two that can disagree about whether a recording is
-    /// already running.
-    /// </para>
-    /// <para>
-    /// <b>No screen capture costs the capture chords only.</b> Quick capture needs no capture
-    /// backend, so it is still taken system-wide; a session without screen capture can still jot
-    /// from another application.
-    /// </para>
-    /// </remarks>
-    private static void AttachGlobalHotkeys(
-        AppServices services,
-        MainWindow window,
-        CaptureOptionsViewModel captureOptions,
-        AttachmentsPanelViewModel attachments,
-        StatusBarViewModel statusBar,
-        ICommand quickCaptureCommand)
-    {
-        if (!captureOptions.IsSupported)
-        {
-            services.Log.Info(
-                $"App - capture chords skipped because capture is unavailable - Reason={captureOptions.UnsupportedReason}");
-            statusBar.ShowStickyMessage(
-                $"Screenshot and recording shortcuts work only inside {AppConstants.APP_NAME} in this session because "
-                + $"screen capture is unavailable. {AppConstants.SHORTCUT_QUICK_CAPTURE} still opens quick capture from anywhere.");
-        }
-
-        services.Hotkeys.Attach(
-            window,
-            BuildHotkeyCommands(
-                captureOptions.IsSupported,
-                attachments.TakeScreenshotCommand,
-                attachments.ToggleRecordingCommand,
-                quickCaptureCommand),
-            statusBar.ShowStickyMessage);
-    }
-
-    /// <summary>The command behind each chord this session should take system-wide.</summary>
-    /// <remarks>
-    /// Quick capture is always present; the chords that need screen capture are present only when
-    /// it is supported.
-    /// </remarks>
-    internal static IReadOnlyDictionary<GlobalHotkey, ICommand> BuildHotkeyCommands(
-        bool captureSupported,
-        ICommand screenshot,
-        ICommand recording,
-        ICommand quickCapture)
-    {
-        Dictionary<GlobalHotkey, ICommand> commands = new() { [GlobalHotkey.QuickCapture] = quickCapture };
-
-        if (!captureSupported)
-        {
-            return commands;
-        }
-
-        commands[GlobalHotkey.Screenshot] = screenshot;
-        commands[GlobalHotkey.ToggleRecording] = recording;
-
-        return commands;
-    }
-
-    /// <summary>Migrates and reconciles the data folder, offering recovery for a corrupt database.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The database is moved aside, never deleted.</b> A corrupt file may still be recoverable
-    /// by a tool the user has and this application does not, and "never deletes it silently" is
-    /// what the failure-mode table promises. The write-ahead log and the shared-memory file travel
-    /// with it: leaving them behind would let a stale WAL be replayed into the fresh database.
-    /// </para>
-    /// <para>
-    /// The startup sweep needs no special case on the fresh run. It refuses outright when the
-    /// keep-set is empty while attachment files exist, which is exactly the shape a brand-new
-    /// database has — so the user's screenshots survive the recovery.
-    /// </para>
-    /// </remarks>
-    private static async Task InitializeStoreAsync(AppServices services)
-    {
-        try
-        {
-            await Task.Run(() => services.InitializeAsync());
-            return;
-        }
-        catch (DataStoreException dataStore) when (dataStore.Failure == DataStoreFailure.Corrupt)
-        {
-            services.Log.Error("App - The database could not be opened and appears to be corrupt.", dataStore);
-
-            var startFresh = await services.Dialogs.ConfirmAsync(
-                "The notes database cannot be read",
-                $"{dataStore.Message}{Environment.NewLine}{Environment.NewLine}"
-                + $"{services.Paths.DatabasePath}{Environment.NewLine}{Environment.NewLine}"
-                + "It can be moved aside and a new, empty one created. The file is kept, not deleted, "
-                + "and your screenshots and recordings in the attachments folder are left untouched.",
-                "Start fresh",
-                "Quit",
-                destructive: false);
-
-            if (!startFresh)
-            {
-                throw;
-            }
-
-            MoveDatabaseAside(services);
-        }
-
-        // A second failure has no recovery left to offer and surfaces as the startup error dialog.
-        await Task.Run(() => services.InitializeAsync());
-
-        services.Log.Warn(
-            $"App - Started with a fresh database after the previous one was moved aside. CreatedThisRun={services.Migrator.CreatedDatabaseThisRun}");
-
-        await services.Dialogs.ShowErrorAsync(
-            "A new database was created",
-            $"The unreadable database was renamed and left in {services.Paths.RootDirectory}. "
-            + "Your notes are not in the new one, but your attachment files were not touched.");
-    }
-
-    private static void MoveDatabaseAside(AppServices services)
-    {
-        var suffix = DateTime.Now.ToString(CORRUPT_DATABASE_SUFFIX_FORMAT, CultureInfo.InvariantCulture);
-        var databasePath = services.Paths.DatabasePath;
-
-        File.Move(databasePath, databasePath + suffix);
-        services.Log.Warn($"App - The corrupt database was moved aside. Suffix={suffix}");
-
-        foreach (var sideCar in _databaseSideCarSuffixes)
-        {
-            var sideCarPath = databasePath + sideCar;
-
-            try
-            {
-                if (File.Exists(sideCarPath))
-                {
-                    File.Move(sideCarPath, sideCarPath + suffix);
-                }
-            }
-            catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
-            {
-                // A side file that will not move is not fatal on its own — SQLite recreates both —
-                // but a stale one left beside a fresh database could be replayed into it, so the
-                // user is told rather than left with a silent risk.
-                services.Log.Error($"App - A database side file could not be moved aside. Suffix={sideCar}", exception);
-            }
-        }
-    }
-
-    /// <summary>Reports a start that could not be completed. Never throws, whatever happens.</summary>
-    private async Task ShowStartupFailureAsync(MainWindow window, AppServices? services, Exception exception)
-    {
-        var dataFolder = services?.Paths.RootDirectory ?? "(the data folder could not be resolved)";
-
-        var message = exception is DataStoreException dataStore
-            ? dataStore.Message
-            : $"{AppConstants.APP_NAME} could not start. {exception.Message}";
-
-        try
-        {
-            ErrorDialog dialog = new(
-                $"{AppConstants.APP_NAME} could not start",
-                $"{message}{Environment.NewLine}{Environment.NewLine}Data folder: {dataFolder}",
-                exception.ToString());
-
-            await dialog.ShowDialog(window);
-        }
-        catch (Exception dialogFailure)
-        {
-            // Anything at all: the shell window may not be in a state that can own a modal, or the
-            // dialog's own construction may fail on a platform with no font stack. This method is
-            // awaited from inside a catch block that nothing encloses, so a throw here becomes an
-            // unobserved task exception and the user gets an empty window that never fills in.
-            Console.Error.WriteLine($"{AppConstants.APP_NAME}: {message}");
-            Console.Error.WriteLine(dialogFailure.ToString());
-            services?.Log.Error("App - The startup failure could not be shown.", dialogFailure);
-        }
-        finally
-        {
-            try
-            {
-                window.Close();
-            }
-            catch (Exception closeFailure)
-            {
-                services?.Log.Error("App - The shell window could not be closed after a failed start.", closeFailure);
-            }
         }
     }
 
