@@ -112,6 +112,11 @@ internal sealed partial class HugeEditor
     /// <summary>Repaints and reports an edit made straight on the document, placing the selection.</summary>
     private void AfterStructuralEdit(long anchorLine, int anchorColumn, long caretLine, int caretColumn)
     {
+        // Line commands move, copy, join and reorder whole lines, which folds cannot follow: they open rather than hide the wrong lines.
+        _folds.Clear();
+        _rowPrefix = null;
+        _foldLineCount = _document?.LineCount ?? 0;
+
         if (_document != null)
         {
             _anchorLine = Clamp(anchorLine, 0, Math.Max(0, _document.LineCount - 1));
