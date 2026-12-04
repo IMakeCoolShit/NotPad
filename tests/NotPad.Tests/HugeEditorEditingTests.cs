@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -11,6 +12,9 @@ namespace NotPad.Tests;
 /// <summary>Keyboard edits through the real control off-screen: line edges, surrogate pairs, undo steps.</summary>
 public sealed class HugeEditorEditingTests
 {
+    /// <summary>One emoji: a surrogate pair, two UTF-16 chars.</summary>
+    private const string EMOJI = "😀";
+
     private static readonly Lazy<HeadlessUnitTestSession> _session = TestHeadless.Session;
 
     [Fact]
@@ -52,6 +56,56 @@ public sealed class HugeEditorEditingTests
 
             Assert.Equal(0, edits);
             Assert.False(document.CanUndo);
+        });
+
+    [Fact]
+    public Task Backspace_AfterAnEmoji_RemovesItWholeAsync() => RunEditorAsync(
+        "a" + EMOJI,
+        (window, editor, document) =>
+        {
+            editor.MoveCaretTo(0, 3);
+
+            Press(window, PhysicalKey.Backspace, RawInputModifiers.None);
+
+            Assert.Equal("a", document.GetFullText());
+            Assert.Equal((0L, 1), editor.CaretPosition);
+        });
+
+    [Fact]
+    public Task Delete_BeforeAnEmoji_RemovesItWholeAsync() => RunEditorAsync(
+        "a" + EMOJI + "b",
+        (window, editor, document) =>
+        {
+            editor.MoveCaretTo(0, 1);
+
+            Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+
+            Assert.Equal("ab", document.GetFullText());
+        });
+
+    [Fact]
+    public Task LeftAndRight_StepOverAnEmojiWholeAsync() => RunEditorAsync(
+        "a" + EMOJI + "b",
+        (window, editor, _) =>
+        {
+            editor.MoveCaretTo(0, 1);
+
+            Press(window, PhysicalKey.ArrowRight, RawInputModifiers.None);
+            Assert.Equal((0L, 3), editor.CaretPosition);
+
+            Press(window, PhysicalKey.ArrowLeft, RawInputModifiers.None);
+            Assert.Equal((0L, 1), editor.CaretPosition);
+        });
+
+    [Fact]
+    public Task Clicking_NeverPutsTheCaretInsideAnEmojiAsync() => RunEditorAsync(
+        "a" + EMOJI + "b",
+        (_, editor, _) =>
+        {
+            for (var x = 0; x < 200; x++)
+            {
+                Assert.NotEqual(2, editor.PositionFromPoint(new Point(x, 5)).Column);
+            }
         });
 
     private static Task RunEditorAsync(string text, Action<Window, HugeEditor, InMemoryDocument> body) =>

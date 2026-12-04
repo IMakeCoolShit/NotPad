@@ -111,7 +111,7 @@ internal sealed partial class HugeEditor
     {
         if (view.Format == null)
         {
-            return PlainColumnAtCell(view.Text, cell, floor);
+            return SnapOffSurrogatePair(view.Text, PlainColumnAtCell(view.Text, cell, floor));
         }
 
         var x = LayoutOf(view).X;
@@ -133,10 +133,10 @@ internal sealed partial class HugeEditor
 
         if (floor || lo >= view.Text.Length)
         {
-            return lo;
+            return SnapOffSurrogatePair(view.Text, lo);
         }
 
-        return target - x[lo] < x[lo + 1] - target ? lo : lo + 1;
+        return SnapOffSurrogatePair(view.Text, target - x[lo] < x[lo + 1] - target ? lo : lo + 1);
     }
 
     /// <summary>The font's typeface and pixel size: an unset family is the editor's, sizes scale with the zoom.</summary>

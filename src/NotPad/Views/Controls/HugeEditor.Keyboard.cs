@@ -187,8 +187,8 @@ internal sealed partial class HugeEditor
 
         switch (e.Key)
         {
-            case Key.Left: MoveCaret(ctrl ? WordLeft() : (_caretLine, _caretColumn - 1), shift, wrapLine: true); break;
-            case Key.Right: MoveCaret(ctrl ? WordRight() : (_caretLine, _caretColumn + 1), shift, wrapLine: true); break;
+            case Key.Left: MoveCaret(ctrl ? WordLeft() : (_caretLine, ColumnBefore(CaretLineText, _caretColumn)), shift, wrapLine: true); break;
+            case Key.Right: MoveCaret(ctrl ? WordRight() : (_caretLine, ColumnAfter(CaretLineText, _caretColumn)), shift, wrapLine: true); break;
             case Key.Up when ctrl: ScrollLines(-1); break;
             case Key.Down when ctrl: ScrollLines(1); break;
             case Key.Up: MoveVertically(-1, shift); break;

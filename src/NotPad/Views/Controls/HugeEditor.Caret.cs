@@ -279,6 +279,22 @@ internal sealed partial class HugeEditor
         InvalidateVisual();
     }
 
+    /// <summary>True when <paramref name="column"/> falls between the halves of a surrogate pair (an emoji, say).</summary>
+    private static bool SplitsSurrogatePair(string text, int column) =>
+        column > 0 && column < text.Length && char.IsSurrogatePair(text[column - 1], text[column]);
+
+    /// <summary>The column one character left of <paramref name="column"/>; a surrogate pair is one character. -1 at the start.</summary>
+    private static int ColumnBefore(string text, int column) =>
+        SplitsSurrogatePair(text, column - 1) ? column - 2 : column - 1;
+
+    /// <summary>The column one character right of <paramref name="column"/>; a surrogate pair is one character. Past the end at the end.</summary>
+    private static int ColumnAfter(string text, int column) =>
+        SplitsSurrogatePair(text, column + 1) ? column + 2 : column + 1;
+
+    /// <summary><paramref name="column"/>, or the start of the surrogate pair it would split.</summary>
+    private static int SnapOffSurrogatePair(string text, int column) =>
+        SplitsSurrogatePair(text, column) ? column - 1 : column;
+
     private (long Line, int Column) WordLeft()
     {
         if (_caretColumn == 0)

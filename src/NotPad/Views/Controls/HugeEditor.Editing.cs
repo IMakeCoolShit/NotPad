@@ -294,7 +294,7 @@ internal sealed partial class HugeEditor
         {
             // In the leading spaces, Backspace takes off one indent level (back to the previous tab stop).
             var text = _document!.GetLine(_caretLine);
-            var from = _caretColumn - 1;
+            var from = ColumnBefore(text, _caretColumn);
             var to = _caretColumn;
             if (NotPad.Services.EditorLook.AutoClose && IsCodeLanguage && _caretColumn < text.Length)
             {
@@ -339,7 +339,7 @@ internal sealed partial class HugeEditor
         var lineLen = _document!.GetLineLength(_caretLine);
         if (_caretColumn < lineLen)
         {
-            var (l, c) = _document.DeleteRange(_caretLine, _caretColumn, _caretLine, _caretColumn + 1);
+            var (l, c) = _document.DeleteRange(_caretLine, _caretColumn, _caretLine, ColumnAfter(_document.GetLine(_caretLine), _caretColumn));
             SetCaret(l, c);
         }
         else if (_caretLine + 1 < _document.LineCount)
