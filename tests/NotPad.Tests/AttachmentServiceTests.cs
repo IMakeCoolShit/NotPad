@@ -392,7 +392,8 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
     {
         var attachment = await _service.AddImageAsync(_noteId, "before", MakePng(10, 10), CancellationToken.None);
 
-        await _service.RenameAsync(attachment.Id, "  after  ", CancellationToken.None);
+        // The stored name comes back, so the tile and the note's links use exactly it.
+        Assert.Equal("after", await _service.RenameAsync(attachment.Id, "  after  ", CancellationToken.None));
 
         var loaded = await _attachments.GetAsync(attachment.Id, CancellationToken.None);
 

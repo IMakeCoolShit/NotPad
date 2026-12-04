@@ -146,6 +146,15 @@ public sealed class LineOpsTests
     }
 
     [Fact]
+    public void RenameLinks_KeepsTheMomentAfterTheName()
+    {
+        var doc = Doc("play [Standup @ 01:42] and [Standup]", "not [Standup notes] or [[Standup]]");
+        var count = LineOps.RenameLinks(doc, "Standup", "Daily");
+        Assert.Equal(2, count);
+        Assert.Equal("play [Daily @ 01:42] and [Daily]\nnot [Standup notes] or [[Standup]]", doc.GetFullText());
+    }
+
+    [Fact]
     public void RenameLinks_NoMatchIsNoOp()
     {
         var doc = Doc("nothing here");

@@ -275,13 +275,14 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
                 return;
             }
 
+            // The tile and the links take the name as stored (trimmed and capped), so they keep matching it.
             var previousName = item.DisplayName;
-            await _attachments.RenameAsync(attachmentId, name, CancellationToken.None);
-            item.ApplyRename(name);
+            var storedName = await _attachments.RenameAsync(attachmentId, name, CancellationToken.None);
+            item.ApplyRename(storedName);
 
-            if (NoteId is { } renamedNoteId)
+            if (NoteId is { } renamedNoteId && !string.Equals(storedName, previousName, StringComparison.Ordinal))
             {
-                AttachmentRenamed?.Invoke(this, new AttachmentRenamedEventArgs(renamedNoteId, previousName, name));
+                AttachmentRenamed?.Invoke(this, new AttachmentRenamedEventArgs(renamedNoteId, previousName, storedName));
             }
         },
         nameof(RenameAttachmentAsync));

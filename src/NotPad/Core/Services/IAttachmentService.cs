@@ -44,8 +44,11 @@ internal interface IAttachmentService
     /// <exception cref="InvalidOperationException">The attachment no longer exists.</exception>
     public Task<Attachment> CopyToNoteAsync(Guid attachmentId, Guid noteId, CancellationToken cancellationToken = default);
 
-    /// <summary>Changes the label only. The stored file keeps its machine-generated name.</summary>
-    public Task RenameAsync(Guid attachmentId, string displayName, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Changes the label only. The stored file keeps its machine-generated name. Returns the label as stored: trimmed and
+    /// capped, which is the name links must use.
+    /// </summary>
+    public Task<string> RenameAsync(Guid attachmentId, string displayName, CancellationToken cancellationToken = default);
 
     /// <summary>Removes the row, then the file, then the cached thumbnail.</summary>
     public Task DeleteAsync(Guid attachmentId, CancellationToken cancellationToken = default);

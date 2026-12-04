@@ -303,7 +303,7 @@ internal sealed class AttachmentService(
         return candidate;
     }
 
-    public Task RenameAsync(Guid attachmentId, string displayName, CancellationToken cancellationToken = default)
+    public async Task<string> RenameAsync(Guid attachmentId, string displayName, CancellationToken cancellationToken = default)
     {
         var trimmed = displayName.Trim();
 
@@ -317,7 +317,8 @@ internal sealed class AttachmentService(
             trimmed = trimmed.Substring(0, AppConstants.MAX_TITLE_LENGTH);
         }
 
-        return attachmentRepository.RenameAsync(attachmentId, trimmed, cancellationToken);
+        await attachmentRepository.RenameAsync(attachmentId, trimmed, cancellationToken);
+        return trimmed;
     }
 
     public async Task DeleteAsync(Guid attachmentId, CancellationToken cancellationToken = default)

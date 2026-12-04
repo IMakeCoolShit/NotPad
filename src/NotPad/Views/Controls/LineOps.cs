@@ -313,17 +313,21 @@ internal static class LineOps
         doc.ReplaceLines(startLine, count, lines);
     }
 
-    /// <summary>Renames every <c>[oldName]</c> link to <c>[newName]</c>. Returns how many changed.</summary>
+    /// <summary>
+    /// Renames every link to <paramref name="oldName"/>, read as the editor reads one (<see cref="AttachmentLink.ParseLink"/>),
+    /// to <paramref name="newName"/>, keeping a <c>@ 01:42</c> moment after the name. Returns how many changed.
+    /// </summary>
     public static int RenameLinks(IEditorDocument doc, string oldName, string newName)
     {
-        var from = "[" + oldName + "]";
-        var to = "[" + newName + "]";
-
         long first = -1;
         long last = -1;
+        Dictionary<long, string> renamed = [];
+        var total = 0;
         for (long i = 0; i < doc.LineCount; i++)
         {
-            if (doc.GetLine(i).Contains(from, StringComparison.Ordinal))
+            var text = doc.GetLine(i);
+            var replaced = RenameLinksInLine(text, oldName, newName, ref total);
+            if (!ReferenceEquals(replaced, text))
             {
                 if (first < 0)
                 {
@@ -331,6 +335,7 @@ internal static class LineOps
                 }
 
                 last = i;
+                renamed[i] = replaced;
             }
         }
 
@@ -341,22 +346,36 @@ internal static class LineOps
 
         var count = (int)(last - first + 1);
         var lines = new List<string>(count);
-        var total = 0;
         for (var i = 0; i < count; i++)
         {
-            var text = doc.GetLine(first + i);
-            var index = 0;
-            while ((index = text.IndexOf(from, index, StringComparison.Ordinal)) >= 0)
-            {
-                total++;
-                index += from.Length;
-            }
-
-            lines.Add(text.Replace(from, to, StringComparison.Ordinal));
+            lines.Add(renamed.TryGetValue(first + i, out var replaced) ? replaced : doc.GetLine(first + i));
         }
 
         doc.ReplaceLines(first, count, lines);
         return total;
+    }
+
+    /// <summary><paramref name="text"/> with its links to <paramref name="oldName"/> renamed; the same instance when it has none.</summary>
+    private static string RenameLinksInLine(string text, string oldName, string newName, ref int total)
+    {
+        StringBuilder? builder = null;
+        var copied = 0;
+        foreach (var (start, _, inner) in AttachmentLink.Scan(text))
+        {
+            if (!string.Equals(AttachmentLink.ParseLink(inner).Name, oldName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // The parsed name is the inner text past any leading spaces; whatever follows it stays.
+            var nameStart = start + 1 + inner.IndexOf(oldName, StringComparison.Ordinal);
+            builder ??= new StringBuilder(text.Length);
+            builder.Append(text, copied, nameStart - copied).Append(newName);
+            copied = nameStart + oldName.Length;
+            total++;
+        }
+
+        return builder == null ? text : builder.Append(text, copied, text.Length - copied).ToString();
     }
 
     /// <summary>What the change-case command should produce.</summary>
