@@ -29,6 +29,11 @@ internal static class Program
 
     private const string NOT_ANSWERING_MESSAGE = "NotPad is already running but did not answer; try again in a moment.";
 
+    /// <summary>Past this size the crash log rolls to <c>.1</c>, as the main log does, so it cannot grow forever.</summary>
+    internal const long MAX_CRASH_LOG_BYTES = 1L * 1024 * 1024;
+
+    private const string ROLLED_CRASH_LOG_SUFFIX = ".1";
+
     /// <summary>Guards the crash log against two threads interleaving their stack traces.</summary>
     private static readonly Lock _crashLogGate = new();
 
@@ -179,7 +184,7 @@ internal static class Program
 
             lock (_crashLogGate)
             {
-                File.AppendAllText(crashLogPath, entry);
+                AppendCrashEntry(crashLogPath, entry);
             }
         }
         catch (Exception writeFailure)
@@ -190,5 +195,19 @@ internal static class Program
             Console.Error.WriteLine($"{AppConstants.APP_NAME}: the crash log could not be written. {writeFailure.Message}");
             Console.Error.WriteLine(exception?.ToString());
         }
+    }
+
+    /// <summary>Appends <paramref name="entry"/>, first rolling an oversized log to <c>.1</c>; two generations are kept.</summary>
+    internal static void AppendCrashEntry(string crashLogPath, string entry)
+    {
+        FileInfo current = new(crashLogPath);
+        if (current.Exists && current.Length >= MAX_CRASH_LOG_BYTES)
+        {
+            var rolledPath = crashLogPath + ROLLED_CRASH_LOG_SUFFIX;
+            File.Delete(rolledPath);
+            File.Move(crashLogPath, rolledPath);
+        }
+
+        File.AppendAllText(crashLogPath, entry);
     }
 }
