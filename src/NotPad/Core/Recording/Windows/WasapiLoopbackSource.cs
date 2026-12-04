@@ -113,7 +113,7 @@ internal sealed class WasapiLoopbackSource : IDisposable, IMMNotificationClient
         LoopbackCapture capture = new(device, CAPTURE_BUFFER_MS);
         var pipeName = PIPE_PREFIX + Guid.NewGuid().ToString("N");
         NamedPipeServerStream pipe = new(
-            pipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.None, inBufferSize: 0, outBufferSize: PIPE_BUFFER_BYTES);
+            pipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, inBufferSize: 0, outBufferSize: PIPE_BUFFER_BYTES);
 
         WasapiLoopbackSource source = new(device, capture, CreateSilentRender(device, capture.WaveFormat, log), pipe, pipeName, log);
         source._connectThread.Start();
@@ -137,14 +137,15 @@ internal sealed class WasapiLoopbackSource : IDisposable, IMMNotificationClient
         }
     }
 
-    /// <summary>Waits for ffmpeg on the pipe, then starts the writer and the capture. Runs on its own thread: WaitForConnection blocks.</summary>
+    /// <summary>Waits for ffmpeg on the pipe, then starts the writer and the capture. Runs on its own thread: the wait blocks.</summary>
     private void ConnectAndStream()
     {
         try
         {
-            _pipe.WaitForConnection();
+            // Cancellable, because disposing a pipe does not release a blocked synchronous WaitForConnection.
+            _pipe.WaitForConnectionAsync(_shutdown.Token).GetAwaiter().GetResult();
         }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException)
         {
             if (!_disposed)
             {
@@ -471,7 +472,7 @@ internal sealed class WasapiLoopbackSource : IDisposable, IMMNotificationClient
         }
         else
         {
-            // ffmpeg never connected; disposing the pipe releases the connect thread.
+            // ffmpeg never connected; the cancel above has released the connect thread.
             _pipe.Dispose();
         }
 
