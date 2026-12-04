@@ -30,6 +30,7 @@ internal sealed partial class RegionSelectWindow : Window
     private readonly Border _selection;
     private readonly TextBlock _hint;
     private Point? _pressPoint;
+    private PixelRect _union;
 
     public RegionSelectWindow()
     {
@@ -85,10 +86,9 @@ internal sealed partial class RegionSelectWindow : Window
             first = false;
         }
 
-        var scaling = owner.Screens.Primary?.Scaling ?? 1.0;
+        _union = union;
         Position = union.Position;
-        Width = union.Width / scaling;
-        Height = union.Height / scaling;
+        ApplyLogicalSize(owner.Screens.Primary?.Scaling ?? 1.0);
 
         if (OperatingSystem.IsWindows())
         {
@@ -96,10 +96,27 @@ internal sealed partial class RegionSelectWindow : Window
         }
 
         Show();
+
+        // The window takes the scaling of the monitor it mostly lands on, not the primary's; with
+        // mixed DPI the first guess leaves part of the desktop uncovered, so size again from its own.
+        ApplyLogicalSize(RenderScaling);
+        ScalingChanged += (_, _) => ApplyLogicalSize(RenderScaling);
+
         Activate();
         Focus();
 
         return _result.Task;
+    }
+
+    /// <summary>The logical size that covers <paramref name="union"/> exactly at <paramref name="scaling"/>.</summary>
+    internal static Size LogicalSizeFor(PixelRect union, double scaling) =>
+        new(union.Width / scaling, union.Height / scaling);
+
+    private void ApplyLogicalSize(double scaling)
+    {
+        var size = LogicalSizeFor(_union, scaling);
+        Width = size.Width;
+        Height = size.Height;
     }
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
