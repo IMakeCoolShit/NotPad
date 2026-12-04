@@ -43,6 +43,7 @@ internal sealed partial class DailyNoteCoordinator(
     private const string NEW_TEMPLATE_BODY = "{{date}} {{time}}\n";
     private const string NEW_TEMPLATE_HINT = "Rename the note after \"Template: \" to name it.";
     private const string TEMPLATE_MISSING_MESSAGE = "That template no longer exists.";
+    private const string TEMPLATE_TARGET_CHANGED_MESSAGE = "The note changed before the template was ready; nothing was inserted.";
 
     private readonly SemaphoreSlim _openToday = new(1, 1);
 
@@ -93,8 +94,10 @@ internal sealed partial class DailyNoteCoordinator(
     }
 
     /// <summary>Inserts the expanded template at the caret of the current editor.</summary>
-    /// <returns>False when the template no longer exists.</returns>
-    public async Task<bool> InsertTemplateAsync(Guid templateId, IMainWindowView view, string currentTitle, CancellationToken cancellationToken)
+    /// <param name="isTargetCurrent">Whether the note the insert was asked for is still the one in the editor.</param>
+    /// <returns>False when the template no longer exists, or another note is showing by the time it is ready.</returns>
+    public async Task<bool> InsertTemplateAsync(
+        Guid templateId, IMainWindowView view, string currentTitle, Func<bool> isTargetCurrent, CancellationToken cancellationToken)
     {
         var template = await rows.GetAsync(templateId, cancellationToken);
         if (template == null)
@@ -104,6 +107,14 @@ internal sealed partial class DailyNoteCoordinator(
         }
 
         var content = await ExpandAsync(template.Content, currentTitle, time.GetLocalNow());
+
+        // The user may have switched notes during the reads; the text belongs to the note it was asked for.
+        if (!isTargetCurrent())
+        {
+            showStatus(TEMPLATE_TARGET_CHANGED_MESSAGE);
+            return false;
+        }
+
         view.InsertTextAtCaret(content, LineFunctionCodec.Remap(template.Content, template.LineFunctions, content));
         log.Info($"DailyNoteCoordinator - template inserted - TemplateId={templateId}");
         return true;

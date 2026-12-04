@@ -139,10 +139,29 @@ public sealed class NotesShellHeadlessTests
             var tab = viewModel.SelectedTab!;
             ((InMemoryDocument)tab.EditorDocument).InsertText(0, 0, "Release");
 
-            var inserted = await viewModel.Daily.InsertTemplateAsync(template.Id, viewModel.View!, "Release", CancellationToken.None);
+            var inserted = await viewModel.Daily.InsertTemplateAsync(template.Id, viewModel.View!, "Release", () => true, CancellationToken.None);
 
             Assert.True(inserted);
             Assert.Contains("Thanks, Release", tab.GetContentForSave(), StringComparison.Ordinal);
+        });
+
+    [Fact]
+    public Task Template_TabSwitchedWhileItLoads_IsNotInsertedIntoTheOtherNoteAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var template = await services.Notes.CreateWithContentAsync(
+                AppConstants.TEMPLATE_TITLE_PREFIX + "Sign-off", "Thanks, {{title}}", openTab: false, CancellationToken.None);
+            var asked = viewModel.SelectedTab!;
+            await viewModel.NewNoteCommand.ExecuteAsync(null);
+            var other = viewModel.SelectedTab!;
+            viewModel.SelectedTab = asked;
+
+            var insert = viewModel.InsertTemplateCommand.ExecuteAsync(template.Id.ToString("D"));
+            viewModel.SelectedTab = other;
+            await insert;
+
+            Assert.DoesNotContain("Thanks", other.GetContentForSave(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Thanks", asked.GetContentForSave(), StringComparison.Ordinal);
         });
 
     [Fact]

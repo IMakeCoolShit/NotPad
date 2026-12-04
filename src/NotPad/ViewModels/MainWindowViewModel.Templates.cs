@@ -54,7 +54,7 @@ internal sealed partial class MainWindowViewModel
             }
 
             await FlushOpenTemplatesAsync();
-            await Daily.InsertTemplateAsync(Guid.Parse(templateId), view, tab.Title, CancellationToken.None);
+            await Daily.InsertTemplateAsync(Guid.Parse(templateId), view, tab.Title, () => SelectedTab == tab, CancellationToken.None);
         },
         nameof(InsertTemplateAsync));
 
