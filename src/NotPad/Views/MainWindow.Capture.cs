@@ -68,6 +68,8 @@ public partial class MainWindow
         {
             _viewerWindow = new();
             _viewerWindow.Closed += OnViewerClosed;
+            _viewerWindow.PositionChanged += OnViewerMoved;
+            _viewerWindow.Resized += OnViewerResized;
             ApplyStoredViewerBounds(_viewerWindow);
         }
         else if (!ReferenceEquals(_viewerWindow.DataContext, viewer))

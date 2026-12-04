@@ -356,6 +356,22 @@ public partial class MainWindow : Window, IMainWindowView
         window.Screens.All.Select(screen => new ScreenRect(
             screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height)).ToList();
 
+    private void OnViewerMoved(object? sender, PixelPointEventArgs e) => RememberViewerBounds(sender);
+
+    private void OnViewerResized(object? sender, WindowResizedEventArgs e) => RememberViewerBounds(sender);
+
+    /// <summary>Keeps the viewer's last real placement, so one closed while minimised still reopens where it was.</summary>
+    /// <remarks>The on-screen check skips the parking spot Windows moves a minimised window to.</remarks>
+    private void RememberViewerBounds(object? sender)
+    {
+        if (sender is Window window
+            && ReadBoundsOf(window) is { IsUsable: true } bounds
+            && IsOnAScreen(bounds, WorkingAreasOf(window)))
+        {
+            _viewerBounds = bounds;
+        }
+    }
+
     private void ApplyStoredViewerBounds(Window window)
     {
         var bounds = _viewerBounds;
@@ -486,6 +502,8 @@ public partial class MainWindow : Window, IMainWindowView
             // write at shutdown even though the window itself is gone by then.
             _viewerBounds = ReadBoundsOf(_viewerWindow) ?? _viewerBounds;
             _viewerWindow.Closed -= OnViewerClosed;
+            _viewerWindow.PositionChanged -= OnViewerMoved;
+            _viewerWindow.Resized -= OnViewerResized;
             _viewerWindow = null;
         }
     }
