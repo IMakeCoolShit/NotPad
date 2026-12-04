@@ -11,39 +11,19 @@ namespace NotPad.Core.Recording;
 /// <summary>A live screen recording: two worker threads, a bounded channel and a staging file.</summary>
 /// <remarks>
 /// <para>
-/// <b>Nothing large ever crosses to the UI thread.</b> The capture thread grabs pooled frames,
-/// the encoder thread turns them into JPEGs and appends them, and the UI polls
-/// <see cref="ReadStats"/> for six numbers on a 250 ms timer. No frame, bitmap or buffer is ever
-/// handed to the dispatcher, which is what keeps the editor responsive while recording.
+/// Only <see cref="ReadStats"/> numbers cross to the UI thread; frames stay on the capture and encoder
+/// threads. Duplicate frames are elided by CRC before encoding, so timestamps are non-uniform and the
+/// player is timestamp-driven.
 /// </para>
 /// <para>
-/// <b>Duplicate frames are elided by CRC and never encoded.</b> During bug triage the screen is
-/// static most of the time, so this removes 60-90% of frames and skips the JPEG encode — the
-/// expensive part — for all of them. It makes timestamps non-uniform, which is correct anyway:
-/// capture jitter meant uniform frame rate was always a fiction, and the player is
-/// timestamp-driven for exactly this reason.
+/// The channel is bounded with <c>FullMode.Wait</c> and written with <c>TryWrite</c>, so a full
+/// channel returns false and the capture thread disposes the pooled frame (<c>DropWrite</c> would leak
+/// it). <c>_lastCrc</c> is not updated on a drop, so a change that arrived while the encoder was busy
+/// is still recorded next time.
 /// </para>
 /// <para>
-/// <b>The channel is bounded at four with <c>FullMode.Wait</c> and written with
-/// <c>TryWrite</c>.</b> That combination is deliberate and <c>DropWrite</c> would be a bug:
-/// <c>DropWrite</c> returns true and silently discards the item, leaking its pooled 8 MB buffer.
-/// With <c>Wait</c>, a full channel makes <c>TryWrite</c> return false, the capture thread
-/// disposes the frame itself, and the pool stays balanced.
-/// </para>
-/// <para>
-/// <b>The clock starts at the first frame, not at the button press.</b> On Wayland the first
-/// capture is what opens the screen cast, and the desktop may put a permission dialog in front of
-/// the user before it returns. Timing from before that would write however long they spent reading
-/// it into the recording as a stretch where nothing happens, and lengthen the player's scrubber by
-/// the same amount — the player is timestamp-driven, so the gap is real. Everything after the
-/// first frame is rebased by that offset, including the duration written into the trailer and the
-/// elapsed time the status strip shows.
-/// </para>
-/// <para>
-/// <b><c>_lastCrc</c> is deliberately not updated on a drop.</b> If it were, a screen change that
-/// arrived while the encoder was busy would be remembered as "already seen" and never recorded
-/// at all. Leaving it alone means the next capture of that same content is written. A drop costs
-/// a little timing accuracy; a wrong elision loses the bug.
+/// The clock starts at the first frame, not the button press: on Wayland the first capture can sit
+/// behind a permission dialog, and that wait must not become dead time in the recording.
 /// </para>
 /// </remarks>
 internal sealed class RecordingSession : IRecordingSession

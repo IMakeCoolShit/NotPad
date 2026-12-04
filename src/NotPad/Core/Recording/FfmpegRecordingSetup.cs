@@ -6,15 +6,10 @@ namespace NotPad.Core.Recording;
 
 /// <summary>Every decision behind an ffmpeg screen recording, made before the process starts.</summary>
 /// <remarks>
-/// <para>
-/// Kept apart from <see cref="FfmpegRecordingSession"/>, which only starts, watches and stops the process: the display
-/// match, grabber (Desktop Duplication when one DXGI output shows the region), encoder, software-size budget, GPU-frame
-/// path, microphone and system-audio inputs are all decided here, and the command line itself is the builder's job.
-/// </para>
-/// <para>
-/// Call inside <c>Task.Run</c>: the probes may still be running, and WASAPI start blocks. When this returns, the
-/// caller owns <see cref="PreparedRecording.AudioSource"/> and must dispose it, including when starting ffmpeg fails.
-/// </para>
+/// Decides the display match, grabber, encoder, size budget, GPU-frame path and audio inputs;
+/// <see cref="FfmpegRecordingSession"/> only runs the process. Call inside <c>Task.Run</c> (probes may
+/// still be running and WASAPI start blocks); the caller then owns
+/// <see cref="PreparedRecording.AudioSource"/> and must dispose it, even when ffmpeg fails to start.
 /// </remarks>
 internal static class FfmpegRecordingSetup
 {

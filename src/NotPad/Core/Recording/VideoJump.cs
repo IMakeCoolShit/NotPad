@@ -5,23 +5,14 @@ namespace NotPad.Core.Recording;
 /// <summary>Makes a video start at a moment, for a "jump to 01:42" link on an MP4 recording.</summary>
 /// <remarks>
 /// <para>
-/// An MP4 opens in the user's own video player, which no application can drive to a timestamp
-/// from the outside. So a clip is made that begins at the moment, and opening it lands the player
-/// there.
+/// An external player cannot be driven to a timestamp, so a clip starting at the moment is made and
+/// opened instead. It is a stream copy from the keyframe at or before the moment (at most two seconds
+/// early with the recorder's GOP), fast at any length.
 /// </para>
 /// <para>
-/// <b>Stream copy, not re-encode.</b> The clip starts at the keyframe at or before the moment,
-/// which with the recorder's two-second GOP is at most two seconds early (up to about six on
-/// recordings made before that change), and it is made in well under a second at any length.
-/// The frame-accurate re-encode it replaces ran at about 3.5x real time on 4K and hit its 20 s
-/// timeout on anything over a minute or so, at which point the jump silently opened at the start.
-/// Phase 2's in-app player seeks natively and makes the jump exact.
-/// </para>
-/// <para>
-/// Clips live in the temp folder under a name built from the source's name, size, modification
-/// time and the offset, so a second click reuses the clip and a re-written source never gets a
-/// stale one. A clip is reused before anything is swept, and only clips older than
-/// <see cref="CLIP_MAX_AGE_MINUTES"/> are swept, so the one a player has open is left alone.
+/// Clip names encode the source's name, size, modification time and offset, so a repeat click reuses
+/// the clip and a rewritten source never gets a stale one. Only clips older than
+/// <see cref="CLIP_MAX_AGE_MINUTES"/> are swept, so one a player has open is left alone.
 /// </para>
 /// </remarks>
 internal static class VideoJump

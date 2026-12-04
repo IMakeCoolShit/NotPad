@@ -4,18 +4,10 @@ namespace NotPad.Core.Imaging;
 
 /// <summary>The only file in the application that touches SkiaSharp directly.</summary>
 /// <remarks>
-/// <para>
-/// <b>Raw surfaces are installed, not copied.</b> <c>SKBitmap.InstallPixels</c> points Skia at
-/// the caller's buffer instead of duplicating it, which matters because that buffer is a pooled
-/// 5-8 MB capture frame arriving eight times a second. The consequence is a hard rule: every
-/// operation on such a bitmap must complete inside the <c>fixed</c> block that pins the memory,
-/// because the moment the pin is released the bitmap points at whatever the GC did next.
-/// </para>
-/// <para>
-/// <b>SkiaSharp is allowed in Core.</b> It is a plain imaging library with no UI thread, no
-/// dispatcher and no framework lifecycle — unlike Avalonia's bitmap types, which is the whole
-/// reason the encoding path does not use them.
-/// </para>
+/// Raw surfaces are installed with <c>SKBitmap.InstallPixels</c>, not copied, because they are pooled
+/// multi-megabyte capture frames. Every operation on such a bitmap must therefore finish inside the
+/// <c>fixed</c> block that pins the memory. SkiaSharp is allowed in Core because it has no UI thread
+/// or framework lifecycle.
 /// </remarks>
 internal sealed class SkiaImageCodec : IImageCodec
 {
@@ -110,17 +102,9 @@ internal sealed class SkiaImageCodec : IImageCodec
     /// Decodes into BGRA32, refusing anything whose declared pixel count is a decompression bomb.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The size is read from the codec, before the decode.</b> <c>SKCodec.Create</c> parses
-    /// only the header, so a PNG declaring 20000 x 20000 of all-zero image data — under a hundred
-    /// kilobytes on disk, which every byte-size check in the application waves through — is
-    /// rejected here instead of asking Skia for 1.6 GB and then another 1.6 GB for the BGRA copy.
-    /// </para>
-    /// <para>
-    /// This is the choke point every decode in the application goes through: import, thumbnail,
-    /// clipboard paste, and every <c>.nxrec</c> frame payload, which is a JPEG and subject to
-    /// exactly the same attack.
-    /// </para>
+    /// The size is read from the codec header before decoding, so a tiny file declaring a huge image
+    /// (a decompression bomb) is rejected before Skia allocates for it. Every decode in the application
+    /// goes through here, including <c>.nxrec</c> frame payloads.
     /// </remarks>
     private static SKBitmap DecodeToBgra(ReadOnlySpan<byte> encoded)
     {
@@ -139,11 +123,8 @@ internal sealed class SkiaImageCodec : IImageCodec
         }
         catch (ArgumentNullException ex)
         {
-            // SkiaSharp does not return null for bytes it cannot identify: it builds a codec,
-            // gets null, and throws ArgumentNullException naming its own internal parameter. That
-            // is the ordinary "this file is not an image" path, and it was escaping as an
-            // exception type no caller filters on — through ThumbnailService's unawaited Task.Run,
-            // and past the per-file catch that is supposed to let a multi-select import continue.
+            // SkiaSharp throws ArgumentNullException (not null) for bytes it cannot identify. That
+            // is the ordinary "not an image" path, so translate it to the type callers filter on.
             throw new ImageDecodeException($"Skia could not decode {encoded.Length} bytes as an image.", ex);
         }
 
@@ -207,11 +188,8 @@ internal sealed class SkiaImageCodec : IImageCodec
             }
             catch (ArgumentNullException)
             {
-                // Not a format Skia recognises from its header. SkiaSharp reports that by
-                // throwing rather than by returning null, which is worth catching precisely
-                // because it is surprising: letting it out would replace the decoder's own clear
-                // "these bytes are not an image" with a null-argument error naming an internal
-                // parameter. SKBitmap.Decode is left to give the real message.
+                // Not a format Skia recognises; SkiaSharp throws instead of returning null.
+                // SKBitmap.Decode is left to give the real message.
                 return;
             }
             finally

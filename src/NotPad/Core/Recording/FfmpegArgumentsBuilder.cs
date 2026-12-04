@@ -7,26 +7,14 @@ namespace NotPad.Core.Recording;
 /// <summary>Builds the recorder's ffmpeg command line from a plan. Pure: no files, no processes.</summary>
 /// <remarks>
 /// <para>
-/// <b>Keyframes every two seconds on every encoder.</b> The hardware encoders default to a GOP of
-/// 250 frames or more, which is 4–8 s at screen frame rates: a seek, a jump link or a thumbnail
-/// lands that far early or decodes that much. <c>-maxrate/-bufsize</c> were rejected: VBR/CQ output
-/// for screen content is already bounded, and a cap collapses quality on a fast scroll.
+/// Keyframes every two seconds on every encoder, so seeks, jump links and thumbnails land close to
+/// the requested time. Live inputs get a 512-packet queue so a stall surfaces instead of hiding.
 /// </para>
 /// <para>
-/// <b>Live inputs get a 512-packet queue</b>, not 4096: 4096 packets of PCM is about 85 s, which
-/// did not prevent a stall, only hid it until the file was already wrong.
-/// </para>
-/// <para>
-/// <b>The mixer resamples the microphone with <c>async=1</c> and runs for the longest input.</b>
-/// dshow leaves gaps when its buffer overflows; <c>aresample async</c> fills them so the mixed track
-/// does not end early, and <c>duration=longest</c> stops a dead microphone from ending the track.
-/// <c>-use_wallclock_as_timestamps</c> was rejected again: measured, it stamped audio hours ahead
-/// of the grabber's clock and the muxer held it back until the queue overflowed. The clock-locked
-/// loopback writer makes the system track's timestamps right by construction instead.
-/// </para>
-/// <para>
-/// One <c>-filter_complex</c> per graph, never joined with <c>;</c>: in one graph the audio mixer
-/// waiting on two live inputs starves the screen grabber, measured as every frame duplicated.
+/// The microphone is resampled with <c>aresample async=1</c> and mixed with <c>duration=longest</c>,
+/// so dshow gaps or a dead microphone do not end the track early (<c>-use_wallclock_as_timestamps</c>
+/// stamped audio far ahead of the grabber). Each graph gets its own <c>-filter_complex</c>: in one
+/// graph the audio mixer waiting on live inputs starves the screen grabber.
 /// </para>
 /// </remarks>
 internal static class FfmpegArgumentsBuilder

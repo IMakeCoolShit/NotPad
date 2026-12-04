@@ -4,16 +4,9 @@ namespace NotPad.Core.Recording;
 
 /// <summary>Walks the top-level boxes of an MP4 and reads the movie duration, without ffprobe.</summary>
 /// <remarks>
-/// <para>
-/// The finalizer has to know whether a remux really produced a progressive file before it throws
-/// the fragmented one away, and "ffmpeg exited 0" is not that: a remux of a recording whose audio
-/// never arrived exits 0 with a zero-length movie. Reading <c>moov</c>/<c>mdat</c> order and the
-/// <c>mvhd</c> duration is a few hundred bytes of I/O and has no process to hang.
-/// </para>
-/// <para>
-/// Malformed content never throws: a size that is too small or runs past the end stops the walk,
-/// and the layout reports what was found up to there. Only real I/O failures propagate.
-/// </para>
+/// Tells the finalizer whether a remux really produced a progressive file, because ffmpeg exits 0
+/// even for a zero-length movie. Malformed content never throws: the walk stops and reports what it
+/// found; only real I/O failures propagate.
 /// </remarks>
 internal static class Mp4BoxInspector
 {

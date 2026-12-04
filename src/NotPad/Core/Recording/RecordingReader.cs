@@ -6,25 +6,10 @@ namespace NotPad.Core.Recording;
 
 /// <summary>Reads an <c>.nxrec</c>, tolerating a file that was cut short by a crash.</summary>
 /// <remarks>
-/// <para>
-/// <b>Only a bad header is fatal.</b> A truncated tail, a frame magic that does not match, an
-/// absurd payload length — all of those stop the scan and set <see cref="IsTruncated"/>, and
-/// every frame indexed before that point remains playable. That is the property the whole
-/// container format exists to provide, and it is why the file this reader opens after a crash
-/// is still worth opening.
-/// </para>
-/// <para>
-/// <b>CRCs are verified lazily, in <see cref="ReadFramePayload"/>, never during the scan.</b>
-/// Opening a 400 MB recording must not read 400 MB. The consequence is that a frame whose length
-/// field survived corruption but whose payload did not is only detected when it is displayed —
-/// which is fine, because the player catches that per frame, logs it, and holds the previous
-/// frame rather than stopping.
-/// </para>
-/// <para>
-/// <b>Every length is checked against both the format ceiling and the remaining file length
-/// before anything is allocated.</b> A crafted file cannot make this class ask for an arbitrary
-/// amount of memory.
-/// </para>
+/// Only a bad header is fatal: any other fault stops the scan and sets <see cref="IsTruncated"/>, and
+/// every frame indexed before it stays playable. CRCs are verified lazily in
+/// <see cref="ReadFramePayload"/> so opening never reads the whole file, and every length is checked
+/// against the format ceiling and the remaining file before anything is allocated.
 /// </remarks>
 internal sealed class RecordingReader : IDisposable
 {
@@ -106,15 +91,8 @@ internal sealed class RecordingReader : IDisposable
     /// building the frame index.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Every field it returns lives in the 32-byte header or the 24-byte trailer, so a finalized
-    /// recording of any size costs two reads.
-    /// </para>
-    /// <para>
-    /// A recording with no valid trailer — one the process was killed during — falls back to the
-    /// full reader, because its duration can only be estimated from the last indexed frame. That
-    /// is the rare case, and paying for it there rather than always is the point.
-    /// </para>
+    /// Reads only the header and trailer. A recording with no valid trailer (the process was killed)
+    /// falls back to the full reader, since its duration must be estimated from the last indexed frame.
     /// </remarks>
     /// <exception cref="RecordingFormatException">The header is missing, wrong, or a future major version.</exception>
     internal static RecordingMetadata ReadMetadata(string path)
@@ -399,19 +377,9 @@ internal sealed class RecordingReader : IDisposable
 
     /// <summary>Indexes every intact frame record between the header and <paramref name="scanLimit"/>.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The scan reads through the file handle, not the stream, when it can.</b> A frame payload
-    /// is typically larger than the stream's buffer, so seeking to the next 16-byte header lands
-    /// outside the buffered range and the <c>FileStream</c> discards its buffer and issues a fresh
-    /// 64 KB physical read to satisfy a 16-byte request. Indexing a 363 MB recording that way
-    /// reads 192 MB of it, which is exactly what this class's doc comment promises it does not do.
-    /// Positional reads bypass the buffer entirely and were measured four times faster warm and
-    /// four thousand times less physical I/O cold.
-    /// </para>
-    /// <para>
-    /// Every reason to stop sets <see cref="IsTruncated"/> and returns, so frames indexed before
-    /// the problem stay playable. That is the whole point of the container.
-    /// </para>
+    /// Reads through the file handle with positional reads when it can: seeking a buffered
+    /// <c>FileStream</c> past each payload would discard its buffer and read 64 KB per 16-byte header.
+    /// Every reason to stop sets <see cref="IsTruncated"/> and returns, keeping earlier frames playable.
     /// </remarks>
     private void ScanFrames(long scanLimit)
     {

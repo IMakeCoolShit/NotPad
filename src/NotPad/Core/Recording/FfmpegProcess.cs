@@ -5,18 +5,9 @@ namespace NotPad.Core.Recording;
 
 /// <summary>Runs a short-lived ffmpeg (a probe, a remux, a thumbnail, a clip) without any way to hang the caller.</summary>
 /// <remarks>
-/// <para>
-/// Every hand-rolled <c>Process.Start(ffmpeg)</c> this replaces had one of three faults: it read
-/// stderr only after the exit, so a chatty ffmpeg filled the 64 KB pipe and both sides waited for
-/// ever; it waited with no timeout; or it timed out without killing, leaving the process running
-/// against a file the user was about to open. Here both streams are drained from the moment of
-/// start, the wait is bounded by a timeout linked to the caller's token, and either one kills the
-/// whole process tree before the call returns.
-/// </para>
-/// <para>
-/// stdin is redirected and closed at once, so an ffmpeg that would ask "overwrite? [y/N]" reads
-/// EOF instead of waiting on a console nobody can see.
-/// </para>
+/// Both output streams are drained from the start (a full stderr pipe would deadlock), the wait is
+/// bounded by a timeout linked to the caller's token, and either one kills the whole process tree
+/// before returning. stdin is closed at once, so an "overwrite? [y/N]" prompt reads EOF.
 /// </remarks>
 internal static class FfmpegProcess
 {

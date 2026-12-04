@@ -3,26 +3,13 @@ namespace NotPad.Core.Recording;
 /// <summary>A snapshot of the recorder's counters, taken for the UI to display.</summary>
 /// <remarks>
 /// <para>
-/// <b>This is a copy, not a window onto live state.</b> The session keeps its counters as
-/// <c>Interlocked</c>-updated fields on the worker threads and assembles one of these on demand,
-/// so the UI reads six consistent numbers rather than six fields that may each be a different
-/// age. A 250 ms timer polls it; nothing larger than these six longs ever crosses from the
-/// recording threads to the UI thread, and certainly never a frame.
+/// A consistent snapshot assembled on demand from <c>Interlocked</c> counters, polled by the UI.
+/// Elided frames were identical and skipped on purpose; dropped frames were lost because the encoder
+/// could not keep up; failed frames made the encoder throw.
 /// </para>
 /// <para>
-/// <see cref="FramesDropped"/>, <see cref="FramesElided"/> and <see cref="FramesFailed"/> mean
-/// three different things and the differences matter. Elided frames are identical to the one
-/// before and were skipped on purpose — that is the compression. Dropped frames were distinct
-/// and were lost because the encoder could not keep up, which is a quality problem worth telling
-/// the user about. Failed frames reached the encoder and it threw, which is a broken recording
-/// rather than a slow one.
-/// </para>
-/// <para>
-/// <b>The four buckets must add up to <see cref="FramesCaptured"/>, and that is a leak
-/// detector.</b> Each path is responsible for returning one pooled 8 MB buffer, so a frame in no
-/// bucket means a buffer went somewhere unaccounted for. <see cref="FramesFailed"/> exists
-/// because without it an encoder error broke the sum for a benign reason, and a real leak would
-/// then have been indistinguishable from a disk filling up.
+/// The four buckets must add up to <see cref="FramesCaptured"/>: each path returns one pooled buffer,
+/// so a mismatch means a leaked buffer.
 /// </para>
 /// </remarks>
 internal readonly record struct RecordingStats(

@@ -6,21 +6,14 @@ namespace NotPad.Core.Recording;
 /// <summary>What this machine's ffmpeg can do for a recording, probed once in the background and shared.</summary>
 /// <remarks>
 /// <para>
-/// <b>Why pre-warmed.</b> The encoder probe makes each hardware encoder encode one frame, which
-/// costs about 3 s on a machine with NVENC; it must not run inside the first Record click.
-/// <see cref="WarmUpAsync"/> runs the probes at startup; a start arriving while
-/// they are in flight awaits the same tasks rather than starting its own.
+/// The encoder probe costs seconds, so <see cref="WarmUpAsync"/> runs it at startup and a start that
+/// arrives meanwhile awaits the same tasks. Failures are not cached for good: a failed probe is
+/// retried on the next call, a software fallback is trusted for <see cref="FALLBACK_RETRY_MS"/>, and
+/// an encoder error calls <see cref="InvalidateEncoder"/>.
 /// </para>
 /// <para>
-/// <b>Why failures are not cached for good.</b> A driver hiccup at the first probe must not mean
-/// x264 until restart. A faulted or failed probe is retried on the next call, a software fallback
-/// is trusted for <see cref="FALLBACK_RETRY_MS"/>, and a recording that dies with an encoder error
-/// calls <see cref="InvalidateEncoder"/>. Successful hardware results stay for the process.
-/// </para>
-/// <para>
-/// Never throws for a failed probe: the answer is the fallback (x264, no filters, no microphone).
-/// <see cref="OperationCanceledException"/> comes only from the caller's own token, which cancels
-/// the caller's wait, never the shared probe.
+/// Never throws for a failed probe (the answer is the fallback). <see cref="OperationCanceledException"/>
+/// comes only from the caller's token and cancels only the caller's wait, never the shared probe.
 /// </para>
 /// </remarks>
 internal sealed partial class FfmpegCapabilities(ILogSink log, TimeProvider time)

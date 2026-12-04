@@ -6,16 +6,12 @@ namespace NotPad.Core.Recording;
 /// <summary>Turns a crash-safe fragmented recording into a progressive MP4 that every player can seek.</summary>
 /// <remarks>
 /// <para>
-/// Recording writes <c>+frag_keyframe+empty_moov</c> so that a crash loses at most the last
-/// fragment. The price is a file whose <c>moov</c> says "duration 0": Windows' player and Explorer
-/// show no length, and seeking walks every fragment. A stream-copy remux with <c>+faststart</c>
-/// fixes both in about 100 ms for 24 MB, so it is done at stop rather than giving up the crash safety.
+/// Recording writes a fragmented MP4 so a crash loses at most the last fragment; that file shows no
+/// duration and seeks slowly, so a quick stream-copy remux with <c>+faststart</c> runs at stop.
 /// </para>
 /// <para>
-/// Each step is checked by reading the result's boxes, not by trusting the exit code: a remux
-/// whose audio stream never delivered exits 0 with a zero-length movie. The fallbacks run from
-/// best to worst (video only, then the fragmented original), and only a file with no movie at all
-/// is reported as unreadable. Never throws for an ffmpeg failure and never deletes the source.
+/// Each step is verified by reading the result's boxes, not the exit code. Fallbacks run from video
+/// only to the fragmented original. Never throws for an ffmpeg failure and never deletes the source.
 /// </para>
 /// </remarks>
 internal static class Mp4Finalizer

@@ -8,29 +8,15 @@ namespace NotPad.Core.Recording;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a clock and not a padder.</b> WASAPI loopback delivers nothing while nothing plays. The
-/// old writer padded 20 ms of zeros after 250 ms of quiet, which fed ffmpeg about 7% of real time.
-/// ffmpeg interleaves its inputs by timestamp, so the audio input, starving, held the muxer back,
-/// the screen grabber's queue filled, and the video was throttled to the audio's pace: the
-/// recording "got stuck" and a minute on the timer saved as a few seconds. Reproduced with no
-/// grabber at all (<c>lavfi testsrc2 -re</c> + a padded pipe: a 6 s file took 28.8 s). Padding
-/// after quiet was rejected because no quiet threshold is both short enough to keep the rate and
-/// long enough not to slice silence between late real buffers; a target computed from the clock
-/// needs no threshold to tune.
+/// WASAPI loopback delivers nothing while nothing plays, and ffmpeg interleaves inputs by timestamp,
+/// so a starved audio input throttles the video to the audio's pace. Each <see cref="Pump"/> therefore
+/// writes queued audio up to <see cref="MAX_LEAD_MS"/> ahead of the wall clock and fills zeros once the
+/// stream is more than <see cref="FILL_THRESHOLD_MS"/> behind, so device drift shows up as a small trim
+/// or fill, never as accumulating lag.
 /// </para>
 /// <para>
-/// Each <see cref="Pump"/> computes how many frames should exist by now, writes the queued real
-/// audio up to <see cref="MAX_LEAD_MS"/> ahead of that (trimming any excess sample-accurately), and
-/// if the stream is still more than <see cref="FILL_THRESHOLD_MS"/> behind fills zeros to
-/// <see cref="FILL_TARGET_LAG_MS"/> behind. Device-clock drift therefore shows up as an occasional
-/// trim or a few ms of fill, never as accumulating lag. Adaptive resampling was rejected: a few
-/// ms every few minutes is inaudible in a screen recording and resampling is a second source of bugs.
-/// </para>
-/// <para>
-/// One dedicated thread owns the sink. A blocking write (ffmpeg not reading) blocks only that
-/// thread, and when it unblocks the next fill writes the whole deficit, so the audio timeline
-/// stays locked to wall time. When the thread ends for any reason it disposes the sink, so ffmpeg
-/// reads EOF and finishes the audio stream instead of waiting in <c>ReadFile</c> for ever.
+/// One dedicated thread owns the sink, so a blocked write (ffmpeg not reading) blocks nobody else.
+/// When that thread ends it disposes the sink, so ffmpeg reads EOF instead of waiting for ever.
 /// </para>
 /// </remarks>
 internal sealed class ClockLockedPcmWriter : IDisposable

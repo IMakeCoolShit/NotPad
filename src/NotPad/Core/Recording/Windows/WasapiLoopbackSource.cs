@@ -13,26 +13,14 @@ namespace NotPad.Core.Recording.Windows;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ffmpeg has no loopback input on Windows, so the capture is done here through WASAPI and handed
-/// over on <c>\\.\pipe\...</c>, which ffmpeg opens like a file. The format is whatever the output
-/// device mixes at, typically 48 kHz stereo float, and is passed to ffmpeg verbatim.
+/// ffmpeg has no loopback input on Windows, so capture happens here and is handed over on a named pipe
+/// in the device's mix format. A <see cref="ClockLockedPcmWriter"/> feeds the pipe at wall-clock rate,
+/// because WASAPI delivers nothing during silence and a starved input throttles the video.
 /// </para>
 /// <para>
-/// <b>The pipe is fed by a <see cref="ClockLockedPcmWriter"/>, at wall-clock rate whatever the
-/// device does.</b> WASAPI delivers nothing while nothing plays; feeding ffmpeg less than real time
-/// makes its muxer throttle the video to the audio's pace. The writer owns the pipe on its own thread, so
-/// capture callbacks only enqueue, and a pipe ffmpeg stops reading blocks nobody else.
-/// </para>
-/// <para>
-/// A silent stream is still played on the captured endpoint (the same <see cref="MMDevice"/>, not
-/// the console default, which can be a different device), so the loopback ticks at device rate
-/// and real audio arrives in steady buffers.
-/// </para>
-/// <para>
-/// <b>Losing the device does not end the recording.</b> Unplugging headphones or switching the
-/// default output invalidates the capture client. A recovery thread reattaches to the new default
-/// endpoint when its format matches; when it does not, or capture never started at all, the writer
-/// keeps the system track going as silence and the video is unaffected.
+/// A silent stream is played on the captured <see cref="MMDevice"/> so the loopback ticks steadily.
+/// Losing the device does not end the recording: a recovery thread reattaches to the new default
+/// endpoint when its format matches, and otherwise the writer keeps the track going as silence.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]

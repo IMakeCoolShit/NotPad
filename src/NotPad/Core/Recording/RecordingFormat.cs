@@ -14,18 +14,9 @@ internal enum RecordingCodec
 
 /// <summary>The normative constants of the <c>.nxrec</c> container.</summary>
 /// <remarks>
-/// <para>
-/// <b>These are a wire format, not tuning knobs.</b> Changing an offset or a magic value makes
-/// every recording a user has ever taken unreadable, with no error that says so until they try
-/// to replay one. The version fields exist precisely so that new semantics can be added without
-/// touching anything here: a reader accepts a larger <see cref="VERSION_MINOR"/> and ignores
-/// what it does not understand.
-/// </para>
-/// <para>
-/// The quality and cap values are separate, and those genuinely are tuning: they decide how big
-/// a minute of recording is, and the caps are what stop a forgotten recording from filling a
-/// disk.
-/// </para>
+/// The offsets and magic values are a wire format: changing one makes every existing recording
+/// unreadable. New semantics go behind a larger <see cref="VERSION_MINOR"/>, which readers accept.
+/// The quality values and caps are tuning; the caps stop a forgotten recording filling a disk.
 /// </remarks>
 internal static class RecordingFormat
 {
@@ -87,19 +78,9 @@ internal static class RecordingFormat
     /// at <see cref="MAX_FPS"/>, doubled for headroom.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Every individual payload length was already checked; the frame count was not.</b> A
-    /// minimal valid frame is 16 header bytes plus one payload byte, so a 256 MB file — exactly
-    /// the import ceiling — built entirely of them yields about 15.8 million index entries, which
-    /// is roughly 380 MB of <c>List&lt;RecordingFrameInfo&gt;</c> settled and 760 MB at the peak
-    /// of its doubling. That falsified the format document's own promise that a crafted file
-    /// cannot cause a large allocation.
-    /// </para>
-    /// <para>
-    /// Hitting this is handled exactly like every other overrun: the scan stops and sets
-    /// <c>IsTruncated</c>, so the frames indexed before it stay playable. A recording this
-    /// application produced can never reach it.
-    /// </para>
+    /// Bounds the index a crafted file can make the reader allocate (millions of minimal frames would
+    /// cost hundreds of MB). Hitting it stops the scan and sets <c>IsTruncated</c>, like any other
+    /// overrun; a recording this application produced never reaches it.
     /// </remarks>
     internal const int MAX_FRAME_COUNT = MAX_RECORDING_SECONDS * MAX_FPS * 2;
 

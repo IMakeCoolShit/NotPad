@@ -4,18 +4,9 @@ namespace NotPad.Core.Recording;
 
 /// <summary>The optional 24-byte trailer, present only on a cleanly finished recording.</summary>
 /// <remarks>
-/// <para>
-/// <b><see cref="DurationMs"/> is wall-clock elapsed time at Stop, not the last frame's
-/// timestamp.</b> Duplicate frames are elided, so a recording that ends on ten motionless
-/// seconds has no frames in those ten seconds — and must still report them, or the player would
-/// cut the recording short exactly where the user was staring at the frozen UI they were trying
-/// to demonstrate.
-/// </para>
-/// <para>
-/// The trailer carries its own CRC because it sits at the end of a file that may have been
-/// truncated mid-write. Checking it is how the reader distinguishes "finished" from "the last
-/// 24 bytes happen to start with NXTR".
-/// </para>
+/// <see cref="DurationMs"/> is wall-clock time at Stop, not the last frame's timestamp, because
+/// elided duplicates leave no frames at the end of a static recording. The trailer has its own CRC so
+/// the reader can tell a finished file from a truncated one.
 /// </remarks>
 internal readonly record struct RecordingTrailer(int FrameCount, int DurationMs, long FirstFrameOffset)
 {

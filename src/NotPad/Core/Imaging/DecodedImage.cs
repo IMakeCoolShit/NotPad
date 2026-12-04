@@ -5,23 +5,14 @@ namespace NotPad.Core.Imaging;
 /// <summary>A decoded surface in BGRA32, with no UI-framework types anywhere in it.</summary>
 /// <remarks>
 /// <para>
-/// This exists so decoding can happen on a worker thread. The recording player decodes a frame
-/// off the UI thread, gets one of these back, and only then touches Avalonia — to copy the
-/// pixels into a <c>WriteableBitmap</c>, which must happen on the UI thread. Returning an
-/// Avalonia bitmap from the decoder would force the whole decode onto the UI thread and stutter
-/// playback.
+/// Lets the recording player decode off the UI thread; only the copy into a <c>WriteableBitmap</c>
+/// happens on the UI thread.
 /// </para>
 /// <para>
-/// <b>The buffer is pooled, and the owner must dispose it.</b> A fresh 1080p array per frame at
-/// 15 fps is ~119 MiB a second on the large object heap, and the gen-2 pauses land on the player's
-/// 16 ms timer. The consumer copies the pixels into a bitmap and disposes this on the next line.
-/// </para>
-/// <para>
-/// <b><see cref="Bgra"/> is longer than the picture.</b> A pooled array is at least the size
-/// asked for and usually more, so <see cref="PixelByteLength"/> is the number of bytes that hold
-/// pixels and <c>Bgra.Length</c> is not. Every consumer walks rows by
-/// <see cref="Stride"/> and <see cref="Height"/>, which is what it had to do anyway — Skia's
-/// decoded stride and Avalonia's framebuffer row length are independently chosen.
+/// <b>The buffer is pooled, and the owner must dispose it</b>: a fresh 1080p array per frame would
+/// put gen-2 GC pauses on the player's 16 ms timer. <see cref="Bgra"/> is usually longer than the
+/// picture, so walk rows by <see cref="Stride"/> and <see cref="Height"/> and use
+/// <see cref="PixelByteLength"/>, not <c>Bgra.Length</c>.
 /// </para>
 /// </remarks>
 internal sealed class DecodedImage(int width, int height, int stride, byte[] bgra, int pixelByteLength) : IDisposable

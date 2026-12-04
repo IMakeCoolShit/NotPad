@@ -2,16 +2,9 @@ namespace NotPad.Core.Recording;
 
 /// <summary>What an attachment row needs to know about a recording, read without indexing it.</summary>
 /// <remarks>
-/// <para>
-/// Produced by <c>RecordingReader.ReadMetadata</c>. Every field lives in the file header or the
-/// trailer, which is why reading them does not require the O(n) frame scan that
-/// <c>RecordingReader.Open</c> performs.
-/// </para>
-/// <para>
-/// <see cref="DurationMs"/> and <see cref="FrameCount"/> are already clamped to zero or more, so
-/// a crafted file cannot put a negative duration on an attachment row where it would be
-/// displayed for ever.
-/// </para>
+/// Produced by <c>RecordingReader.ReadMetadata</c> from the header and trailer alone, without the
+/// frame scan. <see cref="DurationMs"/> and <see cref="FrameCount"/> are clamped to zero or more so a
+/// crafted file cannot store a negative duration.
 /// </remarks>
 internal readonly record struct RecordingMetadata(
     int Width,

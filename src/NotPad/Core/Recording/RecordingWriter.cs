@@ -5,19 +5,9 @@ namespace NotPad.Core.Recording;
 
 /// <summary>Append-only writer for the <c>.nxrec</c> container.</summary>
 /// <remarks>
-/// <para>
-/// <b>It never seeks backwards while recording, and that is the entire design.</b> A ZIP of
-/// JPEGs would have been simpler and is unusable here: a ZIP writes its central directory at the
-/// end, so a process killed mid-recording produces a file with no directory and therefore no
-/// recoverable frames at all. This app exists for bug hunting, and the application crashing is
-/// frequently the bug being recorded — losing the recording at exactly that moment would be
-/// perverse.
-/// </para>
-/// <para>
-/// The one backward seek is in <see cref="Complete"/>, which rewrites the two flag bytes at
-/// offset 22 <i>after</i> the trailer is on disk. If the process dies before that, the file
-/// simply reads as non-finalized, which is a correct description of what happened.
-/// </para>
+/// Never seeks backwards while recording, so a process killed mid-recording (often the bug being
+/// recorded) still leaves every written frame recoverable. The one backward seek, in
+/// <see cref="Complete"/>, sets the finalized flag after the trailer is on disk.
 /// </remarks>
 internal sealed class RecordingWriter : IDisposable
 {

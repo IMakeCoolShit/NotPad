@@ -6,15 +6,8 @@ namespace NotPad.Core.Recording;
 
 /// <summary>Turns an <c>.nxrec</c> into an H.264 MP4 by piping raw frames into an installed ffmpeg.</summary>
 /// <remarks>
-/// <para>
-/// ffmpeg is found on <c>PATH</c>, never bundled: the project deliberately does not ship it. When
-/// it is absent the caller says so once and the <c>.nxrec</c> stands on its own.
-/// </para>
-/// <para>
-/// The container elides duplicate frames, so frames are not evenly spaced. The export walks a
-/// fixed time grid and re-emits the frame in force at each tick, which is what turns "the screen
-/// did not change for four seconds" back into four seconds of video.
-/// </para>
+/// Duplicate frames are elided in the container, so the export walks a fixed time grid and re-emits
+/// the frame in force at each tick, turning a static screen back into real video time.
 /// </remarks>
 internal sealed class Mp4Exporter(IImageCodec codec, ILogSink log)
 {

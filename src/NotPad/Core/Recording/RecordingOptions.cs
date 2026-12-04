@@ -2,12 +2,8 @@ namespace NotPad.Core.Recording;
 
 /// <summary>What the user chose in the Capture menu, plus the format's fixed limits.</summary>
 /// <remarks>
-/// <para>
-/// <see cref="FramesPerSecond"/> clamps on assignment rather than validating and throwing.
-/// The value arrives from a persisted preference that a previous build may have written with a
-/// different range, and refusing to start a recording because a stored number is out of date
-/// would be a worse outcome than recording at 30 fps instead of 40.
-/// </para>
+/// <see cref="FramesPerSecond"/> clamps instead of throwing: it comes from a stored preference, and
+/// an out-of-range value must not stop a recording from starting.
 /// </remarks>
 internal sealed record RecordingOptions
 {

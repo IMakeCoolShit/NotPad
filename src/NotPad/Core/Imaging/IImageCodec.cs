@@ -2,18 +2,9 @@ namespace NotPad.Core.Imaging;
 
 /// <summary>Encodes, decodes and rescales images. The only seam over the imaging library.</summary>
 /// <remarks>
-/// <para>
-/// <b>Avalonia can encode images and is deliberately not used for it.</b>
-/// <c>Avalonia.Media.Imaging.Bitmap</c> would work, but it is a UI-framework type: using it here
-/// would drag Avalonia into <c>Core</c>, which is the one thing the layering rule forbids, and
-/// would tie the encoder thread to framework initialisation. Encoding happens on background
-/// threads at capture rate and must not care whether a UI exists.
-/// </para>
-/// <para>
-/// Every method is synchronous and CPU bound. Callers run them on a worker thread; wrapping them
-/// in <c>Task</c> here would add an allocation and a state machine to something that never waits
-/// on I/O.
-/// </para>
+/// Avalonia's bitmap types are deliberately not used: they would pull the UI framework into
+/// <c>Core</c> and tie background encoding to framework initialisation. Every method is synchronous
+/// and CPU bound; callers run them on a worker thread.
 /// </remarks>
 internal interface IImageCodec
 {
@@ -33,17 +24,9 @@ internal interface IImageCodec
     /// edge exceeds <paramref name="maxLongEdge"/>. Pass 0 for no cap.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Screenshots pass 0: a screenshot of a rendering bug must not be resampled, or the
-    /// resampling becomes part of the evidence.
-    /// </para>
-    /// <para>
-    /// <b>The recorder must pass its own cap.</b> The <c>.nxrec</c> header is written from
-    /// <see cref="GetEncodedSize"/>, i.e. the post-downscale size, before the first frame exists.
-    /// A PNG-codec recording whose frames were not downscaled therefore declared 1920x1080 while
-    /// every frame was 3840x2160, and the reader, the player, the dimensions readout and the
-    /// attachment row were all wrong by a factor of two.
-    /// </para>
+    /// Screenshots pass 0 so a rendering bug is not resampled away. The recorder must pass its own cap:
+    /// the <c>.nxrec</c> header is written from <see cref="GetEncodedSize"/> before the first frame, so
+    /// frames encoded at another size would contradict it.
     /// </remarks>
     public byte[] EncodePng(ReadOnlySpan<byte> bgra, int width, int height, int stride, int maxLongEdge);
 

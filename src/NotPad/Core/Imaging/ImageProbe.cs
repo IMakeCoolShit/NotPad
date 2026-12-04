@@ -17,17 +17,9 @@ internal enum ProbedImageFormat
 
 /// <summary>What a probe found: the real format, and the dimensions from its header.</summary>
 /// <remarks>
-/// <para>
-/// Dimensions are 0 when the format was recognised but the header could not be read far enough
-/// to find them — a truncated file, or a JPEG whose frame header sits past the bytes supplied.
-/// That is a distinct outcome from an unrecognised format and the importer treats it as such:
-/// the file is still an image, it just gets stored without cached dimensions.
-/// </para>
-/// <para>
-/// <b>The numbers are a claim the file makes about itself, not a measurement.</b> A 24-byte PNG
-/// header can declare two billion by two billion.
-/// <see cref="ExceedsPixelCeiling"/> is how a caller asks whether the claim is credible.
-/// </para>
+/// Dimensions are 0 when the format was recognised but the header was too short to read them; the
+/// file is still an image, stored without cached dimensions. The numbers are the file's own claim,
+/// not a measurement: use <see cref="ExceedsPixelCeiling"/> before trusting them.
 /// </remarks>
 internal readonly record struct ImageProbeResult(ProbedImageFormat Format, int Width, int Height)
 {
@@ -43,18 +35,9 @@ internal readonly record struct ImageProbeResult(ProbedImageFormat Format, int W
 
 /// <summary>Identifies an image by its magic bytes and reads its dimensions without decoding it.</summary>
 /// <remarks>
-/// <para>
-/// <b>The extension is never trusted.</b> An import is checked here before a single byte is
-/// copied into the data folder, so a <c>.exe</c> renamed to <c>.png</c> is rejected at the door
-/// rather than stored, listed, thumbnailed and eventually handed to the OS shell. That is the
-/// whole reason this file exists; reading the dimensions is a convenience that comes free once
-/// the header is already being parsed.
-/// </para>
-/// <para>
-/// <b>It reads headers, it does not decode.</b> Probing a 200 MB image touches the first few
-/// dozen bytes. Deciding whether to accept a file must not cost as much as accepting it, and a
-/// full decode of hostile input is exactly what should not happen before the size check.
-/// </para>
+/// The extension is never trusted: an import is checked here before any byte is copied, so a renamed
+/// executable is rejected at the door. It reads headers only, so deciding on a hostile file never
+/// costs a full decode.
 /// </remarks>
 internal static class ImageProbe
 {

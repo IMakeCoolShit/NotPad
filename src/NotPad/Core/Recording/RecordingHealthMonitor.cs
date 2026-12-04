@@ -2,17 +2,10 @@ namespace NotPad.Core.Recording;
 
 /// <summary>Decides from ffmpeg's progress whether a recording is stuck or falling behind.</summary>
 /// <remarks>
-/// <para>
-/// The bug this makes visible: a starved input throttled the whole encoder, the media timeline
-/// crawled while the pill's timer kept counting, and the user learned of it only when a "60 s"
-/// recording played for 12. Lag is wall time since the first media minus media written since
-/// then; a stall is the frame counter not moving. Both are measured from the first block that
-/// carries media, because encoder start-up is seconds of nothing that is not a fault.
-/// </para>
-/// <para>
-/// Pure and unsynchronised: the session calls it under its own lock and logs the transitions.
-/// Lagging clears only below half the threshold, so a lag hovering at the line does not flap.
-/// </para>
+/// Surfaces a starved input that throttles the encoder while the timer keeps counting. Lag is wall
+/// time since the first media minus media written; a stall is a frame counter that does not move; both
+/// start at the first media block because encoder start-up is not a fault. Pure and unsynchronised
+/// (the session locks); lagging clears below half the threshold so it does not flap.
 /// </remarks>
 internal sealed class RecordingHealthMonitor
 {
