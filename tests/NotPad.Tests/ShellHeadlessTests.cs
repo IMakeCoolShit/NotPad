@@ -635,6 +635,35 @@ public sealed class ShellHeadlessTests
             },
             CancellationToken.None);
 
+    /// <summary>A file dropped onto an empty note, then typed into, saves with no false "changed by another copy".</summary>
+    [Fact]
+    public Task DropFileOntoEmptyNote_ThenType_SavesWithoutAConflictAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "notpad-drop-" + Guid.NewGuid().ToString("N") + ".py");
+            await File.WriteAllTextAsync(path, "print(1)", CancellationToken.None);
+            try
+            {
+                var tab = viewModel.SelectedTab!;
+                List<string> messages = [];
+                tab.AutosaveBlocked += (_, message) => messages.Add(message);
+
+                await viewModel.OpenFileIntoSelectedTabAsync(path);
+                Assert.Same(tab, viewModel.SelectedTab);
+                Assert.Equal("python", tab.LanguageId);
+
+                ((InMemoryDocument)tab.EditorDocument).InsertText(0, "print(1)".Length, "\nprint(2)");
+                await tab.FlushAsync(CancellationToken.None);
+
+                Assert.Empty(messages);
+                Assert.Equal("print(1)\nprint(2)", (await services.NoteRows.GetAsync(tab.Id, CancellationToken.None))?.Content);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        });
+
     /// <summary>Text typed while a slow file save runs is not in the file, so the tab still has unsaved changes.</summary>
     [Fact]
     public Task MarkFileSaved_TypedDuringTheWrite_StaysUnsavedAsync() =>

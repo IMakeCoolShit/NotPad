@@ -241,9 +241,10 @@ internal sealed partial class MainWindowViewModel
                 return;
             }
 
+            // Adopted before the language is set: that write stamps the row again, and the tab must end on that stamp.
             var note = await _notes.ReloadFromFileAsync(tab.Id, fullPath, CancellationToken.None);
-            await tab.ApplyLanguageAsync(_languages.ResolveByPath(fullPath), CancellationToken.None);
             await tab.AdoptFileAsync(note, CancellationToken.None);
+            await tab.ApplyLanguageAsync(_languages.ResolveByPath(fullPath), CancellationToken.None);
             await RefreshNotesAsync(CancellationToken.None);
             StatusBar.ShowTransientMessage($"Opened {Path.GetFileName(fullPath)} in this note");
         },
