@@ -186,6 +186,7 @@ public sealed class FindBarHeadlessTests
                 view.MatchCaseCheck.IsChecked = true;
                 view.FindBox.Text = "fairly";
                 view.ReplaceBox.Text = "FAIRLY";   // same length and case: rewritten in place
+                await SettleCountAsync(view);
 
                 var sawBusy = false;
                 huge.PropertyChanged += (_, e) => sawBusy |= e.PropertyName == nameof(LargeFileViewModel.IsBusy) && huge.IsBusy;
@@ -216,6 +217,7 @@ public sealed class FindBarHeadlessTests
                 view.MatchCaseCheck.IsChecked = true;
                 view.FindBox.Text = "beta";
                 view.ReplaceBox.Text = "BETA";
+                await SettleCountAsync(view);
                 view.ReplaceAllButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await HeadlessShell.SettleUntilAsync(() => view.FindInfo.Text?.StartsWith("Replace failed: ", StringComparison.Ordinal) == true);
 
@@ -228,6 +230,10 @@ public sealed class FindBarHeadlessTests
             File.Delete(path);
         }
     }
+
+    /// <summary>Waits for the count the typed query started, so its result cannot overwrite what the test checks.</summary>
+    private static Task SettleCountAsync(NoteEditorView view) =>
+        HeadlessShell.SettleUntilAsync(() => view.FindInfo.Text?.EndsWith(" matches", StringComparison.Ordinal) == true);
 
     /// <summary>A find bar on its own window over a huge-file tab for <paramref name="path"/>, opened for replace.</summary>
     private static Task RunHugeFindBarAsync(string path, Func<NoteEditorView, LargeFileViewModel, Task> body) =>
