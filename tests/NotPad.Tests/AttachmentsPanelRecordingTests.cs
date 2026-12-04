@@ -164,6 +164,36 @@ public sealed class AttachmentsPanelRecordingTests
             },
             CancellationToken.None);
 
+    [Fact]
+    public Task ScreenshotDuringARecording_WindowBackInView_HidesItForTheShotAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeRecordingSession session = new();
+                FakeCaptureService capture = new(session);
+                FakeShellHost host = new();
+                using var panel = CreatePanel(services, capture, host);
+
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+                Assert.True(panel.IsRecording);
+
+                // The user brought the window back mid-recording: it would be in the screenshot.
+                host.IsStatusVisibleToUser = true;
+                await panel.TakeScreenshotCommand.ExecuteAsync(null);
+                Assert.Equal(2, host.Prepares);
+                Assert.Equal(1, host.Finishes);
+
+                var stop = panel.ToggleRecordingCommand.ExecuteAsync(null);
+                session.Finish(new RecordingResult(string.Empty, 0, 0, 0, 0, 0, false, RecordingOutcome.DiscardedEmpty));
+                await stop;
+                return true;
+            },
+            CancellationToken.None);
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -295,7 +325,7 @@ public sealed class AttachmentsPanelRecordingTests
 
         public Func<Task>? StopCallback { get; private set; }
 
-        public bool IsStatusVisibleToUser { get; init; }
+        public bool IsStatusVisibleToUser { get; set; }
 
         public Task FlushPendingEditsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 

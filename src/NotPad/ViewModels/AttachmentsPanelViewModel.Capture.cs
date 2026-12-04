@@ -32,8 +32,9 @@ internal sealed partial class AttachmentsPanelViewModel
             }
 
             // A running recording already has the window out of the way and restores it when it stops; hiding and
-            // restoring it here too would overwrite what that restore has to put back.
-            var ownsWindow = !_recordingHoldsWindow;
+            // restoring it here too would overwrite what that restore has to put back. A window in view (never hidden,
+            // or restored by the user mid-recording) is in the shot, so this capture hides it.
+            var ownsWindow = !_recordingHoldsWindow || host.IsStatusVisibleToUser;
             void FinishOwnCapture()
             {
                 if (ownsWindow)
