@@ -16,6 +16,7 @@ internal sealed partial class MainWindowViewModel
     private const int MAX_RECENTLY_CLOSED_TABS = 50;
 
     private const int LAST_TAB_SHORTCUT_NUMBER = 9;
+    private const string HUGE_FILE_BUSY_MESSAGE = "Wait for the file to finish saving, then try again.";
 
     /// <summary>
     /// The open tabs by note id, for the sync thread. Written only on the UI thread, where tabs are added and removed;
@@ -268,6 +269,7 @@ internal sealed partial class MainWindowViewModel
             // A save or replace rewriting the file in place must finish before its reader is torn down.
             if (tab.HugeFile is { IsBusy: true })
             {
+                StatusBar.ShowTransientMessage(HUGE_FILE_BUSY_MESSAGE);
                 return false;
             }
 

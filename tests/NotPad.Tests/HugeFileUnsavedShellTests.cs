@@ -76,6 +76,34 @@ public sealed class HugeFileUnsavedShellTests
         }
     }
 
+    [Fact]
+    public async Task CloseTab_WhileTheFileIsSaving_SaysWhyItStaysOpenAsync()
+    {
+        var path = NewPath();
+        await WriteLargeTextFileAsync(path);
+        try
+        {
+            await HeadlessShell.RunAsync(
+                async (_, viewModel, _) =>
+                {
+                    await viewModel.OpenFileIntoSelectedTabAsync(path);
+                    await HeadlessShell.SettleUntilAsync(() => viewModel.SelectedTab is { IsHugeFile: true, HugeFile.Document: not null });
+                    var tab = viewModel.SelectedTab!;
+                    tab.HugeFile!.IsBusy = true;
+
+                    await viewModel.CloseTabCommand.ExecuteAsync(null);
+
+                    Assert.Contains(tab, viewModel.OpenTabs);
+                    Assert.Contains("finish saving", viewModel.StatusBar.WarningText);
+                    tab.HugeFile.IsBusy = false;
+                });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string NewPath() =>
         Path.Combine(Path.GetTempPath(), "notpad-unsaved-huge-" + Guid.NewGuid().ToString("N") + ".log");
 
