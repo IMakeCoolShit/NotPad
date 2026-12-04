@@ -279,18 +279,13 @@ internal sealed partial class MainWindowViewModel
         {
             var fullPath = Path.GetFullPath(path);
 
-            // A file too large for the ordinary editor is never adopted; it opens as its own huge-file tab.
+            // A file too large for the ordinary editor is never adopted; it opens as its own huge-file tab. A file another
+            // note owns, open or closed, reopens that note: two notes bound to one file would save over each other.
             var tab = SelectedTab;
             if (IsHugeLinkedFile(fullPath) || tab == null || tab.LinkedFilePath != null || tab.ContentLength > 0 || tab.IsStreaming
-                || await FindSyncMappedNoteAsync(fullPath, CancellationToken.None) != null)
+                || await IsFileOwnedByAnotherNoteAsync(tab.Id, fullPath, CancellationToken.None))
             {
                 await OpenPathAsync(path, CancellationToken.None);
-                return;
-            }
-
-            if (FindTabByLinkedPath(fullPath) is { } other)
-            {
-                ActivateTab(other);
                 return;
             }
 
