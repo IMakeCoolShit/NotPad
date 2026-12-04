@@ -367,6 +367,30 @@ public sealed class NotesShellHeadlessTests
         });
 
     [Fact]
+    public Task Delete_LastNoteInASearch_DoesNotCreateAnUntitledNoteAsync()
+    {
+        ScriptedDialogs dialogs = new() { ConfirmAnswer = true };
+        return HeadlessShell.RunAsync(
+            async (_, viewModel, services) =>
+            {
+                var alpha = await services.Notes.CreateWithContentAsync("alpha one", "alpha one", openTab: false, CancellationToken.None);
+                await services.Notes.CreateWithContentAsync("beta two", "beta two", openTab: false, CancellationToken.None);
+                await viewModel.CloseTabCommand.ExecuteAsync(null);
+                Assert.Empty(viewModel.OpenTabs);
+
+                viewModel.SearchTerm = "alpha";
+                await HeadlessShell.SettleUntilAsync(() => Titles(viewModel).SequenceEqual(["alpha one"]));
+                var notesBefore = await services.Notes.CountNotesAsync(null, CancellationToken.None);
+
+                await viewModel.DeleteNoteAsync(alpha.Id);
+
+                Assert.Empty(viewModel.OpenTabs);
+                Assert.Equal(notesBefore - 1, await services.Notes.CountNotesAsync(null, CancellationToken.None));
+            },
+            dialogs);
+    }
+
+    [Fact]
     public Task NewNote_InSelectedFolder_LandsThereAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {

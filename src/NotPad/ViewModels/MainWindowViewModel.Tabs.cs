@@ -420,7 +420,8 @@ internal sealed partial class MainWindowViewModel
     /// <summary>Creates an untitled note when the last one has just been deleted, so the app is never empty.</summary>
     private async Task EnsureANoteIsOpenAsync(CancellationToken cancellationToken)
     {
-        if (OpenTabs.Count > 0 || TotalNoteCount > 0)
+        // Every note, not the board's filtered count: a search or folder with no matches left is not an empty app.
+        if (OpenTabs.Count > 0 || await _notes.CountNotesAsync(null, cancellationToken) > 0)
         {
             return;
         }
