@@ -256,6 +256,22 @@ internal sealed partial class InMemoryDocument
     }
 
     /// <summary>
+    /// The fonts of the lines that replace a range (see <see cref="LineFormats.Replace"/>), or null when the note has none.
+    /// End lines without fonts give lines without fonts: the whole-line default would hand on a deleted middle line's.
+    /// </summary>
+    private LineFormat?[]? RangeFormats(
+        long startLine,
+        long endLine,
+        int startColumn,
+        int endColumn,
+        int lastLength,
+        IReadOnlyList<string> segments) =>
+        _formatCount == 0
+            ? null
+            : LineFormats.Replace(GetFormat(startLine), GetFormat(endLine), startColumn, endColumn, lastLength, segments)
+                ?? new LineFormat?[segments.Count];
+
+    /// <summary>
     /// The function of the line a join leaves. Only a side that keeps text in the joined line can give its function: the
     /// upper line when text stays before the range, the lower line when text stays after it. The upper line's comes
     /// first, unless it keeps no text; with neither side eligible (a whole line deleted) the result has none, so a

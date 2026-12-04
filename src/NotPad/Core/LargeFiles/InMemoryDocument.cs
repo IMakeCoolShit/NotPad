@@ -342,9 +342,7 @@ internal sealed partial class InMemoryDocument : IEditorDocument
             (int)(endLine - startLine + 1),
             [first[..startColumn] + last[endColumn..]],
             [JoinFunction(startLine, startColumn, endLine, endColumn, last.Length)],
-            _formatCount > 0
-                ? LineFormats.Replace(GetFormat(startLine), GetFormat(endLine), startColumn, endColumn, last.Length, [string.Empty])
-                : null);
+            RangeFormats(startLine, endLine, startColumn, endColumn, last.Length, [string.Empty]));
         return (startLine, startColumn);
     }
 
@@ -487,7 +485,7 @@ internal sealed partial class InMemoryDocument : IEditorDocument
             (int)(endLine - startLine + 1),
             lines,
             functions,
-            _formatCount > 0 ? LineFormats.Replace(GetFormat(startLine), GetFormat(endLine), startColumn, endColumn, last.Length, segments) : null);
+            RangeFormats(startLine, endLine, startColumn, endColumn, last.Length, segments));
         return count == 1
             ? (startLine, startColumn + segments[0].Length)
             : (startLine + count - 1, segments[^1].Length);

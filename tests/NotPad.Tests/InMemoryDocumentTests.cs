@@ -816,4 +816,17 @@ public sealed class InMemoryDocumentTests
         doc.Undo();
         Assert.Equal("a\nb", doc.GetFullText());
     }
+
+    [Fact]
+    public void DeleteAcrossLines_DoesNotGiveTheJoinedLineADeletedLinesFont()
+    {
+        var doc = new InMemoryDocument("aaa\nbbb\nccc");
+        doc.SetFormats(1, [new LineFormat(new FontSpec("Arial", null), null)]);
+
+        doc.DeleteRange(0, 1, 2, 1);
+
+        Assert.Equal("acc", doc.GetFullText());
+        Assert.Null(doc.GetFormat(0));
+        Assert.False(doc.HasFormats);
+    }
 }
