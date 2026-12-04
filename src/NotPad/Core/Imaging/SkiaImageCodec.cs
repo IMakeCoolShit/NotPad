@@ -113,7 +113,7 @@ internal sealed class SkiaImageCodec : IImageCodec
             throw new ImageDecodeException("Cannot decode an empty buffer as an image.");
         }
 
-        EnsureWithinPixelCeiling(encoded);
+        var origin = ReadOriginWithinPixelCeiling(encoded);
 
         SKBitmap? decoded;
 
@@ -133,37 +133,85 @@ internal sealed class SkiaImageCodec : IImageCodec
             throw new ImageDecodeException($"Skia could not decode {encoded.Length} bytes as an image.");
         }
 
-        if (decoded.ColorType == SKColorType.Bgra8888)
+        if (decoded.ColorType != SKColorType.Bgra8888)
         {
-            return decoded;
+            // Skia picks whatever colour type suits the source format. Everything downstream — the
+            // WriteableBitmap copy in particular — assumes BGRA32, so the conversion happens here
+            // once rather than being handled at each consumer.
+            using var original = decoded;
+            decoded = original.Copy(SKColorType.Bgra8888)
+                ?? throw new ImageDecodeException($"Skia could not convert a {original.ColorType} image to BGRA32.");
         }
 
-        // Skia picks whatever colour type suits the source format. Everything downstream — the
-        // WriteableBitmap copy in particular — assumes BGRA32, so the conversion happens here
-        // once rather than being handled at each consumer.
-        try
-        {
-            return decoded.Copy(SKColorType.Bgra8888)
-                ?? throw new ImageDecodeException($"Skia could not convert a {decoded.ColorType} image to BGRA32.");
-        }
-        finally
-        {
-            decoded.Dispose();
-        }
+        return ApplyOrigin(decoded, origin);
     }
 
     /// <summary>
-    /// Reads the header only and refuses a surface larger than
-    /// <see cref="AppConstants.MAX_IMAGE_PIXELS"/>.
+    /// Turns a picture stored sideways or mirrored upright, as its EXIF orientation asks.
+    /// Disposes <paramref name="source"/> when it returns a new bitmap.
+    /// </summary>
+    /// <remarks>
+    /// <c>SKBitmap.Decode</c> ignores the orientation, so a portrait phone photo showed on its side,
+    /// and saving marks onto it baked the wrong way up into the file.
+    /// </remarks>
+    private static SKBitmap ApplyOrigin(SKBitmap source, SKEncodedOrigin origin)
+    {
+        if (origin == SKEncodedOrigin.TopLeft)
+        {
+            return source;
+        }
+
+        using (source)
+        {
+            var width = source.Width;
+            var height = source.Height;
+            var swapsEdges = origin >= SKEncodedOrigin.LeftTop;
+
+            SKImageInfo info = new(swapsEdges ? height : width, swapsEdges ? width : height, SKColorType.Bgra8888, source.AlphaType);
+            SKBitmap upright = new(info);
+
+            try
+            {
+                using SKCanvas canvas = new(upright);
+                canvas.Clear(SKColors.Transparent);
+                canvas.SetMatrix(GetOriginMatrix(origin, width, height));
+                canvas.DrawBitmap(source, 0, 0);
+                return upright;
+            }
+            catch
+            {
+                upright.Dispose();
+                throw;
+            }
+        }
+    }
+
+    /// <summary>The transform from stored pixels to upright ones, as Skia's own <c>SkEncodedOriginToMatrix</c> builds it.</summary>
+    private static SKMatrix GetOriginMatrix(SKEncodedOrigin origin, int width, int height) => origin switch
+    {
+        SKEncodedOrigin.TopRight => new SKMatrix(-1, 0, width, 0, 1, 0, 0, 0, 1),
+        SKEncodedOrigin.BottomRight => new SKMatrix(-1, 0, width, 0, -1, height, 0, 0, 1),
+        SKEncodedOrigin.BottomLeft => new SKMatrix(1, 0, 0, 0, -1, height, 0, 0, 1),
+        SKEncodedOrigin.LeftTop => new SKMatrix(0, 1, 0, 1, 0, 0, 0, 0, 1),
+        SKEncodedOrigin.RightTop => new SKMatrix(0, -1, height, 1, 0, 0, 0, 0, 1),
+        SKEncodedOrigin.RightBottom => new SKMatrix(0, -1, height, -1, 0, width, 0, 0, 1),
+        SKEncodedOrigin.LeftBottom => new SKMatrix(0, 1, 0, -1, 0, width, 0, 0, 1),
+        _ => SKMatrix.Identity
+    };
+
+    /// <summary>
+    /// Reads the header only, refuses a surface larger than
+    /// <see cref="AppConstants.MAX_IMAGE_PIXELS"/>, and returns the stored orientation.
     /// </summary>
     /// <remarks>
     /// A codec that will not open at all is left to <c>SKBitmap.Decode</c> to report, so that the
     /// message the user sees still names the real problem rather than this check.
     /// </remarks>
-    private static unsafe void EnsureWithinPixelCeiling(ReadOnlySpan<byte> encoded)
+    private static unsafe SKEncodedOrigin ReadOriginWithinPixelCeiling(ReadOnlySpan<byte> encoded)
     {
         int width;
         int height;
+        SKEncodedOrigin origin;
 
         fixed (byte* bytes = encoded)
         {
@@ -180,17 +228,18 @@ internal sealed class SkiaImageCodec : IImageCodec
 
                 if (codec == null)
                 {
-                    return;
+                    return SKEncodedOrigin.TopLeft;
                 }
 
                 width = codec.Info.Width;
                 height = codec.Info.Height;
+                origin = codec.EncodedOrigin;
             }
             catch (ArgumentNullException)
             {
                 // Not a format Skia recognises; SkiaSharp throws instead of returning null.
                 // SKBitmap.Decode is left to give the real message.
-                return;
+                return SKEncodedOrigin.TopLeft;
             }
             finally
             {
@@ -203,6 +252,8 @@ internal sealed class SkiaImageCodec : IImageCodec
             throw new ImageDecodeException(
                 $"That image is {width}x{height}, which is larger than {AppConstants.APP_NAME} will decode.");
         }
+
+        return origin;
     }
 
     private static DecodedImage ToDecodedImage(SKBitmap bitmap)

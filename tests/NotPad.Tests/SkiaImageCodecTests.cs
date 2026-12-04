@@ -37,6 +37,11 @@ public sealed class SkiaImageCodecTests
     /// <summary>The chunk type plus its 13 data bytes, which is what a PNG chunk CRC covers.</summary>
     private const int IHDR_CRC_COVERED_LENGTH = 17;
 
+    private const ushort EXIF_ORIENTATION_ROTATE_90_CW = 6;
+    private const int JPEG_SOI_LENGTH = 2;
+    private const byte RED_THRESHOLD = 0xC0;
+    private const byte BLUE_THRESHOLD = 0x40;
+
     private readonly SkiaImageCodec _codec = new();
 
     [Fact]
@@ -126,6 +131,49 @@ public sealed class SkiaImageCodecTests
         Assert.Equal(2048, decoded.Height);
     }
 
+    [Theory]
+    [InlineData(1, "top")]
+    [InlineData(2, "top")]
+    [InlineData(3, "bottom")]
+    [InlineData(4, "bottom")]
+    [InlineData(5, "left")]
+    [InlineData(6, "right")]
+    [InlineData(7, "right")]
+    [InlineData(8, "left")]
+    public void Decode_JpegWithExifOrientation_ComesOutUpright(ushort orientation, string bandEdge)
+    {
+        // Stored landscape with a red band along the top. Orientation 6 is how a phone held
+        // upright writes a portrait photo: "turn 90 degrees clockwise to view".
+        var jpeg = WithExifOrientation(MakeTopBandedJpeg(WIDTH, HEIGHT), orientation);
+
+        using var decoded = _codec.Decode(jpeg);
+
+        var swapsEdges = orientation >= 5;
+        Assert.Equal(swapsEdges ? (HEIGHT, WIDTH) : (WIDTH, HEIGHT), (decoded.Width, decoded.Height));
+
+        (int X, int Y) band = bandEdge switch
+        {
+            "top" => (decoded.Width / 2, 1),
+            "bottom" => (decoded.Width / 2, decoded.Height - 2),
+            "left" => (1, decoded.Height / 2),
+            _ => (decoded.Width - 2, decoded.Height / 2)
+        };
+        var opposite = (decoded.Width - 1 - band.X, decoded.Height - 1 - band.Y);
+
+        Assert.True(IsRed(decoded, band.X, band.Y), $"the red band should be along the {bandEdge}");
+        Assert.False(IsRed(decoded, opposite.Item1, opposite.Item2), "the opposite edge should not be red");
+    }
+
+    [Fact]
+    public void MakeThumbnailPng_JpegRotatedByExif_IsUprightToo()
+    {
+        var jpeg = WithExifOrientation(MakeTopBandedJpeg(WIDTH, HEIGHT), EXIF_ORIENTATION_ROTATE_90_CW);
+
+        using var thumbnail = _codec.Decode(_codec.MakeThumbnailPng(jpeg, AppConstants.THUMBNAIL_MAX_EDGE));
+
+        Assert.True(thumbnail.Height > thumbnail.Width, "a portrait photo's thumbnail should be portrait");
+    }
+
     [Fact]
     public void Decode_EmptyBuffer_IsRefused()
     {
@@ -143,6 +191,49 @@ public sealed class SkiaImageCodecTests
     {
         Assert.Throws<ArgumentException>(
             () => _codec.EncodeJpeg(MakeSurface(WIDTH, HEIGHT), WIDTH, HEIGHT, (WIDTH * 4) - 1, quality: 70, maxLongEdge: 0));
+    }
+
+    private static bool IsRed(DecodedImage image, int x, int y)
+    {
+        var offset = (y * image.Stride) + (x * 4);
+        return image.Bgra[offset + 2] > RED_THRESHOLD && image.Bgra[offset] < BLUE_THRESHOLD;
+    }
+
+    /// <summary>A JPEG whose top quarter is red and the rest blue, so a rotation shows where the band went.</summary>
+    private byte[] MakeTopBandedJpeg(int width, int height)
+    {
+        var stride = width * 4;
+        var pixels = new byte[stride * height];
+
+        for (var y = 0; y < height; y++)
+        {
+            var isBand = y < height / 4;
+            for (var x = 0; x < width; x++)
+            {
+                var offset = (y * stride) + (x * 4);
+                pixels[offset] = isBand ? (byte)0x00 : (byte)0xFF;
+                pixels[offset + 2] = isBand ? (byte)0xFF : (byte)0x00;
+                pixels[offset + 3] = 0xFF;
+            }
+        }
+
+        return _codec.EncodeJpeg(pixels, width, height, stride, quality: 95, maxLongEdge: 0);
+    }
+
+    /// <summary>Inserts a minimal EXIF APP1 segment carrying only an orientation tag right after the JPEG's SOI marker.</summary>
+    private static byte[] WithExifOrientation(byte[] jpeg, ushort orientation)
+    {
+        byte[] app1 =
+        [
+            0xFF, 0xE1, 0x00, 0x22,
+            (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0x00, 0x00,
+            (byte)'M', (byte)'M', 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
+            0x00, 0x01,
+            0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, (byte)(orientation >> 8), (byte)orientation, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        ];
+
+        return [.. jpeg.AsSpan(0, JPEG_SOI_LENGTH), .. app1, .. jpeg.AsSpan(JPEG_SOI_LENGTH)];
     }
 
     private static byte[] MakeSurface(int width, int height)
