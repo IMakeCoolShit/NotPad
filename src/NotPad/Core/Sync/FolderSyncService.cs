@@ -367,7 +367,7 @@ internal sealed class FolderSyncService(
         {
             log.Error($"FolderSyncService - pass failed; retried at the next interval - Failure={exception.Failure}", exception);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Error($"FolderSyncService - pass failed on the sync folder; retried at the next interval - Error={exception.GetType().Name}", exception);
         }
@@ -513,7 +513,7 @@ internal sealed class FolderSyncService(
                 log.Info($"FolderSyncService - file of a deleted note changed since the last sync; kept - NoteId={orphan.NoteId}");
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             pass.Errors++;
             log.Warn($"FolderSyncService - file of a deleted note could not be checked; retried next pass - NoteId={orphan.NoteId} Error={exception.GetType().Name}");
@@ -556,7 +556,7 @@ internal sealed class FolderSyncService(
             pass.Processed.Add(noteId);
             await SyncNoteAsync(noteId, pass, cancellationToken);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             pass.Errors++;
             log.Warn($"FolderSyncService - note left for the next pass after a file error - NoteId={noteId} Error={exception.GetType().Name}");

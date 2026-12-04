@@ -302,7 +302,7 @@ internal sealed class FfmpegRecordingSession : IRecordingSession
         {
             size = await _fileStore.CommitStagedFileAsync(finalized.OutputPath!, _fileName, CancellationToken.None);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             _log.Error($"FfmpegRecordingSession - commit failed; the recording stays in tmp/ for recovery. Finalize={finalized.Outcome}", exception);
             if (finalized.OutputPath != _outputPath)
@@ -624,7 +624,7 @@ internal sealed class FfmpegRecordingSession : IRecordingSession
         {
             File.Delete(path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             // tmp/ is swept on the next start.
             _log.Warn($"FfmpegRecordingSession - could not delete a temporary file. File={Path.GetFileName(path)} Error={exception.Message}");

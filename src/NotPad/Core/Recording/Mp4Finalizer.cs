@@ -36,7 +36,7 @@ internal static class Mp4Finalizer
         {
             size = new FileInfo(fragmentedPath).Length;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"Mp4Finalizer - source unreadable. Source={Path.GetFileName(fragmentedPath)} Error={exception.Message}");
             return new Mp4FinalizeResult(Mp4FinalizeOutcome.Unreadable, null, 0, clock.Elapsed, exception.Message);
@@ -82,7 +82,7 @@ internal static class Mp4Finalizer
                 null,
                 cancellationToken);
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"Mp4Finalizer - ffmpeg could not start. Error={exception.Message}");
             return (null, exception.Message);
@@ -116,7 +116,7 @@ internal static class Mp4Finalizer
         {
             return File.Exists(path) ? Mp4BoxInspector.Inspect(path) : null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"Mp4Finalizer - could not inspect. File={Path.GetFileName(path)} Error={exception.Message}");
             return null;
@@ -129,7 +129,7 @@ internal static class Mp4Finalizer
         {
             File.Delete(path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"Mp4Finalizer - staging file left for the sweep. File={Path.GetFileName(path)} Error={exception.Message}");
         }

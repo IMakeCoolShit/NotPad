@@ -112,7 +112,7 @@ internal sealed class AppPaths : IAppPaths
                 Directory.Move(legacyRoot, defaultRoot);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             // Locked or refused: nothing was lost, and starting with an empty database beside a
             // full one would be far worse than one more run under the old name.
@@ -305,7 +305,7 @@ internal sealed class AppPaths : IAppPaths
         {
             File.WriteAllText(DataMarkerPath, MARKER_CONTENT);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
         {
             // Losing the marker costs a skipped sweep, never data. Reporting it through a log sink
             // is not possible here: the sink is constructed from these paths.

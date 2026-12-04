@@ -111,7 +111,7 @@ internal static class FfmpegProcess
                 process.Kill(entireProcessTree: true);
             }
         }
-        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             // Already gone.
         }

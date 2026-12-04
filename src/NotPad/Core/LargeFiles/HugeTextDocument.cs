@@ -413,7 +413,7 @@ internal sealed class HugeTextDocument : IEditorDocument
         {
             originalLength = new FileInfo(_model.Path).Length;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             originalLength = finalLength;
         }
@@ -786,7 +786,7 @@ internal sealed class HugeTextDocument : IEditorDocument
                 await RunPlanAsync(file, plan, journal, static _ => { }, cancellationToken);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             // Leave the journal in place so the next attempt can retry rather than lose the intent.
             return;

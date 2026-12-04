@@ -61,7 +61,7 @@ internal sealed class StagingWrite(string stagingPath, string finalPath, string 
         {
             File.Delete(stagingPath);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
         {
             // The file is still locked, most likely by an antivirus scanner that opened it the
             // moment it was closed. It is inside tmp/ and the next startup sweep will remove it,

@@ -90,7 +90,7 @@ internal static class AtomicFile
                 File.Delete(path);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             // Best effort — a leftover temp is harmless next to the real file.
         }

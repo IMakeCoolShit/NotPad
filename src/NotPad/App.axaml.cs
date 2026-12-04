@@ -515,7 +515,7 @@ public partial class App : Application
                     File.Move(sideCarPath, sideCarPath + suffix);
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
             {
                 // A side file that will not move is not fatal on its own — SQLite recreates both —
                 // but a stale one left beside a fresh database could be replayed into it, so the

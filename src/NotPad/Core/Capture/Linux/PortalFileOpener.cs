@@ -40,7 +40,7 @@ internal static class PortalFileOpener
         {
             file = File.OpenHandle(fullPath, FileMode.Open, FileAccess.Read);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             client.Dispose();
             log.Warn($"PortalFileOpener - file could not be opened for the portal - Path={fullPath} Error={exception.Message}");

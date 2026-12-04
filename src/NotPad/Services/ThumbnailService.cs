@@ -207,7 +207,7 @@ internal sealed class ThumbnailService(
                 return await File.ReadAllBytesAsync(cachePath, cancellationToken);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             // A cache read failure is never fatal — fall through and render it again.
             log.Warn($"ThumbnailService - Cached thumbnail could not be read. AttachmentId={attachment.Id} Reason={exception.Message}");
@@ -376,7 +376,7 @@ internal sealed class ThumbnailService(
         {
             File.WriteAllBytes(cachePath, png);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             // The thumbnail is already rendered and about to be shown; failing to cache it only
             // costs the next decode, so this must not become the user's problem.
@@ -390,7 +390,7 @@ internal sealed class ThumbnailService(
         {
             File.Delete(paths.GetThumbnailPath(attachmentId));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"ThumbnailService - Unreadable cached thumbnail could not be deleted. AttachmentId={attachmentId} Reason={exception.Message}");
         }

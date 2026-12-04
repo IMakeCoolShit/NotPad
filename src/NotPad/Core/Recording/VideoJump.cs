@@ -68,7 +68,7 @@ internal static class VideoJump
             Directory.CreateDirectory(tempDirectory);
             await Task.Run(() => SweepOldClips(tempDirectory, clipPath, log), cancellationToken);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"VideoJump - clip could not be prepared. Reason={exception.Message}");
             return VideoJumpResult.Failed(VideoJumpFailure.FileError, exception.Message);
@@ -88,7 +88,7 @@ internal static class VideoJump
                 null,
                 cancellationToken);
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"VideoJump - ffmpeg could not start. Reason={exception.Message}");
             return VideoJumpResult.Failed(VideoJumpFailure.FfmpegFailed, exception.Message);
@@ -105,7 +105,7 @@ internal static class VideoJump
 
             File.Delete(partialPath);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"VideoJump - clip could not be finished. Reason={exception.Message}");
             return VideoJumpResult.Failed(VideoJumpFailure.FileError, exception.Message);
@@ -138,7 +138,7 @@ internal static class VideoJump
                     File.Delete(path);
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
             {
                 // In use by a player, most likely. It is swept next time.
                 log.Info($"VideoJump - old clip left for the next sweep. File={Path.GetFileName(path)} Reason={exception.Message}");

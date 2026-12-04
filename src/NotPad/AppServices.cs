@@ -377,14 +377,14 @@ internal sealed class AppServices : IDisposable
         {
             File.Move(staging, path, overwrite: true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             Log.Warn($"AppServices - recovered recording left fragmented; the remux could not replace it. File={Path.GetFileName(path)} Error={exception.Message}");
             try
             {
                 File.Delete(staging);
             }
-            catch (Exception deleteException) when (deleteException is IOException or UnauthorizedAccessException)
+            catch (Exception deleteException) when (ExceptionFilters.IsFileAccessFailure(deleteException))
             {
                 Log.Warn($"AppServices - remux leftover could not be removed. File={Path.GetFileName(staging)} Error={deleteException.Message}");
             }

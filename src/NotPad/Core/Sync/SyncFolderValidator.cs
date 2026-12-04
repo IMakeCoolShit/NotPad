@@ -61,7 +61,7 @@ internal static class SyncFolderValidator
             {
                 Directory.CreateDirectory(folder);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
             {
                 return SyncProblem.FolderNotWritable;
             }
@@ -79,7 +79,7 @@ internal static class SyncFolderValidator
             File.Delete(probe);
             return SyncProblem.None;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             return SyncProblem.FolderNotWritable;
         }

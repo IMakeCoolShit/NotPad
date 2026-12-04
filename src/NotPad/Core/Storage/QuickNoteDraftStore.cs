@@ -41,7 +41,7 @@ internal sealed class QuickNoteDraftStore(IAppPaths paths, ILogSink log) : IDisp
 
             await AtomicFile.WriteAllTextAsync(_path, text, _utf8NoBom, cancellationToken);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"QuickNoteDraftStore - draft not saved - Error={exception.GetType().Name}");
         }
@@ -78,7 +78,7 @@ internal sealed class QuickNoteDraftStore(IAppPaths paths, ILogSink log) : IDisp
 
             return text;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"QuickNoteDraftStore - draft not read - Error={exception.GetType().Name}");
             return string.Empty;

@@ -129,7 +129,7 @@ internal sealed class PipeWireFrameSource : IDisposable
             process = Process.Start(startInfo)
                 ?? throw new ScreenCaptureException(GST_PACKAGES_HINT);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception ex) when (ExceptionFilters.IsProcessStartFailure(ex))
         {
             throw new ScreenCaptureException(GST_PACKAGES_HINT, ex);
         }

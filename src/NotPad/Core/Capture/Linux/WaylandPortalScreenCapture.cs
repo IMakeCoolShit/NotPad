@@ -369,7 +369,7 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
 
             return CropToFrame(decoded, region);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
         {
             throw new ScreenCaptureException(
                 $"The screenshot was taken but could not be read back from {path}: {ex.Message}", ex);
@@ -530,7 +530,7 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
         {
             File.Delete(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
         {
             // The portal may have written into a read-only document-portal mount. Leaving one file
             // behind is not worth failing a screenshot the user already has.

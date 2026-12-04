@@ -137,7 +137,7 @@ internal sealed class HunspellSpellChecker(string userDictionaryPath, ILogSink l
             _user = UserWords.From(next);
             _userUnreadable = false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
         {
             log.Warn($"HunspellSpellChecker - add failed - Failure={ex.GetType().Name}");
             return false;
@@ -206,7 +206,7 @@ internal sealed class HunspellSpellChecker(string userDictionaryPath, ILogSink l
 
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
         {
             log.Warn($"HunspellSpellChecker - user dictionary could not be opened; not replaced, read again on the next add - Error={ex.GetType().Name}");
             return false;

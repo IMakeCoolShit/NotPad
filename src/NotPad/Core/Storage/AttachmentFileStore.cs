@@ -290,7 +290,7 @@ internal sealed class AttachmentFileStore(IAppPaths paths, ILogSink log) : IAtta
                 File.Move(path, destination, overwrite: true);
                 moved++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
             {
                 // One locked file must not stop the rest of the sweep, and it certainly must not
                 // stop the application from opening.
@@ -433,7 +433,7 @@ internal sealed class AttachmentFileStore(IAppPaths paths, ILogSink log) : IAtta
                 File.Delete(path);
                 removed++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
             {
                 log.Warn($"AttachmentFileStore - could not remove {description} - Path={path} Error={ex.GetType().Name}");
             }

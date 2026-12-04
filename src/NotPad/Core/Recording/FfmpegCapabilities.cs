@@ -113,7 +113,7 @@ internal sealed partial class FfmpegCapabilities(ILogSink log, TimeProvider time
 
             return sink;
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"FfmpegCapabilities - pactl unavailable. Error={exception.Message}");
             return null;
@@ -196,7 +196,7 @@ internal sealed partial class FfmpegCapabilities(ILogSink log, TimeProvider time
 
             return run.Succeeded;
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"FfmpegCapabilities - probe of {encoder} failed. Error={exception.Message}");
             return false;
@@ -264,7 +264,7 @@ internal sealed partial class FfmpegCapabilities(ILogSink log, TimeProvider time
 
             return (listed, text);
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"FfmpegCapabilities - listing could not run. Error={exception.Message}");
             return (false, string.Empty);
