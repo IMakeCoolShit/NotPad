@@ -615,6 +615,7 @@ internal sealed partial class HugeEditor
         }
 
         var next = continuation is { } bullet ? bullet.InsertText.TrimStart('\n') : string.Empty;
+        _editingDocument = true;
         memory.ReplaceLines(_caretLine, 1, [text, next], [function, function]);
         SetCaret(_caretLine + 1, next.Length);
         AfterMutation();

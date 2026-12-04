@@ -288,6 +288,7 @@ internal sealed partial class HugeEditor
             }
         }
 
+        _editingDocument = true;
         var (line, column) = memory.ReplaceRange(sl, sc, el, ec, fragments, functions);
         SetCaret(line, column);
         AfterMutation();

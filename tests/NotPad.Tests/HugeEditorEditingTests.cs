@@ -14,7 +14,9 @@ namespace NotPad.Tests;
 public sealed class HugeEditorEditingTests
 {
     /// <summary>One emoji: a surrogate pair, two UTF-16 chars.</summary>
-    private const string EMOJI = "😀";
+    private const string EMOJI = "\uD83D\uDE00";
+
+    private const int LINE_COUNT = 100;
 
     private static readonly Lazy<HeadlessUnitTestSession> _session = TestHeadless.Session;
 
@@ -167,6 +169,48 @@ public sealed class HugeEditorEditingTests
             Press(window, PhysicalKey.Backspace, RawInputModifiers.None);
             Assert.Equal("a", document.GetFullText());
         });
+
+    [Fact]
+    public Task Undo_AwayFromTheEdit_LeavesNoFoldOnTheWrongLinesAsync() => RunEditorAsync(
+        NumberedLines(),
+        (window, editor, document) =>
+        {
+            editor.SetSelection(10, 0, 19, 2);
+            editor.CollapseSelection();
+            editor.MoveCaretTo(2, 0);
+            Press(window, PhysicalKey.Enter, RawInputModifiers.None);
+            editor.MoveCaretTo(50, 0);
+
+            editor.Undo();
+
+            Assert.Equal(LINE_COUNT, document.LineCount);
+            Assert.False(editor.HasFolds);
+            Assert.Equal(LINE_COUNT, editor.TotalLines);
+        });
+
+    [Fact]
+    public Task LinesRemovedElsewhere_LeaveNoFoldOnTheWrongLinesAsync() => RunEditorAsync(
+        NumberedLines(),
+        (window, editor, document) =>
+        {
+            editor.SetSelection(10, 0, 19, 2);
+            editor.CollapseSelection();
+
+            document.ReplaceLines(0, 1, []);
+
+            Assert.False(editor.HasFolds);
+            Assert.Equal(LINE_COUNT - 1, editor.TotalLines);
+
+            // A later edit of the editor's own still shifts a new fold as before.
+            editor.SetSelection(10, 0, 19, 2);
+            editor.CollapseSelection();
+            editor.MoveCaretTo(2, 0);
+            Press(window, PhysicalKey.Enter, RawInputModifiers.None);
+            Assert.True(editor.HasFolds);
+            Assert.Equal(LINE_COUNT - 9, editor.TotalLines);
+        });
+
+    private static string NumberedLines() => string.Join("\n", Enumerable.Range(0, LINE_COUNT).Select(i => "line " + i));
 
     private static Task RunEditorAsync(string text, Action<Window, HugeEditor, InMemoryDocument> body) =>
         _session.Value.Dispatch(

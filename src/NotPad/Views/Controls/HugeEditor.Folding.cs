@@ -17,6 +17,12 @@ internal sealed partial class HugeEditor
     /// <summary>The document's line count when the folds were last right; an edit shifts them by the difference.</summary>
     private long _foldLineCount;
 
+    /// <summary>
+    /// Set by the editor's own edits until <see cref="AfterMutation"/> shifts the folds, so the note's Changed they raise
+    /// is not taken for a change made elsewhere (see <see cref="SyncFoldsAfterOutsideChange"/>).
+    /// </summary>
+    private bool _editingDocument;
+
     /// <summary>Total number of visible lines (document lines minus the collapsed ones).</summary>
     private long VisibleLineCount => IsWrapping ? RowPrefix()[^1] : (_document?.LineCount ?? 0) - TotalHidden();
 
@@ -235,6 +241,22 @@ internal sealed partial class HugeEditor
         }
 
         _folds.RemoveAll(fold => fold.Header < 0 || fold.Last >= count || fold.Last <= fold.Header);
+    }
+
+    /// <summary>
+    /// After a change the editor did not make line by line (the Todos panel, an undo) the folds cannot know which lines
+    /// moved: when the line count changed they open, as for a line command, and the count is taken afresh.
+    /// </summary>
+    private void SyncFoldsAfterOutsideChange()
+    {
+        var count = _document?.LineCount ?? 0;
+        if (_editingDocument || count == _foldLineCount)
+        {
+            return;
+        }
+
+        _folds.Clear();
+        _foldLineCount = count;
     }
 
     /// <summary>A click in the fold margin: opens a collapsed region, or collapses the selection from its first line.</summary>

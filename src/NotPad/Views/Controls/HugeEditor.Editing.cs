@@ -79,6 +79,8 @@ internal sealed partial class HugeEditor
             return;
         }
 
+        // The step may have changed lines anywhere, not at the caret, which folds cannot follow: they open, as for a line command.
+        _folds.Clear();
         AfterExternalMutation();
     }
 
@@ -99,6 +101,7 @@ internal sealed partial class HugeEditor
         }
 
         DeleteSelectionIfAny();
+        _editingDocument = true;
         var (line, column) = memory.InsertText(_caretLine, _caretColumn, text, onUndo, onRedo);
         _caretLine = _anchorLine = line;
         _caretColumn = _anchorColumn = column;
@@ -185,6 +188,7 @@ internal sealed partial class HugeEditor
 
     private void InsertText(string text)
     {
+        _editingDocument = true;
         (long Line, int Column) end;
         if (HasSelection && _document is InMemoryDocument memory)
         {
@@ -338,6 +342,7 @@ internal sealed partial class HugeEditor
         else if (_caretLine > 0)
         {
             var prevLen = _document!.GetLineLength(_caretLine - 1);
+            _editingDocument = true;
             var (l, c) = _document.DeleteRange(_caretLine - 1, prevLen, _caretLine, 0);
             SetCaret(l, c);
         }
@@ -366,6 +371,7 @@ internal sealed partial class HugeEditor
         }
         else if (_caretLine + 1 < _document.LineCount)
         {
+            _editingDocument = true;
             var (l, c) = _document.DeleteRange(_caretLine, _caretColumn, _caretLine + 1, 0);
             SetCaret(l, c);
         }
@@ -385,6 +391,7 @@ internal sealed partial class HugeEditor
         }
 
         var (sl, sc, el, ec) = NormalisedSelection();
+        _editingDocument = true;
         var (l, c) = _document!.DeleteRange(sl, sc, el, ec);
         SetCaret(l, c);
     }
@@ -420,6 +427,7 @@ internal sealed partial class HugeEditor
 
     private void AfterMutation()
     {
+        _editingDocument = false;
         _stickyCell = -1;
         // An edit shifts line numbers: folds below it move with their lines, a fold the edit touched opens.
         ShiftFoldsAfterEdit();

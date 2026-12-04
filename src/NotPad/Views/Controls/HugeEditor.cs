@@ -245,6 +245,7 @@ internal sealed partial class HugeEditor : Control
             _anchorColumn = Math.Clamp(_anchorColumn, 0, _document.GetLineLength(_anchorLine));
         }
 
+        SyncFoldsAfterOutsideChange();
         _rowPrefix = null;
         RecomputeGutter();
         InvalidateVisual();
