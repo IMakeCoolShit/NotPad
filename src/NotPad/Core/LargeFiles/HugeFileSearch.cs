@@ -248,7 +248,8 @@ internal sealed class HugeFileSearch(LargeFileModel model)
                 from += at + pattern.Length;   // non-overlapping
             }
 
-            var keep = Math.Min(carry, total);
+            // Carry only bytes after the last counted match, or a match straddling the read is counted twice.
+            var keep = Math.Min(carry, total - from);
             new ReadOnlySpan<byte>(buffer, total - keep, keep).CopyTo(buffer);
             carried = keep;
         }

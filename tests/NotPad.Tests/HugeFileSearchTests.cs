@@ -186,6 +186,16 @@ public sealed class HugeFileSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task CountMatches_SelfOverlappingMatchAtReadBoundaryCountedOnceAsync()
+    {
+        // "aaa" spans the 64 KiB read boundary; the "aa" counted before it must not be counted again after it.
+        var (model, search) = await OpenAsync(new string('x', (1 << 16) - 2) + "aaa\n");
+        using var _ = model;
+
+        Assert.Equal(1, await search.CountMatchesAsync("aa", matchCase: true, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task CountMatches_CaseInsensitiveFallbackAsync()
     {
         var (model, search) = await OpenAsync("Cat CAT cat\ncAt\n");
