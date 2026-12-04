@@ -46,6 +46,36 @@ public sealed class ViewerWindowLoadRaceTests
             },
             CancellationToken.None);
 
+    [Fact]
+    public Task GenericFiles_AreLeftOutOfNextAndPreviousAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                var recording = WriteRecording(services, 64, 48);
+                Attachment video = new()
+                {
+                    Kind = AttachmentKind.File,
+                    DisplayName = "clip.mp4",
+                    FileName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.MP4_EXTENSION),
+                    ContentType = AppConstants.MP4_CONTENT_TYPE,
+                    CreatedUtc = DateTime.UtcNow
+                };
+                using ViewerWindowViewModel viewer = new(
+                    services.FileStore, services.Codec, services.Attachments, services.Thumbnails, _ => Task.CompletedTask, services.Dialogs, services.Log);
+
+                await viewer.ShowAsync([recording, video], recording.Id);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal("1 of 1", viewer.PositionText);
+                Assert.Null(viewer.FailureText);
+                return true;
+            },
+            CancellationToken.None);
+
     private static Attachment WriteRecording(AppServices services, int width, int height)
     {
         Attachment attachment = new()

@@ -88,8 +88,9 @@ internal sealed partial class ViewerWindowViewModel(
     public async Task ShowAsync(
         IReadOnlyList<Attachment> attachments, Guid selectedId, bool startAnnotating = false, long? startPositionMs = null)
     {
+        // Generic files (an MP4, a PDF) open in the operating system, so next/previous steps over them.
         _attachments.Clear();
-        _attachments.AddRange(attachments);
+        _attachments.AddRange(attachments.Where(attachment => attachment.Kind != AttachmentKind.File || attachment.Id == selectedId));
 
         _index = 0;
         for (var i = 0; i < _attachments.Count; i++)
