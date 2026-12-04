@@ -63,7 +63,7 @@ internal static class FileNameSanitizer
 
         if (baseName.Length > MAX_BASE_NAME_LENGTH)
         {
-            baseName = baseName.Substring(0, MAX_BASE_NAME_LENGTH);
+            baseName = baseName[..WholeCharacterLength(baseName, MAX_BASE_NAME_LENGTH)];
         }
 
         // Truncation can re-expose a trailing dot or space, which Windows silently strips when
@@ -149,12 +149,31 @@ internal static class FileNameSanitizer
         && extension.Length <= AppConstants.MAX_STORED_EXTENSION_LENGTH + 1
         && !AppConstants.BlockedAttachmentExtensions.Contains(extension);
 
+    /// <summary>
+    /// The longest length up to <paramref name="maxLength"/> that does not end between the two halves of a surrogate
+    /// pair. A lone half is accepted on disk but stored as U+FFFD by SQLite, so the file is never found again.
+    /// </summary>
+    internal static int WholeCharacterLength(string text, int maxLength) =>
+        text.Length > maxLength && char.IsHighSurrogate(text[maxLength - 1]) ? maxLength - 1 : Math.Min(text.Length, maxLength);
+
     private static string StripUnsafeCharacters(string displayName)
     {
         StringBuilder builder = new(Math.Min(displayName.Length, MAX_BASE_NAME_LENGTH));
 
-        foreach (var candidate in displayName)
+        for (var index = 0; index < displayName.Length; index++)
         {
+            var candidate = displayName[index];
+            if (char.IsSurrogate(candidate))
+            {
+                // A pair is kept whole; an unpaired half is dropped (see WholeCharacterLength).
+                if (char.IsHighSurrogate(candidate) && index + 1 < displayName.Length && char.IsLowSurrogate(displayName[index + 1]))
+                {
+                    builder.Append(candidate).Append(displayName[++index]);
+                }
+
+                continue;
+            }
+
             // Control characters (Cc) and format characters (Cf) both go. Cf is the one that was
             // missing: U+202E RIGHT-TO-LEFT OVERRIDE is not a control character, survived this
             // filter, and is the classic filename-spoofing primitive — it makes "gpj.exe" render

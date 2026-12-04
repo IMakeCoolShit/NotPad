@@ -599,6 +599,19 @@ public sealed class FolderSyncServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LongTitleEndingInAnEmoji_KeepsOneFileOverPassesAsync()
+    {
+        var note = await CreateNoteAsync(new string('x', 119) + "\U0001F600", "body");
+        await EnableAsync();
+
+        await PassAsync();
+        await PassAsync();
+
+        var file = Assert.Single(SyncedFiles());
+        Assert.Equal(file, (await _state.GetAsync(note.Id, Key, CancellationToken.None))?.RelativePath);
+    }
+
+    [Fact]
     public async Task NonAsciiTitle_AfterTheMappingIsLost_AdoptsItsOwnFileAsync()
     {
         var note = await CreateNoteAsync("\u00DCber", "body");

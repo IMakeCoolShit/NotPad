@@ -66,7 +66,7 @@ internal static class SyncFileNamer
         var segment = builder.ToString().Trim();
         if (segment.Length > MAX_SEGMENT_LENGTH)
         {
-            segment = segment[..MAX_SEGMENT_LENGTH];
+            segment = segment[..FileNameSanitizer.WholeCharacterLength(segment, MAX_SEGMENT_LENGTH)];
         }
 
         // Windows drops trailing dots and spaces, which would turn ".." into a parent reference and "a." into "a".

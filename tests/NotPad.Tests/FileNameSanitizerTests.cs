@@ -148,6 +148,23 @@ public sealed class FileNameSanitizerTests
     }
 
     [Fact]
+    public void ToSafeFileName_CutAtAnEmoji_NeverLeavesHalfOfIt()
+    {
+        var result = FileNameSanitizer.ToSafeFileName(new string('x', 119) + "\U0001F600 tail", ".md");
+
+        Assert.Equal(new string('x', 119) + ".md", result);
+    }
+
+    [Fact]
+    public void ToSafeFileName_UnpairedSurrogates_AreDroppedAndPairsKept()
+    {
+        // Built in code, not as InlineData: test-case serialisation would turn a lone half into U+FFFD first.
+        Assert.Equal("ab.md", FileNameSanitizer.ToSafeFileName("a\uD83Db", ".md"));
+        Assert.Equal("ab.md", FileNameSanitizer.ToSafeFileName("a\uDE00b", ".md"));
+        Assert.Equal("a\U0001F600b.md", FileNameSanitizer.ToSafeFileName("a\U0001F600b", ".md"));
+    }
+
+    [Fact]
     public void ToSafeFileName_ExtensionWithoutALeadingDot_StillProducesOne()
     {
         Assert.Equal("notes.txt", FileNameSanitizer.ToSafeFileName("notes", "txt"));
