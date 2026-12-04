@@ -240,7 +240,7 @@ internal sealed partial class MainWindowViewModel
     private async Task<bool> WriteTabToFileAsync(NoteTabViewModel tab, string path, CancellationToken cancellationToken)
     {
         // The tab shows what it last read or wrote; another editor's save since then would be overwritten unseen.
-        if (string.Equals(path, tab.LinkedFilePath, StringComparison.Ordinal)
+        if (string.Equals(path, tab.LinkedFilePath, LinkedPathComparison)
             && await tab.IsFileChangedOnDiskAsync(path, cancellationToken)
             && !await Dialogs.ConfirmAsync(
                 "File changed on disk",

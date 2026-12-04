@@ -522,9 +522,16 @@ internal sealed partial class MainWindowViewModel
 
     public NoteTabViewModel? FindOpenTab(Guid noteId) => OpenTabs.FirstOrDefault(tab => tab.Id == noteId);
 
-    /// <summary>The open tab bound to <paramref name="fullPath"/>, compared case-insensitively.</summary>
+    /// <summary>
+    /// How linked paths compare: ignoring case on Windows only, as the store's own lookup does. On Linux two names
+    /// differing in case are two files.
+    /// </summary>
+    internal static StringComparison LinkedPathComparison { get; } =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>The open tab bound to <paramref name="fullPath"/>, compared by <see cref="LinkedPathComparison"/>.</summary>
     private NoteTabViewModel? FindTabByLinkedPath(string fullPath) =>
-        OpenTabs.FirstOrDefault(tab => string.Equals(tab.LinkedFilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+        OpenTabs.FirstOrDefault(tab => string.Equals(tab.LinkedFilePath, fullPath, LinkedPathComparison));
 
     private void OnTabCloseRequested(object? sender, EventArgs e)
     {
