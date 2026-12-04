@@ -201,6 +201,12 @@ internal sealed partial class MainWindowViewModel
             }
         }
 
+        // A close during startup would otherwise overwrite the saved layout with the defaults.
+        if (!_layoutRestored)
+        {
+            return;
+        }
+
         try
         {
             await PersistLayoutAsync(CancellationToken.None);

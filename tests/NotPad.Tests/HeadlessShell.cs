@@ -57,7 +57,8 @@ internal static class HeadlessShell
         IDialogService? dialogs = null,
         Func<IAppMetaRepository, IAppMetaRepository>? wrapAppMeta = null,
         Func<INoteRepository, INoteRepository>? wrapNoteRows = null,
-        IAppPaths? paths = null)
+        IAppPaths? paths = null,
+        bool initialize = true)
     {
         AppServices services = new();
         await services.InitializeAsync(CancellationToken.None);
@@ -115,6 +116,12 @@ internal static class HeadlessShell
 
         window.DataContext = viewModel;
         window.Show();
+        if (!initialize)
+        {
+            // A shell still starting up: shown, but nothing restored yet.
+            return (window, viewModel, services);
+        }
+
         await viewModel.InitializeAsync(null);
         // The quick-note tests were written against the Inbox target; the shipped default is the current note.
         await viewModel.NotesPreferences.UpdateAsync(preferences =>

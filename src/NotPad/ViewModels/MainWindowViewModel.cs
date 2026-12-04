@@ -36,6 +36,9 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
     /// <remarks>The hotkeys are taken before the tabs are restored, so a jot can arrive before the Inbox tab could be open.</remarks>
     private readonly TaskCompletionSource _initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>True once the stored layout has been read; before that the defaults on screen are not the user's.</summary>
+    private bool _layoutRestored;
+
     private bool _disposed;
 
     public MainWindowViewModel(
@@ -174,6 +177,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
         Attachments.RefreshCaptureSupport();
 
         await RestoreLayoutAsync(cancellationToken);
+        _layoutRestored = true;
 
         var restored = await _notes.RestoreOpenTabsAsync(cancellationToken);
         foreach (var note in restored)
