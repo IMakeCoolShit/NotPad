@@ -327,6 +327,12 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
                 return;
             }
 
+            // Before the move is armed: a Cancel at the quit prompt would otherwise leave it pending for the next quit.
+            if (!await ConfirmUnsavedFileChangesAsync())
+            {
+                return;
+            }
+
             await FlushPendingEditsAsync(CancellationToken.None);
             _paths.ScheduleMove(target);
             Log.Info($"MainWindow - data move scheduled - From={current} To={target}");

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
+using NotPad.Core;
 using NotPad.Core.Data;
 using NotPad.Models;
 using NotPad.Services;
@@ -55,7 +56,8 @@ internal static class HeadlessShell
     public static async Task<(MainWindow Window, MainWindowViewModel ViewModel, AppServices Services)> StartAsync(
         IDialogService? dialogs = null,
         Func<IAppMetaRepository, IAppMetaRepository>? wrapAppMeta = null,
-        Func<INoteRepository, INoteRepository>? wrapNoteRows = null)
+        Func<INoteRepository, INoteRepository>? wrapNoteRows = null,
+        IAppPaths? paths = null)
     {
         AppServices services = new();
         await services.InitializeAsync(CancellationToken.None);
@@ -96,7 +98,7 @@ internal static class HeadlessShell
             quickNotes,
             statusBar,
             captureOptions,
-            services.Paths,
+            paths ?? services.Paths,
             services.Shell,
             services.Clipboard,
             dialogs ?? services.Dialogs,

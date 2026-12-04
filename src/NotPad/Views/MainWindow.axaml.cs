@@ -36,6 +36,7 @@ public partial class MainWindow : Window, IMainWindowView
     private bool _shuttingDown;
     private bool _hidingToTray;
     private bool _confirmingQuit;
+    private bool _unsavedChangesResolved;
 
     public MainWindow()
     {
@@ -228,6 +229,8 @@ public partial class MainWindow : Window, IMainWindowView
                 new System.Diagnostics.ProcessStartInfo(executable) { UseShellExecute = true });
         }
 
+        // A second prompt could be cancelled after the move is armed, leaving it pending for the next quit.
+        _unsavedChangesResolved = true;
         Close();
     }
 
@@ -496,7 +499,7 @@ public partial class MainWindow : Window, IMainWindowView
         _confirmingQuit = true;
         try
         {
-            if (_viewModel != null && !await _viewModel.ConfirmUnsavedFileChangesAsync())
+            if (_viewModel != null && !_unsavedChangesResolved && !await _viewModel.ConfirmUnsavedFileChangesAsync())
             {
                 return;
             }

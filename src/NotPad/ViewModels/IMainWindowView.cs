@@ -141,7 +141,10 @@ internal interface IMainWindowView
     /// <summary>Starts a normal close, exactly as the title-bar button would.</summary>
     public void RequestClose();
 
-    /// <summary>Closes through the normal pipeline, then starts a fresh copy of the application.</summary>
+    /// <summary>
+    /// Closes through the normal pipeline, then starts a fresh copy of the application. The caller has already resolved
+    /// unsaved file edits, so the quit prompt is not shown again.
+    /// </summary>
     public void RestartApplication();
 
     /// <summary>
