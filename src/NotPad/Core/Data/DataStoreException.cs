@@ -94,6 +94,10 @@ internal sealed class DataStoreException(DataStoreFailure failure, string messag
         return new DataStoreException(failure, DescribeFailure(failure, exception.Message), exception);
     }
 
+    /// <summary>The failure for a database that records a migration this build does not know, so a newer build wrote it.</summary>
+    internal static DataStoreException ForNewerSchema(string unknownMigration) =>
+        new(DataStoreFailure.SchemaTooNew, DescribeFailure(DataStoreFailure.SchemaTooNew, $"Unknown migration {unknownMigration}"));
+
     /// <summary>True when the statement was stopped by <c>sqlite3_interrupt</c>.</summary>
     internal static bool IsInterrupt(SqliteException exception) => exception.SqliteErrorCode == SQLITE_INTERRUPT;
 

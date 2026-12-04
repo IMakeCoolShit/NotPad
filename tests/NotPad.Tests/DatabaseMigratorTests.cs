@@ -71,6 +71,31 @@ public sealed class DatabaseMigratorTests : IDisposable
     }
 
     [Fact]
+    public async Task MigrateAsync_DatabaseMigratedByANewerBuild_RefusesAsSchemaTooNewAndLeavesItInPlaceAsync()
+    {
+        const string futureMigration = "99991231235959_FromANewerBuild";
+        await _migrator.MigrateAsync(CancellationToken.None);
+        var noteId = Guid.NewGuid();
+        await _environment.InsertRowsAsync(CreateNoteWithChildren(noteId), CancellationToken.None);
+        await using (var setup = _environment.ConnectionFactory.CreateContext())
+        {
+            await setup.Database.ExecuteSqlRawAsync(
+                "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ({0}, '99.0.0')",
+                [futureMigration],
+                CancellationToken.None);
+        }
+
+        DatabaseMigrator older = new(_environment.ConnectionFactory, _environment.Log);
+        var refused = await Assert.ThrowsAsync<DataStoreException>(() => older.MigrateAsync(CancellationToken.None));
+
+        Assert.Equal(DataStoreFailure.SchemaTooNew, refused.Failure);
+        Assert.True(File.Exists(_environment.Paths.DatabasePath), "a too-new database must never be moved aside as corrupt");
+        await using var context = _environment.ConnectionFactory.CreateContext();
+        Assert.Contains(futureMigration, await context.Database.GetAppliedMigrationsAsync(CancellationToken.None));
+        Assert.Equal(noteId, Assert.Single(await context.Notes.Select(note => note.Id).ToListAsync(CancellationToken.None)));
+    }
+
+    [Fact]
     public async Task DeletingANote_CascadesToItsChildRowsAndKeepsItsSyncStateAsync()
     {
         await _migrator.MigrateAsync(CancellationToken.None);

@@ -16,11 +16,21 @@ internal sealed class DatabaseMigrator(NotPadDbContextFactory connectionFactory,
     public bool CreatedDatabaseThisRun { get; private set; }
 
     /// <summary>Applies every pending migration. On a current database it only reads.</summary>
+    /// <exception cref="DataStoreException"><see cref="DataStoreFailure.SchemaTooNew"/> when a newer build migrated the database.</exception>
     public Task MigrateAsync(CancellationToken cancellationToken = default) =>
         connectionFactory.ExecuteAsync(
             async (context, token) =>
             {
                 CreatedDatabaseThisRun = !await context.GetService<IRelationalDatabaseCreator>().ExistsAsync(token);
+
+                // An older build must refuse a database a newer one migrated rather than run against a schema it does not know.
+                var known = context.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
+                if (!CreatedDatabaseThisRun
+                    && (await context.Database.GetAppliedMigrationsAsync(token)).FirstOrDefault(applied => !known.Contains(applied)) is { } unknown)
+                {
+                    throw DataStoreException.ForNewerSchema(unknown);
+                }
+
                 var pending = (await context.Database.GetPendingMigrationsAsync(token)).ToList();
                 if (pending.Count == 0)
                 {
