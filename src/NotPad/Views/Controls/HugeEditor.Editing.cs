@@ -138,13 +138,36 @@ internal sealed partial class HugeEditor
     /// <summary>Deletes from the caret to <paramref name="target"/> as one step (Ctrl+Backspace, Ctrl+Delete).</summary>
     private void DeleteTo((long Line, int Column) target)
     {
-        if (target.Line == _caretLine && target.Column == _caretColumn)
+        // Past a line's start or end the word is the line break: roll onto the neighbouring line, as MoveCaret does.
+        var (line, column) = target;
+        if (column < 0)
+        {
+            if (line == 0)
+            {
+                return;
+            }
+
+            line--;
+            column = _document!.GetLineLength(line);
+        }
+        else if (column > _document!.GetLineLength(line))
+        {
+            if (line + 1 >= _document.LineCount)
+            {
+                return;
+            }
+
+            line++;
+            column = 0;
+        }
+
+        if (line == _caretLine && column == _caretColumn)
         {
             return;
         }
 
-        _anchorLine = target.Line;
-        _anchorColumn = target.Column;
+        _anchorLine = line;
+        _anchorColumn = column;
         DeleteSelectionIfAny();
         AfterMutation();
     }
