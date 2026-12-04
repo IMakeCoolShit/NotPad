@@ -308,9 +308,10 @@ internal sealed partial class MainWindowViewModel
                 {
                     await SaveTabAsAsync(tab, cancellationToken);
                 }
-                else
+                else if (!await WriteTabToFileAsync(tab, tab.LinkedFilePath, cancellationToken))
                 {
-                    await WriteTabToFileAsync(tab, tab.LinkedFilePath, cancellationToken);
+                    // Not overwritten: the tab stays open with its text rather than closing on an unsaved edit.
+                    return false;
                 }
             }
         }

@@ -246,6 +246,41 @@ internal sealed partial class NoteTabViewModel
     /// <summary>A signature of the buffer as it is now; taken with the snapshot that is written to a file.</summary>
     public ulong ComputeContentHash() => _inMemory.ComputeContentHash();
 
+    /// <summary>
+    /// Whether the file at <paramref name="path"/> holds text this tab neither last loaded or saved nor holds now:
+    /// someone else wrote it, and saving over it would lose that.
+    /// </summary>
+    /// <remarks>
+    /// The baseline is the text this tab last took from or wrote to the file; a tab reopened from the store starts from
+    /// the stored copy, the nearest record there is. A missing or unreadable file reads as unchanged: the write that
+    /// follows recreates it or reports the failure.
+    /// </remarks>
+    public async Task<bool> IsFileChangedOnDiskAsync(string path, CancellationToken cancellationToken = default)
+    {
+        string text;
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            await using FileStream stream = new(
+                path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, AppConstants.FILE_STREAM_BUFFER_BYTES, FileOptions.Asynchronous);
+            using StreamReader reader = new(stream, ResolveEncoding(), detectEncodingFromByteOrderMarks: true, AppConstants.FILE_STREAM_BUFFER_BYTES);
+            text = await reader.ReadToEndAsync(cancellationToken);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            Log.Warn($"NoteTab - Linked file could not be read before saving. NoteId={Id} Reason={exception.Message}");
+            return false;
+        }
+
+        // Hashed the way the buffer is, so a file that matches either baseline compares equal.
+        var diskHash = new InMemoryDocument(text).ComputeContentHash();
+        return diskHash != _savedContentHash && diskHash != _inMemory.ComputeContentHash();
+    }
+
     /// <param name="writtenContentHash">
     /// The signature of the text actually written, taken before the write began: anything typed while
     /// a slow save ran is not in the file, so it must still read as unsaved.

@@ -9,6 +9,8 @@ internal sealed partial class MainWindowViewModel
 {
     private const string UNTITLED_FILE_EXTENSION = ".txt";
 
+    private const string OVERWRITE_CHANGED_FILE_TEXT = "Overwrite";
+
     [RelayCommand]
     private Task OpenFileAsync() => ExecuteGuardedAsync(
         async () =>
@@ -234,8 +236,21 @@ internal sealed partial class MainWindowViewModel
 
     /// <summary>Writes the buffer to disk and brings the tab and the board back into agreement.</summary>
     /// <remarks><c>SaveToFileAsync</c> renames the note to the file's name, so the tab header and the board follow.</remarks>
-    private async Task WriteTabToFileAsync(NoteTabViewModel tab, string path, CancellationToken cancellationToken)
+    /// <returns>False when the user chose not to overwrite a file changed outside the app; nothing was written.</returns>
+    private async Task<bool> WriteTabToFileAsync(NoteTabViewModel tab, string path, CancellationToken cancellationToken)
     {
+        // The tab shows what it last read or wrote; another editor's save since then would be overwritten unseen.
+        if (string.Equals(path, tab.LinkedFilePath, StringComparison.Ordinal)
+            && await tab.IsFileChangedOnDiskAsync(path, cancellationToken)
+            && !await Dialogs.ConfirmAsync(
+                "File changed on disk",
+                $"{Path.GetFileName(path)} has been changed outside NotPad since it was opened or saved here. Overwrite it with this tab's text?",
+                OVERWRITE_CHANGED_FILE_TEXT,
+                destructive: true))
+        {
+            return false;
+        }
+
         var encoding = tab.ResolveEncoding();
         var writtenContentHash = tab.ComputeContentHash();
         if (tab.IsFileBacked)
@@ -252,6 +267,7 @@ internal sealed partial class MainWindowViewModel
 
         StatusBar.ShowTransientMessage($"Saved {Path.GetFileName(path)}");
         await RefreshNotesAsync(cancellationToken);
+        return true;
     }
 
     /// <summary>
