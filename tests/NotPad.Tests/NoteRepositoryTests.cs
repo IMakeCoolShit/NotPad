@@ -773,6 +773,16 @@ public sealed class NoteRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ListAndCount_TermLongerThanTheLimit_FindNothingEvenAnEmptyNoteAsync()
+    {
+        await InsertWithContentAsync(string.Empty);
+        var tooLong = new string('x', SearchPattern.MAX_SEARCH_TERM_CHARS + 1);
+
+        Assert.Empty(await _repository.ListSummariesAsync(tooLong, 50, 0, CancellationToken.None));
+        Assert.Equal(0, await _repository.CountAsync(tooLong, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task AppendContentAsync_EmptyNote_TakesTheTextAndDerivesTheTitleAsync()
     {
         var note = CreateNote(AppConstants.UNTITLED_NOTE_TITLE);

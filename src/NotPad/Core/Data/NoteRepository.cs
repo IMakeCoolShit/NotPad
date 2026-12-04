@@ -62,6 +62,11 @@ internal sealed partial class NoteRepository(NotPadDbContextFactory connectionFa
     {
         var folderId = ScopeFolderId(scope);
         var search = ParseSearchTerm(searchTerm);
+        if (search is { MatchesNothing: true })
+        {
+            return Task.FromResult<IReadOnlyList<NoteSummary>>([]);
+        }
+
         var boundedLimit = ClampLimit(limit);
         var boundedOffset = Math.Max(0, offset);
 
@@ -92,6 +97,10 @@ internal sealed partial class NoteRepository(NotPadDbContextFactory connectionFa
     {
         var folderId = ScopeFolderId(scope);
         var search = ParseSearchTerm(searchTerm);
+        if (search is { MatchesNothing: true })
+        {
+            return Task.FromResult(0);
+        }
 
         return connectionFactory.ExecuteReadInterruptibleAsync(
             (context, token) =>

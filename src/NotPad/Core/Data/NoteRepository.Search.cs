@@ -98,7 +98,8 @@ internal sealed partial class NoteRepository
     /// <summary>
     /// The term trimmed and its <c>LIKE</c> pattern, or null when there is no term and the caller should run the
     /// index-ordered query. The list and its count both take it from here, so they cannot drift apart. An over-long term
-    /// gets an empty pattern, which LIKE matches against nothing but empty text.
+    /// gets an empty pattern and <see cref="SearchTerm.MatchesNothing"/>; the callers must not bind it, since LIKE '' matches
+    /// every empty note.
     /// </summary>
     private static SearchTerm? ParseSearchTerm(string? term)
     {
@@ -140,5 +141,9 @@ internal sealed partial class NoteRepository
     /// <summary>A search term and the <c>LIKE</c> pattern it is bound as.</summary>
     /// <param name="Text">The term, trimmed.</param>
     /// <param name="Pattern">The term escaped and wrapped in wildcards, or empty when the term is too long to search for.</param>
-    private readonly record struct SearchTerm(string Text, string Pattern);
+    private readonly record struct SearchTerm(string Text, string Pattern)
+    {
+        /// <summary>True when the term was too long to search for, so the list is empty and the count zero.</summary>
+        public bool MatchesNothing => Pattern.Length == 0;
+    }
 }
