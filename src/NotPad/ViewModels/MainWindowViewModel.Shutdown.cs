@@ -26,6 +26,29 @@ internal sealed partial class MainWindowViewModel
     /// </remarks>
     public Task ShutdownAsync() => _shutdownTask ??= ShutdownCoreAsync();
 
+    /// <summary>
+    /// Before a user quit: the tab-close Save / Don't save / Cancel prompt for every tab whose file edits the
+    /// quit would otherwise drop. False to stay open. Once shutdown has begun (an automated caller ran
+    /// <see cref="ShutdownAsync"/> directly) there is no one to ask, so it is true without prompting.
+    /// </summary>
+    public async Task<bool> ConfirmUnsavedFileChangesAsync()
+    {
+        if (IsShuttingDown)
+        {
+            return true;
+        }
+
+        foreach (var tab in OpenTabs.ToList())
+        {
+            if (!await ResolveUnsavedFileChangesAsync(tab, CancellationToken.None))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public async Task FlushPendingEditsAsync(CancellationToken cancellationToken = default)
     {
         // One tab's failure must not leave the tabs after it unwritten, at shutdown least of all.

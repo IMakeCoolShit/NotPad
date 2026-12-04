@@ -217,8 +217,37 @@ internal sealed partial class MainWindowViewModel
 
     private async Task<bool> CloseTabGuardedAsync(NoteTabViewModel tab, CancellationToken cancellationToken)
     {
-        // A huge-file tab is a real note whose edits live in the file, not the buffer. Offer to save
-        // those, mark the note closed (the row stays), then tear down the disk reader.
+        if (!await ResolveUnsavedFileChangesAsync(tab, cancellationToken))
+        {
+            return false;
+        }
+
+        // A huge-file tab is a real note whose edits live in the file, not the buffer: mark the note
+        // closed (the row stays), then tear down the disk reader.
+        if (tab.IsHugeFile)
+        {
+            await _notes.CloseTabAsync(tab.Id, cancellationToken);
+            RememberClosedTab(tab.Id);
+            RemoveTab(tab);
+            return true;
+        }
+
+        await tab.FlushAsync(cancellationToken);
+
+        // Closing sets is_open = 0 and nothing else; the note stays on the board.
+        await _notes.CloseTabAsync(tab.Id, cancellationToken);
+
+        RememberClosedTab(tab.Id);
+        RemoveTab(tab);
+        return true;
+    }
+
+    /// <summary>
+    /// Offers Save / Don't save / Cancel for edits that would be lost with the tab: a huge file's, or a linked
+    /// note's not yet written to its file. False when the user cancelled or the save did not happen.
+    /// </summary>
+    private async Task<bool> ResolveUnsavedFileChangesAsync(NoteTabViewModel tab, CancellationToken cancellationToken)
+    {
         if (tab.IsHugeFile)
         {
             // A save or replace rewriting the file in place must finish before its reader is torn down.
@@ -242,9 +271,6 @@ internal sealed partial class MainWindowViewModel
                 }
             }
 
-            await _notes.CloseTabAsync(tab.Id, cancellationToken);
-            RememberClosedTab(tab.Id);
-            RemoveTab(tab);
             return true;
         }
 
@@ -272,13 +298,6 @@ internal sealed partial class MainWindowViewModel
             }
         }
 
-        await tab.FlushAsync(cancellationToken);
-
-        // Closing sets is_open = 0 and nothing else; the note stays on the board.
-        await _notes.CloseTabAsync(tab.Id, cancellationToken);
-
-        RememberClosedTab(tab.Id);
-        RemoveTab(tab);
         return true;
     }
 

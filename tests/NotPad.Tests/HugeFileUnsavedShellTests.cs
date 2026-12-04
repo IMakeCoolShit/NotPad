@@ -42,6 +42,40 @@ public sealed class HugeFileUnsavedShellTests
         }
     }
 
+    [Fact]
+    public async Task Quit_Cancel_KeepsTheAppAndTheEditsAsync()
+    {
+        var path = NewPath();
+        await WriteLargeTextFileAsync(path);
+        ScriptedDialogs dialogs = new() { SaveChangesAnswer = SaveChangesResult.Cancel };
+        try
+        {
+            await HeadlessShell.RunAsync(
+                async (window, viewModel, _) =>
+                {
+                    await viewModel.OpenFileIntoSelectedTabAsync(path);
+                    await HeadlessShell.SettleUntilAsync(() => viewModel.SelectedTab is { IsHugeFile: true, HugeFile.Document: not null });
+                    var tab = viewModel.SelectedTab!;
+                    tab.HugeFile!.CommitLineEdit(0, "edited");
+                    var closed = false;
+                    window.Closed += (_, _) => closed = true;
+
+                    window.Close();
+                    await HeadlessShell.SettleUntilAsync(() => dialogs.SaveChangesPrompts.Count == 1);
+                    await HeadlessShell.PumpAsync(300);
+
+                    Assert.False(closed);
+                    Assert.Contains(tab, viewModel.OpenTabs);
+                    Assert.True(tab.HugeFile.IsModified);
+                },
+                dialogs);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string NewPath() =>
         Path.Combine(Path.GetTempPath(), "notpad-unsaved-huge-" + Guid.NewGuid().ToString("N") + ".log");
 

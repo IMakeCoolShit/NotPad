@@ -32,6 +32,7 @@ public partial class MainWindow : Window, IMainWindowView
     private bool _closeConfirmed;
     private bool _shuttingDown;
     private bool _hidingToTray;
+    private bool _confirmingQuit;
 
     public MainWindow()
     {
@@ -456,9 +457,29 @@ public partial class MainWindow : Window, IMainWindowView
     /// <summary>Finishes every outstanding write, then closes for real.</summary>
     private async Task CloseAfterShutdownAsync()
     {
-        if (_shuttingDown)
+        if (_shuttingDown || _confirmingQuit)
         {
             return;
+        }
+
+        // Unsaved file edits get the same prompt a tab close shows; Cancel, or a save that failed, keeps the app open.
+        _confirmingQuit = true;
+        try
+        {
+            if (_viewModel != null && !await _viewModel.ConfirmUnsavedFileChangesAsync())
+            {
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            // Unawaited, so this is the last boundary; staying open loses nothing.
+            _viewModel?.ReportViewFailure("Your changes could not be saved, so NotPad stayed open.", exception);
+            return;
+        }
+        finally
+        {
+            _confirmingQuit = false;
         }
 
         _shuttingDown = true;
