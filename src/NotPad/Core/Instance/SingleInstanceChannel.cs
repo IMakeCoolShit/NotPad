@@ -84,9 +84,7 @@ internal sealed class SingleInstanceChannel(string pipeName, FileStream? lockStr
     /// <remarks>Never constructs <see cref="AppPaths"/>: its constructor performs pending data-folder moves.</remarks>
     public static string ResolveInstanceKey()
     {
-        var overridden = FirstNonBlank(
-            Environment.GetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE),
-            Environment.GetEnvironmentVariable(AppConstants.LEGACY_DATA_DIRECTORY_ENVIRONMENT_VARIABLE));
+        var overridden = AppPaths.ResolveOverrideDirectory();
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(overridden ?? AppPaths.ResolveDefaultRootDirectory()));
 
         // NTFS is case-insensitive, so two spellings of one folder must be one instance there.
@@ -271,9 +269,6 @@ internal sealed class SingleInstanceChannel(string pipeName, FileStream? lockStr
             _ => null
         };
     }
-
-    private static string? FirstNonBlank(params string?[] values) =>
-        values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
     /// <summary><c>$XDG_RUNTIME_DIR</c> when it exists (private to the user, cleared at logout), else the temp folder.</summary>
     private static string ResolveLockDirectory()

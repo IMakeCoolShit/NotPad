@@ -26,8 +26,7 @@ internal sealed class AppPaths : IAppPaths
 
         // The legacy carry-over only applies when the default root is the one about to be used:
         // an environment override or a pointer file means the data is somewhere else entirely.
-        var usesDefault = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE))
-            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(AppConstants.LEGACY_DATA_DIRECTORY_ENVIRONMENT_VARIABLE))
+        var usesDefault = ResolveOverrideDirectory() == null
             && ReadPointer(Path.Combine(defaultRoot, AppConstants.DATA_LOCATION_FILE_NAME)) == null;
 
         var deferredLegacyRoot = usesDefault ? MigrateLegacyRoot(DefaultRootDirectory) : null;
@@ -408,16 +407,26 @@ internal sealed class AppPaths : IAppPaths
     /// <summary>Environment override first, then the pointer file the installer or the app wrote, then the default.</summary>
     private static string ResolveRootDirectory(string defaultRoot)
     {
-        var overridden = Environment.GetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE)
-            ?? Environment.GetEnvironmentVariable(AppConstants.LEGACY_DATA_DIRECTORY_ENVIRONMENT_VARIABLE);
-        if (!string.IsNullOrWhiteSpace(overridden))
+        var overridden = ResolveOverrideDirectory();
+        if (overridden != null)
         {
-            return Path.GetFullPath(overridden.Trim());
+            return Path.GetFullPath(overridden);
         }
 
         var pointed = ReadPointer(Path.Combine(defaultRoot, AppConstants.DATA_LOCATION_FILE_NAME));
         return pointed != null ? Path.GetFullPath(pointed) : defaultRoot;
     }
+
+    /// <summary>
+    /// The environment override, trimmed: the first of the current and the legacy variable that is
+    /// not blank, or null. Blank counts as unset, so an empty current variable never hides the legacy one.
+    /// </summary>
+    internal static string? ResolveOverrideDirectory() =>
+        new[]
+        {
+            Environment.GetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE),
+            Environment.GetEnvironmentVariable(AppConstants.LEGACY_DATA_DIRECTORY_ENVIRONMENT_VARIABLE),
+        }.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
     /// <summary>The platform's conventional data folder. Pure: reads the environment, touches no disk.</summary>
     internal static string ResolveDefaultRootDirectory()

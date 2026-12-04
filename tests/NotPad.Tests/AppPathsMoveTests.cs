@@ -139,6 +139,27 @@ public sealed class AppPathsMoveTests : IDisposable
     }
 
     [Fact]
+    public void Construct_BlankOverrideBesideTheLegacyOverride_UsesTheLegacyOne()
+    {
+        var defaultRoot = Path.Combine(_scratch, "default");
+        var legacyOverride = Path.Combine(_scratch, "legacy-override");
+        var previous = Environment.GetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE);
+        var previousLegacy = Environment.GetEnvironmentVariable(AppConstants.LEGACY_DATA_DIRECTORY_ENVIRONMENT_VARIABLE);
+        Environment.SetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE, "  ");
+        Environment.SetEnvironmentVariable(AppConstants.LEGACY_DATA_DIRECTORY_ENVIRONMENT_VARIABLE, legacyOverride);
+
+        try
+        {
+            Assert.Equal(Path.GetFullPath(legacyOverride), new AppPaths(defaultRoot).RootDirectory);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE, previous);
+            Environment.SetEnvironmentVariable(AppConstants.LEGACY_DATA_DIRECTORY_ENVIRONMENT_VARIABLE, previousLegacy);
+        }
+    }
+
+    [Fact]
     public void Construct_LegacyFolderBesideTheDefault_IsCarriedAcrossWithItsFilesRenamed()
     {
         var parent = Path.Combine(_scratch, "roaming");
