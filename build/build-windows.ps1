@@ -138,7 +138,7 @@ try {
     }
 
     Invoke-Step 'Publishing win-x64 (self-contained, single file)' {
-        dotnet publish src/NotPad -c Release -r win-x64 --self-contained true -o $publishDir
+        dotnet publish src/NotPad -c Release -r win-x64 --self-contained true -p:Version=$resolvedVersion -o $publishDir
     }
 
     $exePath = Join-Path $publishDir 'NotPad.exe'

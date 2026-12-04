@@ -81,7 +81,7 @@ fi
 
 step "Publishing linux-x64 (self-contained, single file)"
 rm -rf "${PUBLISH_DIR}"
-dotnet publish src/NotPad -c Release -r linux-x64 --self-contained true -o "${PUBLISH_DIR}"
+dotnet publish src/NotPad -c Release -r linux-x64 --self-contained true -p:Version="${VERSION}" -o "${PUBLISH_DIR}"
 
 BINARY="${PUBLISH_DIR}/NotPad"
 if [ ! -f "${BINARY}" ]; then
