@@ -578,6 +578,67 @@ public sealed class FolderSyncServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MirroredFileBoundToAnotherNote_IsNotOverwrittenAndTheNoteGetsANewFileAsync()
+    {
+        var note = await CreateNoteAsync("Shared", "shared");
+        await EnableAsync();
+        await PassAsync();
+        Note linked = new()
+        {
+            Title = "Shared.md",
+            Content = "shared",
+            LinkedFilePath = SyncedPath("Shared.md"),
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow
+        };
+        await _noteRows.InsertAsync(linked, CancellationToken.None);
+
+        await EditNoteAsync(note.Id, "edited in the synced note");
+        await PassAsync();
+        await PassAsync();
+
+        Assert.Equal("shared", ReadSynced("Shared.md"));
+        Assert.Equal("edited in the synced note", ReadSynced("Shared (2).md"));
+        Assert.Equal("Shared (2).md", (await _state.GetAsync(note.Id, Key, CancellationToken.None))?.RelativePath);
+    }
+
+    [Fact]
+    public async Task OrphanFileBoundToAnotherNote_IsKeptAsync()
+    {
+        var note = await CreateNoteAsync("Shared", "shared");
+        await EnableAsync();
+        await PassAsync();
+        Note linked = new()
+        {
+            Title = "Shared.md",
+            Content = "shared",
+            LinkedFilePath = SyncedPath("Shared.md"),
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow
+        };
+        await _noteRows.InsertAsync(linked, CancellationToken.None);
+
+        await _notes.DeleteAsync(note.Id, CancellationToken.None);
+        var report = await PassAsync();
+
+        Assert.Equal(0, report.Deleted);
+        Assert.Equal("shared", ReadSynced("Shared.md"));
+        Assert.Null(await _state.GetAsync(note.Id, Key, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FindMappedNoteAsync_FindsTheNoteOfAMirroredFileOnlyAsync()
+    {
+        var note = await CreateNoteAsync("Mapped", "body");
+        await EnableAsync();
+        await PassAsync();
+
+        Assert.Equal(note.Id, await _sync.FindMappedNoteAsync(SyncedPath("mapped.MD"), CancellationToken.None));
+        Assert.Null(await _sync.FindMappedNoteAsync(SyncedPath("Other.md"), CancellationToken.None));
+        Assert.Null(await _sync.FindMappedNoteAsync(_environment.CreateScratchFile("Mapped.md", "body"u8), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task TitlesDifferingOnlyInNonAsciiCase_NeverShareAFileAsync()
     {
         if (!OperatingSystem.IsWindows())

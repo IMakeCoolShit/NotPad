@@ -161,6 +161,19 @@ internal sealed class SyncStateRepository(NotPadDbContextFactory connectionFacto
             },
             cancellationToken);
 
+    public Task<Guid?> FindNoteIdByPathAsync(string folderKey, string relativePath, CancellationToken cancellationToken = default) =>
+        connectionFactory.ExecuteAsync(
+            (context, token) =>
+            {
+                var pathKey = PathKey(relativePath);
+
+                return context.SyncFiles
+                    .Where(row => row.FolderKey == folderKey && row.PathKey == pathKey && context.Notes.Any(note => note.Id == row.NoteId))
+                    .Select(row => (Guid?)row.NoteId)
+                    .FirstOrDefaultAsync(token);
+            },
+            cancellationToken);
+
     /// <summary>The comparison key of a relative path: upper-cased with full Unicode case mapping.</summary>
     internal static string PathKey(string relativePath) => relativePath.ToUpperInvariant();
 

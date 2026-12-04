@@ -191,6 +191,9 @@ public sealed class FolderSyncSettingsViewModelTests
             return Task.FromResult(NextReport);
         }
 
+        public Task<Guid?> FindMappedNoteAsync(string fullPath, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Guid?>(null);
+
         public Task StopAsync() => Task.CompletedTask;
     }
 }

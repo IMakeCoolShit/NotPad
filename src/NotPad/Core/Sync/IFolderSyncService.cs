@@ -34,6 +34,9 @@ internal interface IFolderSyncService
     /// <summary>Runs one pass now, after any pass already running.</summary>
     public Task<FolderSyncReport> RunPassNowAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The note whose mirrored file <paramref name="fullPath"/> is in the current sync folder, or null.</summary>
+    public Task<Guid?> FindMappedNoteAsync(string fullPath, CancellationToken cancellationToken = default);
+
     /// <summary>Stops the loop, waiting a bounded time for a running pass to notice.</summary>
     public Task StopAsync();
 }

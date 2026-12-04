@@ -152,6 +152,12 @@ internal sealed partial class MainWindowViewModel
         try
         {
             var existing = await _notes.FindByLinkedPathAsync(fullPath, cancellationToken);
+            if (existing == null && await FindSyncMappedNoteAsync(fullPath, cancellationToken) is { } mapped)
+            {
+                // Sync's mirror of a note: open that note. A second note bound to the file would let sync delete it.
+                await OpenNoteCoreAsync(mapped, cancellationToken);
+                return;
+            }
 
             Note note;
             if (existing == null)
@@ -178,6 +184,10 @@ internal sealed partial class MainWindowViewModel
             await Dialogs.ShowErrorAsync("Could not open file", $"{Path.GetFileName(fullPath)} was not opened. {Describe(exception)}");
         }
     }
+
+    /// <summary>The note whose sync-folder mirror <paramref name="fullPath"/> is, or null (also when sync is not attached).</summary>
+    private Task<Guid?> FindSyncMappedNoteAsync(string fullPath, CancellationToken cancellationToken) =>
+        _sync?.FindMappedNoteAsync(fullPath, cancellationToken) ?? Task.FromResult<Guid?>(null);
 
     private async Task SaveTabAsAsync(NoteTabViewModel tab, CancellationToken cancellationToken)
     {
@@ -229,7 +239,8 @@ internal sealed partial class MainWindowViewModel
 
             // A file too large for the ordinary editor is never adopted; it opens as its own huge-file tab.
             var tab = SelectedTab;
-            if (IsHugeLinkedFile(fullPath) || tab == null || tab.LinkedFilePath != null || tab.ContentLength > 0 || tab.IsStreaming)
+            if (IsHugeLinkedFile(fullPath) || tab == null || tab.LinkedFilePath != null || tab.ContentLength > 0 || tab.IsStreaming
+                || await FindSyncMappedNoteAsync(fullPath, CancellationToken.None) != null)
             {
                 await OpenPathAsync(path, CancellationToken.None);
                 return;

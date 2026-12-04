@@ -35,6 +35,32 @@ public sealed class SyncShellTests
         });
 
     [Fact]
+    public Task OpeningAMirroredFile_OpensItsNoteInsteadOfBindingAnotherAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "notpad-sync-shell-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var note = await services.Notes.CreateWithContentAsync("Mirrored", "body", openTab: false, CancellationToken.None);
+                await services.Sync.ConfigureAsync(new() { Enabled = true, FolderPath = root }, CancellationToken.None);
+                await services.Sync.RunPassNowAsync(CancellationToken.None);
+                var file = Path.Combine(root, "Mirrored.md");
+                Assert.True(File.Exists(file));
+
+                // The fresh empty tab would otherwise take the file over.
+                await viewModel.OpenFileIntoSelectedTabAsync(file);
+
+                Assert.Equal(note.Id, viewModel.SelectedTab?.Id);
+                Assert.Null(await services.Notes.FindByLinkedPathAsync(file, CancellationToken.None));
+            }
+            finally
+            {
+                await services.Sync.ConfigureAsync(new() { Enabled = false }, CancellationToken.None);
+                Directory.Delete(root, recursive: true);
+            }
+        });
+
+    [Fact]
     public Task PassWithConflict_ShowsStickyMessageAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, _) =>
         {
@@ -133,6 +159,9 @@ public sealed class SyncShellTests
 
         public Task<FolderSyncReport> RunPassNowAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(FolderSyncReport.Disabled(DateTime.UtcNow));
+
+        public Task<Guid?> FindMappedNoteAsync(string fullPath, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Guid?>(null);
 
         public Task StopAsync() => Task.CompletedTask;
     }

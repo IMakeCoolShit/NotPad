@@ -33,4 +33,10 @@ internal interface ISyncStateRepository
     /// ignoring case with full Unicode case mapping.
     /// </summary>
     public Task<bool> IsPathTakenAsync(string folderKey, string relativePath, Guid exceptNoteId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The existing note whose row maps <paramref name="relativePath"/> in <paramref name="folderKey"/>, compared as
+    /// <see cref="IsPathTakenAsync"/> does; null when none.
+    /// </summary>
+    public Task<Guid?> FindNoteIdByPathAsync(string folderKey, string relativePath, CancellationToken cancellationToken = default);
 }

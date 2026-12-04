@@ -26,6 +26,13 @@ internal sealed partial class FolderSyncService
             return;
         }
 
+        if (await noteRows.FindByLinkedPathAsync(full, cancellationToken) != null)
+        {
+            log.Info($"FolderSyncService - file of a deleted note is open as another note's file; kept - NoteId={orphan.NoteId}");
+            await state.DeleteAsync(orphan.NoteId, pass.FolderKey, cancellationToken);
+            return;
+        }
+
         try
         {
             if (!File.Exists(full))
@@ -156,6 +163,15 @@ internal sealed partial class FolderSyncService
                 pass.Errors++;
                 log.Warn($"FolderSyncService - mapping points outside the sync folder; forgotten, nothing written - NoteId={noteId}");
                 await state.DeleteAsync(noteId, pass.FolderKey, cancellationToken);
+                return;
+            }
+
+            if (row != null && await noteRows.FindByLinkedPathAsync(full, cancellationToken) != null)
+            {
+                // Another note was bound to the mirrored file: it is that note's now, so sync lets go rather than write,
+                // move or delete it. The next pass mirrors this note under a new name.
+                await state.DeleteAsync(noteId, pass.FolderKey, cancellationToken);
+                log.Info($"FolderSyncService - mirrored file is open as another note's file; mapping dropped, file kept - NoteId={noteId}");
                 return;
             }
 

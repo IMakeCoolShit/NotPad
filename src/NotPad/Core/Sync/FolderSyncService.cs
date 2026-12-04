@@ -117,6 +117,20 @@ internal sealed partial class FolderSyncService(
     public Task<FolderSyncReport> RunPassNowAsync(CancellationToken cancellationToken = default) =>
         Task.Run(() => RunPassNowCoreAsync(cancellationToken), cancellationToken);
 
+    public async Task<Guid?> FindMappedNoteAsync(string fullPath, CancellationToken cancellationToken = default)
+    {
+        var current = Volatile.Read(ref _preferences);
+        if (!current.Enabled || string.IsNullOrWhiteSpace(current.FolderPath))
+        {
+            return null;
+        }
+
+        var relative = Path.GetRelativePath(current.FolderPath, fullPath);
+        return SyncFolderValidator.ResolveInside(current.FolderPath, relative) == null
+            ? null
+            : await state.FindNoteIdByPathAsync(FolderKey(current.FolderPath), relative, cancellationToken);
+    }
+
     private async Task<SyncProblem> ConfigureCoreAsync(SyncPreferences preferences, CancellationToken cancellationToken)
     {
         var folderPath = string.IsNullOrWhiteSpace(preferences.FolderPath) ? null : preferences.FolderPath.Trim();
