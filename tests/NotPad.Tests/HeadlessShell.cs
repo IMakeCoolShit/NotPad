@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using NotPad.Core.Data;
+using NotPad.Models;
 using NotPad.Services;
 using NotPad.ViewModels;
 using NotPad.Views;
@@ -113,6 +114,12 @@ internal static class HeadlessShell
         window.DataContext = viewModel;
         window.Show();
         await viewModel.InitializeAsync(null);
+        // The quick-note tests were written against the Inbox target; the shipped default is the current note.
+        await viewModel.NotesPreferences.UpdateAsync(preferences =>
+        {
+            preferences.CaptureTarget = QuickCaptureTarget.Inbox;
+            preferences.TargetPicked = true;
+        });
         services.AllowSyncPasses();
         return (window, viewModel, services);
     }

@@ -75,6 +75,22 @@ public sealed class QuickCaptureViewModelTests
         });
 
     [Fact]
+    public Task SavedInboxThatWasNeverPicked_SendsToTheOpenNoteAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            await viewModel.NotesPreferences.UpdateAsync(preferences =>
+            {
+                preferences.CaptureTarget = QuickCaptureTarget.Inbox;
+                preferences.TargetPicked = false;
+            });
+            using var drafts = NewDrafts(services);
+            var capture = Build(viewModel, services, drafts, viewModel);
+            await capture.LoadAsync(CancellationToken.None);
+
+            Assert.Equal(QuickCaptureTarget.CurrentNote, capture.Target);
+        });
+
+    [Fact]
     public Task AttachmentAddedWhileShown_AppearsAsATileAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {

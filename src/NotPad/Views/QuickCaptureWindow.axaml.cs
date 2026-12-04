@@ -60,7 +60,7 @@ public partial class QuickCaptureWindow : Window
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(Input, true);
         Input.AddHandler(DragDrop.DragOverEvent, OnInputDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
-        Input.AddHandler(DragDrop.DropEvent, OnInputDrop, RoutingStrategies.Bubble, handledEventsToo: true);
+        Input.AddHandler(DragDrop.DropEvent, OnInputDropAsync, RoutingStrategies.Bubble, handledEventsToo: true);
         Header.PointerPressed += OnHeaderPointerPressed;
         ResizeGrip.PointerPressed += OnResizeGripPointerPressed;
         CloseButton.Click += OnCloseClick;
@@ -392,20 +392,30 @@ public partial class QuickCaptureWindow : Window
         e.Handled = true;
     }
 
-    private void OnInputDrop(object? sender, DragEventArgs e)
+    private async void OnInputDropAsync(object? sender, DragEventArgs e)
     {
         var payload = e.DataTransfer.TryGetValue(NoteEditorView.AttachmentNameFormat);
-        if (string.IsNullOrEmpty(payload))
+        if (string.IsNullOrEmpty(payload) || DataContext is not QuickCaptureViewModel viewModel)
         {
             return;
         }
 
         e.Handled = true;
-        var links = string.Join(LINK_SEPARATOR, payload
-            .Split(NoteEditorView.DRAG_NAME_SEPARATOR, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(name => LINK_OPEN + name + LINK_CLOSE.TrimEnd()));
+        var dropped = payload.Split(NoteEditorView.DRAG_NAME_SEPARATOR, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        InsertText(links);
+        try
+        {
+            var names = await viewModel.LinkDroppedAttachmentsAsync(dropped);
+            if (names.Count > 0)
+            {
+                InsertText(string.Join(LINK_SEPARATOR, names.Select(name => LINK_OPEN + name + LINK_CLOSE.TrimEnd())));
+            }
+        }
+        catch (Exception exception)
+        {
+            // Async void boundary of a drop: a failed copy costs only the drop.
+            viewModel.NotePasteFailure(exception);
+        }
     }
 
     private void OnTilePointerPressed(object? sender, PointerPressedEventArgs e)

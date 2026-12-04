@@ -8,7 +8,13 @@ namespace NotPad.Models;
 /// </remarks>
 internal sealed class NotesPreferences
 {
-    public QuickCaptureTarget CaptureTarget { get; set; } = QuickCaptureTarget.Inbox;
+    public QuickCaptureTarget CaptureTarget { get; set; } = QuickCaptureTarget.CurrentNote;
+
+    /// <summary>
+    /// Whether the user chose <see cref="CaptureTarget"/> in the box's picker. Until they do, jots go to the open note:
+    /// earlier builds saved their Inbox default as if it were a choice, and that must not stick.
+    /// </summary>
+    public bool TargetPicked { get; set; }
 
     /// <summary>The chosen note when <see cref="CaptureTarget"/> is <see cref="QuickCaptureTarget.Note"/>.</summary>
     public Guid? TargetNoteId { get; set; }

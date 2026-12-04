@@ -1322,6 +1322,59 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         return [attachment.DisplayName];
     }
 
+    /// <summary>
+    /// Gives <paramref name="noteId"/> its own copy of each of this panel's attachments named in <paramref name="displayNames"/>,
+    /// so <c>[name]</c> links dropped into a jot for another note open there too. Returns the names to link.
+    /// </summary>
+    /// <remarks>
+    /// Links resolve against the note they are in. The quick-note box can send a jot to the Inbox or a picked note while
+    /// the dragged tiles belong to the open note, so without a copy the links would point at nothing. A linked
+    /// attachment stays linked to the same file; a stored one is imported, so deleting the original keeps the copy.
+    /// </remarks>
+    public async Task<IReadOnlyList<string>> CopyToNoteAsync(Guid noteId, IReadOnlyList<string> displayNames)
+    {
+        if (noteId == NoteId)
+        {
+            return displayNames;
+        }
+
+        List<string> names = [];
+        foreach (var displayName in displayNames)
+        {
+            var model = _models.FirstOrDefault(candidate => string.Equals(candidate.DisplayName, displayName, StringComparison.OrdinalIgnoreCase));
+            if (model == null)
+            {
+                names.Add(displayName);
+                continue;
+            }
+
+            try
+            {
+                var copy = model.LinkedPath is { } linkedPath
+                    ? await _attachments.LinkFileAsync(noteId, linkedPath, CancellationToken.None)
+                    : await _attachments.ImportFileAsync(noteId, AttachmentLocator.GetPath(_fileStore, model), CancellationToken.None);
+
+                if (!string.Equals(copy.DisplayName, model.DisplayName, StringComparison.Ordinal))
+                {
+                    await _attachments.RenameAsync(copy.Id, model.DisplayName, CancellationToken.None);
+                }
+
+                Log.Info($"AttachmentsPanel - copied to note - AttachmentId={model.Id} CopyId={copy.Id} NoteId={noteId}");
+                names.Add(model.DisplayName);
+            }
+            catch (Exception exception) when (exception
+                is InvalidOperationException or IOException or UnauthorizedAccessException
+                or ArgumentException or NotSupportedException)
+            {
+                // No dialog: this runs from the quick-note box, often with the shell out of sight.
+                Log.Error($"AttachmentsPanel - Copy to note rejected. AttachmentId={model.Id}", exception);
+                _statusBar.ShowStickyMessage($"{model.DisplayName} was not added to the note. {Describe(exception)}");
+            }
+        }
+
+        return names;
+    }
+
     /// <summary>The clipboard into a note this panel is not showing: files linked in place, an image stored, no tiles touched.</summary>
     private async Task<IReadOnlyList<string>> PasteIntoOtherNoteAsync(Guid noteId)
     {

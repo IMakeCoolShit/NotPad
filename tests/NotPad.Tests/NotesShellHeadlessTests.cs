@@ -81,6 +81,7 @@ public sealed class NotesShellHeadlessTests
                 sticky.Add,
                 dialogs,
                 services.Log);
+            capture.Target = QuickCaptureTarget.Inbox;
 
             capture.Text = "lost?";
             await capture.CommitCommand.ExecuteAsync(null);

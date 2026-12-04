@@ -100,10 +100,10 @@ internal sealed partial class QuickCaptureViewModel(
     public partial string Text { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial QuickCaptureTarget Target { get; set; } = QuickCaptureTarget.Inbox;
+    public partial QuickCaptureTarget Target { get; set; } = QuickCaptureTarget.CurrentNote;
 
     [ObservableProperty]
-    public partial string TargetTitle { get; set; } = AppConstants.INBOX_NOTE_TITLE;
+    public partial string TargetTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool HasTarget { get; set; } = true;
@@ -143,8 +143,8 @@ internal sealed partial class QuickCaptureViewModel(
 
     public bool IsInboxTarget => Target == QuickCaptureTarget.Inbox;
 
-    /// <summary>The tiles link into the current note, so they are offered only when that is where the jot goes.</summary>
-    public bool ShowRecentAttachments => Target == QuickCaptureTarget.CurrentNote && HasRecentAttachments;
+    /// <summary>The open note's latest captures, offered for every target: a jot for another note gets its own copies.</summary>
+    public bool ShowRecentAttachments => HasRecentAttachments;
 
     public bool CanCommit => HasTarget && !string.IsNullOrWhiteSpace(Text);
 
@@ -164,7 +164,11 @@ internal sealed partial class QuickCaptureViewModel(
 
         _loaded = true;
         var current = preferences.Current;
-        if (current.CaptureTarget == QuickCaptureTarget.Note && current.TargetNoteId is { } noteId)
+        if (!current.TargetPicked)
+        {
+            Target = QuickCaptureTarget.CurrentNote;
+        }
+        else if (current.CaptureTarget == QuickCaptureTarget.Note && current.TargetNoteId is { } noteId)
         {
             _targetNoteId = noteId;
             _targetNoteTitle = current.TargetTitle ?? PICKED_NOTE_TITLE;
@@ -308,13 +312,7 @@ internal sealed partial class QuickCaptureViewModel(
         await ExecuteGuardedAsync(
             async () =>
             {
-                Guid? noteId = Target switch
-                {
-                    QuickCaptureTarget.Inbox => await inbox.GetOrCreateAsync(CancellationToken.None),
-                    QuickCaptureTarget.Note => _targetNoteId,
-                    _ => selectedTab()?.Id
-                };
-
+                var noteId = await ResolveJotNoteIdAsync();
                 if (noteId == null)
                 {
                     StatusText = NO_TARGET_FOR_PASTE;
@@ -327,6 +325,38 @@ internal sealed partial class QuickCaptureViewModel(
 
         return names;
     }
+
+    /// <summary>
+    /// Attachments dragged in from the open note: the note the jot goes to gets its own copy of each, so the links work
+    /// there. Returns the names for links.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> LinkDroppedAttachmentsAsync(IReadOnlyList<string> displayNames)
+    {
+        IReadOnlyList<string> names = [];
+        await ExecuteGuardedAsync(
+            async () =>
+            {
+                var noteId = await ResolveJotNoteIdAsync();
+                if (noteId == null)
+                {
+                    StatusText = NO_TARGET_FOR_PASTE;
+                    return;
+                }
+
+                names = await attachments.CopyToNoteAsync(noteId.Value, displayNames);
+            },
+            nameof(LinkDroppedAttachmentsAsync));
+
+        return names;
+    }
+
+    /// <summary>The note a jot sent now would land in, creating the Inbox if that is the target; null when there is none.</summary>
+    private async Task<Guid?> ResolveJotNoteIdAsync() => Target switch
+    {
+        QuickCaptureTarget.Inbox => await inbox.GetOrCreateAsync(CancellationToken.None),
+        QuickCaptureTarget.Note => _targetNoteId,
+        _ => selectedTab()?.Id
+    };
 
     /// <summary>The remembered spot for the screen with <paramref name="screenKey"/>, or null.</summary>
     public BoxPlacement? FindPlacement(string screenKey) =>
@@ -536,6 +566,7 @@ internal sealed partial class QuickCaptureViewModel(
             current.CaptureTarget = target;
             current.TargetNoteId = targetNoteId;
             current.TargetTitle = targetTitle;
+            current.TargetPicked = true;
         });
         Log.Info($"QuickCapture - target picked - Target={target} NoteId={targetNoteId}");
     }
