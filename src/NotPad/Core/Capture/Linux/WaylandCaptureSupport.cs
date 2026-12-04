@@ -75,4 +75,31 @@ internal static class WaylandCaptureSupport
 
         return new CaptureRegion(left, top, width, height).Intersect(image);
     }
+
+    /// <summary>The part of a screen-cast frame a recording keeps, when the stream is scaled to the layout's size.</summary>
+    /// <remarks>
+    /// The region is in the layout's coordinates, so at the layout's size the crop is the region itself and
+    /// every frame matches the size the <c>.nxrec</c> header declared. An empty region, or one outside the
+    /// layout, keeps the whole frame, as a screenshot does.
+    /// </remarks>
+    internal static CaptureRegion ScreenCastCrop(CaptureRegion region, CaptureRegion layout)
+    {
+        var crop = ScaleRegionToImage(region, layout, layout.Width, layout.Height);
+
+        return crop.IsEmpty ? new CaptureRegion(0, 0, layout.Width, layout.Height) : crop;
+    }
+
+    /// <summary>Copies the <paramref name="crop"/> rectangle of a BGRA image into a BGRA destination, row by row.</summary>
+    internal static void CopyCrop(
+        ReadOnlySpan<byte> source, int sourceStride, CaptureRegion crop, Span<byte> destination, int destinationStride)
+    {
+        var rowBytes = crop.Width * CapturedFrame.BYTES_PER_PIXEL;
+
+        for (var row = 0; row < crop.Height; row++)
+        {
+            var sourceOffset = ((crop.Y + row) * sourceStride) + (crop.X * CapturedFrame.BYTES_PER_PIXEL);
+
+            source.Slice(sourceOffset, rowBytes).CopyTo(destination.Slice(row * destinationStride, rowBytes));
+        }
+    }
 }

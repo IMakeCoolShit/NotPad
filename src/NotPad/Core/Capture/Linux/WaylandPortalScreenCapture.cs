@@ -49,6 +49,9 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
     private WaylandScreenCastSession? _screenCast;
     private PipeWireFrameSource? _frames;
 
+    /// <summary>The coordinate space the recorded region is drawn in; the pipeline runs at its size.</summary>
+    private CaptureRegion _streamLayout;
+
     private string? _unsupportedReason;
     private bool _connectionAttempted;
     private bool _disposed;
@@ -264,12 +267,13 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
     private CapturedFrame CaptureFromScreenCast(CaptureRegion region)
     {
         var frames = EnsureFrameSource(region);
+        var crop = WaylandCaptureSupport.ScreenCastCrop(region, _streamLayout);
 
-        CapturedFrame frame = new(frames.Width, frames.Height, frames.Width * CapturedFrame.BYTES_PER_PIXEL);
+        CapturedFrame frame = new(crop.Width, crop.Height, crop.Width * CapturedFrame.BYTES_PER_PIXEL);
 
         try
         {
-            frames.CopyLatestFrameInto(frame);
+            frames.CopyLatestFrameInto(frame, crop);
             return frame;
         }
         catch
@@ -281,12 +285,13 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
     }
 
     /// <summary>
-    /// The running pipeline, starting it on the first frame at the size the recording declared.
+    /// The running pipeline, starting it on the first frame at the size of the layout the region is drawn in.
     /// </summary>
     /// <remarks>
-    /// The size is fixed here and never changes: it is what the <c>.nxrec</c> header already says,
-    /// and the pipeline scales whatever the compositor sends to match. A stream that renegotiates
-    /// mid-recording therefore cannot produce frames the player is unable to lay out.
+    /// The size is fixed here and never changes, and the pipeline scales whatever the compositor sends to
+    /// match, so a stream that renegotiates mid-recording cannot change the frame size. The region is cut out
+    /// of each frame afterwards: scaling the whole stream to the region's size recorded the full screen
+    /// squashed into it.
     /// </remarks>
     private PipeWireFrameSource EnsureFrameSource(CaptureRegion region)
     {
@@ -297,17 +302,17 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
 
         var session = EnsureScreenCast();
 
-        var width = region.IsEmpty ? session.Width : region.Width;
-        var height = region.IsEmpty ? session.Height : region.Height;
+        var layout = region.IsEmpty ? new CaptureRegion(0, 0, session.Width, session.Height) : GetVirtualScreenBounds();
 
-        if (width <= 0 || height <= 0)
+        if (layout.IsEmpty)
         {
             throw new ScreenCaptureException(
                 "The size of the shared screen is not known, so a recording cannot be started.");
         }
 
         _frames = PipeWireFrameSource.Start(
-            session.NodeId, session.PipeWireFileDescriptor, width, height, _log);
+            session.NodeId, session.PipeWireFileDescriptor, layout.Width, layout.Height, _log);
+        _streamLayout = layout;
 
         CacheScreenSize(session.Width, session.Height);
 
@@ -472,17 +477,7 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
 
         try
         {
-            var source = decoded.Bgra;
-            var destination = frame.Span;
-            var rowBytes = crop.Width * CapturedFrame.BYTES_PER_PIXEL;
-
-            for (var row = 0; row < crop.Height; row++)
-            {
-                var sourceOffset = ((crop.Y + row) * decoded.Stride) + (crop.X * CapturedFrame.BYTES_PER_PIXEL);
-
-                source.AsSpan(sourceOffset, rowBytes).CopyTo(destination.Slice(row * frame.Stride, rowBytes));
-            }
-
+            WaylandCaptureSupport.CopyCrop(decoded.Bgra, decoded.Stride, crop, frame.Span, frame.Stride);
             return frame;
         }
         catch

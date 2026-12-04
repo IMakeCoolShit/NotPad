@@ -186,6 +186,52 @@ public sealed class WaylandCaptureTests
     }
 
     [Fact]
+    public void ScreenCastCrop_DrawnRegion_IsCutOutAtItsOwnPositionAndSize()
+    {
+        // The recording used to scale the whole stream down to the region's size, so a drawn
+        // rectangle recorded the full screen squashed into it and ignored where it was drawn.
+        var crop = WaylandCaptureSupport.ScreenCastCrop(
+            new CaptureRegion(-1500, 200, 640, 480),
+            new CaptureRegion(-1920, 0, 3840, 1080));
+
+        Assert.Equal(new CaptureRegion(420, 200, 640, 480), crop);
+    }
+
+    [Fact]
+    public void ScreenCastCrop_EmptyRegion_KeepsTheWholeFrame()
+    {
+        var crop = WaylandCaptureSupport.ScreenCastCrop(CaptureRegion.Empty, new CaptureRegion(0, 0, 1920, 1080));
+
+        Assert.Equal(new CaptureRegion(0, 0, 1920, 1080), crop);
+    }
+
+    [Fact]
+    public void CopyCrop_CopiesOnlyTheCroppedPixelsRowByRow()
+    {
+        // A 4x3 image where every pixel's bytes hold its own index, copied into a padded destination.
+        const int imageWidth = 4;
+        const int imageHeight = 3;
+        const int destinationStride = 3 * CapturedFrame.BYTES_PER_PIXEL;
+        var source = new byte[imageWidth * imageHeight * CapturedFrame.BYTES_PER_PIXEL];
+        for (var index = 0; index < source.Length; index++)
+        {
+            source[index] = (byte)(index / CapturedFrame.BYTES_PER_PIXEL);
+        }
+
+        var destination = new byte[2 * destinationStride];
+
+        WaylandCaptureSupport.CopyCrop(
+            source, imageWidth * CapturedFrame.BYTES_PER_PIXEL, new CaptureRegion(1, 1, 2, 2), destination, destinationStride);
+
+        byte[] expected =
+        [
+            5, 5, 5, 5, 6, 6, 6, 6, 0, 0, 0, 0,
+            9, 9, 9, 9, 10, 10, 10, 10, 0, 0, 0, 0
+        ];
+        Assert.Equal(expected, destination);
+    }
+
+    [Fact]
     public void FindExecutable_ReturnsTheFirstDirectoryOnThePathThatHasIt()
     {
         var found = ScreenshotTools.FindExecutable(

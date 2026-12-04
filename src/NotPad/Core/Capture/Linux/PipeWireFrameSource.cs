@@ -17,7 +17,7 @@ namespace NotPad.Core.Capture.Linux;
 /// </para>
 /// <para>
 /// The caps string fixes the frame size, because the <c>.nxrec</c> header declares one size up front;
-/// <c>videoscale</c> letterboxes instead of renegotiating. The queue leaks downstream so a slow reader never
+/// <c>videoscale</c> letterboxes instead of renegotiating, and the caller crops the recorded region out. The queue leaks downstream so a slow reader never
 /// back-pressures the compositor. The last frame is served repeatedly while the screen is static; the
 /// recorder's checksum elision drops the duplicates.
 /// </para>
@@ -134,11 +134,22 @@ internal sealed class PipeWireFrameSource : IDisposable
     /// <exception cref="ScreenCaptureException">
     /// The pipeline failed, exited, or produced no frame at all within the start-up timeout.
     /// </exception>
-    internal void CopyLatestFrameInto(CapturedFrame frame)
+    internal void CopyLatestFrameInto(CapturedFrame frame) => CopyLatestFrameInto(frame, new CaptureRegion(0, 0, Width, Height));
+
+    /// <summary>
+    /// Copies the <paramref name="crop"/> rectangle of the most recent frame into <paramref name="frame"/>,
+    /// waiting for the first one.
+    /// </summary>
+    /// <exception cref="ScreenCaptureException">
+    /// The crop does not fit the stream or the frame, or the pipeline failed, exited, or produced no frame
+    /// at all within the start-up timeout.
+    /// </exception>
+    internal void CopyLatestFrameInto(CapturedFrame frame, CaptureRegion crop)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (frame.Width != Width || frame.Height != Height || frame.PixelByteLength != _frameByteLength)
+        if (frame.Width != crop.Width || frame.Height != crop.Height
+            || crop.Intersect(new CaptureRegion(0, 0, Width, Height)) != crop)
         {
             throw new ScreenCaptureException(
                 $"The recording asked for a {frame.Width.ToString(CultureInfo.InvariantCulture)}x"
@@ -156,7 +167,8 @@ internal sealed class PipeWireFrameSource : IDisposable
                 throw new ScreenCaptureException(DescribeFailure());
             }
 
-            _completedFrame.AsSpan(0, _frameByteLength).CopyTo(frame.Span);
+            WaylandCaptureSupport.CopyCrop(
+                _completedFrame, Width * CapturedFrame.BYTES_PER_PIXEL, crop, frame.Span, frame.Stride);
         }
     }
 
