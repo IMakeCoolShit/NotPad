@@ -19,6 +19,9 @@ public partial class NoteEditorView
 
     private CancellationTokenSource? _searchCts;
 
+    /// <summary>The search a Replace All is rewriting, so a find or count cannot run against it meanwhile.</summary>
+    private IEditorSearch? _replacingSearch;
+
     private void OpenFindBar(bool replace)
     {
         if (_tab == null || !_documentReady)
@@ -151,6 +154,11 @@ public partial class NoteEditorView
         }
 
         var search = _tab.Search;
+        if (ReferenceEquals(search, _replacingSearch))
+        {
+            return;   // its result would describe the file mid-rewrite and overwrite the replace's outcome
+        }
+
         if (search.IsDiskBacked && search.HasUnsavedEdits)
         {
             ShowFindInfo("Save (Ctrl+S) to search this large file.");
@@ -273,6 +281,7 @@ public partial class NoteEditorView
 
         try
         {
+            _replacingSearch = search;
             var count = await search.ReplaceAllAsync(query, ReplaceBox.Text ?? string.Empty, CurrentOptions(), scope, CancellationToken.None);
             if (!ReferenceEquals(_tab?.Search, search))
             {
@@ -296,6 +305,13 @@ public partial class NoteEditorView
         {
             // Fire-and-forget from the button, so this is the last boundary: the huge file could not be rewritten.
             ShowFindInfo(REPLACE_FAILED_PREFIX + exception.Message, isError: true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_replacingSearch, search))
+            {
+                _replacingSearch = null;
+            }
         }
     }
 
@@ -330,6 +346,11 @@ public partial class NoteEditorView
         }
 
         var search = _tab.Search;
+        if (ReferenceEquals(search, _replacingSearch))
+        {
+            return;   // the replace shows its own outcome when it ends
+        }
+
         if (search.IsDiskBacked && search.HasUnsavedEdits)
         {
             return;   // the save-first hint is already shown

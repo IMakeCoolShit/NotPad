@@ -192,6 +192,7 @@ public sealed class FindBarHeadlessTests
                 huge.PropertyChanged += (_, e) => sawBusy |= e.PropertyName == nameof(LargeFileViewModel.IsBusy) && huge.IsBusy;
                 view.ReplaceAllButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 view.FindNextButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("Replacing...", view.FindInfo.Text);   // a find racing the rewrite could overwrite its result
                 await HeadlessShell.SettleUntilAsync(() => view.FindInfo.Text?.EndsWith(" replaced", StringComparison.Ordinal) == true);
 
                 Assert.True(sawBusy);
