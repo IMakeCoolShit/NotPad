@@ -21,6 +21,7 @@ internal sealed class Mp4Exporter(IImageCodec codec, ILogSink log)
     private const int CRF_QUALITY = 23;
     private const int STDERR_TAIL_CHARS = 600;
     private const int BYTES_PER_PIXEL = 4;
+    private const int MILLISECONDS_PER_SECOND = 1000;
 
     /// <summary>The full path of ffmpeg on <c>PATH</c>, or null.</summary>
     public static string? FindFfmpeg()
@@ -152,15 +153,18 @@ internal sealed class Mp4Exporter(IImageCodec codec, ILogSink log)
         try
         {
             await using var stdin = process.StandardInput.BaseStream;
-            var interval = RecordingFormat.GetFrameIntervalMs(outputFps);
             var packed = new byte[reader.Width * reader.Height * BYTES_PER_PIXEL];
             var frameIndex = -1;
 
-            for (var elapsed = 0; elapsed <= reader.DurationMs; elapsed += interval)
+            // Each output frame's time comes from its number, not a running sum of a whole-millisecond
+            // interval: 1000 / 60 rounds to 16, which ran a ten-minute recording 25 seconds long.
+            for (long outputFrame = 0, elapsed = 0;
+                 elapsed <= reader.DurationMs;
+                 outputFrame++, elapsed = outputFrame * MILLISECONDS_PER_SECOND / outputFps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var wanted = reader.FindFrameIndexAt(elapsed);
+                var wanted = reader.FindFrameIndexAt((int)elapsed);
                 if (wanted != frameIndex)
                 {
                     frameIndex = wanted;
