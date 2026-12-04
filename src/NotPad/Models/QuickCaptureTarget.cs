@@ -6,7 +6,7 @@ internal enum QuickCaptureTarget
     /// <summary>Appended to the "Inbox" note, created on demand.</summary>
     Inbox = 0,
 
-    /// <summary>Kept as a quick note beside the current tab, as before.</summary>
+    /// <summary>Kept as a quick note card beside the open note.</summary>
     CurrentNote = 1,
 
     /// <summary>Appended to one chosen note, named by <see cref="NotesPreferences.TargetNoteId"/>.</summary>
