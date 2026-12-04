@@ -77,7 +77,6 @@ internal sealed partial class HugeEditor
         }
 
         // Double-click selects the word under the pointer; triple-click selects the whole line.
-        // These are the ordinary text-editor gestures a plain editor must have.
         if (e.ClickCount == 2)
         {
             var text = _document.GetLine(line);

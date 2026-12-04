@@ -324,10 +324,8 @@ internal sealed partial class HugeEditor
     }
 
     /// <param name="wrapLine">
-    /// Only horizontal motion (Left/Right) may roll onto the previous/next line when it runs off an end.
-    /// Vertical motion (Up/Down/PageUp/PageDown) must NOT roll — otherwise, moving from a long line onto a
-    /// shorter one whose length the caret column exceeds would skip a line and jump to column 0. It falls
-    /// through to the clamp below instead, keeping the caret on the target line at its end.
+    /// True for Left/Right, which roll onto the neighbouring line past an end. Vertical motion must not roll: a column past
+    /// a shorter target line would skip that line, so it is clamped to the line's end instead.
     /// </param>
     private void MoveCaret((long Line, int Column) target, bool extend, bool wrapLine = false)
     {
@@ -414,8 +412,7 @@ internal sealed partial class HugeEditor
 
     private void EnsureCaretVisible()
     {
-        // Before the first layout the viewport is empty; scrolling against it drives the offsets to
-        // nonsense (the note opens showing a sliver of one line). Defer to the first Render.
+        // Before the first layout the viewport is empty: defer to the first Render (see _pendingCaretReveal).
         if (Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             _pendingCaretReveal = true;

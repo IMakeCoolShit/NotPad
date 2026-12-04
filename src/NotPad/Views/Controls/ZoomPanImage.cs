@@ -11,16 +11,9 @@ namespace NotPad.Views.Controls;
 
 /// <summary>A picture that zooms about the pointer, pans by dragging, and takes marks when a tool is chosen.</summary>
 /// <remarks>
-/// <para>
-/// One control, one transform. The marks live in image pixels and are drawn under the same
-/// scale-and-translate as the picture, so a drag at any zoom lands where the pointer is and the
-/// saved file agrees with the screen. Two controls stacked on top of each other would have to
-/// keep two copies of that arithmetic in step.
-/// </para>
-/// <para>
-/// With no tool the left button pans, as it always did. With a tool the left button draws and
-/// panning is the wheel's job; Escape in the window puts the tool down.
-/// </para>
+/// The marks live in image pixels and are drawn under the same transform as the picture, so a drag at any zoom lands
+/// where the pointer is and the saved file agrees with the screen. With no tool the left button pans; with a tool it
+/// draws and the wheel pans. Escape in the window puts the tool down.
 /// </remarks>
 internal sealed class ZoomPanImage : Control
 {

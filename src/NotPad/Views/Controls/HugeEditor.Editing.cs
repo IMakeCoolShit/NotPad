@@ -44,6 +44,7 @@ internal sealed partial class HugeEditor
         ReplaceRange((int)line, startColumn, _caretColumn - startColumn + extraAfterCaret, text);
     }
 
+    /// <summary>A step that changed only line functions keeps the folds and the view; any other re-reads the document.</summary>
     private void UndoOrRedo(bool redo)
     {
         _typingKind = TypingKind.None;

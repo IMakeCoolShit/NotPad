@@ -1,10 +1,7 @@
 namespace NotPad.Views.Controls.Annotations;
 
 /// <summary>The marks on one screenshot, in the order they were made, with undo and redo.</summary>
-/// <remarks>
-/// Undo pops the last mark onto a redo stack; a new mark empties that stack, which is the rule
-/// every drawing program follows and the one that never surprises anyone.
-/// </remarks>
+/// <remarks>Undo pops the last mark onto a redo stack; a new mark empties that stack.</remarks>
 internal sealed class AnnotationDocument
 {
     private readonly List<Annotation> _items = [];

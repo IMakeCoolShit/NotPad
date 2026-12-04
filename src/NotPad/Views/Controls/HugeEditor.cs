@@ -9,15 +9,13 @@ using NotPad.Core.Notes;
 namespace NotPad.Views.Controls;
 
 /// <summary>
-/// A text editor drawn directly over a <see cref="HugeTextDocument"/>: only the visible lines are
-/// ever measured or drawn, so a file of any size scrolls and edits at a constant, tiny memory cost.
+/// A text editor drawn directly over an <see cref="IEditorDocument"/> (a note or a <see cref="HugeTextDocument"/>):
+/// only the visible lines are ever measured or drawn, so a file of any size scrolls and edits at a constant memory cost.
 /// </summary>
 /// <remarks>
-/// The font is monospaced on purpose. With a fixed character width the map between a screen point and
-/// a (line, column) is exact arithmetic, so caret placement, multi-line selection and horizontal
-/// scrolling need no per-glyph measuring — which is what makes drawing a window onto a hundred-million
-/// line file cheap. Every edit goes through the document, which keeps only changed lines in memory and
-/// saves back to the same file with no temporary copy.
+/// Plain lines use the monospaced editor font, so mapping a point to a (line, column) is arithmetic; only note lines
+/// that carry fonts of their own are measured (<see cref="LayoutOf"/>). The class is split by concern across the
+/// <c>HugeEditor.*.cs</c> partial files.
 /// </remarks>
 internal sealed partial class HugeEditor : Control
 {
@@ -39,10 +37,8 @@ internal sealed partial class HugeEditor : Control
     private InMemoryDocument? _observedDocument;
 
     /// <summary>
-    /// Set when the caret must be scrolled into view but the control has not been laid out yet (its
-    /// Bounds are still empty, as on the first frame after a tab is shown with a restored caret). Doing
-    /// the scroll maths against a zero viewport corrupts the offsets — the content ends up scrolled off
-    /// screen — so it is deferred to the first Render, when the real size is known.
+    /// A caret reveal requested before the first layout. Scrolling against an empty viewport corrupts the offsets, so
+    /// the first Render does it once the real size is known.
     /// </summary>
     private bool _pendingCaretReveal;
 
@@ -92,7 +88,7 @@ internal sealed partial class HugeEditor : Control
         ActualThemeVariantChanged += (_, _) =>
         {
             _glyphCache = null;   // the function glyphs take the new theme's brushes
-            InvalidateVisual();   // repaint with the new theme's brushes
+            InvalidateVisual();
         };
         DetachedFromVisualTree += (_, _) =>
         {
@@ -292,10 +288,6 @@ internal sealed partial class HugeEditor : Control
     /// <summary>The pattern "find all" is highlighting, or null.</summary>
     internal FindPattern? SearchHighlight => _highlight;
 
-    /// <summary>
-    /// Undo or redo. A step that changed only line functions keeps the folds and the view, as setting it did; any other
-    /// step re-reads the document.
-    /// </summary>
     /// <summary>True when the document is code (C#, JavaScript...); auto-closing applies only then.</summary>
     public bool IsCodeLanguage { get; set; }
 
@@ -328,8 +320,7 @@ internal sealed partial class HugeEditor : Control
 
     private IBrush ResolveBrush(string key, Color fallback)
     {
-        // Resolve against the control's actual light/dark variant. The plain TryFindResource(key) is not
-        // theme-aware and would always return the first (Dark) entry from the theme dictionaries.
+        // The plain TryFindResource(key) is not theme-aware and always returns the Dark entry.
         if (this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush)
         {
             return brush;

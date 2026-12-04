@@ -42,10 +42,8 @@ internal sealed partial class HugeEditor
             return;
         }
 
-        // A caret restore that arrived before the control had a size gets its scroll now, with the real
-        // viewport in hand, so the note opens showing its content rather than a scrolled-off sliver.
-        // The offsets move now so this frame draws the caret's lines, but ViewChanged is posted: its listeners (the
-        // scroll bar) change properties, and invalidating a visual inside the render pass throws.
+        // A caret reveal deferred until the control had a size. The offsets move now so this frame draws the caret's
+        // lines, but ViewChanged is posted: its listeners change properties, and invalidating inside the render pass throws.
         if (_pendingCaretReveal && Bounds.Width > 0 && Bounds.Height > 0)
         {
             _pendingCaretReveal = false;

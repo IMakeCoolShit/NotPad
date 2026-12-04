@@ -21,9 +21,8 @@ internal sealed partial class HugeEditor
     private static readonly DataFormat<string> _lineFunctionsFormat = DataFormat.CreateStringApplicationFormat(LINE_FUNCTIONS_FORMAT_NAME);
 
     /// <summary>
-    /// Optional first crack at a paste. If set and it returns true, the built-in text paste is skipped —
-    /// the host used it to turn a clipboard image/file into an attachment + link. Keeps this control free
-    /// of any attachment or service dependency.
+    /// Optional first crack at a paste (the host turns a clipboard image or file into an attachment link). Returning
+    /// true skips the built-in text paste. Keeps this control free of attachment and service dependencies.
     /// </summary>
     public Func<Task<bool>>? PasteInterceptor { get; set; }
 
@@ -97,9 +96,8 @@ internal sealed partial class HugeEditor
             return;
         }
 
-        // For a cut, delete the selection BEFORE awaiting the clipboard: awaiting first would let input
-        // arriving during the write shift the selection (deleting the wrong range), and a clipboard failure
-        // would skip the delete entirely — a silent Ctrl+X that copies nothing and removes nothing.
+        // A cut deletes before awaiting the clipboard: input arriving during the write would otherwise shift the
+        // selection, and a clipboard failure would skip the delete.
         if (cut)
         {
             DeleteSelectionIfAny();
@@ -112,17 +110,12 @@ internal sealed partial class HugeEditor
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // The clipboard is often momentarily locked by another app. The edit (for a cut) already
-            // happened; there is nothing to roll back, so this is best-effort.
+            // Best-effort: another app often holds the clipboard for a moment, and a cut's delete has nothing to roll back.
         }
     }
 
     /// <summary>Copy with Functions: puts the readable text and the private payload on the clipboard in one write.</summary>
-    /// <remarks>
-    /// The private format is written here, beside Copy's own direct clipboard use, rather than through the shell's
-    /// clipboard service: the control never sees that service, and nothing else needs the format. The selection's length
-    /// is measured first (no copies), so the limit refuses before anything is built and both builders are sized once.
-    /// </remarks>
+    /// <remarks>Written here rather than through the shell's clipboard service, which this control never sees.</remarks>
     private async Task CopyWithFunctionsAsync()
     {
         if (!HasSelection || !_functionColumnEnabled || _document is not InMemoryDocument memory)
@@ -211,8 +204,6 @@ internal sealed partial class HugeEditor
 
     private async Task PasteAsync()
     {
-        // The host may claim the paste first (e.g. an image/file on the clipboard becomes an attachment
-        // and a [name] link). If it handles it, skip the plain text paste.
         if (PasteInterceptor != null && await PasteInterceptor())
         {
             return;

@@ -6,17 +6,13 @@ using NotPad.Core.Notes;
 namespace NotPad.Views.Controls;
 
 /// <summary>
-/// Whole-line editor commands — move, duplicate, delete, join, sort, trim, comment toggle, link rename —
-/// expressed over <see cref="IEditorDocument"/> in (line, column) terms. Nothing here knows about the
-/// editor control or AvaloniaEdit: each command is one undoable <see cref="IEditorDocument.ReplaceLines"/>,
-/// so the host stays a thin dispatcher and the logic is testable without a window.
+/// Whole-line editor commands (move, duplicate, delete, join, sort, trim, comment toggle, link rename) over an
+/// <see cref="IEditorDocument"/>. Each is one undoable <see cref="IEditorDocument.ReplaceLines"/> and knows nothing
+/// of the editor control, so it is testable without a window.
 /// </summary>
 /// <remarks>
-/// A caret with no selection means "this line"; a selection means "every line it touches". The document
-/// carries one newline convention, so these commands only rearrange line strings — the newline that is
-/// written back is the document's own (see <see cref="InMemoryDocument"/>).
-/// Line functions follow their lines: move, duplicate, sort and remove-duplicates pass each line's function along
-/// (a huge document has none), and the other commands rely on the document's line-for-line default.
+/// Commands rearrange line strings only; the newline written back is the document's own. Move, duplicate, sort and
+/// remove-duplicates carry each line's function along; the others rely on the document's line-for-line default.
 /// </remarks>
 internal static class LineOps
 {

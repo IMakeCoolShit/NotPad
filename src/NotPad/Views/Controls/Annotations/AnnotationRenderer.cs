@@ -8,9 +8,8 @@ namespace NotPad.Views.Controls.Annotations;
 
 /// <summary>Draws marks onto a drawing context whose coordinate space is image pixels.</summary>
 /// <remarks>
-/// The same code paints the live overlay in the viewer and the final picture on save, which is
-/// what guarantees that what the user saw is what went into the file. The caller sets up the
-/// transform; this class never asks what the zoom is.
+/// The same code paints the live overlay and the saved picture, so the file matches what the user saw.
+/// The caller sets up the transform; this class never asks what the zoom is.
 /// </remarks>
 internal static class AnnotationRenderer
 {

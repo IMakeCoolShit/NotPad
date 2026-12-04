@@ -337,10 +337,6 @@ internal sealed partial class HugeEditor
         return DisplayToDoc(display);
     }
 
-    /// <summary>
-    /// The cached brushes, pens and diamond for the function glyphs, rebuilt when the theme or the glyph size changes.
-    /// The brushes are the theme's, with the Dark theme's values as fallbacks.
-    /// </summary>
     /// <summary>Each function's colour, index = function value; used for the glyphs and the line's text.</summary>
     private IBrush[] FunctionTextBrushes()
     {
@@ -354,6 +350,7 @@ internal sealed partial class HugeEditor
         return brushes;
     }
 
+    /// <summary>The function glyphs' brushes, pens and diamond, rebuilt when the theme or the glyph size changes.</summary>
     private FunctionGlyphCache FunctionGlyphs(IBrush columnBackground)
     {
         var size = Math.Min(_lineHeight, _functionColumnWidth) * FUNCTION_GLYPH_SCALE;
@@ -578,10 +575,9 @@ internal sealed partial class HugeEditor
 
     /// <summary>Enter at the end of a line that has a function (the caller checked the caret); false to fall back.</summary>
     /// <remarks>
-    /// A blank line's function is cleared with no new line, which is how an empty item ends a run of todos. An open todo
-    /// state carries on to the new line, which also gets the bullet when the line is a bullet item; an empty bullet item
-    /// ends the list and drops the function, in one step. Done and Comment do not carry on. While the column is hidden
-    /// none of this applies: Enter must not act on functions the user cannot see, so it is the plain or bullet break.
+    /// A blank line's function is cleared with no new line (an empty item ends a run of todos). An open todo state carries
+    /// on to the new line, with the bullet on a bullet item; Done and Comment do not. While the column is hidden none of
+    /// this applies, so Enter never acts on functions the user cannot see.
     /// </remarks>
     private bool TryContinueFunction()
     {
