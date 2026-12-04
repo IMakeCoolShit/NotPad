@@ -157,17 +157,8 @@ public partial class QuickNotesPanelView : UserControl
     private static Border? FindOwningCard(Visual inner) =>
         inner.GetVisualAncestors().OfType<Border>().FirstOrDefault(candidate => candidate.Classes.Contains(CARD_CLASS));
 
-    private static void Invoke(object? sender, Func<QuickNoteItemViewModel, ICommand> selector)
-    {
-        if (sender is Control { DataContext: QuickNoteItemViewModel item })
-        {
-            var command = selector(item);
-            if (command.CanExecute(null))
-            {
-                command.Execute(null);
-            }
-        }
-    }
+    private static void Invoke(object? sender, Func<QuickNoteItemViewModel, ICommand> selector) =>
+        ItemCommand.Invoke(sender, selector);
 
     // The panel may have just been made visible: focus once layout has realized its cards. A panel shown in the same
     // dispatcher turn can still have no containers at Loaded, so one retry runs after the next layout pass.

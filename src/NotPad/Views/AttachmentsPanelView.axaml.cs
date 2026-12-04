@@ -73,17 +73,8 @@ public partial class AttachmentsPanelView : UserControl
         await panel.ImportDroppedPathsAsync(paths);
     }
 
-    private static void Invoke(object? sender, Func<AttachmentItemViewModel, ICommand> selector)
-    {
-        if (sender is Control { DataContext: AttachmentItemViewModel item })
-        {
-            var command = selector(item);
-            if (command.CanExecute(null))
-            {
-                command.Execute(null);
-            }
-        }
-    }
+    private static void Invoke(object? sender, Func<AttachmentItemViewModel, ICommand> selector) =>
+        ItemCommand.Invoke(sender, selector);
 
     /// <summary>
     /// Takes focus on a click, so the keyboard gestures below reach the tile that was clicked.
