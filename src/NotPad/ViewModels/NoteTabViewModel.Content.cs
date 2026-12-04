@@ -198,6 +198,7 @@ internal sealed partial class NoteTabViewModel
             }
 
             _inMemory.Reset(accumulated.ToString());
+            _fileBaselineKnown = true;
             Log.Info($"NoteTab - streamed file - NoteId={Id} Chars={_inMemory.CharCount.ToString(CultureInfo.InvariantCulture)}");
         }
         finally
@@ -239,6 +240,7 @@ internal sealed partial class NoteTabViewModel
         else
         {
             ReplaceContent(note.Content, note.LineFunctions);
+            _fileBaselineKnown = true;
         }
 
         HasBeenTyped = true;

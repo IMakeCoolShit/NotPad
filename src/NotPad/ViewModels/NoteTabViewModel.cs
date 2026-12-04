@@ -43,6 +43,12 @@ internal sealed partial class NoteTabViewModel : ViewModelBase, IDisposable
     /// <summary>The content signature the linked file / DB row is known to hold, for "no changes = no save".</summary>
     private ulong _savedContentHash;
 
+    /// <summary>
+    /// True once <see cref="_savedContentHash"/> is text this tab really read from or wrote to the linked file. A tab built
+    /// from the stored row only has the row's text, which autosave may have moved past the file.
+    /// </summary>
+    private bool _fileBaselineKnown;
+
     /// <summary>Volatile: written on the UI thread, read by the folder sync's "is this note being edited" check.</summary>
     private volatile bool _hasPendingContent;
 

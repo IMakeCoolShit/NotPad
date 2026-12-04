@@ -281,6 +281,12 @@ internal sealed partial class NoteTabViewModel
         return diskHash != _savedContentHash && diskHash != _inMemory.ComputeContentHash();
     }
 
+    /// <summary>Whether the file baseline <see cref="IsFileChangedOnDiskAsync"/> compares with was read from or written to the file.</summary>
+    public bool IsFileBaselineKnown => _fileBaselineKnown;
+
+    /// <summary>The tab's text was just read from its linked file: that is the file's baseline.</summary>
+    public void MarkFileBaselineKnown() => _fileBaselineKnown = true;
+
     /// <param name="writtenContentHash">
     /// The signature of the text actually written, taken before the write began: anything typed while
     /// a slow save ran is not in the file, so it must still read as unsaved.
@@ -292,6 +298,7 @@ internal sealed partial class NoteTabViewModel
         EncodingName = encoding.WebName;
         Title = Path.GetFileName(path);
         _savedContentHash = writtenContentHash;
+        _fileBaselineKnown = true;
         IsFileDirty = _inMemory.ComputeContentHash() != writtenContentHash;
         LastSavedUtc = DateTime.UtcNow;
 

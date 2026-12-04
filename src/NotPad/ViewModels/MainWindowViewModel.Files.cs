@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Core;
 using NotPad.Core.Models;
@@ -10,6 +11,17 @@ internal sealed partial class MainWindowViewModel
     private const string UNTITLED_FILE_EXTENSION = ".txt";
 
     private const string OVERWRITE_CHANGED_FILE_TEXT = "Overwrite";
+
+    private const string CHANGED_FILE_TITLE = "File changed on disk";
+
+    /// <summary>Formatted with the file name: the tab read or wrote the file, so a difference is another editor's.</summary>
+    internal const string CHANGED_OUTSIDE_FORMAT =
+        "{0} has been changed outside NotPad since it was opened or saved here. Overwrite it with this tab's text?";
+
+    /// <summary>Formatted with the file name: the tab came from the store, so the file may be another editor's or just older.</summary>
+    internal const string DIFFERS_ON_DISK_FORMAT =
+        "{0} on disk differs from this tab's text. It may have been changed outside NotPad, or hold an earlier version. "
+        + "Overwrite it with this tab's text?";
 
     [RelayCommand]
     private Task OpenFileAsync() => ExecuteGuardedAsync(
@@ -175,7 +187,10 @@ internal sealed partial class MainWindowViewModel
                 await _notes.ReopenTabAsync(existing.Id, cancellationToken);
             }
 
-            ActivateTab(AddTab(note));
+            // The note's text was just read from the file, so that is the file's baseline.
+            var tab = AddTab(note);
+            tab.MarkFileBaselineKnown();
+            ActivateTab(tab);
             await PersistTabOrderAsync(cancellationToken);
         }
         catch (Exception exception) when (exception
@@ -243,8 +258,11 @@ internal sealed partial class MainWindowViewModel
         if (string.Equals(path, tab.LinkedFilePath, LinkedPathComparison)
             && await tab.IsFileChangedOnDiskAsync(path, cancellationToken)
             && !await Dialogs.ConfirmAsync(
-                "File changed on disk",
-                $"{Path.GetFileName(path)} has been changed outside NotPad since it was opened or saved here. Overwrite it with this tab's text?",
+                CHANGED_FILE_TITLE,
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    tab.IsFileBaselineKnown ? CHANGED_OUTSIDE_FORMAT : DIFFERS_ON_DISK_FORMAT,
+                    Path.GetFileName(path)),
                 OVERWRITE_CHANGED_FILE_TEXT,
                 destructive: true))
         {

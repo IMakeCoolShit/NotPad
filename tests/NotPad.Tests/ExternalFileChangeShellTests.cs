@@ -1,4 +1,7 @@
+using System.Globalization;
 using NotPad.Core.LargeFiles;
+using NotPad.Services;
+using NotPad.ViewModels;
 using Xunit;
 
 namespace NotPad.Tests;
@@ -28,7 +31,7 @@ public sealed class ExternalFileChangeShellTests
 
                     await viewModel.SaveCommand.ExecuteAsync(null);
 
-                    Assert.Single(dialogs.Confirms);
+                    Assert.Equal(ExpectedPrompt(MainWindowViewModel.CHANGED_OUTSIDE_FORMAT, path), Assert.Single(dialogs.Confirms));
                     Assert.Equal(THEIR_TEXT, await File.ReadAllTextAsync(path));
                     Assert.Equal(TYPED_TEXT + OPENED_TEXT, tab.GetContentForSave());
 
@@ -94,7 +97,7 @@ public sealed class ExternalFileChangeShellTests
                     ((InMemoryDocument)tab.EditorDocument).InsertText(0, 0, TYPED_TEXT);
                     await viewModel.SaveCommand.ExecuteAsync(null);
 
-                    Assert.Single(dialogs.Confirms);
+                    Assert.Equal(ExpectedPrompt(MainWindowViewModel.DIFFERS_ON_DISK_FORMAT, path), Assert.Single(dialogs.Confirms));
                     Assert.Equal(THEIR_TEXT, await File.ReadAllTextAsync(path));
                 },
                 dialogs);
@@ -104,6 +107,73 @@ public sealed class ExternalFileChangeShellTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public async Task Save_ReopenedAfterDontSave_SaysTheFileMayHoldAnEarlierVersionAsync()
+    {
+        var path = NewTempPath();
+        await File.WriteAllTextAsync(path, OPENED_TEXT);
+        ScriptedDialogs dialogs = new() { SaveChangesAnswer = SaveChangesResult.Discard };
+        try
+        {
+            await HeadlessShell.RunAsync(
+                async (_, viewModel, _) =>
+                {
+                    // The edit reaches the row, not the file; nobody else touched the file.
+                    await viewModel.OpenFileIntoSelectedTabAsync(path);
+                    var tab = viewModel.SelectedTab!;
+                    var noteId = tab.Id;
+                    ((InMemoryDocument)tab.EditorDocument).InsertText(0, 0, TYPED_TEXT);
+                    await tab.FlushAsync();
+                    await viewModel.CloseTabCommand.ExecuteAsync(null);
+
+                    await viewModel.OpenNoteAsync(noteId);
+                    await viewModel.SaveCommand.ExecuteAsync(null);
+
+                    Assert.Equal(ExpectedPrompt(MainWindowViewModel.DIFFERS_ON_DISK_FORMAT, path), Assert.Single(dialogs.Confirms));
+                    Assert.Equal(OPENED_TEXT, await File.ReadAllTextAsync(path));
+                },
+                dialogs);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Save_ReopenedAndFileMatchesTheTab_WritesWithoutAskingAsync()
+    {
+        var path = NewTempPath();
+        await File.WriteAllTextAsync(path, OPENED_TEXT);
+        ScriptedDialogs dialogs = new();
+        try
+        {
+            await HeadlessShell.RunAsync(
+                async (_, viewModel, _) =>
+                {
+                    await viewModel.OpenFileIntoSelectedTabAsync(path);
+                    var noteId = viewModel.SelectedTab!.Id;
+                    await viewModel.CloseTabCommand.ExecuteAsync(null);
+                    await File.WriteAllTextAsync(path, TYPED_TEXT + OPENED_TEXT);
+
+                    await viewModel.OpenNoteAsync(noteId);
+                    ((InMemoryDocument)viewModel.SelectedTab!.EditorDocument).InsertText(0, 0, TYPED_TEXT);
+                    await viewModel.SaveCommand.ExecuteAsync(null);
+
+                    Assert.Empty(dialogs.Confirms);
+                    Assert.Equal(TYPED_TEXT + OPENED_TEXT, await File.ReadAllTextAsync(path));
+                },
+                dialogs);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static string ExpectedPrompt(string format, string path) =>
+        string.Format(CultureInfo.CurrentCulture, format, Path.GetFileName(path));
 
     private static string NewTempPath() =>
         Path.Combine(Path.GetTempPath(), "notpad-external-change-" + Guid.NewGuid().ToString("N") + ".txt");
