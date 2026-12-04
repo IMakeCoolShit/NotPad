@@ -77,6 +77,55 @@ public sealed class AttachmentsPanelRecordingTests
             },
             CancellationToken.None);
 
+    [Fact]
+    public Task HiddenShell_StaysHiddenUntilTheRecordingStopsAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeRecordingSession session = new();
+                FakeCaptureService capture = new(session);
+                FakeShellHost host = new();
+                using var panel = CreatePanel(services, capture, host);
+
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+                Assert.True(panel.IsRecording);
+                Assert.Equal(0, host.Finishes);
+
+                var stop = panel.ToggleRecordingCommand.ExecuteAsync(null);
+                Assert.Equal(0, host.Finishes);
+
+                session.Finish(new RecordingResult(string.Empty, 0, 0, 0, 0, 0, false, RecordingOutcome.DiscardedEmpty));
+                await stop;
+                Assert.Equal(1, host.Finishes);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task FailedStart_GivesTheShellBackAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeCaptureService capture = new(new FakeRecordingSession()) { StartFailure = new InvalidOperationException("no ffmpeg") };
+                FakeShellHost host = new();
+                using var panel = CreatePanel(services, capture, host);
+
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+
+                Assert.False(panel.IsRecording);
+                Assert.Equal(1, host.Finishes);
+                return true;
+            },
+            CancellationToken.None);
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -123,9 +172,31 @@ public sealed class AttachmentsPanelRecordingTests
             },
             CancellationToken.None);
 
+    private static AttachmentsPanelViewModel CreatePanel(AppServices services, FakeCaptureService capture, FakeShellHost host) =>
+        new(
+            services.Attachments,
+            capture,
+            services.Thumbnails,
+            services.Clipboard,
+            services.Shell,
+            services.FileStore,
+            services.Paths,
+            services.Mp4Exporter,
+            new CaptureOptionsViewModel(capture, services.AppMeta, services.Dialogs, services.Log),
+            new StatusBarViewModel(),
+            services.Dialogs,
+            services.Log)
+        {
+            Host = host,
+            NoteId = Guid.NewGuid()
+        };
+
     private sealed class FakeCaptureService(IRecordingSession session) : ICaptureService
     {
         public int Starts { get; private set; }
+
+        /// <summary>Thrown by the next start, as a missing or crashing ffmpeg would.</summary>
+        public Exception? StartFailure { get; init; }
 
         public Task<CaptureSupport> GetSupportAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new CaptureSupport(true, null, false));
@@ -142,7 +213,7 @@ public sealed class AttachmentsPanelRecordingTests
             Guid noteId, RecordingOptions options, CaptureRequest request, CancellationToken cancellationToken = default)
         {
             Starts++;
-            return Task.FromResult(session);
+            return StartFailure == null ? Task.FromResult(session) : Task.FromException<IRecordingSession>(StartFailure);
         }
     }
 
@@ -192,11 +263,17 @@ public sealed class AttachmentsPanelRecordingTests
 
         public Task OpenNoteForCaptureAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-        public Task PrepareForCaptureAsync(bool hideWindow) => Task.CompletedTask;
+        public int Prepares { get; private set; }
 
-        public void FinishCapture()
+        public int Finishes { get; private set; }
+
+        public Task PrepareForCaptureAsync(bool hideWindow)
         {
+            Prepares++;
+            return Task.CompletedTask;
         }
+
+        public void FinishCapture() => Finishes++;
 
         public Task<RegionSelection> SelectCaptureRegionAsync() => Task.FromResult(RegionSelection.WholeScreen);
 

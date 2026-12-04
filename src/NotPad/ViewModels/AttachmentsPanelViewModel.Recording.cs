@@ -28,6 +28,9 @@ internal sealed partial class AttachmentsPanelViewModel
 
     /// <summary>Non-null while a stopped recording is being finalized and attached; nothing may start meanwhile.</summary>
     private Task? _stopTask;
+
+    /// <summary>True from a successful start until its stop has drained: the recording hid the shell and puts it back.</summary>
+    private bool _recordingHoldsWindow;
     private bool _healthWarningShown;
     private Guid _recordingNoteId;
     private RecordingIndicatorOwner _indicatorOwner;
@@ -220,11 +223,14 @@ internal sealed partial class AttachmentsPanelViewModel
                 _captureOptions.BuildRequest() with { Region = selection.Region },
                 cancellationToken);
         }
-        finally
+        catch
         {
+            // The window has to come back when the start threw; a started recording keeps it hidden until its stop.
             host.FinishCapture();
+            throw;
         }
 
+        _recordingHoldsWindow = true;
         RefreshRecordingIndicator();
 
         _softWarningShown = false;
@@ -285,6 +291,12 @@ internal sealed partial class AttachmentsPanelViewModel
         }
         finally
         {
+            if (_recordingHoldsWindow)
+            {
+                _recordingHoldsWindow = false;
+                Host?.FinishCapture();
+            }
+
             IsRecording = false;
             RefreshRecordingIndicator();
 
