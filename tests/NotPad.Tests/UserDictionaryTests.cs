@@ -43,15 +43,40 @@ public sealed class UserDictionaryTests : IDisposable
     }
 
     [Fact]
-    public void Load_SkipsBlankAndInvalidLines()
+    public void Load_SkipsBlankLines()
     {
         var path = Path.Combine(_dir, AppConstants.USER_DICTIONARY_FILE_NAME);
-        File.WriteAllText(path, "alpha\r\n\r\ntwo words\n" + new string('x', AppConstants.MAX_USER_WORD_LENGTH + 1) + "\nbeta\n");
+        File.WriteAllText(path, "alpha\r\n\r\n  \nbeta\n");
 
         var (words, unreadable) = UserDictionary.Load(path);
 
         Assert.False(unreadable);
         Assert.Equal(["alpha", "beta"], words.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Load_InvalidLines_KeepsTheValidWordsAndIsUnreadable()
+    {
+        // The next add rewrites the file from what was kept, so the dropped lines must be backed up first.
+        var path = Path.Combine(_dir, AppConstants.USER_DICTIONARY_FILE_NAME);
+        File.WriteAllText(path, "alpha\r\ntwo words\n" + new string('x', AppConstants.MAX_USER_WORD_LENGTH + 1) + "\nbeta\n");
+
+        var (words, unreadable) = UserDictionary.Load(path);
+
+        Assert.True(unreadable);
+        Assert.Equal(["alpha", "beta"], words.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Load_TrailingWhitespace_KeepsTheWord()
+    {
+        var path = Path.Combine(_dir, AppConstants.USER_DICTIONARY_FILE_NAME);
+        File.WriteAllText(path, "alpha \nbeta\t\r\n gamma\n");
+
+        var (words, unreadable) = UserDictionary.Load(path);
+
+        Assert.False(unreadable);
+        Assert.Equal(["alpha", "beta", "gamma"], words.Order(StringComparer.Ordinal));
     }
 
     [Fact]

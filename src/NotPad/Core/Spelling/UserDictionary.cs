@@ -16,8 +16,9 @@ internal static class UserDictionary
 
     /// <summary>
     /// Reads the file. A missing file is an empty dictionary. A file that is too large or not valid UTF-8 is also
-    /// empty, with <c>Unreadable</c> set so the checker backs it up before replacing it. Invalid lines are dropped; at
-    /// most <see cref="AppConstants.MAX_USER_WORDS"/> words are kept.
+    /// empty, with <c>Unreadable</c> set so the checker backs it up before replacing it. Lines are trimmed; a non-blank
+    /// line that is still not a word is dropped and also sets <c>Unreadable</c>. At most
+    /// <see cref="AppConstants.MAX_USER_WORDS"/> words are kept.
     /// </summary>
     /// <exception cref="IOException">The file exists but could not be read now (locked by antivirus or a sync client).</exception>
     /// <exception cref="UnauthorizedAccessException">The file exists but may not be read.</exception>
@@ -49,20 +50,31 @@ internal static class UserDictionary
         }
 
         HashSet<string> words = new(StringComparer.Ordinal);
+        var rejected = false;
         foreach (var raw in text.Split('\n'))
         {
-            var word = raw.TrimEnd('\r').TrimStart('﻿');
-            if (IsValidWord(word))
+            // Trim, not just the '\r': a hand-edited "word " is still the user's word.
+            var word = raw.TrimStart('﻿').Trim();
+            if (word.Length == 0)
             {
-                words.Add(word);
-                if (words.Count >= AppConstants.MAX_USER_WORDS)
-                {
-                    break;
-                }
+                continue;
+            }
+
+            if (!IsValidWord(word))
+            {
+                // The next add rewrites the file from the kept words, so a line that cannot be kept needs the backup.
+                rejected = true;
+                continue;
+            }
+
+            words.Add(word);
+            if (words.Count >= AppConstants.MAX_USER_WORDS)
+            {
+                break;
             }
         }
 
-        return (words.ToFrozenSet(StringComparer.Ordinal), false);
+        return (words.ToFrozenSet(StringComparer.Ordinal), rejected);
     }
 
     /// <summary>True for 1 to <see cref="AppConstants.MAX_USER_WORD_LENGTH"/> chars with no whitespace or control chars.</summary>
