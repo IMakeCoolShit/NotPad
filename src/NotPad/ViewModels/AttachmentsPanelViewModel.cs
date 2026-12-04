@@ -17,27 +17,16 @@ namespace NotPad.ViewModels;
 /// <summary>The attachments grid and every way something gets into it.</summary>
 /// <remarks>
 /// <para>
-/// <b>Screenshot and record are two keystrokes and land straight on the current note.</b> There
-/// is no save dialog, no folder picker and no naming prompt in either path, because the product
-/// exists to make capturing evidence of a bug faster than not bothering. Naming happens
-/// afterwards, from the context menu, if the user cares.
+/// Screenshots and recordings land straight on the current note, with no save dialog or naming prompt;
+/// naming happens afterwards from the context menu.
 /// </para>
 /// <para>
-/// <b>Nothing large crosses a thread while recording.</b> A 250 ms timer reads seven counters out
-/// of the live session and formats them. Frames go from the capture thread to the encoder thread
-/// to the file and are never seen here.
+/// While recording, a timer polls the session's counters; frames never pass through here. The session field is
+/// cleared before its stop is awaited, so a second Stop cannot start a new recording while the first drains.
 /// </para>
 /// <para>
-/// <b>The session is stopped exactly once.</b> <c>StopAsync</c> is idempotent and returns the
-/// same task every time, so a double-click on Stop is harmless, but the field is cleared before
-/// the await so the command cannot start a second recording while the first is draining.
-/// </para>
-/// <para>
-/// <b>Every capture remembers which note it was started on.</b> A capture can take up to five
-/// seconds of configured delay and a recording can take ten minutes, and the user is free to
-/// change tabs throughout. The row is always written against the note the action began on, and the
-/// tile is only appended when that is still the note on screen — otherwise the panel shows a
-/// phantom tile under a note that does not own it, which vanishes on the next tab switch.
+/// Every capture remembers the note it started on: the row is written against that note, and the tile is added
+/// only if that note is still on screen, since the user may switch tabs during a delay or a long recording.
 /// </para>
 /// </remarks>
 internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttachmentCommands, IDisposable
@@ -61,26 +50,16 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
     private const int DAYS_SHOWN_BY_NAME = 6;
     private const string PASTED_NAME_PREFIX = "Pasted";
 
-    /// <summary>Names an image pasted into a note this panel does not show, whose tiles it cannot number from.</summary>
+    /// <summary>
+    /// Names an image pasted into a note this panel does not show, whose tiles it cannot number from. No colons:
+    /// they are illegal in a file name.
+    /// </summary>
     private const string PASTED_TIME_FORMAT = "yyyy-MM-dd HHmmss";
 
-    /// <summary>Filename timestamp. Not the display format: a colon is illegal in a file name.</summary>
-
-    /// <summary>What a capture says when there is nothing for it to attach to.</summary>
-    /// <remarks>
-    /// This used to be a silent <c>return</c>, which is fine for a menu item that is disabled
-    /// anyway and useless for a system-wide chord pressed from another application: a shortcut that
-    /// does nothing is indistinguishable from a broken one. No failure may be a silent no-op, and this
-    /// was the one place a background press could hit one.
-    /// </remarks>
+    /// <summary>What a capture says when there is nothing for it to attach to; a chord pressed from another app must not fail silently.</summary>
     private const string NO_NOTE_OPEN_MESSAGE = "There is no note open to attach a capture to. Open or create one first.";
 
     /// <summary>Dropped-frame share above which the user is told to lower the quality setting.</summary>
-    /// <remarks>
-    /// A product decision rather than a tuning detail: <c>RecordingStats.DroppedFraction</c> exists
-    /// solely to be compared against it, and its sibling threshold on the same screen,
-    /// <c>RecordingFormat.SOFT_WARNING_SECONDS</c>, is a named constant.
-    /// </remarks>
     private const double DROP_WARNING_FRACTION = 0.25d;
 
     private readonly IAttachmentService _attachments;
@@ -288,9 +267,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
                 if (host != null)
                 {
-                    // The viewer holds its own copy of the list, so without this it goes on counting
-                    // the deleted attachment in its "N of M" readout and keeps rendering it from a
-                    // bitmap that no longer has a file behind it.
+                    // The viewer holds its own copy of the list and would otherwise keep showing it.
                     await host.NotifyAttachmentRemovedAsync(item.Id);
                 }
             }
@@ -451,12 +428,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
     public bool CanAttach => NoteId.HasValue;
 
     /// <summary>False when this session has no clipboard at all, which disables Paste Image.</summary>
-    /// <remarks>
-    /// Without this the button stayed enabled, the paste returned null and the user was told
-    /// "There is no image on the clipboard" — a confident, false explanation of a different
-    /// problem. The clipboard's availability cannot change during a run, so it is read per query
-    /// rather than watched.
-    /// </remarks>
+    /// <remarks>Clipboard availability cannot change during a run, so it is read per query rather than watched.</remarks>
     public bool CanPasteImage => CanAttach && _clipboard.IsAvailable;
 
     /// <summary>True when capture is possible as well as a note being selected.</summary>
@@ -464,24 +436,16 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>True while a recording is running against, or starting on, that note.</summary>
     /// <remarks>
-    /// The shell refuses to delete such a note. Deleting it used to be permitted, and the stop
-    /// then hit a foreign-key violation whose cleanup deleted the recording — the user lost ten
-    /// minutes of capture to a generic "something went wrong" dialog. The start window counts as
-    /// well, because a configured delay means the session does not exist yet.
+    /// The shell refuses to delete such a note, or the stop would fail on the missing note and lose the recording.
+    /// The start window counts too, because during a configured delay the session does not exist yet.
     /// </remarks>
     public bool IsRecordingNote(Guid noteId) =>
         (_session != null || _startTask != null || _stopTask != null) && _recordingNoteId == noteId;
 
     /// <summary>Replaces the panel contents with one note's attachments.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Every load is generation-stamped and cancels the one before it.</b> The shell invokes
-    /// this fire-and-forget on every tab change, so two loads can be in flight and can complete in
-    /// either order: the slower one used to append its rows underneath the faster one's, leaving
-    /// the panel showing two notes' tiles at once while <see cref="NoteId"/> named only one of
-    /// them. Pressing Delete on a visible tile then deleted an attachment of a note the user was
-    /// not looking at, and the confirmation quoted the right name, so nothing warned them.
-    /// </para>
+    /// Every load is generation-stamped and cancels the one before it: the shell calls this fire-and-forget on each
+    /// tab change, and a slower earlier load must not add its tiles under the newer note.
     /// </remarks>
     public async Task LoadAsync(Guid? noteId, CancellationToken cancellationToken = default)
     {
@@ -555,16 +519,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Imports one file onto a note and returns it, for the startup-argument path.</summary>
     /// <remarks>
-    /// <para>
-    /// Separate from <c>ImportFilesAsync</c> because that one owns a picker, a loop and its own
-    /// error reporting, none of which apply to a single file the operating system handed over. The
-    /// shell needs the resulting attachment so it can open the viewer on it, which is what the
-    /// file association promises and what reading the file as text never did.
-    /// </para>
-    /// <para>
-    /// Failures are thrown rather than shown here: the caller knows this arrived as a command-line
-    /// argument and can say so.
-    /// </para>
+    /// The shell opens the viewer on the result. Failures are thrown rather than shown: the caller knows this came
+    /// from the command line and can say so.
     /// </remarks>
     public async Task<Attachment?> ImportStartupFileAsync(
         Guid noteId, string path, CancellationToken cancellationToken = default)
@@ -576,10 +532,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Stops a running recording and keeps whatever it captured. Used on shutdown.</summary>
     /// <remarks>
-    /// A start that is still inside its configured delay is waited out first. Without that, a
-    /// recording begun moments before the window closed would assign its session after shutdown
-    /// had already looked at the field, leaving a live capture thread and a <c>.part</c> file
-    /// behind a process that is exiting.
+    /// A start still inside its configured delay is waited out first, or its session would be assigned after
+    /// shutdown had looked, leaving a live capture behind an exiting process.
     /// </remarks>
     public async Task StopRecordingIfRunningAsync()
     {
@@ -846,11 +800,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
     /// Stages the files under their display names in <c>tmp/clipboard/</c>, then hands the staged
     /// copies to the clipboard.
     /// </summary>
-    /// <remarks>
-    /// The stored names are GUIDs. Pasting those into a folder would give the user thirty-two hex
-    /// characters per file, so the copy is of a renamed duplicate. <c>tmp/</c> is emptied on every
-    /// start, which is what stops the duplicates accumulating.
-    /// </remarks>
+    /// <remarks>Stored names are GUIDs, so what is pasted is a copy under the display name. <c>tmp/</c> is emptied on every start.</remarks>
     private async Task CopyToClipboardAsync(IReadOnlyList<Attachment> models)
     {
         if (models.Count == 0)
@@ -947,7 +897,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             }
             catch (UnauthorizedAccessException)
             {
-                // Same.
+                // As above.
             }
         }
     }
@@ -1051,8 +1001,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             }
             finally
             {
-                // The window has to come back even when the capture threw, or the user is left
-                // staring at their desktop wondering where the application went.
+                // The window has to come back even when the capture threw.
                 host.FinishCapture();
             }
 
@@ -1065,8 +1014,6 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             await AppendAndPreviewAsync(attachment, noteId);
             await MaybeAutoCopyCaptureAsync(isImage: true, shot.PngBytes, filePath: null);
 
-            // The capture is the whole job; nothing opens. Marking up is a click on the tile,
-            // whenever, if ever.
             ReportCaptureOutcome($"Screenshot attached ({shot.Width}x{shot.Height}). Click the pencil on it to mark it up.");
         },
         nameof(TakeScreenshotAsync));
@@ -1094,10 +1041,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         nameof(ToggleRecordingAsync));
 
     /// <summary>The pill's Stop: stops a live recording and never starts one.</summary>
-    /// <remarks>
-    /// The pill used to call the toggle. A second click while the first stop was still saving
-    /// found no live session and started a new recording the user never asked for.
-    /// </remarks>
+    /// <remarks>Not the toggle: a second click while the first stop is saving must not start a new recording.</remarks>
     private Task StopFromIndicatorAsync() => ExecuteGuardedAsync(
         async () =>
         {
@@ -1111,13 +1055,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         },
         nameof(StopFromIndicatorAsync));
 
-    /// <summary>Puts the right recording on the floating pill, or takes the pill away.</summary>
-    /// <remarks>
-    /// <para>
-    /// One place decides whether the pill is on screen, so a stop never removes a pill that
-    /// another recording still needs.
-    /// </para>
-    /// </remarks>
+    /// <summary>Shows the floating pill while a recording runs or saves, and takes it away otherwise; the one place that decides.</summary>
     private void RefreshRecordingIndicator()
     {
         var host = Host;
@@ -1246,10 +1184,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
                 is InvalidOperationException or IOException or UnauthorizedAccessException
                 or ArgumentException or OverflowException or NotSupportedException)
             {
-                // One bad file must not abandon the rest of a multi-select import, so each is
-                // reported on its own and the loop continues. The filter is wider than the
-                // obvious three because a crafted header can reach arithmetic the parsers do
-                // not expect, and one such file used to abandon every remaining selection.
+                // One bad file must not abandon the rest of the import. OverflowException is included
+                // because a crafted header can reach arithmetic the parsers do not expect.
                 Log.Error($"AttachmentsPanel - Import rejected. File={Path.GetFileName(path)}", exception);
                 await Dialogs.ShowErrorAsync("Import failed", $"{Path.GetFileName(path)} was not imported. {Describe(exception)}");
             }
@@ -1306,7 +1242,6 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         var png = await _clipboard.TryGetImagePngAsync();
         if (png == null)
         {
-            // Not an error. Pressing paste with nothing to paste is a normal thing to do.
             _statusBar.ShowTransientMessage("There is no image or file on the clipboard.");
             return [];
         }
@@ -1462,11 +1397,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Starts a recording, refusing to start a second one over a live session.</summary>
     /// <remarks>
-    /// <c>AsyncRelayCommand</c> refuses a second press through <c>CanExecute</c>, which the menu
-    /// and the key binding both honour — but <c>ExecuteAsync</c> does not consult it, and the
-    /// self-stop path in <see cref="OnRecordingTick"/> calls straight into the body. Without the
-    /// guard here, overwriting <c>_session</c> would strand a live capture thread, an open staging
-    /// handle and its pooled buffers until the process exits, with nothing able to stop them.
+    /// Guarded here, not only by the command's <c>CanExecute</c>, because <c>ExecuteAsync</c> does not consult it;
+    /// overwriting <c>_session</c> would strand a live capture that nothing could stop.
     /// </remarks>
     private async Task StartRecordingAsync(CancellationToken cancellationToken)
     {
@@ -1542,13 +1474,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
     }
 
     /// <summary>Stops the session and attaches whatever it committed.</summary>
-    /// <remarks>
-    /// <b>The outcome is read, never inferred.</b> A stop that lost the race with an abort used to
-    /// return a plausible frame count for a file that had already been deleted, and the caller went
-    /// on to attach it. An empty recording is now discarded by the session itself rather than
-    /// committed as a 56-byte header that no player can show, so there is no orphan left behind for
-    /// the next startup sweep to explain.
-    /// </remarks>
+    /// <remarks>The result's outcome says whether anything was committed; an empty recording is discarded by the session.</remarks>
     private async Task StopRecordingAsync(CancellationToken cancellationToken)
     {
         var session = _session;
@@ -1657,23 +1583,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Checks the two things every capture needs, and says so when one is missing.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>A missing note is a message, not a silent return.</b> Both capture commands used to
-    /// <c>return</c> in silence with no note open, which is invisible for a menu item that is
-    /// disabled anyway and indistinguishable from a broken feature for a chord pressed from another
-    /// application.
-    /// </para>
-    /// <para>
-    /// <b>A missing host stays silent, and gains a log line.</b> It is a construction-order
-    /// invariant rather than a situation the user is in — the shell assigns itself in its own
-    /// constructor — so there is nothing for them to act on, and a message about it would be noise
-    /// at exactly the moment the application is still starting.
-    /// </para>
-    /// <para>
-    /// Extracted rather than repeated because both capture commands need the same three lines and
-    /// the same two messages, and the <c>[NotNullWhen]</c> attributes are what let the callers use
-    /// the results without re-testing them.
-    /// </para>
+    /// A missing note is reported, since a chord pressed from another app must not fail silently. A missing host is
+    /// only logged: it happens only while the shell is still being constructed, and the user can do nothing about it.
     /// </remarks>
     private bool TryBeginCapture(out Guid noteId, [NotNullWhen(true)] out IShellHost? host)
     {
@@ -1698,23 +1609,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Says a capture result, and leaves it on screen when the user is not looking at it.</summary>
     /// <remarks>
-    /// <para>
-    /// The status strip lives inside the shell window. A capture started by a system-wide chord
-    /// finishes with that window minimised, behind another application, or simply unfocused, and a
-    /// six-second transient message has expired long before the user looks — so the only thing the
-    /// feature would have to show for itself is a tile they have to go hunting for.
-    /// </para>
-    /// <para>
-    /// <b>The decision is asymmetric in the safe direction.</b> A message wrongly left sticky costs
-    /// the user nothing, because the next one replaces it; a message wrongly made transient is a
-    /// result they never see. <see cref="AnnounceCaptureDelay"/> is sticky for the same reason and
-    /// was the precedent for this.
-    /// </para>
-    /// <para>
-    /// A tray balloon is the only thing that would work with the window shut, and a tray icon is
-    /// out of scope. A taskbar flash is Windows-only, and a system sound is worse than nothing when
-    /// the user is frequently recording their screen.
-    /// </para>
+    /// A capture started by a global chord often finishes with the shell minimised or unfocused, where a transient
+    /// message would expire unseen. A wrongly sticky message costs nothing: the next one replaces it.
     /// </remarks>
     private void ReportCaptureOutcome(string message)
     {
@@ -1729,18 +1625,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>A failure from the background becomes a sticky message, never a modal.</summary>
     /// <remarks>
-    /// <para>
-    /// This is the only override of <see cref="ViewModelBase.ReportFailureAsync"/>, because this is
-    /// the only ViewModel whose commands can run with the shell out of sight. Fired while the user
-    /// is in another application, the base implementation's dialog is owned by a minimised window,
-    /// takes focus from whatever they were capturing, and has to be dismissed before anything else
-    /// can happen.
-    /// </para>
-    /// <para>
-    /// <c>details</c> is deliberately dropped on this path rather than appended: it is the full
-    /// exception text, which belongs in the log — where <c>ExecuteGuardedAsync</c> has already put
-    /// it, unchanged — and not in a one-line status strip.
-    /// </para>
+    /// These commands can run with the shell out of sight, where a modal would be owned by a hidden window and steal
+    /// focus. <c>details</c> is dropped on this path: <c>ExecuteGuardedAsync</c> has already logged it.
     /// </remarks>
     protected override Task ReportFailureAsync(string message, string details)
     {
@@ -1766,12 +1652,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
     }
 
     /// <summary>Explains the pause before a delayed capture, so the app does not look hung.</summary>
-    /// <remarks>
-    /// With "hide window during capture" on, a five-second delay is five seconds of the application
-    /// simply not being there. The status strip is not visible while the window is minimised, so
-    /// this is shown before the minimise and is the reason it is sticky rather than transient: it
-    /// is still on screen when the window comes back.
-    /// </remarks>
+    /// <remarks>Sticky, so it is still there when a window hidden for the capture comes back.</remarks>
     private void AnnounceCaptureDelay()
     {
         var delaySeconds = _captureOptions.DelaySeconds;
@@ -1867,10 +1748,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Builds one tile, or none when the row's stored file name is not one of ours.</summary>
     /// <remarks>
-    /// <c>Exists</c> validates the stored name and throws for anything that could not have been
-    /// written by this application. One tampered row used to abort the load of every attachment on
-    /// the note — and, because the first load happens inside startup, it produced the "could not
-    /// start" dialog rather than a degraded panel.
+    /// <c>Exists</c> throws for a stored name this app could not have written; one such row is skipped rather than
+    /// failing the whole load (which, at startup, would fail the app).
     /// </remarks>
     private AttachmentItemViewModel? AddItem(Attachment attachment)
     {
@@ -1896,20 +1775,9 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Renders the tiles' previews with bounded concurrency, then shows them.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Two passes, and the split is the point.</b> Rendering a thumbnail is a full decode, a
-    /// resize and a PNG encode — tens of milliseconds each — and doing forty of them one after
-    /// another made a screenshot-heavy note paint its tiles over several seconds. Doing all forty
-    /// at once is a lot of transient native memory, which is the real risk the old sequential loop
-    /// was reaching for, so the render pass is bounded at
-    /// <see cref="AppConstants.THUMBNAIL_LOAD_CONCURRENCY"/>.
-    /// </para>
-    /// <para>
-    /// The second pass is deliberately on the UI thread: it turns cached PNGs into Avalonia
-    /// bitmaps, and an Avalonia bitmap may not be constructed anywhere else.
-    /// <c>Parallel.ForEachAsync</c> bodies do not resume on the dispatcher, so building them inside
-    /// the first pass would break that rule silently.
-    /// </para>
+    /// Two passes: rendering (decode, resize, encode) runs in parallel, bounded by
+    /// <see cref="AppConstants.THUMBNAIL_LOAD_CONCURRENCY"/> to cap native memory; turning the cached PNGs into
+    /// bitmaps runs on the UI thread, the only thread an Avalonia bitmap may be built on.
     /// </remarks>
     private async Task LoadThumbnailsAsync(int generation, CancellationToken cancellationToken)
     {
@@ -1960,9 +1828,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             var thumbnail = await _thumbnails.GetThumbnailAsync(model, cancellationToken);
             if (thumbnail == null)
             {
-                // A null preview means the file is gone, or it is there and unreadable. Only the
-                // first is "missing"; calling a corrupt-but-present file missing would tell the
-                // user their bytes had vanished when they have not.
+                // A null preview means gone or unreadable; only a file that is gone is "missing".
                 if (!AttachmentLocator.Exists(_fileStore, model))
                 {
                     item.MarkFileMissing();
@@ -2001,13 +1867,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         return null;
     }
 
-    /// <summary>The strip's recording readout, which has to cover either recording or both.</summary>
-    /// <remarks>
-    /// A screen recording and a browser action recording can run at the same time and neither owns
-    /// the readout. Assigning from whichever finished last — which is what two independent writers
-    /// would do — left the strip claiming a recording that had already stopped, or blank during one
-    /// that had not.
-    /// </remarks>
+    /// <summary>The status strip's recording readout: elapsed time and size while a session runs, empty otherwise.</summary>
     private void UpdateStatusRecordingText()
     {
         _statusBar.RecordingText = _session == null
@@ -2096,10 +1956,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
         if (!session.IsRunning || pastCap)
         {
-            // The session stopped itself: a cap was reached, or a worker failed. Finish the same
-            // way the user's Stop would, so the frames already written still become an attachment.
-            // The private method is called rather than the command, because ExecuteAsync does not
-            // consult CanExecute and so would not be refused if a start were somehow in flight.
+            // The session stopped itself (cap reached or a worker failed): finish as the user's Stop
+            // would, so the frames already written still become an attachment.
             _recordingTimer.Stop();
             _ = ExecuteGuardedAsync(() => StopRecordingAsync(CancellationToken.None), nameof(StopRecordingAsync));
         }
