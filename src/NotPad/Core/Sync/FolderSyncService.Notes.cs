@@ -275,8 +275,14 @@ internal sealed partial class FolderSyncService
         // A title the name no longer fits leaves the note unagreed (default never matches), so the next pass renames
         // the file. Only a note-side change does that: an import records the note's time, and its title change stays.
         var agreedUtc = FitsTitle(relative, note.Title, note.Id) ? note.UpdatedUtc : default;
-        FileInfo written = new(full);
-        await RecordAsync(note.Id, pass, relative, ContentHash.Of(note.Content), agreedUtc, written.Length, written.LastWriteTimeUtc, cancellationToken);
+
+        // Read back, stat first: an edit landing after the write is never recorded as ours. A length no file has
+        // makes the next pass look at the file and decide afresh.
+        var oursHash = ContentHash.Of(note.Content);
+        var written = await ReadFileAsync(full, cancellationToken);
+        var settled = written.Exists && !written.TooLarge && written.Hash == oursHash;
+        await RecordAsync(
+            note.Id, pass, relative, oursHash, agreedUtc, settled ? written.Length : UNSETTLED_FILE_LENGTH, written.MtimeUtc, cancellationToken);
         pass.Written++;
         return true;
     }
@@ -442,8 +448,9 @@ internal sealed partial class FolderSyncService
             {
                 File.Move(full, targetFull, overwrite: false);
 
-                FileInfo moved = new(targetFull);
-                await RecordAsync(note.Id, pass, target, row.SyncedHash, note.UpdatedUtc, moved.Length, moved.LastWriteTimeUtc, cancellationToken);
+                // The stat read with the bytes, not a fresh one: a move keeps the time, and an edit after the move must
+                // still show as one.
+                await RecordAsync(note.Id, pass, target, row.SyncedHash, note.UpdatedUtc, file.Length, file.MtimeUtc, cancellationToken);
                 pass.Renamed++;
                 log.Info($"FolderSyncService - unchanged file moved to follow its note - NoteId={note.Id}");
             }

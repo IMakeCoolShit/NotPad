@@ -31,6 +31,7 @@ internal sealed partial class FolderSyncService(
     private const string DATA_CONFLICT_COPY_FORMAT = "{0:N}-{1}-sync{2}";
     private const string UNIQUE_SUFFIX_FORMAT = "{0} {1:N}{2}";
     private const string REPLACED_FILE_FORMAT = ".{0}.{1:N}.replaced";
+    private const long UNSETTLED_FILE_LENGTH = -1;
 
     private const string PROBLEM_DISABLED = "Choose a folder to sync with.";
     private const string PROBLEM_FOLDER_MISSING = "That folder could not be found or created.";
