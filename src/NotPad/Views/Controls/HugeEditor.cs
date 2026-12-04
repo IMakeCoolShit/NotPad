@@ -205,6 +205,7 @@ internal sealed partial class HugeEditor : Control
         {
             _observedDocument.Changed -= OnObservedDocumentChanged;
             _observedDocument.FormatsLoaded -= OnObservedDocumentChanged;
+            _observedDocument.Reloaded -= OnObservedDocumentReloaded;
         }
 
         _observedDocument = document as InMemoryDocument;
@@ -212,6 +213,7 @@ internal sealed partial class HugeEditor : Control
         {
             _observedDocument.Changed += OnObservedDocumentChanged;
             _observedDocument.FormatsLoaded += OnObservedDocumentChanged;
+            _observedDocument.Reloaded += OnObservedDocumentReloaded;
         }
 
         _document = document;
@@ -234,10 +236,26 @@ internal sealed partial class HugeEditor : Control
     /// </summary>
     private void OnObservedDocumentChanged(object? sender, EventArgs e)
     {
+        // A change made elsewhere can shorten the note under the caret; the editor's own edits place it again afterwards.
+        if (_document != null)
+        {
+            _caretLine = Clamp(_caretLine, 0, Math.Max(0, _document.LineCount - 1));
+            _caretColumn = Math.Clamp(_caretColumn, 0, _document.GetLineLength(_caretLine));
+            _anchorLine = Clamp(_anchorLine, 0, Math.Max(0, _document.LineCount - 1));
+            _anchorColumn = Math.Clamp(_anchorColumn, 0, _document.GetLineLength(_anchorLine));
+        }
+
         _rowPrefix = null;
         RecomputeGutter();
         InvalidateVisual();
         ViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The shown note was reloaded with new text: the caret, selection and folds pointed into the old.</summary>
+    private void OnObservedDocumentReloaded(object? sender, EventArgs e)
+    {
+        Refresh();
+        CaretMoved?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Turns on syntax highlighting for a TextMate scope (or clears it when the scope is null).</summary>

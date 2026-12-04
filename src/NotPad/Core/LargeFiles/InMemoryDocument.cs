@@ -85,6 +85,9 @@ internal sealed partial class InMemoryDocument : IEditorDocument
     /// <summary>Raised after any edit (not after a load). The tab uses it to drive autosave and word count.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>Raised after a <c>Reset</c> put in new text, so a view drops positions that pointed into the old.</summary>
+    public event EventHandler? Reloaded;
+
     /// <summary>The lines as held, read-only, for encoding and conversion.</summary>
     internal IReadOnlyList<string> Lines => _lines;
 
@@ -138,40 +141,52 @@ internal sealed partial class InMemoryDocument : IEditorDocument
         }
     }
 
-    /// <summary>Reloads the document from scratch: no undo history, not modified, no <see cref="Changed"/>, no functions.</summary>
+    /// <summary>
+    /// Reloads the document from scratch: no undo history, not modified, no <see cref="Changed"/>, no functions. Raises
+    /// <see cref="Reloaded"/>.
+    /// </summary>
     public void Reset(string content)
     {
-        _undo.Clear();
-        _redo.Clear();
-        _topIsTyping = false;
-        Load(content);
-        IsModified = false;
+        Reload(content);
+        Reloaded?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>As <see cref="Reset(string)"/>, with the stored functions for the new text (see <see cref="LineFunctionCodec.Decode(string?, IReadOnlyList{string}, out bool)"/>).</summary>
     public void Reset(string content, string? encodedFunctions)
     {
-        Reset(content);
+        Reload(content);
         LoadFunctions(encodedFunctions);
+        Reloaded?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>As <see cref="Reset(string)"/>, with functions already aligned to the new text's lines (null = none).</summary>
     /// <exception cref="ArgumentException">The function count differs from the line count.</exception>
     public void Reset(string content, IReadOnlyList<LineFunction>? functions)
     {
-        Reset(content);
-        if (functions == null)
+        Reload(content);
+        var mismatched = functions != null && functions.Count != _lines.Count;
+        if (functions != null && !mismatched)
         {
-            return;
+            SetAll(functions);
         }
 
-        if (functions.Count != _lines.Count)
+        // The text is replaced either way, so a view hears of it before a bad function list is refused.
+        Reloaded?.Invoke(this, EventArgs.Empty);
+        if (mismatched)
         {
             throw new ArgumentException(
-                $"Expected one function per line ({_lines.Count}), got {functions.Count}.", nameof(functions));
+                $"Expected one function per line ({_lines.Count}), got {functions!.Count}.", nameof(functions));
         }
+    }
 
-        SetAll(functions);
+    /// <summary>The body of every <c>Reset</c>: the new text, no history, not modified.</summary>
+    private void Reload(string content)
+    {
+        _undo.Clear();
+        _redo.Clear();
+        _topIsTyping = false;
+        Load(content);
+        IsModified = false;
     }
 
     /// <summary>Empties the document, freeing its lines (used when a tab closes).</summary>

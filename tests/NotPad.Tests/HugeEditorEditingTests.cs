@@ -139,6 +139,35 @@ public sealed class HugeEditorEditingTests
             Assert.Equal([new FontRun(10, 13, font)], document.GetFormat(0)!.Runs);
         });
 
+    [Fact]
+    public Task Reload_ToShorterText_PullsTheCaretAndSelectionInAsync() => RunEditorAsync(
+        "one\ntwo\nthree",
+        (window, editor, document) =>
+        {
+            editor.SetSelection(1, 1, 2, 4);
+
+            document.Reset("x");
+
+            Assert.Equal((0L, 1), editor.CaretPosition);
+            Assert.False(editor.HasSelection);
+            Press(window, PhysicalKey.Backspace, RawInputModifiers.None);
+            Assert.Equal(string.Empty, document.GetFullText());
+        });
+
+    [Fact]
+    public Task ChangeMadeElsewhere_ThatShortensTheNote_PullsTheCaretInAsync() => RunEditorAsync(
+        "one\ntwo\nthree",
+        (window, editor, document) =>
+        {
+            editor.MoveCaretTo(2, 4);
+
+            document.ReplaceLines(0, 3, ["ab"]);
+
+            Assert.Equal((0L, 2), editor.CaretPosition);
+            Press(window, PhysicalKey.Backspace, RawInputModifiers.None);
+            Assert.Equal("a", document.GetFullText());
+        });
+
     private static Task RunEditorAsync(string text, Action<Window, HugeEditor, InMemoryDocument> body) =>
         _session.Value.Dispatch(
             () =>
