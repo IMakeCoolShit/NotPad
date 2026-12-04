@@ -210,15 +210,18 @@ internal sealed partial class InMemoryDocument
             }
         }
 
+        // A document always has a line. The padding counts as inserted, so the undo replaces it instead of adding to it.
+        var inserted = insert.Count;
         if (_lines.Count == 0)
         {
             _lines.Add(string.Empty);
             _functions.Add(LineFunction.None);
             _formats.Add(null);
+            inserted++;
         }
 
         RecomputeCharCount();
-        return new Edit(index, insert.Count, removed, removedFunctions, textChanged, removedFormats);
+        return new Edit(index, inserted, removed, removedFunctions, textChanged, removedFormats);
     }
 
     private static bool IsSingleLineTextEdit(Edit edit) =>

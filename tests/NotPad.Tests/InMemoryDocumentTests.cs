@@ -800,4 +800,20 @@ public sealed class InMemoryDocumentTests
         Assert.Throws<ArgumentException>(() => doc.ReplaceRange(0, 0, 0, 0, [], []));
         Assert.False(doc.CanUndo);
     }
+
+    [Fact]
+    public void DeletingEveryLine_ThenUndo_AddsNoBlankLine()
+    {
+        var doc = new InMemoryDocument("a\nb");
+
+        doc.ReplaceLines(0, doc.LineCount, []);
+        Assert.Equal(string.Empty, doc.GetFullText());
+
+        doc.Undo();
+        Assert.Equal("a\nb", doc.GetFullText());
+
+        doc.Redo();
+        doc.Undo();
+        Assert.Equal("a\nb", doc.GetFullText());
+    }
 }
