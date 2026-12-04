@@ -214,6 +214,22 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DeleteAsync_RecordingOpenInThePlayer_RemovesItsFileAsync()
+    {
+        var sourcePath = Path.Combine(_environment.RootDirectory, "playing.nxrec");
+        WriteRecording(sourcePath, width: 64, height: 48, frameCount: 2, durationMs: 200);
+        var attachment = await _service.ImportFileAsync(_noteId, sourcePath, CancellationToken.None);
+
+        // The viewer still holds its reader while the delete runs, and is only told afterwards.
+        using var reader = RecordingReader.OpenFile(_fileStore.GetFullPath(attachment.FileName));
+
+        await _service.DeleteAsync(attachment.Id, CancellationToken.None);
+
+        Assert.False(_fileStore.Exists(attachment.FileName));
+        Assert.Equal(2, reader.FrameCount);
+    }
+
+    [Fact]
     public async Task ImportFileAsync_RealPng_IsAcceptedAndCopiedAsync()
     {
         var sourcePath = _environment.CreateScratchFile("diagram.png", MakePng(64, 48));

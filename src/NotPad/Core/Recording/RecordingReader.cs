@@ -277,11 +277,13 @@ internal sealed class RecordingReader : IDisposable
         }
     }
 
+    // Delete sharing so deleting a recording the player has open removes the file rather than
+    // failing; the open handle keeps reading the unlinked data until the player lets it go.
     private static FileStream OpenSequential(string path) => new(
         path,
         FileMode.Open,
         FileAccess.Read,
-        FileShare.Read,
+        FileShare.Read | FileShare.Delete,
         AppConstants.FILE_STREAM_BUFFER_BYTES,
         FileOptions.RandomAccess);
 
