@@ -174,6 +174,13 @@ public partial class NoteEditorView
         try
         {
             var hit = await search.FindAsync(query, fromLine, fromColumn, forward, CurrentOptions(), scope, token);
+
+            // A newer find, or a switch to another tab, superseded this one: its match is not in the editor now showing.
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (hit is { } h)
             {
                 Editor.SetSelection(h.Line, h.Column, h.Line, h.Column + h.Length);

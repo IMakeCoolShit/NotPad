@@ -376,6 +376,7 @@ public partial class NoteEditorView : UserControl
 
         _tab = tab;
         _documentReady = false;
+        _searchCts?.Cancel();
         CloseFindBar();
         IndexingOverlay.IsVisible = false;
         IndexingFailure.IsVisible = false;

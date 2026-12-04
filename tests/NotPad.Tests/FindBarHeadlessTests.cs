@@ -139,6 +139,56 @@ public sealed class FindBarHeadlessTests
             return Task.CompletedTask;
         });
 
+    [Fact]
+    public async Task HugeTabFind_StillRunningAtTabSwitch_LeavesTheNewTabsSelectionAloneAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "notpad-findbar-switch-" + Guid.NewGuid().ToString("N") + ".log");
+        await WriteLargeTextFileAsync(path, lastLine: "needle");
+        try
+        {
+            await HeadlessShell.RunAsync(async (window, viewModel, _) =>
+            {
+                var note = viewModel.SelectedTab!;
+                var editor = window.EditorHost;
+                editor.InsertTextAtCaret("one\ntwo\nthree");
+                editor.Editor.SetSelection(0, 0, 0, 0);
+
+                await viewModel.OpenFileIntoSelectedTabAsync(path);
+                await HeadlessShell.SettleUntilAsync(() => viewModel.SelectedTab is { IsHugeFile: true, HugeFile.Document: not null });
+                editor.Invoke(EditorAction.Find);
+                Dispatcher.UIThread.RunJobs();
+                editor.FindBox.Text = "needle";
+
+                // The disk search is still scanning when the user switches back to the note.
+                editor.FindNextButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                viewModel.SelectedTab = note;
+                await HeadlessShell.SettleUntilAsync(() => ReferenceEquals(editor.DataContext, note));
+                await HeadlessShell.PumpAsync(500);
+
+                Assert.Equal((0L, 0, 0L, 0), editor.Editor.Selection);
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Just past the huge-file threshold, with <paramref name="lastLine"/> at the very end.</summary>
+    private static async Task WriteLargeTextFileAsync(string path, string lastLine)
+    {
+        var line = new UTF8Encoding(false).GetBytes("a fairly ordinary log line for the huge-file editor\n");
+        await using var stream = File.Create(path);
+        long written = 0;
+        while (written <= NotPad.Core.AppConstants.LARGE_TEXT_FILE_BYTES)
+        {
+            await stream.WriteAsync(line);
+            written += line.Length;
+        }
+
+        await stream.WriteAsync(new UTF8Encoding(false).GetBytes(lastLine + "\n"));
+    }
+
     private static void Click(Button button)
     {
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
