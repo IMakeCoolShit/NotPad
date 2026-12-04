@@ -2,13 +2,8 @@ namespace NotPad.Core.Capture;
 
 /// <summary>A rectangle in virtual-screen coordinates, which may be negative on multi-monitor setups.</summary>
 /// <remarks>
-/// <para>
-/// <see cref="X"/> and <see cref="Y"/> are frequently negative and that is not an error: a
-/// second monitor placed to the left of the primary one starts at a negative virtual-screen X on
-/// Windows. Code that clamps these to zero silently captures the wrong screen, which is why the
-/// only clamping here happens in <see cref="Intersect"/> and produces an empty region rather
-/// than a moved one.
-/// </para>
+/// <see cref="X"/> and <see cref="Y"/> may be negative (a monitor left of the primary). Clamping them would
+/// capture the wrong screen, so the only clamping is in <see cref="Intersect"/>, which yields an empty region.
 /// </remarks>
 internal readonly record struct CaptureRegion(int X, int Y, int Width, int Height)
 {

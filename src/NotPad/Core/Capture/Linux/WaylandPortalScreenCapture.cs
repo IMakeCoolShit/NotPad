@@ -11,30 +11,14 @@ namespace NotPad.Core.Capture.Linux;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>This exists because the X11 backend cannot see a Wayland window.</b> Under XWayland,
-/// <c>XGetImage</c> on the root window returns the X server's own contents, which contain the X11
-/// clients and nothing else — so a screenshot of a native Wayland application, which today is most
-/// of them, comes out black. That is not a bug that can be fixed inside the X11 path; a Wayland
-/// compositor does not let one client read another's pixels at all. The portal exists precisely to
-/// broker that: it asks the user, and the compositor then hands over the frames.
+/// Under XWayland, X11 capture sees only X11 clients, so native Wayland windows come out black; the portal
+/// is the only way a compositor hands over another client's pixels. Geometry still comes from XWayland,
+/// because the portal will not describe monitors without opening a screen cast and asking permission. With
+/// no XWayland there is no per-monitor choice.
 /// </para>
 /// <para>
-/// <b>Geometry comes from XWayland and pixels come from the portal, and that combination is
-/// deliberate.</b> The portal will not describe the monitor layout without first opening a screen
-/// cast and asking permission, which is far too much to do in order to populate a menu. XWayland
-/// mirrors the compositor's real monitor rectangles, and reading rectangles is not reading pixels,
-/// so the limitation that makes X11 capture useless here does not apply. A session with no
-/// XWayland simply offers no per-monitor choice; everything else still works.
-/// </para>
-/// <para>
-/// <b><see cref="IsLikelyXWayland"/> is false even though this only ever runs on a Wayland
-/// session.</b> That flag means "capture is going through XWayland and may therefore produce black
-/// frames", which is exactly what this class exists to stop being true. It stays true for the X11
-/// backend, which is still what a Wayland session falls back to when there is no portal.
-/// </para>
-/// <para>
-/// Thread-affine like every <see cref="IScreenCapture"/>: the D-Bus connection, the screen cast
-/// session and the GStreamer child process are created, used and disposed on one thread.
+/// <see cref="IsLikelyXWayland"/> is false here: it means "capture goes through XWayland and may be black",
+/// which this class avoids. Thread-affine like every <see cref="IScreenCapture"/>.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("linux")]
@@ -46,16 +30,9 @@ internal sealed class WaylandPortalScreenCapture : IScreenCapture
     /// The last screen size seen in this process, packed as width in the high 32 bits.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Static because it is the only geometry a session with no XWayland has, and the instance
-    /// that learns it — a screenshot — is not the instance that needs it, which is the recording
-    /// created seconds later. Packing both halves into one <c>long</c> makes the read and the write
-    /// single interlocked operations, so a reader can never see a width from one monitor layout
-    /// paired with a height from another.
-    /// </para>
-    /// <para>
-    /// It is a cache, never an authority: when XWayland is present its geometry always wins.
-    /// </para>
+    /// Static because the screenshot that learns the size is not the recording that needs it seconds later.
+    /// Both halves are packed in one <c>long</c> so a reader never pairs a width and height from different
+    /// layouts. A cache, never an authority: XWayland's geometry wins when present.
     /// </remarks>
     private static long _cachedScreenSize;
 

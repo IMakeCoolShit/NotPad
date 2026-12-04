@@ -2,14 +2,8 @@ namespace NotPad.Core.Capture;
 
 /// <summary>Chooses a capture backend for the current platform and session.</summary>
 /// <remarks>
-/// <para>
-/// <b><see cref="Create"/> never throws.</b> Everything it might fail at — a missing
-/// <c>libX11</c>, a Wayland session with no XWayland, a platform with no backend at all — is a
-/// perfectly ordinary situation for a portable desktop app, and the correct response is an
-/// <see cref="UnsupportedScreenCapture"/> carrying a sentence the user can read. Throwing would
-/// mean the app has to guard every menu build and every startup path against an exception that
-/// says nothing more than the returned object already does.
-/// </para>
+/// <see cref="Create"/> never throws: a missing backend is ordinary for a portable app, and an
+/// <see cref="UnsupportedScreenCapture"/> with a reason says everything an exception would.
 /// </remarks>
 internal interface IScreenCaptureFactory
 {

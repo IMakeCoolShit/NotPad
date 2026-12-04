@@ -17,29 +17,15 @@ internal delegate void PortalArgumentWriter(ref MessageWriter writer);
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every portal method answers twice.</b> The method call returns the object path of a
-/// <c>Request</c>, and the real answer arrives later as a <c>Response</c> signal on that path.
-/// Between the two the portal may put a permission dialog in front of the user, which is why the
-/// timeout here is minutes rather than seconds: the user is reading a dialog, not hanging.
+/// Every portal method answers twice: the call returns a <c>Request</c> object path, and the real answer
+/// arrives later as a <c>Response</c> signal on it. The timeout is minutes because the portal may be
+/// showing the user a permission dialog in between.
 /// </para>
 /// <para>
-/// <b>The subscription is in place before the call is sent, and that is the whole reason
-/// <c>handle_token</c> exists.</b> The portal derives the request path from the caller's unique
-/// bus name and the token, so the path can be computed before the method is invoked. Subscribing
-/// afterwards — using the path the method returned — loses every request the portal answers
-/// immediately, which is exactly what a screenshot on a desktop that has already been granted
-/// permission does.
-/// </para>
-/// <para>
-/// <b>Only the D-Bus plumbing lives here.</b> Which portal, which options and what to do with the
-/// results belong to the callers, so that this class has one reason to change: the shape of the
-/// Request pattern, which has not changed since the portal specification was written.
-/// </para>
-/// <para>
-/// <b>Deliberately not marked as Linux-only.</b> Every call it makes is to the D-Bus protocol
-/// library or to the framework; nothing here is a P/Invoke. Annotating it would put
-/// <c>CA1416</c> — a build error in this repository — on the tests that check its request-path
-/// arithmetic, which is the part most worth testing and the part that has no platform in it.
+/// The subscription is made before the call is sent, using the path derived from <c>handle_token</c>;
+/// subscribing afterwards misses answers the portal gives immediately (an already-granted screenshot).
+/// Not marked Linux-only: nothing here is a P/Invoke, and the attribute would put <c>CA1416</c> on the
+/// request-path tests.
 /// </para>
 /// </remarks>
 internal sealed class XdgPortalClient : IDisposable
@@ -369,21 +355,10 @@ internal sealed class XdgPortalClient : IDisposable
     /// The portal's unique bus name, which is what its signals are actually sent from.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Resolving this up front rather than matching on the well-known name is load-bearing, not
-    /// tidiness.</b> A signal's <c>sender</c> field carries the unique name — <c>:1.6</c>, never
-    /// <c>org.freedesktop.portal.Desktop</c> — so a subscription written against the well-known
-    /// name has to resolve the owner before it can match anything, and that resolution is another
-    /// round trip on the same connection. <c>Screenshot</c> takes a few seconds and the resolution
-    /// wins the race; <c>ScreenCast.CreateSession</c> answers in about two milliseconds and it does
-    /// not. The symptom was a recording that failed with "the portal did not answer" while the
-    /// portal had in fact answered immediately, which is a difficult thing to be told.
-    /// </para>
-    /// <para>
-    /// It is also the tighter filter. Nothing but the portal can then deliver a <c>Response</c>
-    /// this application will act on, and a <c>Response</c> carries a URI to read and a session to
-    /// record from.
-    /// </para>
+    /// A signal's <c>sender</c> is the unique name (<c>:1.6</c>), never the well-known one. Matching on the
+    /// well-known name needs another round trip to resolve the owner, which loses the race against
+    /// <c>ScreenCast.CreateSession</c>'s ~2 ms answer. It is also the tighter filter: only the portal can then
+    /// deliver a <c>Response</c> this application acts on.
     /// </remarks>
     private static string? GetPortalUniqueName(DBusConnection connection)
     {
@@ -422,19 +397,9 @@ internal sealed class XdgPortalClient : IDisposable
 
     /// <summary>Completes the pending call from one signal notification. Never throws.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The order of the three tests is the contract, not a style choice.</b>
-    /// <c>Notification.Exception</c> throws <see cref="InvalidOperationException"/> unless
-    /// <c>IsCompletion</c> is true, so reading it first — the obvious way to write this — throws on
-    /// the very notification that carries the answer. The library treats a signal handler that
-    /// throws as a broken connection and tears the whole connection down, so the symptom was every
-    /// portal call reporting "the portal did not answer" while the portal had answered in
-    /// milliseconds.
-    /// </para>
-    /// <para>
-    /// <b>Nothing may escape this method, for the same reason.</b> A throw here costs the D-Bus
-    /// connection, not just this request.
-    /// </para>
+    /// The order of the three tests matters: <c>Notification.Exception</c> throws unless <c>IsCompletion</c> is
+    /// true. Nothing may escape this method, because the library treats a throwing signal handler as a broken
+    /// connection and tears the whole connection down.
     /// </remarks>
     private void OnResponseNotification(
         Notification<PortalResponse> notification, TaskCompletionSource<PortalResponse> completion)

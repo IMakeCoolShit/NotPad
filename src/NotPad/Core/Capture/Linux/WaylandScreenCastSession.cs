@@ -10,26 +10,14 @@ namespace NotPad.Core.Capture.Linux;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>This is the only way to record a Wayland session.</b> A Wayland compositor does not let a
-/// client read other clients' pixels, by design — which is why the X11 backend produces black
-/// frames for native Wayland windows even when XWayland is running. The portal asks the user
-/// instead, and the compositor then publishes the frames on a PipeWire node.
+/// The only way to record a Wayland session: the compositor will not let a client read others' pixels,
+/// so the portal asks the user and publishes frames on a PipeWire node. The four calls
+/// (<c>CreateSession</c>, <c>SelectSources</c>, <c>Start</c>, <c>OpenPipeWireRemote</c>) are a fixed
+/// sequence; none may be reordered or skipped.
 /// </para>
 /// <para>
-/// <b>The four calls are a fixed sequence and each depends on the last.</b>
-/// <c>CreateSession</c> makes the session object; <c>SelectSources</c> says what is wanted and is
-/// what triggers the picker; <c>Start</c> is what the user approves and is what returns the node
-/// and, with <c>persist_mode</c>, the token that skips the picker next time;
-/// <c>OpenPipeWireRemote</c> hands over the descriptor. Nothing may be reordered and nothing may
-/// be skipped.
-/// </para>
-/// <para>
-/// <b>A stored restore token is retried exactly once.</b> A token goes stale when the monitor it
-/// referred to is unplugged or the portal's permission store is reset, and the portal's answer to
-/// a stale token differs by backend — an error reply on one, a non-success response on another.
-/// Rather than enumerate those, a first attempt that fails for any reason other than the user
-/// pressing Cancel is retried once with no token, which is the same thing a first-ever recording
-/// does.
+/// A stored restore token is retried once without the token on any failure other than Cancel, because
+/// backends report a stale token differently.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("linux")]

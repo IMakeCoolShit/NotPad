@@ -4,17 +4,8 @@ namespace NotPad.Core.Capture.Linux;
 
 /// <summary>The <c>Response</c> signal a portal <c>Request</c> object finishes with.</summary>
 /// <remarks>
-/// <para>
-/// Every interactive portal call works the same way: the method returns immediately with the
-/// object path of a <c>Request</c>, and the real answer arrives later as a signal on that path
-/// carrying a numeric code and a dictionary of results. That two-part shape is why nothing here
-/// can be modelled as a plain method return.
-/// </para>
-/// <para>
-/// <see cref="Code"/> is distinguished from an error reply on purpose. A cancelled request is not
-/// a failure of this application — the user pressed Cancel, which is a sentence to show them, not
-/// a stack trace to log.
-/// </para>
+/// The portal answers with a <c>Response</c> signal carrying a code and results, not a method return.
+/// <see cref="Code"/> is kept apart from error replies because a cancel is the user's choice, not a fault.
 /// </remarks>
 internal sealed record PortalResponse(uint Code, Dictionary<string, VariantValue> Results)
 {

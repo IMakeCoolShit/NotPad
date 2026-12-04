@@ -4,19 +4,9 @@ namespace NotPad.Core.Capture;
 
 /// <summary>Keeps the ScreenCast restore token in the <c>app_meta</c> table.</summary>
 /// <remarks>
-/// <para>
-/// <b>It blocks on the repository's asynchronous methods, and that is safe here.</b> The only
-/// caller is a capture backend running on a thread-affine capture thread — a plain
-/// <c>Thread</c> or a pool thread, never the dispatcher — so there is no synchronisation context
-/// for the continuation to deadlock against. The alternative, an async token store, would be
-/// awaited synchronously at the same call site because <c>IScreenCapture</c> is synchronous all
-/// the way down.
-/// </para>
-/// <para>
-/// <b>Nothing here throws.</b> A token is a convenience: losing it costs the user one extra
-/// screen-share dialog, and failing a recording because a key/value read failed would cost them
-/// the bug they were trying to record. Both directions log and carry on.
-/// </para>
+/// Blocking on the async repository is safe: the only caller is a capture thread with no synchronisation
+/// context, and <c>IScreenCapture</c> is synchronous throughout. Nothing throws: a lost token costs one extra
+/// dialog, while a failed recording costs the bug being recorded.
 /// </remarks>
 internal sealed class AppMetaScreenCastTokenStore(IAppMetaRepository appMeta, ILogSink log) : IScreenCastTokenStore
 {

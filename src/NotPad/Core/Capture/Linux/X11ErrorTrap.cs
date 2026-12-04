@@ -7,23 +7,14 @@ namespace NotPad.Core.Capture.Linux;
 /// <summary>The one absorbing X error handler this process installs, and what it has absorbed.</summary>
 /// <remarks>
 /// <para>
-/// <b>Xlib's default handler prints to stderr and calls <c>exit()</c>.</b> A <c>BadMatch</c> from
-/// capturing a window that vanished mid-grab, or a <c>BadAccess</c> from asking for a chord another
-/// application already owns, would therefore terminate the application and take every unsaved note
-/// with it. Absorbing them is not optional.
+/// Xlib's default handler calls <c>exit()</c>, so a <c>BadMatch</c> from a vanished window or a
+/// <c>BadAccess</c> from a taken chord would kill the app with the user's unsaved notes. The handler is
+/// process-wide, so both X11 users (capture and hotkeys) call the idempotent installer before their first
+/// request.
 /// </para>
 /// <para>
-/// <b>There can only be one.</b> <c>XSetErrorHandler</c> is process-wide, so this is a static with
-/// an idempotent installer that both X11 users — the screen capture backend and the hotkey backend
-/// — call before their first request, so a hotkey grab issued before capture is probed never runs
-/// under Xlib's default handler, which calls <c>exit()</c>.
-/// </para>
-/// <para>
-/// <b>It counts what it swallowed.</b> A counter cannot be a log call: this runs on Xlib's stack
-/// from unmanaged code, where allocating or taking a lock is not safe. The count is also the only
-/// signal a passive key grab offers — <c>XGrabKey</c> reports its refusal asynchronously and has
-/// no return value — so the hotkey backend reads it across an <c>XSync</c> to find out whether its
-/// grabs were accepted.
+/// It counts instead of logging because it runs on Xlib's stack, where allocating or locking is unsafe. The
+/// count is also how the hotkey backend learns, across an <c>XSync</c>, whether <c>XGrabKey</c> was refused.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("linux")]
@@ -63,18 +54,10 @@ internal static class X11ErrorTrap
     /// Absorbs an X protocol error instead of letting Xlib's default handler call <c>exit()</c>.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Swallowing the error is the point: a <c>BadMatch</c> from grabbing a window that closed
-    /// mid-capture must cost one frame, not the user's unsaved notes. The failure still surfaces —
-    /// <c>XGetImage</c> returns null and <c>X11ScreenCapture.Capture</c> throws a
-    /// <see cref="ScreenCaptureException"/> that names the region, and a refused
-    /// <c>XGrabKey</c> moves <see cref="SuppressedErrorCount"/>, which the hotkey backend reads.
-    /// </para>
-    /// <para>
-    /// <b>It counts rather than logs.</b> This runs on Xlib's stack from unmanaged code, where
-    /// allocating or taking a lock is not safe, so an <c>ILogSink</c> call here would be a
-    /// deadlock waiting for a busy session.
-    /// </para>
+    /// Swallowing is the point: a vanished window must cost one frame, not the process. The failure still
+    /// surfaces (<c>XGetImage</c> returns null and capture throws <see cref="ScreenCaptureException"/>; a refused
+    /// grab moves <see cref="SuppressedErrorCount"/>). It counts rather than logs: allocating or locking on
+    /// Xlib's stack is unsafe.
     /// </remarks>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int OnX11Error(nint display, nint errorEvent)

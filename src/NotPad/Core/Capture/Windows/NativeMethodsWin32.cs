@@ -6,16 +6,8 @@ namespace NotPad.Core.Capture.Windows;
 
 /// <summary>Fixed-size buffer for <c>MONITORINFOEXW.szDevice</c>, which is <c>WCHAR[32]</c>.</summary>
 /// <remarks>
-/// <para>
-/// An inline array rather than a marshalled string, because <c>LibraryImport</c> only accepts
-/// blittable structs and a <c>[MarshalAs(ByValTStr)]</c> field would make the whole struct
-/// non-blittable — which would force this one call back onto the reflection-based marshaller.
-/// </para>
-/// <para>
-/// The element type is <c>ushort</c>, not <c>char</c>, for the same reason: under runtime
-/// marshalling <c>char</c> is not blittable, since it can legally be marshalled as a single
-/// ANSI byte. The bytes are identical; only the compiler's opinion of them differs.
-/// </para>
+/// An inline array of <c>ushort</c> rather than a marshalled string or <c>char</c>, because
+/// <c>LibraryImport</c> needs a blittable struct and neither <c>ByValTStr</c> nor <c>char</c> is blittable.
 /// </remarks>
 [InlineArray(NativeMethodsWin32.CCHDEVICENAME)]
 internal struct DeviceNameBuffer
@@ -76,13 +68,8 @@ internal struct MONITORINFOEXW
 
 /// <summary>Source-generated P/Invoke for the GDI screen-capture path.</summary>
 /// <remarks>
-/// <para>
-/// <c>LibraryImport</c> rather than <c>DllImport</c> throughout: the marshalling stubs are
-/// generated at compile time, so there is no runtime IL emission, nothing to trim away, and the
-/// analyser can prove every signature is blittable. <c>EnumDisplayMonitors</c> takes an
-/// unmanaged function pointer for the same reason — a managed delegate parameter would drag the
-/// reflection marshaller back in for one call.
-/// </para>
+/// <c>LibraryImport</c> throughout so the stubs are generated at compile time and every signature is proven
+/// blittable; <c>EnumDisplayMonitors</c> takes an unmanaged function pointer for the same reason.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal static partial class NativeMethodsWin32
@@ -109,20 +96,9 @@ internal static partial class NativeMethodsWin32
     /// maximised or normal — <b>without activating it</b>.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// This is what puts the shell back after a capture that a system-wide chord started while the
-    /// user was in another application. Avalonia's <c>WindowState</c> setter maps
-    /// <c>Maximized</c> to <c>SW_MAXIMIZE</c>, which activates: a background screenshot taken with
-    /// the shell maximised behind the user's work therefore ended by pulling the shell in front of
-    /// them, which is the one thing the feature exists not to do. Measured, not assumed —
-    /// <c>SW_MAXIMIZE</c> takes the foreground, <c>SW_SHOWNA</c> leaves the window minimised, and
-    /// this one restores the previous placement and leaves the foreground alone.
-    /// </para>
-    /// <para>
-    /// It lives here rather than in the hotkey namespace because minimising and restoring the shell
-    /// around a shot is a capture operation; the hotkey feature is only what made the unfocused
-    /// case reachable.
-    /// </para>
+    /// Restores the shell after a background capture without taking the foreground: Avalonia's
+    /// <c>Maximized</c> maps to <c>SW_MAXIMIZE</c>, which activates and pulls the shell in front of the user's
+    /// work, and <c>SW_SHOWNA</c> leaves it minimised.
     /// </remarks>
     internal const int SW_SHOWNOACTIVATE = 4;
 

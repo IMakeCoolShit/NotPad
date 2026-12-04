@@ -18,25 +18,10 @@ namespace NotPad.Diagnostics;
 /// happened.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>This exists because the Wayland capture path cannot be unit tested.</b> It needs a running
-/// compositor, a session bus, two portal services and PipeWire — none of which a unit test can
-/// stand up, and none of which exist on the machine this is built on. What it can be run against
-/// is a headless <c>sway</c> in a container, and that is what this entry point is for: one
-/// command that exercises the real factory, the real portal calls, the real PipeWire pipeline and
-/// the real recording container, and reports each step.
-/// </para>
-/// <para>
-/// <b>It uses the shipping code paths, not a simplified copy of them.</b> The screenshot goes
-/// through <see cref="CaptureService"/> and the recording through <see cref="RecordingSession"/>,
-/// so a pass here means the code the user runs works, rather than that a test harness resembling
-/// it works.
-/// </para>
-/// <para>
-/// Not compiled out of release builds. It is a few hundred bytes, it is reachable only from an
-/// undocumented command-line flag, and the one time anybody wants it is on a user's machine that
-/// is behaving differently from every machine available to test on.
-/// </para>
+/// The Wayland capture path needs a compositor, a session bus, portals and PipeWire, so it cannot be unit
+/// tested; this runs the shipping code paths (<see cref="CaptureService"/>, <see cref="RecordingSession"/>)
+/// against a real session such as a headless <c>sway</c>. Kept in release builds, behind an undocumented
+/// flag, for diagnosing a user's machine.
 /// </remarks>
 internal static class CaptureSelfTest
 {
@@ -47,11 +32,8 @@ internal static class CaptureSelfTest
     /// A PipeWire node id to read frames from, instead of one the ScreenCast portal published.
     /// </summary>
     /// <remarks>
-    /// The two halves of Wayland recording fail independently: the portal handshake is D-Bus and
-    /// the frame delivery is PipeWire and GStreamer. On a machine where the compositor cannot
-    /// screen cast at all — a headless container with no graphics device — this makes the second
-    /// half testable on its own against any video node, which is the only way to know whether the
-    /// pipeline, the frame framing and the buffer handling are right.
+    /// Lets the PipeWire/GStreamer half of Wayland recording be tested against any video node when the
+    /// compositor cannot screen cast at all (a headless container).
     /// </remarks>
     internal const string PIPEWIRE_NODE_ENVIRONMENT_VARIABLE = "NOTPAD_SELFTEST_PIPEWIRE_NODE";
 
@@ -242,17 +224,9 @@ internal static class CaptureSelfTest
     /// ScreenCast portal hands over.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// This is here to exercise the one mechanism the portal path depends on that nothing else
-    /// tests: the descriptor is given to a child process by number, so it must survive
-    /// <c>exec</c>. A descriptor that .NET opened has close-on-exec set and would not; the
-    /// duplicate that <c>NativeMethodsPosix.Dup</c> makes does not, and that difference is
-    /// invisible until a recording produces no frames on somebody else's machine.
-    /// </para>
-    /// <para>
-    /// The socket is kept alive alongside the duplicate because closing it would close the
-    /// underlying connection the duplicate refers to.
-    /// </para>
+    /// Exercises the one thing nothing else tests: the descriptor passed to the child by number must survive
+    /// <c>exec</c>. A .NET-opened descriptor has close-on-exec set; the <c>NativeMethodsPosix.Dup</c> copy does
+    /// not. The socket stays alive because closing it would close the connection the duplicate refers to.
     /// </remarks>
     [SupportedOSPlatform("linux")]
     private static (int Descriptor, Socket? Socket) TryOpenPipeWireDescriptor()

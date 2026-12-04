@@ -2,17 +2,9 @@ namespace NotPad.Core.Capture;
 
 /// <summary>The backend for a session that cannot be captured. Everything else still works.</summary>
 /// <remarks>
-/// <para>
-/// This is what a Wayland-only session, a headless machine or an unsupported OS gets, and it is
-/// what makes "screenshots are unavailable but the editor is fine" true rather than aspirational.
-/// The Screenshot and Record commands are disabled with <see cref="UnsupportedReason"/> as their
-/// tooltip; Import and Paste stay enabled; nothing anywhere else changes.
-/// </para>
-/// <para>
-/// <see cref="Capture"/> throws rather than returning a black frame, because a black recording
-/// that silently succeeded would be discovered by the user only after they had finished
-/// recording the bug they were trying to report.
-/// </para>
+/// Screenshot and Record are disabled with <see cref="UnsupportedReason"/> as the tooltip; everything else
+/// works. <see cref="Capture"/> throws rather than returning a black frame, which would only be noticed after
+/// the recording.
 /// </remarks>
 internal sealed class UnsupportedScreenCapture(string reason) : IScreenCapture
 {

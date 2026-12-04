@@ -6,22 +6,12 @@ namespace NotPad.Core.Capture;
 /// <summary>One captured BGRA32 top-down frame, on a buffer rented from the shared array pool.</summary>
 /// <remarks>
 /// <para>
-/// <b>Pooling is not an optimisation here, it is the difference between working and not.</b> A
-/// 1920x1080 frame is 8 MB and the recorder produces one every 125 ms. Allocating those would
-/// push 64 MB a second straight into the large object heap, and the resulting gen-2 collections
-/// would stall the capture thread badly enough to drop frames — during a recording, which is
-/// the one time the app must not stutter.
+/// Pooled because an 8 MB frame every 125 ms would push 64 MB a second onto the large object heap and the
+/// gen-2 pauses would drop frames. So whoever holds a frame disposes it on every path, including the
+/// recorder's drop path; a forgotten buffer is never returned to the pool.
 /// </para>
 /// <para>
-/// The consequence is an ownership rule that every code path must honour: <b>whoever holds a
-/// frame disposes it, on every path including exceptions.</b> The recorder's drop path is the
-/// one most easily got wrong — when the encoder channel is full the capture thread must dispose
-/// the frame it just took rather than letting it fall out of scope, because the pool never
-/// notices a buffer that was simply forgotten. It just hands out a new 8 MB one next time.
-/// </para>
-/// <para>
-/// <see cref="Dispose"/> is idempotent and safe to call from a <c>finally</c> that may run after
-/// an earlier explicit dispose.
+/// <see cref="Dispose"/> is idempotent.
 /// </para>
 /// </remarks>
 internal sealed class CapturedFrame : IDisposable

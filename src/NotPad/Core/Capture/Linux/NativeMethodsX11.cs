@@ -8,13 +8,8 @@ namespace NotPad.Core.Capture.Linux;
 /// <see cref="destroy_image"/> is ever called.
 /// </summary>
 /// <remarks>
-/// <para>
-/// This is here because <c>XDestroyImage</c> is a C macro, not an exported symbol: it expands to
-/// <c>(*((ximage)-&gt;f.destroy_image))(ximage)</c>. Declaring a P/Invoke for it compiles fine
-/// and then fails with an <c>EntryPointNotFoundException</c> the first time a recording is
-/// stopped on Linux. Reading the pointer out of the struct and calling it is what the macro
-/// does, so it is what this does.
-/// </para>
+/// <c>XDestroyImage</c> is a C macro, not an exported symbol, so a P/Invoke for it fails with
+/// <c>EntryPointNotFoundException</c>; this calls the struct's <c>destroy_image</c> pointer as the macro does.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 internal struct XImageFuncs
@@ -32,14 +27,8 @@ internal struct XImageFuncs
 /// <c>Xlib.h</c> exactly; changing either silently shifts every offset.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <see cref="red_mask"/>, <see cref="green_mask"/>, <see cref="blue_mask"/> and
-/// <see cref="bits_per_pixel"/> are read on every capture rather than assumed. An
-/// <c>XImage</c> is not always BGRA: 24-bit visuals, big-endian servers and remote X sessions
-/// all produce different channel orders, and assuming one of them yields a screenshot with the
-/// red and blue channels swapped — which looks like a rendering bug in the app being
-/// photographed rather than in the photographer.
-/// </para>
+/// The channel masks and <see cref="bits_per_pixel"/> are read on every capture: 24-bit visuals, big-endian
+/// servers and remote sessions use different channel orders, and assuming BGRA swaps red and blue.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 internal struct XImage
@@ -76,11 +65,8 @@ internal struct XineramaScreenInfo
 
 /// <summary>Source-generated P/Invoke for X11 screen capture and Xinerama enumeration.</summary>
 /// <remarks>
-/// <para>
-/// Xinerama is loaded opportunistically. Its absence is not an error and not a dependency: a
-/// machine without it still captures the whole virtual screen, it just cannot offer a per-monitor
-/// choice. That is why the <c>.deb</c> deliberately does not list <c>libXinerama</c>.
-/// </para>
+/// Loaded opportunistically: without Xinerama the whole virtual screen still captures, just with no
+/// per-monitor choice, so the <c>.deb</c> does not depend on <c>libXinerama</c>.
 /// </remarks>
 [SupportedOSPlatform("linux")]
 internal static partial class NativeMethodsX11

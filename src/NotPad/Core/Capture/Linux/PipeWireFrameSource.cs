@@ -11,37 +11,15 @@ namespace NotPad.Core.Capture.Linux;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a GStreamer child process rather than binding libpipewire directly.</b> Consuming a
-/// PipeWire stream in process means <c>pw_stream</c>, a thread loop, and — the hard part —
-/// building and parsing SPA "POD" objects by hand to negotiate a pixel format, because the
-/// negotiation API is a set of C macros with no stable exported equivalent. That is roughly forty
-/// struct layouts spread across libpipewire and libspa, and one wrong field offset is a
-/// segmentation fault, in a process holding the user's unsaved notes. GStreamer's
-/// <c>pipewiresrc</c> already does all of it, is the most heavily exercised PipeWire consumer in
-/// existence, and hands back frames in whatever format the caps string asks for. The cost is a
-/// package dependency and a pipe; the benefit is that format negotiation, stride handling and the
-/// DMA-BUF-versus-memfd decision are somebody else's tested code rather than this application's
-/// untested code.
+/// A GStreamer child process rather than binding libpipewire: in-process consumption means hand-built SPA
+/// POD format negotiation over C macros, where one wrong offset is a segfault in a process holding unsaved
+/// notes. <c>pipewiresrc</c> already handles negotiation, stride and DMA-BUF vs memfd.
 /// </para>
 /// <para>
-/// <b>The caps string fixes the frame size, which is what makes the recording readable.</b> The
-/// <c>.nxrec</c> header declares one width and height before the first frame exists, so a stream
-/// that changed size mid-recording — a monitor mode change, a compositor that renegotiates —
-/// would produce frames the player cannot lay out. Putting the size in the caps makes
-/// <c>videoscale</c> letterbox rather than renegotiate, so every frame is the declared size for
-/// the whole recording.
-/// </para>
-/// <para>
-/// <b>The queue leaks downstream on purpose.</b> Without it a slow reader back-pressures the
-/// compositor's own capture path, which stutters the thing being recorded. Dropping the oldest
-/// queued frame is the correct trade for a screen recorder: the newest frame is the one worth
-/// having.
-/// </para>
-/// <para>
-/// <b>The last frame is held and served repeatedly.</b> A compositor sends nothing while the
-/// screen is static, and the recorder asks for a frame on a fixed tick regardless. Returning the
-/// most recent one is correct, and costs nothing downstream because the recorder's checksum
-/// elision drops the duplicates before they are encoded.
+/// The caps string fixes the frame size, because the <c>.nxrec</c> header declares one size up front;
+/// <c>videoscale</c> letterboxes instead of renegotiating. The queue leaks downstream so a slow reader never
+/// back-pressures the compositor. The last frame is served repeatedly while the screen is static; the
+/// recorder's checksum elision drops the duplicates.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("linux")]

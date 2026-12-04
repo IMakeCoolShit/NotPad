@@ -2,17 +2,9 @@ namespace NotPad.Core.Capture.Linux;
 
 /// <summary>What a Wayland session can capture, and how a screen rectangle maps onto a screenshot.</summary>
 /// <remarks>
-/// <para>
-/// Pure functions over plain values, so the two decisions that produce user-visible behaviour —
-/// the sentence shown when capture is unavailable, and which pixels a per-monitor screenshot
-/// keeps — are testable without a compositor, a portal or a D-Bus session. The backend reads the
-/// real environment and passes the results in; nothing here touches it.
-/// </para>
-/// <para>
-/// <b>No platform attribute, for the same reason as <see cref="Hotkeys.Linux.LinuxHotkeySupport"/>.</b>
-/// It calls nothing, and annotating it would make <c>CA1416</c> — a build error here — fire on
-/// every test that exercises it on the Windows build machine.
-/// </para>
+/// Pure functions over plain values, so the unavailable-capture message and the per-monitor crop are
+/// testable without a compositor. No platform attribute: it calls nothing, and <c>CA1416</c> would fire on
+/// its tests on the Windows build.
 /// </remarks>
 internal static class WaylandCaptureSupport
 {
@@ -26,13 +18,8 @@ internal static class WaylandCaptureSupport
     /// <param name="intent">What the backend is about to be used for.</param>
     /// <param name="fallbackToolName">A command-line screenshot tool on the path, or null.</param>
     /// <remarks>
-    /// <para>
-    /// <b>Recording and screenshots have different answers, which is the whole reason this is a
-    /// function rather than a flag.</b> A session with no portal but with <c>grim</c> installed
-    /// can take screenshots perfectly well and cannot record at all, because no command-line tool
-    /// produces a live stream. Reporting "capture is unavailable" for both would disable a feature
-    /// that works.
-    /// </para>
+    /// Recording and screenshots differ: with no portal but <c>grim</c> installed, screenshots work and
+    /// recording does not, so one "unavailable" flag would disable a working feature.
     /// </remarks>
     internal static string? DescribeUnsupported(
         bool hasPortal, string? portalReason, CaptureIntent intent, string? fallbackToolName)
@@ -59,19 +46,9 @@ internal static class WaylandCaptureSupport
     /// the same units as the monitor layout.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The scale factor is the point.</b> XWayland reports the monitor layout in logical
-    /// pixels, and a portal screenshot on a display with fractional or integer scaling comes back
-    /// in device pixels — a 200% 2560x1440 monitor is 1280x720 of layout and 2560x1440 of image.
-    /// Cropping the layout rectangle out of the image without scaling would return the top-left
-    /// quarter of the wrong monitor.
-    /// </para>
-    /// <para>
-    /// A rectangle that lands outside the image after scaling produces
-    /// <see cref="CaptureRegion.Empty"/>, which the caller reads as "use the whole image". That is
-    /// the right answer for a monitor the portal did not include, and a great deal better than a
-    /// zero-pixel screenshot.
-    /// </para>
+    /// XWayland reports layout in logical pixels while a portal screenshot is in device pixels, so the
+    /// rectangle must be scaled before cropping. A rectangle outside the image yields
+    /// <see cref="CaptureRegion.Empty"/>, which the caller treats as "use the whole image".
     /// </remarks>
     internal static CaptureRegion ScaleRegionToImage(
         CaptureRegion region, CaptureRegion virtualBounds, int imageWidth, int imageHeight)

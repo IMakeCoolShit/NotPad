@@ -4,20 +4,9 @@ namespace NotPad.Core.Capture.Linux;
 
 /// <summary>Reads the loosely typed values a portal puts in its <c>a{sv}</c> results.</summary>
 /// <remarks>
-/// <para>
-/// <b>Every one of these returns null instead of throwing on a shape it did not expect.</b> The
-/// portal results dictionary is a contract between this application and whatever backend the
-/// user's desktop happens to ship, and backends genuinely differ: <c>restore_token</c> is absent
-/// on backends without persistence, and <c>size</c> is absent from a stream on at least one. A
-/// missing or oddly typed value must therefore produce a decision — fall back, ask again, use the
-/// whole screen — and not an exception with a D-Bus type name in it.
-/// </para>
-/// <para>
-/// <b><see cref="Unwrap"/> exists because a variant can nest.</b> A value read out of an
-/// <c>a{sv}</c> is sometimes handed back still wrapped in its variant, and sometimes wrapped
-/// twice by a backend that boxed it again. Peeling until the value is not a variant is the only
-/// reading that works against every backend.
-/// </para>
+/// Every method returns null on an unexpected shape instead of throwing, because portal backends differ
+/// (<c>restore_token</c> and <c>size</c> may be absent) and a missing value must lead to a fallback.
+/// <see cref="Unwrap"/> peels variants because some backends wrap a value more than once.
 /// </remarks>
 internal static class PortalValues
 {

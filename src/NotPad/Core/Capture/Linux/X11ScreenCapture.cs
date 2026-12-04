@@ -8,22 +8,13 @@ namespace NotPad.Core.Capture.Linux;
 /// <summary>X11 screen capture through <c>XGetImage</c> on the root window.</summary>
 /// <remarks>
 /// <para>
-/// <b>The pixel format is read from the image, never assumed.</b> <c>XImage</c> reports
-/// <c>bits_per_pixel</c> and the three channel masks, and they genuinely vary: 24-bit visuals
-/// are still common, a remote X session can be big-endian, and some drivers report RGB where
-/// others report BGR. Assuming BGRA and being wrong produces a screenshot with red and blue
-/// swapped, which reads as a bug in whatever was being photographed.
+/// The pixel format is read from the image, never assumed: depth, endianness and channel order vary, and a
+/// wrong guess swaps red and blue.
 /// </para>
 /// <para>
-/// <b>Wayland.</b> If <c>XOpenDisplay</c> fails while <c>WAYLAND_DISPLAY</c> is set, the reason
-/// says so explicitly, because "cannot open display" is otherwise a mystifying message on a
-/// machine with an obviously working screen. If it succeeds while <c>WAYLAND_DISPLAY</c> is also
-/// set, this is XWayland: capture works for X11 clients and native Wayland windows may come out
-/// black, which <see cref="IsLikelyXWayland"/> lets the UI warn about once.
-/// </para>
-/// <para>
-/// Thread-affine, like every <see cref="IScreenCapture"/>: an Xlib <c>Display*</c> is not thread
-/// safe and this class does not make it so.
+/// If <c>XOpenDisplay</c> fails while <c>WAYLAND_DISPLAY</c> is set, the reason says so; if it succeeds, this
+/// is XWayland and native Wayland windows may be black, which <see cref="IsLikelyXWayland"/> lets the UI warn
+/// about. Thread-affine: an Xlib <c>Display*</c> is not thread safe.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("linux")]

@@ -5,24 +5,10 @@ namespace NotPad.Core.Capture.Linux;
 
 /// <summary>Monitor layout as an open X11 connection reports it.</summary>
 /// <remarks>
-/// <para>
-/// <b>Two backends need this and only one of them captures through X11.</b> The X11 backend uses
-/// it for the obvious reason. The Wayland portal backend uses it because a Wayland session with
-/// XWayland running — which is every GNOME, KDE, Sway and Hyprland session as shipped — exposes
-/// the compositor's real monitor layout through XWayland's Xinerama, and the portal offers no
-/// equivalent without first opening a screen cast and asking the user for permission. Reading the
-/// geometry from XWayland and the pixels from the portal is what lets the Capture menu offer a
-/// per-monitor choice on Wayland at all.
-/// </para>
-/// <para>
-/// <b>Geometry is not pixels.</b> Nothing here reads image data, so the fact that XWayland cannot
-/// see native Wayland windows — the whole reason the portal backend exists — does not apply: the
-/// monitor rectangles it reports are the compositor's own.
-/// </para>
-/// <para>
-/// Xinerama is loaded opportunistically and is deliberately not a package dependency. Without it
-/// there is one screen covering the whole desktop, which is what X really presents without it.
-/// </para>
+/// Also used by the Wayland portal backend: XWayland's Xinerama exposes the compositor's real monitor
+/// layout, and the portal offers none without opening a screen cast. Rectangles are not pixels, so
+/// XWayland's blindness to Wayland windows does not matter here. Xinerama is optional; without it there is
+/// one screen covering the desktop.
 /// </remarks>
 [SupportedOSPlatform("linux")]
 internal static class X11DisplayGeometry

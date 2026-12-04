@@ -2,17 +2,9 @@ namespace NotPad.Core.Capture;
 
 /// <summary>A live connection to the platform's screen-grabbing API.</summary>
 /// <remarks>
-/// <para>
-/// <b>Thread-affine: create it, use it and dispose it on one thread.</b> An X11 <c>Display*</c>
-/// is not thread safe and a GDI device context belongs to the thread that created it. Rather
-/// than bolt a lock onto that and hope, instances are short-lived and per-operation: a
-/// screenshot creates one on a worker task, takes a frame and disposes it; a recording creates
-/// one on its own capture thread and disposes it there.
-/// </para>
-/// <para>
-/// Native handles are opened lazily on first use, so the very first property read is what
-/// establishes the connection — and therefore what determines <see cref="IsSupported"/>.
-/// </para>
+/// Thread-affine: create, use and dispose on one thread, because an X11 <c>Display*</c> and a GDI device
+/// context are not thread safe. Instances are per-operation. Native handles open lazily, so the first property
+/// read decides <see cref="IsSupported"/>.
 /// </remarks>
 internal interface IScreenCapture : IDisposable
 {

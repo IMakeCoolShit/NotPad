@@ -8,27 +8,14 @@ namespace NotPad.Core.Capture;
 /// <summary>Picks the capture backend for the running platform and session. Never throws.</summary>
 /// <remarks>
 /// <para>
-/// The connection is probed here, inside <see cref="Create"/>, rather than left until first use.
-/// That means the caller learns immediately whether capture is possible and gets a sentence
-/// explaining why not, which is what the Capture menu needs in order to disable itself with a
-/// useful tooltip. Because every caller creates the backend on the thread that will use it
-/// (capture objects are thread-affine), probing here still happens on the right thread.
+/// The connection is probed in <see cref="Create"/>, on the caller's (owning) thread, so the Capture menu
+/// can disable itself with a reason up front. On Linux the Wayland portal backend is preferred whenever
+/// <c>$WAYLAND_DISPLAY</c> is set, because X11 capture shows native Wayland windows as black; X11 is the
+/// fallback for pure X11 sessions and portal-less Wayland ones.
 /// </para>
 /// <para>
-/// <b>On Linux the Wayland portal backend is preferred whenever <c>$WAYLAND_DISPLAY</c> is
-/// set.</b> That is the fix for black screenshots: under XWayland the X11 backend can only see X11
-/// clients, so a native Wayland window — which today is most of them — captures as black. The X11
-/// backend stays as the fallback for a pure X11 session, and for a Wayland session where the
-/// portal is missing; in that second case it still reports
-/// <c>IsLikelyXWayland</c>, and the one-time banner about black windows is once again true and
-/// worth showing.
-/// </para>
-/// <para>
-/// <b>Every failure becomes a value.</b> A missing <c>libX11</c>, a Wayland session with no portal
-/// and no XWayland, and an unsupported operating system all produce an
-/// <see cref="UnsupportedScreenCapture"/> carrying a reason. Nothing that happens in here reaches
-/// the caller as an exception, because a factory that can throw forces a try/catch around every
-/// menu build.
+/// Every failure becomes an <see cref="UnsupportedScreenCapture"/> carrying a reason, never an exception,
+/// so menu builds need no try/catch.
 /// </para>
 /// </remarks>
 internal sealed class ScreenCaptureFactory(IImageCodec codec, IScreenCastTokenStore tokens, ILogSink log)

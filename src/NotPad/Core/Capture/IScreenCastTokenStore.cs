@@ -4,23 +4,10 @@ namespace NotPad.Core.Capture;
 /// Remembers the XDG ScreenCast portal's <c>restore_token</c> between recordings and between runs.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Without this, Wayland users approve a screen-share dialog before every single recording.</b>
-/// The portal issues a token when a session is started with <c>persist_mode</c>, and handing the
-/// same token back means the next <c>SelectSources</c> reuses the earlier permission and the same
-/// monitor, with no dialog at all. That is the difference between a recording shortcut that works
-/// and one that costs two clicks every time.
-/// </para>
-/// <para>
-/// <b>Synchronous on purpose.</b> The only caller is a capture backend on a thread-affine capture
-/// thread, in the middle of a sequence of blocking D-Bus calls. An async pair here would be
-/// awaited synchronously at the one call site, which is the same blocking with more ceremony.
-/// </para>
-/// <para>
-/// The token is a portal handle, not a credential: it identifies a permission grant to the user's
-/// own portal and is useless to anything else. It is nonetheless stored with the rest of the app's
-/// state rather than in a file of its own, so that deleting the data folder forgets it.
-/// </para>
+/// The portal's <c>persist_mode</c> token lets the next recording reuse the earlier permission and monitor
+/// with no dialog. Synchronous because the only caller is a thread-affine capture thread in the middle of
+/// blocking D-Bus calls. The token is not a credential; it lives with the app's state so deleting the data
+/// folder forgets it.
 /// </remarks>
 internal interface IScreenCastTokenStore
 {

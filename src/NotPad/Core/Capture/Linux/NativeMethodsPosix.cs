@@ -7,20 +7,9 @@ namespace NotPad.Core.Capture.Linux;
 /// The two file-descriptor calls the PipeWire path needs, which .NET does not expose.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Why <c>dup</c> at all.</b> The XDG ScreenCast portal hands back the PipeWire connection as a
-/// unix file descriptor attached to the D-Bus reply. The D-Bus library owns that descriptor and
-/// closes it when the reply message is disposed, which happens as soon as the reply has been
-/// read. Duplicating it inside the reader is what turns a borrowed descriptor into one this
-/// application owns for the length of the recording.
-/// </para>
-/// <para>
-/// <b>The duplicate is deliberately inheritable.</b> <c>dup</c> never copies the close-on-exec
-/// flag, so the new descriptor survives into a child process — which is exactly what is needed,
-/// because the GStreamer pipeline that reads the stream is a child process and is told the
-/// descriptor number on its command line. A descriptor with close-on-exec set would be closed by
-/// <c>exec</c> and the child would fail with "invalid fd" instead of recording.
-/// </para>
+/// The ScreenCast portal's PipeWire descriptor is owned by the D-Bus reply and closed with it, so it is
+/// duplicated to keep it for the recording. <c>dup</c> does not copy close-on-exec, which is required: the
+/// GStreamer child receives the descriptor number on its command line.
 /// </remarks>
 [SupportedOSPlatform("linux")]
 internal static partial class NativeMethodsPosix

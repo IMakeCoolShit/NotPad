@@ -5,18 +5,10 @@ namespace NotPad.Core.Capture.Linux;
 
 /// <summary>Opens a file in the user's default application through the desktop portal's <c>OpenURI.OpenFile</c>.</summary>
 /// <remarks>
-/// <para>
-/// <b>Why not <c>xdg-open</c>.</b> Attachments live under <c>~/.local/share/notpad</c>, and a sandboxed default
-/// application (Ubuntu's snap VLC, any flatpak) may not read hidden folders in the home directory: it got the path
-/// and answered "Permission denied". <c>OpenFile</c> passes an open file descriptor instead, and the portal gives
-/// the sandboxed application its own way in through the document portal, so the file opens wherever it lives.
-/// </para>
-/// <para>
-/// <b>The fallback is <c>xdg-open</c>, taken only when the portal cannot do it:</b> no portal on the bus, a portal
-/// without <c>OpenURI</c>, or a portal that reports it could not launch anything. A portal that is slow to answer
-/// is not a failure. It may be showing the user an application chooser, and opening the file a second time behind
-/// that chooser would be worse than waiting.
-/// </para>
+/// Not <c>xdg-open</c> first: attachments live in a hidden home folder that sandboxed apps (snap, flatpak)
+/// cannot read, while <c>OpenFile</c> passes a descriptor through the document portal. <c>xdg-open</c> is the
+/// fallback only when the portal is missing or cannot launch anything; a slow answer is not a failure, as the
+/// portal may be showing an application chooser.
 /// </remarks>
 internal static class PortalFileOpener
 {

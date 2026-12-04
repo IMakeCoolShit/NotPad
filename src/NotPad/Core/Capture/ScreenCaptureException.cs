@@ -12,13 +12,8 @@ internal class ScreenCaptureException(string message, Exception? innerException 
 
 /// <summary>The user declined the capture at the desktop's own permission dialog.</summary>
 /// <remarks>
-/// <para>
-/// Distinct from <see cref="ScreenCaptureException"/> because nothing went wrong: on Wayland the
-/// XDG portal asks the user which monitor to share, and pressing Cancel is a decision, not a
-/// fault. It matters at two points. The retry logic must not put the same dialog back in front of
-/// someone who has just dismissed it, and the message the user sees should say what they did
-/// rather than implying the application is broken.
-/// </para>
+/// Separate from <see cref="ScreenCaptureException"/> because cancelling the portal's picker is a decision:
+/// the retry logic must not show the dialog again, and the message should say what the user did.
 /// </remarks>
 internal sealed class ScreenCaptureCancelledException(string message)
     : ScreenCaptureException(message);

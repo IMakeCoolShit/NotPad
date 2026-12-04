@@ -6,17 +6,13 @@ namespace NotPad.Core.Capture.Windows;
 /// <summary>Finds which DXGI adapter and output show a region, for ffmpeg's Desktop Duplication grabber.</summary>
 /// <remarks>
 /// <para>
-/// <c>ddagrab</c> takes an output index <i>on one adapter</i>, and ffmpeg's D3D11 device defaults
-/// to adapter 0. The GDI monitor index matches that only on a single-GPU machine: on a laptop whose
-/// panel hangs off the iGPU while NVENC sits on the dGPU, it picks the wrong screen or fails to
-/// open. Enumerating DXGI directly gives the
-/// adapter index for <c>-init_hw_device d3d11va=dda:N</c>, the output index on it, and the
-/// adapter's vendor, which decides whether the encoder can take the GPU frames as they are.
+/// <c>ddagrab</c> takes an output index on one adapter, and ffmpeg defaults to adapter 0; the GDI monitor
+/// index matches only on single-GPU machines. DXGI gives the adapter index, the output index and the vendor,
+/// which decides whether the encoder can take GPU frames directly.
 /// </para>
 /// <para>
-/// Called through raw vtable slots rather than a COM interop package: five calls do not justify
-/// a dependency, and <c>LibraryImport</c> plus function pointers keep it trimming- and AOT-safe.
-/// Any failure yields an empty list, and the caller falls back to the CPU grabber.
+/// Raw vtable calls rather than a COM interop package keep it dependency-free and AOT-safe. Any failure
+/// yields an empty list and the caller falls back to the CPU grabber.
 /// </para>
 /// </remarks>
 internal static unsafe partial class DxgiOutputLocator

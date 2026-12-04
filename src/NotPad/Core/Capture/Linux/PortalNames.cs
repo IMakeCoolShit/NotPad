@@ -5,19 +5,9 @@ namespace NotPad.Core.Capture.Linux;
 /// addressed by. Nothing else in the application spells one of these out.
 /// </summary>
 /// <remarks>
-/// <para>
-/// D-Bus has no compiler. A misspelled member name is not a build error, it is a
-/// <c>org.freedesktop.DBus.Error.UnknownMethod</c> at the moment the user presses the screenshot
-/// key, on a desktop the developer does not have. Collecting the strings here means each one is
-/// written exactly once and can be checked against the portal specification in one place.
-/// </para>
-/// <para>
-/// The names follow the specification at
-/// <c>https://flatpak.github.io/xdg-desktop-portal/docs/</c>. Where a value is an enumeration in
-/// the specification it is a named constant here rather than a bare number, because
-/// <c>cursor_mode = 2</c> tells a reader nothing and
-/// <see cref="CURSOR_MODE_EMBEDDED"/> tells them everything.
-/// </para>
+/// A misspelled D-Bus name fails only at run time on someone else's desktop, so every string is written
+/// once here and checked against <c>https://flatpak.github.io/xdg-desktop-portal/docs/</c>. Enumerations are
+/// named constants (<see cref="CURSOR_MODE_EMBEDDED"/>, not <c>2</c>).
 /// </remarks>
 internal static class PortalNames
 {

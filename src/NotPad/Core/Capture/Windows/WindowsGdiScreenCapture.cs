@@ -10,25 +10,12 @@ namespace NotPad.Core.Capture.Windows;
 /// <summary>GDI screen capture: <c>BitBlt</c> from the screen DC into a cached DIB section.</summary>
 /// <remarks>
 /// <para>
-/// <b>The DIB is cached across frames and that is the single biggest win in the recording
-/// loop.</b> <c>CreateDIBSection</c> allocates and maps an 8 MB surface; doing that eight times
-/// a second would cost more than the capture itself. The surface is rebuilt only when the
-/// requested region changes size, which during a recording is never.
+/// The DIB is cached across frames and rebuilt only when the region changes size, because allocating an
+/// 8 MB surface per frame costs more than the capture. It is top-down (negative <c>biHeight</c>) so rows
+/// need no flip, and alpha is forced to 0xFF because GDI leaves that byte undefined.
 /// </para>
 /// <para>
-/// <b>The DIB is created top-down</b> (a negative <c>biHeight</c>) so the rows arrive in the
-/// order everything downstream expects. A bottom-up DIB — the Windows default — would need the
-/// whole 8 MB flipped row by row on every single frame, purely to undo a convention.
-/// </para>
-/// <para>
-/// <b>Alpha is forced to 0xFF during the copy.</b> GDI does not maintain the alpha channel, so
-/// what comes back is whatever was in that byte; leaving it alone produces a screenshot that
-/// looks correct in one viewer and fully transparent in another.
-/// </para>
-/// <para>
-/// Every handle here belongs to the thread that created it, so this class must be created, used
-/// and disposed on one thread. Instances are per-operation, which is what makes that easy to
-/// honour rather than merely documented.
+/// Every handle belongs to the creating thread, so an instance is created, used and disposed on one thread.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
@@ -166,20 +153,9 @@ internal sealed class WindowsGdiScreenCapture : IScreenCapture
 
     /// <summary>Copies the DIB into the pooled frame, forcing every alpha byte to opaque.</summary>
     /// <remarks>
-    /// <para>
-    /// Both surfaces are tightly packed 32bpp of the same width, so the whole picture is one
-    /// contiguous run of pixels rather than a series of rows — which is what lets the OR run a
-    /// vector at a time. The scalar loop it replaced was 2,073,600 iterations per 1080p frame and
-    /// measured 0.473 ms against 0.119 ms vectorised. On its own that is small; it is on the
-    /// capture thread, which is the one thread in the application whose entire job is not to be
-    /// late, and after the CRC was moved to the vectorised implementation this became the largest
-    /// remaining item in the per-tick budget.
-    /// </para>
-    /// <para>
-    /// <see cref="Vector{T}"/> picks the widest register the machine actually has at run time, so
-    /// there is no intrinsic to guard and no second code path to test. The scalar tail handles the
-    /// pixels that do not fill a final vector and keeps it correct on any width.
-    /// </para>
+    /// Both surfaces are tightly packed 32bpp of the same width, so the picture is one contiguous run and the
+    /// OR can go a vector at a time (about 4x faster than scalar on the capture thread). <see cref="Vector{T}"/>
+    /// picks the register width at run time; the scalar tail covers the remainder.
     /// </remarks>
     private static unsafe void CopyOpaque(nint source, CapturedFrame frame)
     {

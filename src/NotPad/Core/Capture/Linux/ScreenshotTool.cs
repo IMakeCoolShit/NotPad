@@ -18,24 +18,9 @@ internal sealed record ScreenshotTool(string FileName, string PackageName, IRead
 /// <c>PATH</c> search that decides which of them exists.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>This is the path for a session with a compositor but no portal</b> — a bare <c>sway</c> or
-/// <c>river</c> with nothing else installed, or a portal package that is present but whose backend
-/// is not. Those sessions have working screenshot tools, and refusing to capture on them because a
-/// D-Bus service is absent would be a shame rather than a limitation.
-/// </para>
-/// <para>
-/// <b>The order is deliberate.</b> <c>grim</c> first because it is the wlroots-native tool, needs
-/// no desktop environment behind it and never shows a dialog. <c>spectacle</c> and
-/// <c>gnome-screenshot</c> after it, because on the desktops that ship those the portal is
-/// normally present and this list is not reached at all.
-/// </para>
-/// <para>
-/// <b>The <c>PATH</c> search is a parameterised function rather than a call to a shell.</b>
-/// Shelling out to <c>which</c> would add a process launch, depend on a program that is itself
-/// optional, and be untestable on the machine this is written on. Taking the <c>PATH</c> string
-/// and an "is this executable" predicate makes the whole selection testable anywhere.
-/// </para>
+/// For a compositor with no working portal (a bare <c>sway</c> or <c>river</c>). <c>grim</c> comes first
+/// because it is wlroots-native and never shows a dialog; desktops that ship the others normally have a
+/// portal. The <c>PATH</c> search takes the string and an executable predicate so it is testable anywhere.
 /// </remarks>
 internal static class ScreenshotTools
 {
