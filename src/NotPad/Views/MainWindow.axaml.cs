@@ -481,7 +481,7 @@ public partial class MainWindow : Window, IMainWindowView
         {
             // Captured before the reference is dropped, so the placement survives into the layout
             // write at shutdown even though the window itself is gone by then.
-            _viewerBounds = ReadBoundsOf(_viewerWindow);
+            _viewerBounds = ReadBoundsOf(_viewerWindow) ?? _viewerBounds;
             _viewerWindow.Closed -= OnViewerClosed;
             _viewerWindow = null;
         }
