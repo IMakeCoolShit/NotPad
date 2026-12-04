@@ -83,6 +83,16 @@ public sealed class FileNameSanitizerTests
         Assert.Equal(expected, FileNameSanitizer.ToSafeFileName(displayName, ".txt"));
     }
 
+    [Theory]
+    [InlineData("clip.mp4", ".mp4", "clip.mp4")]
+    [InlineData("Clip.MP4", ".mp4", "Clip.mp4")]
+    [InlineData("Recording 1", ".mp4", "Recording 1.mp4")]
+    [InlineData("notes.txt", ".png", "notes.txt.png")]
+    public void ToSafeAttachmentFileName_DoesNotRepeatTheExtension(string displayName, string extension, string expected)
+    {
+        Assert.Equal(expected, FileNameSanitizer.ToSafeAttachmentFileName(displayName, extension));
+    }
+
     [Fact]
     public void ToSafeFileName_ControlCharacters_AreDropped()
     {

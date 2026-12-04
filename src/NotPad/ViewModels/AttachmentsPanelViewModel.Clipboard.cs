@@ -96,7 +96,7 @@ internal sealed partial class AttachmentsPanelViewModel
             }
 
             var extension = Path.GetExtension(model.FileName);
-            var safeName = FileNameSanitizer.ToSafeFileName(model.DisplayName, extension);
+            var safeName = FileNameSanitizer.ToSafeAttachmentFileName(model.DisplayName, extension);
             var candidate = safeName;
             var suffix = 1;
             while (!taken.Add(candidate))

@@ -39,6 +39,20 @@ internal static class FileNameSanitizer
         StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// As <see cref="ToSafeFileName"/>, for an attachment's display name, which may already end with the extension
+    /// (an imported <c>clip.mp4</c>): that ending is not repeated.
+    /// </summary>
+    internal static string ToSafeAttachmentFileName(string displayName, string extension)
+    {
+        var ending = NormaliseExtension(extension);
+        var withoutExtension = displayName.EndsWith(ending, StringComparison.OrdinalIgnoreCase)
+            ? displayName[..^ending.Length]
+            : displayName;
+
+        return ToSafeFileName(withoutExtension, extension);
+    }
+
+    /// <summary>
     /// Builds a display-friendly file name that is legal on Windows and Linux alike. Never
     /// returns an empty string, a relative-path segment, or a reserved device name.
     /// </summary>

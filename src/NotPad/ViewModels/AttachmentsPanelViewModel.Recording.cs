@@ -366,7 +366,7 @@ internal sealed partial class AttachmentsPanelViewModel
             return;
         }
 
-        var mp4Name = FileNameSanitizer.ToSafeFileName(recording.DisplayName, Mp4Exporter.MP4_EXTENSION);
+        var mp4Name = FileNameSanitizer.ToSafeAttachmentFileName(recording.DisplayName, Mp4Exporter.MP4_EXTENSION);
         var mp4Path = Path.Combine(_paths.TempDirectory, mp4Name);
 
         try
