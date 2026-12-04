@@ -1,0 +1,144 @@
+using Avalonia.Controls;
+using NotPad.Core.Capture.Windows;
+using NotPad.Models;
+using NotPad.ViewModels;
+
+namespace NotPad.Views;
+
+public partial class MainWindow
+{
+    private WindowState _stateBeforeCapture = WindowState.Normal;
+    private bool _captureMinimisedWindow;
+    private bool _captureTookFocus;
+
+    /// <summary>Gets the shell out of the shot, remembering exactly what it changed.</summary>
+    /// <remarks>
+    /// A global hotkey can fire with the window minimised, behind others or unfocused. Only a window in the way is
+    /// minimised, and only what was changed is restored, so a background capture never pops the app open.
+    /// </remarks>
+    void IMainWindowView.MinimiseForCapture()
+    {
+        // Only a window that is in front can be in the way of the shot. One that is behind other
+        // applications, maximised or not, is part of what is on screen and is left exactly as it
+        // is: a capture must not change the picture it is about to take.
+        // A topmost (Always on Top) window is in the shot even when another application has focus.
+        _captureTookFocus = IsActive;
+        _captureMinimisedWindow = (IsActive || Topmost) && WindowState != WindowState.Minimized;
+
+        if (!_captureMinimisedWindow)
+        {
+            return;
+        }
+
+        _stateBeforeCapture = WindowState;
+        WindowState = WindowState.Minimized;
+    }
+
+    /// <summary>Puts back only what this capture hid, and takes back focus only if it had it.</summary>
+    /// <remarks>
+    /// Called on every path, including after a failure, so the flags are cleared here: a capture that threw must not
+    /// leave the next one owning a restore it never performed.
+    /// </remarks>
+    void IMainWindowView.RestoreFromCapture()
+    {
+        if (!_captureMinimisedWindow)
+        {
+            return;
+        }
+
+        _captureMinimisedWindow = false;
+
+        if (_captureTookFocus)
+        {
+            WindowState = _stateBeforeCapture;
+            Activate();
+            _captureTookFocus = false;
+            return;
+        }
+
+        if (!TryRestoreWithoutTakingFocus())
+        {
+            WindowState = _stateBeforeCapture;
+        }
+    }
+
+    Task IMainWindowView.ShowViewerAsync(ViewerWindowViewModel viewer)
+    {
+        if (_viewerWindow == null)
+        {
+            _viewerWindow = new();
+            _viewerWindow.Closed += OnViewerClosed;
+            ApplyStoredViewerBounds(_viewerWindow);
+        }
+        else if (!ReferenceEquals(_viewerWindow.DataContext, viewer))
+        {
+            // The window's own Closed handler disposes whatever it is showing, but a swap while it
+            // stays open has to release the previous reader here or it leaks until the app exits.
+            (_viewerWindow.DataContext as ViewerWindowViewModel)?.Dispose();
+        }
+
+        _viewerWindow.DataContext = viewer;
+
+        // An unowned window cannot rise above a topmost shell, so it shares the shell's setting.
+        _viewerWindow.Topmost = Topmost;
+
+        if (_viewerWindow.IsVisible)
+        {
+            _viewerWindow.Activate();
+        }
+        else
+        {
+            // No owner: an owned window is always on top of the shell and cannot be parked on a
+            // second monitor, which is the entire reason the viewer is a separate window.
+            _viewerWindow.Show();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    Task IMainWindowView.NotifyViewerAttachmentRemovedAsync(Guid attachmentId) =>
+        _viewerWindow?.DataContext is ViewerWindowViewModel viewer
+            ? viewer.RemoveAttachmentAsync(attachmentId)
+            : Task.CompletedTask;
+
+    WindowBounds? IMainWindowView.ReadViewerBounds()
+    {
+        var window = _viewerWindow;
+        if (window == null)
+        {
+            // Never opened this session, so the bounds from the previous one are still the truth.
+            return _viewerBounds;
+        }
+
+        return ReadBoundsOf(window);
+    }
+
+    /// <summary>Puts the window back exactly as it was, without pulling it in front of the user.</summary>
+    /// <remarks>
+    /// <para>
+    /// Assigning <c>WindowState.Maximized</c> maps to <c>SW_MAXIMIZE</c>, which activates the window.
+    /// <c>SW_SHOWNOACTIVATE</c> restores the last placement (maximised or normal) without taking the foreground;
+    /// <c>SW_SHOWNA</c> leaves the window minimised and <c>SetWindowPlacement</c> activates.
+    /// </para>
+    /// <para>
+    /// False off Windows, where the caller assigns <c>WindowState</c>; on X11 the window manager decides focus.
+    /// </para>
+    /// </remarks>
+    private bool TryRestoreWithoutTakingFocus()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        if (TryGetPlatformHandle() is not { Handle: not 0 } handle)
+        {
+            return false;
+        }
+
+        // The result says whether the window was previously visible, which a minimised window is,
+        // so there is nothing here to test and nothing to fall back to.
+        _ = NativeMethodsWin32.ShowWindow(handle.Handle, NativeMethodsWin32.SW_SHOWNOACTIVATE);
+        return true;
+    }
+}
