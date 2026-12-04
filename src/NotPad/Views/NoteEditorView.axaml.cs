@@ -52,21 +52,10 @@ public partial class NoteEditorView : UserControl
     public static readonly StyledProperty<bool> UseMonospaceFontProperty =
         AvaloniaProperty.Register<NoteEditorView, bool>(nameof(UseMonospaceFont));
 
-    /// <summary>The in-process format an attachment tile drags as: its display name.</summary>
-    internal static readonly DataFormat<string> AttachmentNameFormat =
-        DataFormat.CreateStringApplicationFormat("NotPad.AttachmentName");
-
-    /// <summary>Between display names when several tiles are dragged at once.</summary>
-    internal const string DRAG_NAME_SEPARATOR = "\n";
-
-    private const string LINK_OPEN = "[";
-
     /// <summary>Said when quick notes cannot go into this tab, instead of the insert silently doing nothing.</summary>
     internal const string QUICK_NOTE_HUGE_FILE_MESSAGE = "Can't insert here: this tab is a large file opened read-only for edits.";
 
     internal const string QUICK_NOTE_NOT_READY_MESSAGE = "Can't insert here yet: the note is still loading.";
-    private const string LINK_CLOSE = "]";
-    private const string LINK_SEPARATOR = " ";
     private const string DEFAULT_COMMENT_PREFIX = "// ";
     internal const string COPY_WITH_FUNCTIONS_HEADER = "Copy with Functions";
     internal const string COLLAPSE_REGION_HEADER = "Collapse Region";
@@ -1450,11 +1439,6 @@ public partial class NoteEditorView : UserControl
     }
 
     /// <summary>
-    /// Turns a clipboard image or file into an attachment on this note and inserts <c>[name]</c> links at
-    /// the caret. Returns true when it handled the paste (so the editor skips its text paste), false to
-    /// fall back to text. Normal notes only — a huge file cannot carry attachments.
-    /// </summary>
-    /// <summary>
     /// Code pasted into an empty plain-text note switches the note to that language, so it gets its colours at once.
     /// A note that already has text keeps its language: a snippet inside prose must not recolour the prose.
     /// </summary>
@@ -1484,6 +1468,10 @@ public partial class NoteEditorView : UserControl
         }
     }
 
+    /// <summary>
+    /// Turns a clipboard image or file into an attachment on this note and inserts <c>[name]</c> links at the caret.
+    /// True when it handled the paste, so the editor skips its text paste. Normal notes only.
+    /// </summary>
     private async Task<bool> HandleEditorPasteAsync()
     {
         if (!CanEdit || _tab is not { IsHugeFile: false } || _attachments == null)
@@ -1497,7 +1485,7 @@ public partial class NoteEditorView : UserControl
             return false;   // nothing attachable on the clipboard; let the text paste run
         }
 
-        var text = string.Join(LINK_SEPARATOR, names.Select(name => LINK_OPEN + name + LINK_CLOSE));
+        var text = AttachmentLinkText.FormatLinks(names);
         Editor.Insert(text);
         return true;
     }
@@ -1627,7 +1615,7 @@ public partial class NoteEditorView : UserControl
             }
         }
 
-        var text = string.Join(LINK_SEPARATOR, names.Select(name => LINK_OPEN + name + LINK_CLOSE));
+        var text = AttachmentLinkText.FormatLinks(names);
         Editor.MoveCaretTo(line, column);
         Editor.Insert(text);
         FocusEditor();
@@ -1656,12 +1644,9 @@ public partial class NoteEditorView : UserControl
 
     private static List<string> GetDroppedImageNames(DragEventArgs e)
     {
-        var attachmentName = e.DataTransfer.TryGetValue(AttachmentNameFormat);
-        if (!string.IsNullOrEmpty(attachmentName))
+        if (!string.IsNullOrEmpty(e.DataTransfer.TryGetValue(AttachmentLinkText.DragFormat)))
         {
-            return attachmentName
-                .Split(DRAG_NAME_SEPARATOR, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
+            return AttachmentLinkText.ReadDraggedNames(e);
         }
 
         var files = e.DataTransfer.TryGetFiles();

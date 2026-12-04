@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,20 +9,12 @@ namespace NotPad.Views;
 
 /// <summary>The thumbnail grid, the capture buttons and the REC indicator.</summary>
 /// <remarks>
-/// <para>
-/// The code-behind exists only for the tile gestures. Double-click to open, Enter to open, F2 to
-/// rename and Delete to delete are all things a person tries without being told, and none of them
-/// can be expressed as a binding — a <c>Button</c> would fire on a single click and steal the
-/// context menu.
-/// </para>
+/// The code-behind is for the tile gestures (double-click, Enter, F2, Delete, drag), which a binding cannot
+/// express: a <c>Button</c> would fire on a single click and steal the context menu.
 /// </remarks>
 public partial class AttachmentsPanelView : UserControl
 {
-    /// <summary>How far the pointer travels with the button held before a press becomes a drag.</summary>
-    private const double DRAG_START_DISTANCE = 6;
-
-    private PointerPressedEventArgs? _pendingDrag;
-    private Point _pressPoint;
+    private readonly PendingDrag _tileDrag = new();
 
     public AttachmentsPanelView()
     {
@@ -130,10 +121,7 @@ public partial class AttachmentsPanelView : UserControl
                 panel.SelectOnly(item);
             }
 
-            // Remembered, not acted on: the drag only starts once the pointer has moved, so a
-            // click, a double-click and the context menu all keep working.
-            _pendingDrag = e;
-            _pressPoint = e.GetPosition(tile);
+            _tileDrag.Press(e, tile);
         }
         else if (properties.IsRightButtonPressed && !item.IsSelected)
         {
@@ -144,39 +132,19 @@ public partial class AttachmentsPanelView : UserControl
     /// <summary>Drags the tile's display name, so the editor can write it as a bracketed link.</summary>
     private async void OnTilePointerMovedAsync(object? sender, PointerEventArgs e)
     {
-        if (_pendingDrag == null || sender is not Control { DataContext: AttachmentItemViewModel item } tile)
+        if (sender is not Control { DataContext: AttachmentItemViewModel item } tile || _tileDrag.TryStart(e, tile) is not { } pressed)
         {
             return;
         }
 
-        if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed)
-        {
-            _pendingDrag = null;
-            return;
-        }
-
-        var delta = e.GetPosition(tile) - _pressPoint;
-        if (Math.Abs(delta.X) < DRAG_START_DISTANCE && Math.Abs(delta.Y) < DRAG_START_DISTANCE)
-        {
-            return;
-        }
-
-        var pressed = _pendingDrag;
-        _pendingDrag = null;
-
-        // Dragging a selected tile drags the whole selection; names travel newline-separated.
+        // Dragging a selected tile drags the whole selection.
         var names = DataContext is AttachmentsPanelViewModel panel
             ? panel.ResolveDragNames(item.Id)
             : [item.DisplayName];
-        var payload = string.Join(NoteEditorView.DRAG_NAME_SEPARATOR, names);
-
-        var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(NoteEditorView.AttachmentNameFormat, payload));
-        data.Add(DataTransferItem.CreateText(payload));
 
         try
         {
-            await DragDrop.DoDragDropAsync(pressed, data, DragDropEffects.Link);
+            await DragDrop.DoDragDropAsync(pressed, AttachmentLinkText.CreateDragData(names), DragDropEffects.Link);
         }
         catch (Exception exception)
         {
@@ -186,13 +154,8 @@ public partial class AttachmentsPanelView : UserControl
         }
     }
 
-    private void OnTilePointerReleased(object? sender, PointerReleasedEventArgs e) => _pendingDrag = null;
+    private void OnTilePointerReleased(object? sender, PointerReleasedEventArgs e) => _tileDrag.Cancel();
 
-    /// <summary>The tick in the tile's corner: toggles membership, and nothing else happens.</summary>
-    /// <remarks>
-    /// Handled here, before the tile's own press handler, so a click on the tick never counts as
-    /// a plain click that would collapse the selection back to one tile.
-    /// </remarks>
     /// <summary>The pencil in the tile's corner: straight into the viewer with a tool in hand.</summary>
     private void OnTileMarkUpPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -209,6 +172,11 @@ public partial class AttachmentsPanelView : UserControl
         }
     }
 
+    /// <summary>The tick in the tile's corner: toggles membership and nothing else.</summary>
+    /// <remarks>
+    /// Handled before the tile's own press handler, so a click on the tick never counts as a plain click that would
+    /// collapse the selection back to one tile.
+    /// </remarks>
     private void OnTileCheckPressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not Control { DataContext: AttachmentItemViewModel item } check

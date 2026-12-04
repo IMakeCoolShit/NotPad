@@ -34,12 +34,9 @@ public partial class QuickNotesPanelView : UserControl
 
     internal const string CARD_CLASS = "quickNoteCard";
 
-    private const double DRAG_START_DISTANCE = 6;
-
     private readonly DispatcherTimer _ageTimer = new() { Interval = TimeSpan.FromSeconds(AppConstants.QUICK_NOTES_AGE_REFRESH_SECONDS) };
     private QuickNotesPanelViewModel? _panel;
-    private PointerPressedEventArgs? _pendingDrag;
-    private Point _pressPoint;
+    private readonly PendingDrag _cardDrag = new();
 
     public QuickNotesPanelView()
     {
@@ -310,8 +307,7 @@ public partial class QuickNotesPanelView : UserControl
                 panel.SelectOnly(item);
             }
 
-            _pendingDrag = e;
-            _pressPoint = e.GetPosition(card);
+            _cardDrag.Press(e, card);
         }
         else if (properties.IsRightButtonPressed && !item.IsSelected)
         {
@@ -321,25 +317,10 @@ public partial class QuickNotesPanelView : UserControl
 
     private async void OnCardPointerMovedAsync(object? sender, PointerEventArgs e)
     {
-        if (_pendingDrag == null || sender is not Control { DataContext: QuickNoteItemViewModel item } card)
+        if (sender is not Control { DataContext: QuickNoteItemViewModel item } card || _cardDrag.TryStart(e, card) is not { } pressed)
         {
             return;
         }
-
-        if (!e.GetCurrentPoint(card).Properties.IsLeftButtonPressed)
-        {
-            _pendingDrag = null;
-            return;
-        }
-
-        var delta = e.GetPosition(card) - _pressPoint;
-        if (Math.Abs(delta.X) < DRAG_START_DISTANCE && Math.Abs(delta.Y) < DRAG_START_DISTANCE)
-        {
-            return;
-        }
-
-        var pressed = _pendingDrag;
-        _pendingDrag = null;
 
         var ids = _panel?.ResolveDragIds(item.Id) ?? [item.Id];
 
@@ -354,7 +335,7 @@ public partial class QuickNotesPanelView : UserControl
         }
     }
 
-    private void OnCardPointerReleased(object? sender, PointerReleasedEventArgs e) => _pendingDrag = null;
+    private void OnCardPointerReleased(object? sender, PointerReleasedEventArgs e) => _cardDrag.Cancel();
 
     private void OnCardDoubleTapped(object? sender, TappedEventArgs e)
     {

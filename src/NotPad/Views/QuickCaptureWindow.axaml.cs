@@ -16,30 +16,18 @@ namespace NotPad.Views;
 /// <summary>The floating quick-note box that Ctrl+Shift+3, the tray and <c>--quick-note</c> open from anywhere.</summary>
 /// <remarks>
 /// <para>
-/// One instance for the life of the shell, hidden rather than closed, so it comes up as fast as the first time. It
-/// opens on the screen under the mouse, where it was last left there, above every other window, and takes the keyboard
-/// the moment it appears. It hides when it loses focus, and gives focus back to the application the user came from
-/// when they send-and-close or press Escape.
+/// One instance for the life of the shell, hidden rather than closed, so it shows as fast as the first time. It
+/// opens on the screen under the mouse, where it was last left there, and hides when it loses focus.
 /// </para>
 /// <para>
-/// <b>One key handler, on the window.</b> Keys used to hang off the text box, which was disabled with no target, so
-/// Escape and Ctrl+T stopped working exactly when they were needed. Enter adds, Ctrl+Enter adds and closes,
-/// Shift+Enter breaks a line, Escape hides (or closes the picker), Ctrl+T picks the target, F5 stamps the time.
-/// </para>
-/// <para>
-/// <b>Inserted text goes through the text box's own input path</b> (a <see cref="TextInputEventArgs"/>), so a paste,
-/// a stamp or a dropped link replaces the selection and is one step of the box's own undo, like typing.
+/// Keys are handled on the window, not the text box, because the box is disabled when there is no target and
+/// Escape and Ctrl+T must still work then. Inserted text goes through the box's own input path (a
+/// <see cref="TextInputEventArgs"/>), so it replaces the selection and is one step of the box's undo.
 /// </para>
 /// </remarks>
 public partial class QuickCaptureWindow : Window
 {
-    private const double DRAG_START_DISTANCE = 6;
-    private const string LINK_OPEN = "[";
-    private const string LINK_CLOSE = "] ";
-    private const string LINK_SEPARATOR = " ";
-
-    private PointerPressedEventArgs? _pendingDrag;
-    private Point _pressPoint;
+    private readonly PendingDrag _tileDrag = new();
     private QuickCaptureViewModel? _viewModel;
     private nint _previousForeground;
     private bool _hiding;
@@ -364,7 +352,7 @@ public partial class QuickCaptureWindow : Window
             var names = await viewModel.PasteAttachmentsAsync();
             if (names.Count > 0)
             {
-                InsertText(string.Concat(names.Select(name => LINK_OPEN + name + LINK_CLOSE)));
+                InsertText(AttachmentLinkText.FormatLinks(names, trailingSeparator: true));
             }
         }
         catch (Exception exception)
@@ -383,7 +371,7 @@ public partial class QuickCaptureWindow : Window
 
     private static void OnInputDragOver(object? sender, DragEventArgs e)
     {
-        if (string.IsNullOrEmpty(e.DataTransfer.TryGetValue(NoteEditorView.AttachmentNameFormat)))
+        if (AttachmentLinkText.ReadDraggedNames(e).Count == 0)
         {
             return;
         }
@@ -394,21 +382,20 @@ public partial class QuickCaptureWindow : Window
 
     private async void OnInputDropAsync(object? sender, DragEventArgs e)
     {
-        var payload = e.DataTransfer.TryGetValue(NoteEditorView.AttachmentNameFormat);
-        if (string.IsNullOrEmpty(payload) || DataContext is not QuickCaptureViewModel viewModel)
+        var dropped = AttachmentLinkText.ReadDraggedNames(e);
+        if (dropped.Count == 0 || DataContext is not QuickCaptureViewModel viewModel)
         {
             return;
         }
 
         e.Handled = true;
-        var dropped = payload.Split(NoteEditorView.DRAG_NAME_SEPARATOR, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         try
         {
             var names = await viewModel.LinkDroppedAttachmentsAsync(dropped);
             if (names.Count > 0)
             {
-                InsertText(string.Join(LINK_SEPARATOR, names.Select(name => LINK_OPEN + name + LINK_CLOSE.TrimEnd())));
+                InsertText(AttachmentLinkText.FormatLinks(names));
             }
         }
         catch (Exception exception)
@@ -422,40 +409,20 @@ public partial class QuickCaptureWindow : Window
     {
         if (sender is Control tile && e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed)
         {
-            _pendingDrag = e;
-            _pressPoint = e.GetPosition(tile);
+            _tileDrag.Press(e, tile);
         }
     }
 
     private async void OnTilePointerMovedAsync(object? sender, PointerEventArgs e)
     {
-        if (_pendingDrag == null || sender is not Control { DataContext: AttachmentItemViewModel item } tile)
+        if (sender is not Control { DataContext: AttachmentItemViewModel item } tile || _tileDrag.TryStart(e, tile) is not { } pressed)
         {
             return;
         }
-
-        if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed)
-        {
-            _pendingDrag = null;
-            return;
-        }
-
-        var delta = e.GetPosition(tile) - _pressPoint;
-        if (Math.Abs(delta.X) < DRAG_START_DISTANCE && Math.Abs(delta.Y) < DRAG_START_DISTANCE)
-        {
-            return;
-        }
-
-        var pressed = _pendingDrag;
-        _pendingDrag = null;
-
-        var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(NoteEditorView.AttachmentNameFormat, item.DisplayName));
-        data.Add(DataTransferItem.CreateText(item.DisplayName));
 
         try
         {
-            await DragDrop.DoDragDropAsync(pressed, data, DragDropEffects.Link);
+            await DragDrop.DoDragDropAsync(pressed, AttachmentLinkText.CreateDragData([item.DisplayName]), DragDropEffects.Link);
         }
         catch (Exception exception) when (exception is InvalidOperationException or PlatformNotSupportedException)
         {
@@ -464,5 +431,5 @@ public partial class QuickCaptureWindow : Window
         }
     }
 
-    private void OnTilePointerReleased(object? sender, PointerReleasedEventArgs e) => _pendingDrag = null;
+    private void OnTilePointerReleased(object? sender, PointerReleasedEventArgs e) => _tileDrag.Cancel();
 }
