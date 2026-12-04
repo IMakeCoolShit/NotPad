@@ -404,6 +404,23 @@ internal sealed partial class InMemoryDocument : IEditorDocument
     public void ReplaceLines(long startLine, long count, IReadOnlyList<string> newLines) =>
         Apply(startLine, (int)count, newLines, null);
 
+    /// <summary>Replaces a run of whole lines with new ones and their fonts (null for none), as one undoable step.</summary>
+    /// <remarks>
+    /// For callers that rewrite part of a line, which only they can map the fonts through. Functions go as for
+    /// <see cref="ReplaceLines(long, long, IReadOnlyList{string})"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The font count differs from the line count.</exception>
+    public void ReplaceLines(long startLine, long count, IReadOnlyList<string> newLines, IReadOnlyList<LineFormat?> newFormats)
+    {
+        if (newFormats.Count != newLines.Count)
+        {
+            throw new ArgumentException(
+                $"Expected one font entry per new line ({newLines.Count}), got {newFormats.Count}.", nameof(newFormats));
+        }
+
+        Apply(startLine, (int)count, newLines, null, newFormats);
+    }
+
     /// <summary>Replaces a run of whole lines with new ones and their functions, as one undoable step.</summary>
     /// <remarks>For callers that move, copy or sort lines, which only they can tell apart.</remarks>
     /// <exception cref="ArgumentException">The function count differs from the line count.</exception>

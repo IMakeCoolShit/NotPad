@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using NotPad.Core.LargeFiles;
+using NotPad.Core.Notes;
 using NotPad.Views.Controls;
 using Xunit;
 
@@ -122,6 +123,20 @@ public sealed class HugeEditorEditingTests
             editor.Undo();
             Assert.Equal("abcd\nef", document.GetFullText());
             Assert.False(document.CanUndo);
+        });
+
+    [Fact]
+    public Task ReplaceRange_ShiftsTheFontsAfterItAsync() => RunEditorAsync(
+        "cat and dog",
+        (_, editor, document) =>
+        {
+            FontSpec font = new("Arial", null);
+            document.SetFormats(0, [new LineFormat(default, [new FontRun(8, 11, font)])]);
+
+            editor.ReplaceRange(0, 0, 3, "tiger");
+
+            Assert.Equal("tiger and dog", document.GetLine(0));
+            Assert.Equal([new FontRun(10, 13, font)], document.GetFormat(0)!.Runs);
         });
 
     private static Task RunEditorAsync(string text, Action<Window, HugeEditor, InMemoryDocument> body) =>

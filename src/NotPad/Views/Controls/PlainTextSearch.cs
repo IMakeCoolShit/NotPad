@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using NotPad.Core;
 using NotPad.Core.LargeFiles;
+using NotPad.Core.Notes;
 
 namespace NotPad.Views.Controls;
 
@@ -148,6 +149,9 @@ internal static class PlainTextSearch
 
         var budget = Budget.Start(pattern);
         var replaced = new Dictionary<long, string>();
+        var memory = LineOps.WithFormats(doc);
+        var replacedFormats = new Dictionary<long, LineFormat?>();
+        List<(int Start, int Length, int NewLength)>? spans = memory == null ? null : [];
         long first = -1;
         long last = -1;
         var total = 0;
@@ -155,13 +159,20 @@ internal static class PlainTextSearch
         for (var line = startLine; line <= endLine; line++)
         {
             budget.Check();
-            var (text, hits) = pattern.ReplaceInLine(doc.GetLine(line), replacement);
+            var old = doc.GetLine(line);
+            spans?.Clear();
+            var (text, hits) = pattern.ReplaceInLine(old, replacement, spans);
             if (hits == 0)
             {
                 continue;
             }
 
             replaced[line] = text;
+            if (spans != null)
+            {
+                replacedFormats[line] = LineFormats.ReplaceSpans(memory!.GetFormat(line), old.Length, spans);
+            }
+
             if (first < 0)
             {
                 first = line;
@@ -178,12 +189,14 @@ internal static class PlainTextSearch
 
         var count = (int)(last - first + 1);
         var lines = new List<string>(count);
+        var formats = memory == null ? null : new List<LineFormat?>(count);
         for (var i = 0; i < count; i++)
         {
             lines.Add(replaced.TryGetValue(first + i, out var text) ? text : doc.GetLine(first + i));
+            formats?.Add(replacedFormats.TryGetValue(first + i, out var format) ? format : memory!.GetFormat(first + i));
         }
 
-        doc.ReplaceLines(first, count, lines);
+        LineOps.ReplaceWithFormats(doc, first, count, lines, formats);
         return total;
     }
 

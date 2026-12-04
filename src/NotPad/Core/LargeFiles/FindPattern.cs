@@ -162,16 +162,19 @@ internal sealed class FindPattern
 
     /// <summary>
     /// <paramref name="line"/> with every match from <see cref="Matches"/> replaced, and how many there were.
-    /// The replacement is expanded per match in regex mode and literal otherwise.
+    /// The replacement is expanded per match in regex mode and literal otherwise. Each replacement is added to
+    /// <paramref name="spans"/> when given.
     /// </summary>
-    public (string Text, int Count) ReplaceInLine(string line, string replacement)
+    public (string Text, int Count) ReplaceInLine(
+        string line, string replacement, List<(int Start, int Length, int NewLength)>? spans = null)
     {
         if (_regex == null)
         {
             var hits = 0;
-            foreach (var _ in Matches(line))
+            foreach (var hit in Matches(line))
             {
                 hits++;
+                spans?.Add((hit.Column, hit.Length, replacement.Length));
             }
 
             return hits == 0 ? (line, 0) : (line.Replace(Query, replacement, _comparison), hits);
@@ -184,7 +187,9 @@ internal sealed class FindPattern
         {
             builder ??= new StringBuilder(line.Length + replacement.Length);
             builder.Append(line, copied, match.Index - copied);
-            builder.Append(Options.UseRegex ? match.Result(replacement) : replacement);
+            var text = Options.UseRegex ? match.Result(replacement) : replacement;
+            builder.Append(text);
+            spans?.Add((match.Index, match.Length, text.Length));
             copied = match.Index + match.Length;
             count++;
         }

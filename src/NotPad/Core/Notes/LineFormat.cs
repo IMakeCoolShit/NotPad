@@ -223,6 +223,37 @@ internal static class LineFormats
         return result;
     }
 
+    /// <summary>
+    /// The format of a line after in-line replacements: each of <paramref name="spans"/> (in order, not overlapping) put
+    /// <c>NewLength</c> characters in place of its <c>Length</c> at <c>Start</c>. Untouched text keeps its fonts, moved
+    /// along; new text continues the font before it, as typing does.
+    /// </summary>
+    public static LineFormat? ReplaceSpans(LineFormat? format, int length, IReadOnlyList<(int Start, int Length, int NewLength)> spans)
+    {
+        if (format == null)
+        {
+            return null;
+        }
+
+        var runs = new List<FontRun>();
+        var copied = 0;
+        var shift = 0;
+        foreach (var (start, removed, inserted) in spans)
+        {
+            runs.AddRange(Clip(format, copied, start, shift));
+            if (Inherit(format, start) is { } font)
+            {
+                runs.Add(new FontRun(start + shift, start + shift + inserted, font));
+            }
+
+            shift += inserted - removed;
+            copied = start + removed;
+        }
+
+        runs.AddRange(Clip(format, copied, length, shift));
+        return Normalize(format.Line, runs, length + shift);
+    }
+
     /// <summary>The format after <paramref name="count"/> characters were put in front of the line (an indent).</summary>
     public static LineFormat? Indent(LineFormat? format, int count, int newLength) => format == null
         ? null

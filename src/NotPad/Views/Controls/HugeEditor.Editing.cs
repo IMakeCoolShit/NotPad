@@ -22,8 +22,19 @@ internal sealed partial class HugeEditor
         var suffix = old[(start + length)..];
         var parts = (old[..start] + text + suffix).ReplaceLineEndings("\n").Split('\n');
 
-        // One splice of the line, so the whole replacement is a single undo step.
-        _document.ReplaceLines(line, 1, parts);
+        // One splice of the line, so the whole replacement is a single undo step. Fonts move with the text around it
+        // (unless the old line held a line break of its own, which splits it into more lines than the new text has).
+        var segments = text.ReplaceLineEndings("\n").Split('\n');
+        if (_document is InMemoryDocument { HasFormats: true } memory && segments.Length == parts.Length
+            && LineFormats.Replace(memory.GetFormat(line), memory.GetFormat(line), start, start + length, old.Length, segments) is { } formats)
+        {
+            memory.ReplaceLines(line, 1, parts, formats);
+        }
+        else
+        {
+            _document.ReplaceLines(line, 1, parts);
+        }
+
         var caretLine = line + parts.Length - 1;
         var caretColumn = parts[^1].Length - suffix.Length;
         AfterStructuralEdit(caretLine, caretColumn, caretLine, caretColumn);

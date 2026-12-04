@@ -278,39 +278,37 @@ internal static class LineOps
         }
 
         var lines = new List<string>(count);
+        var memory = WithFormats(doc);
+        var formats = memory == null ? null : new List<LineFormat?>(count);
         for (var i = 0; i < count; i++)
         {
             var text = doc.GetLine(startLine + i);
             var indent = LeadingWhitespace(text);
+            var remove = 0;
+            var insert = string.Empty;
 
             if (allHave)
             {
                 var body = text[indent.Length..];
-                if (!body.StartsWith(bare, StringComparison.Ordinal))
+                if (body.StartsWith(bare, StringComparison.Ordinal))
                 {
-                    lines.Add(text);
-                    continue;
+                    remove = bare.Length;
+                    if (body.Length > remove && body[remove] == ' ' && prefix.Length > bare.Length)
+                    {
+                        remove++;
+                    }
                 }
-
-                var remove = bare.Length;
-                if (body.Length > remove && body[remove] == ' ' && prefix.Length > bare.Length)
-                {
-                    remove++;
-                }
-
-                lines.Add(indent + body[remove..]);
             }
             else if (text.Trim().Length > 0)
             {
-                lines.Add(indent + prefix + text[indent.Length..]);
+                insert = prefix;
             }
-            else
-            {
-                lines.Add(text);
-            }
+
+            lines.Add(indent + insert + text[(indent.Length + remove)..]);
+            formats?.Add(LineFormats.ReplaceSpans(memory!.GetFormat(startLine + i), text.Length, [(indent.Length, remove, insert.Length)]));
         }
 
-        doc.ReplaceLines(startLine, count, lines);
+        ReplaceWithFormats(doc, startLine, count, lines, formats);
     }
 
     /// <summary>
@@ -322,11 +320,15 @@ internal static class LineOps
         long first = -1;
         long last = -1;
         Dictionary<long, string> renamed = [];
+        var memory = WithFormats(doc);
+        Dictionary<long, LineFormat?> renamedFormats = [];
+        List<(int Start, int Length, int NewLength)>? spans = memory == null ? null : [];
         var total = 0;
         for (long i = 0; i < doc.LineCount; i++)
         {
             var text = doc.GetLine(i);
-            var replaced = RenameLinksInLine(text, oldName, newName, ref total);
+            spans?.Clear();
+            var replaced = RenameLinksInLine(text, oldName, newName, ref total, spans);
             if (!ReferenceEquals(replaced, text))
             {
                 if (first < 0)
@@ -336,6 +338,10 @@ internal static class LineOps
 
                 last = i;
                 renamed[i] = replaced;
+                if (spans != null)
+                {
+                    renamedFormats[i] = LineFormats.ReplaceSpans(memory!.GetFormat(i), text.Length, spans);
+                }
             }
         }
 
@@ -346,17 +352,23 @@ internal static class LineOps
 
         var count = (int)(last - first + 1);
         var lines = new List<string>(count);
+        var formats = memory == null ? null : new List<LineFormat?>(count);
         for (var i = 0; i < count; i++)
         {
             lines.Add(renamed.TryGetValue(first + i, out var replaced) ? replaced : doc.GetLine(first + i));
+            formats?.Add(renamedFormats.TryGetValue(first + i, out var format) ? format : memory!.GetFormat(first + i));
         }
 
-        doc.ReplaceLines(first, count, lines);
+        ReplaceWithFormats(doc, first, count, lines, formats);
         return total;
     }
 
-    /// <summary><paramref name="text"/> with its links to <paramref name="oldName"/> renamed; the same instance when it has none.</summary>
-    private static string RenameLinksInLine(string text, string oldName, string newName, ref int total)
+    /// <summary>
+    /// <paramref name="text"/> with its links to <paramref name="oldName"/> renamed; the same instance when it has none.
+    /// Each rename is added to <paramref name="spans"/> when given.
+    /// </summary>
+    private static string RenameLinksInLine(
+        string text, string oldName, string newName, ref int total, List<(int Start, int Length, int NewLength)>? spans)
     {
         StringBuilder? builder = null;
         var copied = 0;
@@ -371,6 +383,7 @@ internal static class LineOps
             var nameStart = start + 1 + inner.IndexOf(oldName, StringComparison.Ordinal);
             builder ??= new StringBuilder(text.Length);
             builder.Append(text, copied, nameStart - copied).Append(newName);
+            spans?.Add((nameStart, oldName.Length, newName.Length));
             copied = nameStart + oldName.Length;
             total++;
         }
@@ -421,6 +434,23 @@ internal static class LineOps
 
     private static LineFunction FunctionOf(IEditorDocument doc, long line) =>
         doc is InMemoryDocument memory ? memory.GetFunction(line) : LineFunction.None;
+
+    /// <summary>The note behind <paramref name="doc"/> when it has fonts that an in-line edit must carry, else null.</summary>
+    internal static InMemoryDocument? WithFormats(IEditorDocument doc) => doc is InMemoryDocument { HasFormats: true } memory ? memory : null;
+
+    /// <summary>One undoable replace that carries <paramref name="formats"/> into the note, or a plain one when they are null.</summary>
+    internal static void ReplaceWithFormats(
+        IEditorDocument doc, long startLine, int count, IReadOnlyList<string> lines, IReadOnlyList<LineFormat?>? formats)
+    {
+        if (formats != null && doc is InMemoryDocument memory)
+        {
+            memory.ReplaceLines(startLine, count, lines, formats);
+        }
+        else
+        {
+            doc.ReplaceLines(startLine, count, lines);
+        }
+    }
 
     /// <summary>One undoable replace that carries <paramref name="functions"/> where the document keeps them.</summary>
     private static void Replace(
