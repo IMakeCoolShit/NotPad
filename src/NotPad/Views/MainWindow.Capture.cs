@@ -110,7 +110,8 @@ public partial class MainWindow
             return _viewerBounds;
         }
 
-        return ReadBoundsOf(window);
+        // Minimised, the last bounds read stay the truth.
+        return ReadBoundsOf(window) ?? _viewerBounds;
     }
 
     /// <summary>Puts the window back exactly as it was, without pulling it in front of the user.</summary>

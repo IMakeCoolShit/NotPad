@@ -132,10 +132,10 @@ internal interface IMainWindowView
     /// <summary>Moves quick notes into the editor at the caret as one undoable step.</summary>
     public Task InsertQuickNotesAsync(IReadOnlyList<Guid> quickNoteIds);
 
-    /// <summary>The window's current placement, for persistence.</summary>
-    public WindowBounds ReadBounds();
+    /// <summary>The window's current placement, for persistence; null while minimised, so the stored one is kept.</summary>
+    public WindowBounds? ReadBounds();
 
-    /// <summary>Puts the window back where it was. Ignores bounds that are not usable.</summary>
+    /// <summary>Puts the window back where it was. Ignores bounds that are not usable or on no screen.</summary>
     public void ApplyBounds(WindowBounds bounds);
 
     /// <summary>Starts a normal close, exactly as the title-bar button would.</summary>

@@ -24,6 +24,9 @@ namespace NotPad.Views;
 /// </remarks>
 public partial class MainWindow : Window, IMainWindowView
 {
+    /// <summary>How much of a restored window, in pixels each way, must lie on a screen for the user to reach it.</summary>
+    private const int MIN_VISIBLE_PIXELS = 64;
+
     private MainWindowViewModel? _viewModel;
     private RecordingIndicatorWindow? _recordingIndicator;
     private QuickCaptureWindow? _quickCapture;
@@ -193,11 +196,11 @@ public partial class MainWindow : Window, IMainWindowView
         _recordingIndicator = null;
     }
 
-    WindowBounds IMainWindowView.ReadBounds() => ReadBoundsOf(this);
+    WindowBounds? IMainWindowView.ReadBounds() => ReadBoundsOf(this);
 
     void IMainWindowView.ApplyBounds(WindowBounds bounds)
     {
-        if (!bounds.IsUsable)
+        if (!bounds.IsUsable || !IsOnAScreen(bounds, WorkingAreasOf(this)))
         {
             return;
         }
@@ -311,19 +314,46 @@ public partial class MainWindow : Window, IMainWindowView
         EditorHost.SpellChecker = null;
     }
 
-    private static WindowBounds ReadBoundsOf(Window window) => new()
+    /// <summary>The window's placement, or null while it is minimised.</summary>
+    /// <remarks>A minimised window reports a parking spot such as (-32000, -32000), which would restore off-screen.</remarks>
+    private static WindowBounds? ReadBoundsOf(Window window) => window.WindowState == WindowState.Minimized
+        ? null
+        : new()
+        {
+            X = window.Position.X,
+            Y = window.Position.Y,
+            Width = window.Width,
+            Height = window.Height,
+            IsMaximized = window.WindowState == WindowState.Maximized
+        };
+
+    /// <summary>
+    /// Whether enough of <paramref name="bounds"/> lies on one of <paramref name="workingAreas"/> to be reached; true
+    /// when no screens are known, since nothing then says the placement is wrong.
+    /// </summary>
+    /// <remarks>The size is in device-independent pixels; scaling only makes the window larger, so this errs towards keeping it.</remarks>
+    internal static bool IsOnAScreen(WindowBounds bounds, IReadOnlyList<ScreenRect> workingAreas)
     {
-        X = window.Position.X,
-        Y = window.Position.Y,
-        Width = window.Width,
-        Height = window.Height,
-        IsMaximized = window.WindowState == WindowState.Maximized
-    };
+        if (workingAreas.Count == 0)
+        {
+            return true;
+        }
+
+        var right = bounds.X + (long)bounds.Width;
+        var bottom = bounds.Y + (long)bounds.Height;
+        return workingAreas.Any(area =>
+            Math.Min(right, (long)area.X + area.Width) - Math.Max(bounds.X, area.X) >= MIN_VISIBLE_PIXELS
+            && Math.Min(bottom, (long)area.Y + area.Height) - Math.Max(bounds.Y, area.Y) >= MIN_VISIBLE_PIXELS);
+    }
+
+    private static List<ScreenRect> WorkingAreasOf(Window window) =>
+        window.Screens.All.Select(screen => new ScreenRect(
+            screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height)).ToList();
 
     private void ApplyStoredViewerBounds(Window window)
     {
         var bounds = _viewerBounds;
-        if (bounds == null || !bounds.IsUsable)
+        if (bounds == null || !bounds.IsUsable || !IsOnAScreen(bounds, WorkingAreasOf(window)))
         {
             return;
         }
