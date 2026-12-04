@@ -27,7 +27,8 @@ internal interface INoteRepository
     /// </summary>
     /// <remarks>
     /// Lets reopening a file reuse its note (and its attachments) instead of creating another. The
-    /// path is compared exactly; every caller passes <c>Path.GetFullPath</c>.
+    /// path is compared exactly, except that case is ignored on Windows (ASCII only, as SQLite's
+    /// NOCASE folds); every caller passes <c>Path.GetFullPath</c>.
     /// </remarks>
     public Task<Note?> FindByLinkedPathAsync(string linkedFilePath, CancellationToken cancellationToken = default);
 

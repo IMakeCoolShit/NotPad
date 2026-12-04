@@ -330,6 +330,18 @@ public sealed class NoteRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FindByLinkedPathAsync_DifferentCase_MatchesOnlyOnWindowsAsync()
+    {
+        var note = CreateNote("todo.txt");
+        note.LinkedFilePath = Path.Combine(Path.GetTempPath(), "Notes", "Todo.txt");
+        await _repository.InsertAsync(note, CancellationToken.None);
+
+        var found = await _repository.FindByLinkedPathAsync(note.LinkedFilePath.ToUpperInvariant(), CancellationToken.None);
+
+        Assert.Equal(OperatingSystem.IsWindows() ? note.Id : null, found?.Id);
+    }
+
+    [Fact]
     public async Task FindByLinkedPathAsync_ReturnsTheNoteAlreadyBoundToThatFileAsync()
     {
         var note = CreateNote("crash.log");

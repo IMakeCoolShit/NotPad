@@ -39,8 +39,9 @@ internal sealed partial class NoteRepository(NotPadDbContextFactory connectionFa
 
     public Task<Note?> FindByLinkedPathAsync(string linkedFilePath, CancellationToken cancellationToken = default) =>
         connectionFactory.ExecuteAsync<Note?>(
-            async (context, token) => await context.Notes
-                .Where(n => n.LinkedFilePath == linkedFilePath)
+            async (context, token) => await (OperatingSystem.IsWindows()
+                    ? context.Notes.Where(n => EF.Functions.Collate(n.LinkedFilePath, NotPadDbContext.NOCASE) == linkedFilePath)
+                    : context.Notes.Where(n => n.LinkedFilePath == linkedFilePath))
                 .OrderByDescending(n => n.UpdatedUtc)
                 .FirstOrDefaultAsync(token) is { } row
                 ? MapNote(row)
