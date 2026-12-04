@@ -174,6 +174,87 @@ public sealed class FindBarHeadlessTests
         }
     }
 
+    [Fact]
+    public async Task HugeReplaceAll_FindStartedMidway_StillReplacesEveryMatchAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "notpad-findbar-replace-" + Guid.NewGuid().ToString("N") + ".log");
+        await WriteLargeTextFileAsync(path, lastLine: "needle");
+        try
+        {
+            await RunHugeFindBarAsync(path, async (view, huge) =>
+            {
+                view.MatchCaseCheck.IsChecked = true;
+                view.FindBox.Text = "fairly";
+                view.ReplaceBox.Text = "FAIRLY";   // same length and case: rewritten in place
+
+                var sawBusy = false;
+                huge.PropertyChanged += (_, e) => sawBusy |= e.PropertyName == nameof(LargeFileViewModel.IsBusy) && huge.IsBusy;
+                view.ReplaceAllButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.FindNextButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await HeadlessShell.SettleUntilAsync(() => view.FindInfo.Text?.EndsWith(" replaced", StringComparison.Ordinal) == true);
+
+                Assert.True(sawBusy);
+                Assert.DoesNotContain("fairly", await File.ReadAllTextAsync(path), StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task HugeReplaceAll_FileNotWritable_ShowsTheFailureAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "notpad-findbar-readonly-" + Guid.NewGuid().ToString("N") + ".log");
+        await WriteLargeTextFileAsync(path, lastLine: "beta");
+        try
+        {
+            await RunHugeFindBarAsync(path, async (view, _) =>
+            {
+                File.SetAttributes(path, FileAttributes.ReadOnly);
+                view.MatchCaseCheck.IsChecked = true;
+                view.FindBox.Text = "beta";
+                view.ReplaceBox.Text = "BETA";
+                view.ReplaceAllButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await HeadlessShell.SettleUntilAsync(() => view.FindInfo.Text?.StartsWith("Replace failed: ", StringComparison.Ordinal) == true);
+
+                Assert.Contains("findError", view.FindInfo.Classes);
+            });
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>A find bar on its own window over a huge-file tab for <paramref name="path"/>, opened for replace.</summary>
+    private static Task RunHugeFindBarAsync(string path, Func<NoteEditorView, LargeFileViewModel, Task> body) =>
+        HeadlessShell.RunAsync(async (_, _, services) =>
+        {
+            NoteEditorView view = new();
+            Window host = new() { Width = 900, Height = 400, Content = view };
+            using var huge = new LargeFileViewModel(path, services.Log);
+            try
+            {
+                await huge.InitializeAsync();
+                Note note = new() { Title = "huge", Content = string.Empty, LinkedFilePath = path };
+                using var tab = NoteTabViewModel.CreateHugeFile(note, huge, services.Notes, services.NoteRows, services.Languages, services.Dialogs, services.Log);
+
+                host.Show();
+                view.DataContext = tab;
+                view.Invoke(EditorAction.Replace);
+                Dispatcher.UIThread.RunJobs();
+                await body(view, huge);
+                view.DataContext = null;
+            }
+            finally
+            {
+                host.Close();
+            }
+        });
+
     /// <summary>Just past the huge-file threshold, with <paramref name="lastLine"/> at the very end.</summary>
     private static async Task WriteLargeTextFileAsync(string path, string lastLine)
     {

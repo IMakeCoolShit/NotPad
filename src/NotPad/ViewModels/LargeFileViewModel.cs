@@ -15,6 +15,8 @@ namespace NotPad.ViewModels;
 /// </summary>
 internal sealed partial class LargeFileViewModel(string path, ILogSink log, LanguageCatalog? languages = null) : ObservableObject, IDisposable, IEditorSearch
 {
+    private const string BUSY_MESSAGE = "The file is busy with another save or replace; try again when it finishes.";
+
     /// <summary>A one-line size summary for the shell status bar: line count and byte size.</summary>
     public string SizeSummary => string.Create(
         CultureInfo.InvariantCulture,
@@ -79,7 +81,21 @@ internal sealed partial class LargeFileViewModel(string path, ILogSink log, Lang
             return 0;
         }
 
-        return (int)await ReplaceAllCoreAsync(query, replacement, matchCase, cancellationToken);
+        // Busy like the command path, so a save (or a close) cannot run against the file while it is rewritten.
+        if (IsBusy)
+        {
+            throw new IOException(BUSY_MESSAGE);
+        }
+
+        try
+        {
+            IsBusy = true;
+            return (int)await ReplaceAllCoreAsync(query, replacement, matchCase, cancellationToken);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>Defensive: the find bar never asks a huge file for regex or whole word, because the disk search cannot do them.</summary>

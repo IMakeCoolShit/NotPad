@@ -14,6 +14,7 @@ public partial class NoteEditorView
     private const string PATTERNS_OFF_TIP = "Regex and whole word are off for very large files: they are searched as a byte stream.";
     private const string TOO_SLOW_MESSAGE = "Pattern too slow: stopped.";
     private const string INVALID_PATTERN_PREFIX = "Invalid pattern: ";
+    private const string REPLACE_FAILED_PREFIX = "Replace failed: ";
     private const string FIND_ERROR_CLASS = "findError";
 
     private CancellationTokenSource? _searchCts;
@@ -262,9 +263,9 @@ public partial class NoteEditorView
             return;
         }
 
+        // A running find stops; the replace itself takes no token, because a later find must never cut an
+        // in-place rewrite of a huge file off half-way.
         _searchCts?.Cancel();
-        _searchCts = new CancellationTokenSource();
-        var token = _searchCts.Token;
         if (search.IsDiskBacked)
         {
             ShowFindInfo("Replacing...");
@@ -272,7 +273,12 @@ public partial class NoteEditorView
 
         try
         {
-            var count = await search.ReplaceAllAsync(query, ReplaceBox.Text ?? string.Empty, CurrentOptions(), scope, token);
+            var count = await search.ReplaceAllAsync(query, ReplaceBox.Text ?? string.Empty, CurrentOptions(), scope, CancellationToken.None);
+            if (!ReferenceEquals(_tab?.Search, search))
+            {
+                return;   // the user switched tabs meanwhile; this bar now belongs to another document
+            }
+
             if (count < 0)
             {
                 ShowFindInfo("Replace in range isn't available for large files - use Replace all.");
@@ -282,12 +288,14 @@ public partial class NoteEditorView
             Editor.Refresh();
             ShowFindInfo(string.Create(CultureInfo.InvariantCulture, $"{count} replaced"));
         }
-        catch (OperationCanceledException)
-        {
-        }
         catch (RegexMatchTimeoutException)
         {
             ShowFindInfo(TOO_SLOW_MESSAGE, isError: true);   // nothing was replaced
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Fire-and-forget from the button, so this is the last boundary: the huge file could not be rewritten.
+            ShowFindInfo(REPLACE_FAILED_PREFIX + exception.Message, isError: true);
         }
     }
 

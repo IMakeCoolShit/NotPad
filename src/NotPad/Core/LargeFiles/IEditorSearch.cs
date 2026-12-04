@@ -47,6 +47,8 @@ internal interface IEditorSearch
     /// <summary>
     /// Replaces every match within a scope; returns how many. Returns -1 when the scope is unsupported. On a
     /// timeout nothing is replaced. In regex mode <c>$1</c> in <paramref name="replacement"/> inserts group 1.
+    /// A disk-backed replace throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the
+    /// file cannot be rewritten, or is busy with another save or replace.
     /// </summary>
     public ValueTask<int> ReplaceAllAsync(
         string query, string replacement, FindOptions options, SearchScope scope, CancellationToken cancellationToken);
