@@ -174,10 +174,21 @@ internal sealed partial class HugeEditor
 
     private void InsertText(string text)
     {
-        DeleteSelectionIfAny();
-        var (line, column) = _document!.InsertText(_caretLine, _caretColumn, text);
-        _caretLine = _anchorLine = line;
-        _caretColumn = _anchorColumn = column;
+        (long Line, int Column) end;
+        if (HasSelection && _document is InMemoryDocument memory)
+        {
+            // One splice, so typing or pasting over a selection is one undo step.
+            var (sl, sc, el, ec) = NormalisedSelection();
+            end = memory.ReplaceRange(sl, sc, el, ec, text);
+        }
+        else
+        {
+            DeleteSelectionIfAny();
+            end = _document!.InsertText(_caretLine, _caretColumn, text);
+        }
+
+        _caretLine = _anchorLine = end.Line;
+        _caretColumn = _anchorColumn = end.Column;
         AfterMutation();
     }
 

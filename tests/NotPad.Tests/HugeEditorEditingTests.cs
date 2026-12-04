@@ -108,6 +108,22 @@ public sealed class HugeEditorEditingTests
             }
         });
 
+    [Fact]
+    public Task TypingOverASelection_IsOneUndoStepAsync() => RunEditorAsync(
+        "abcd\nef",
+        (window, editor, document) =>
+        {
+            editor.SetSelection(0, 1, 1, 1);
+
+            window.KeyTextInput("X");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("aXf", document.GetFullText());
+
+            editor.Undo();
+            Assert.Equal("abcd\nef", document.GetFullText());
+            Assert.False(document.CanUndo);
+        });
+
     private static Task RunEditorAsync(string text, Action<Window, HugeEditor, InMemoryDocument> body) =>
         _session.Value.Dispatch(
             () =>

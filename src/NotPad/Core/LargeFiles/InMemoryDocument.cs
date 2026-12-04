@@ -492,6 +492,17 @@ internal sealed partial class InMemoryDocument : IEditorDocument
     }
 
     /// <summary>
+    /// Replaces the range with <paramref name="text"/> as one undo step, so typing or pasting over a selection is undone
+    /// at once. Returns the position after the inserted text.
+    /// </summary>
+    /// <remarks>Functions follow the rules of the overload that takes segments, with no segment carrying one.</remarks>
+    public (long Line, int Column) ReplaceRange(long startLine, int startColumn, long endLine, int endColumn, string text)
+    {
+        var segments = Normalise(text).Split('\n');
+        return ReplaceRange(startLine, startColumn, endLine, endColumn, segments, new LineFunction[segments.Length]);
+    }
+
+    /// <summary>
     /// Loads text into the line list, detecting the newline. A trailing newline becomes a real empty
     /// final line, so the number of lines is one more than the number of line breaks. Every line starts with no function.
     /// </summary>
