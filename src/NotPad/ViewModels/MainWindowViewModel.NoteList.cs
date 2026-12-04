@@ -251,7 +251,14 @@ internal sealed partial class MainWindowViewModel
     private Task LoadMoreNotesAsync() => ExecuteGuardedAsync(
         async () =>
         {
+            var generation = _notesRefreshGeneration;
             var page = await _notes.SearchPageAsync(SearchTerm, Folders.Scope, Notes.Count, CancellationToken.None);
+
+            // A refresh since (another search or folder) has rebuilt the board; this page belongs to the old one.
+            if (generation != _notesRefreshGeneration)
+            {
+                return;
+            }
 
             // An autosave since the first page moves a note to the top and shifts the rest down by one, so the next
             // page can repeat a note already shown.

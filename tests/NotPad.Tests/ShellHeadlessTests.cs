@@ -558,6 +558,51 @@ public sealed class ShellHeadlessTests
             },
             CancellationToken.None);
 
+    /// <summary>A "Load more" page that arrives after the search changed is dropped, not appended to the new results.</summary>
+    [Fact]
+    public Task LoadMore_PageArrivingAfterASearchChange_IsDroppedAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                HookedNoteService? notes = null;
+                var (window, viewModel, services) = await StartShellAsync(inner => notes = new HookedNoteService(inner));
+                try
+                {
+                    await SettleUntilAsync(() => viewModel.OpenTabs.Count == 1 && viewModel.SelectedTab != null);
+                    var bulkCount = AppConstants.NOTE_LIST_PAGE_SIZE + SECOND_PAGE_NOTES;
+                    for (var index = 0; index < bulkCount; index++)
+                    {
+                        var bulk = await services.Notes.CreateAsync($"bulk {index}", cancellationToken: CancellationToken.None);
+                        await services.Notes.CloseTabAsync(bulk.Id, CancellationToken.None);
+                    }
+
+                    await SettleUntilAsync(() => viewModel.TotalNoteCount == bulkCount + 1);
+
+                    // The second page is held back until the board shows the new search's results.
+                    TaskCompletionSource secondPage = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    notes!.BeforeSearchPage = offset => offset > 0 ? secondPage.Task : Task.CompletedTask;
+                    var loadMore = viewModel.LoadMoreNotesCommand.ExecuteAsync(null);
+                    viewModel.SearchTerm = "bulk 0";
+                    await SettleUntilAsync(() => viewModel.TotalNoteCount == 1 && viewModel.Notes.Count == 1);
+
+                    secondPage.SetResult();
+                    await loadMore;
+
+                    Assert.Equal("bulk 0", Assert.Single(viewModel.Notes).Title);
+                    notes.BeforeSearchPage = null;
+                }
+                finally
+                {
+                    await viewModel.ShutdownAsync();
+                    window.Close();
+                    services.Dispose();
+                }
+
+                return true;
+            },
+            CancellationToken.None);
+
     /// <summary>A final flush the database refuses leaves the buffer in the conflicts folder, not nowhere.</summary>
     [Fact]
     public Task UnsavedCopy_FlushRefusedAtShutdown_WritesTheBufferToAFileAsync() =>
@@ -1059,6 +1104,9 @@ public sealed class ShellHeadlessTests
 
         public Func<Guid, Task>? AfterSave { get; set; }
 
+        /// <summary>Awaited before a scoped page of the note list is read, with the page's offset.</summary>
+        public Func<int, Task>? BeforeSearchPage { get; set; }
+
         public Task<Note> CreateAsync(string? title = null, string languageId = AppConstants.DEFAULT_LANGUAGE_ID, CancellationToken cancellationToken = default) =>
             inner.CreateAsync(title, languageId, cancellationToken);
 
@@ -1083,9 +1131,16 @@ public sealed class ShellHeadlessTests
         public Task<int> CountNotesAsync(string? term, CancellationToken cancellationToken = default) =>
             inner.CountNotesAsync(term, cancellationToken);
 
-        public Task<IReadOnlyList<NoteSummary>> SearchPageAsync(
-            string? term, NoteListScope scope, int offset, CancellationToken cancellationToken = default) =>
-            inner.SearchPageAsync(term, scope, offset, cancellationToken);
+        public async Task<IReadOnlyList<NoteSummary>> SearchPageAsync(
+            string? term, NoteListScope scope, int offset, CancellationToken cancellationToken = default)
+        {
+            if (BeforeSearchPage != null)
+            {
+                await BeforeSearchPage(offset);
+            }
+
+            return await inner.SearchPageAsync(term, scope, offset, cancellationToken);
+        }
 
         public Task<int> CountNotesAsync(string? term, NoteListScope scope, CancellationToken cancellationToken = default) =>
             inner.CountNotesAsync(term, scope, cancellationToken);
