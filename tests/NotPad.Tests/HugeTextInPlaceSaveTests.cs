@@ -119,10 +119,10 @@ public sealed class HugeTextInPlaceSaveTests : IDisposable
     [Fact]
     public async Task Random_SmallFiles_ManyEditSequencesRoundTripAsync()
     {
-        for (var seed = 0; seed < 250; seed++)
-        {
-            await RoundTripAsync(lineCount: 6 + (seed % 25), finalNewline: seed % 2 == 0, edits: 1 + (seed % 8), seed);
-        }
+        // Each save flushes to disk several times, almost all of this test's time; side by side, a slow CI
+        // disk's flush latency overlaps instead of adding up past the hang timeout.
+        await Task.WhenAll(Enumerable.Range(0, 250).Select(seed =>
+            Task.Run(() => RoundTripAsync(lineCount: 6 + (seed % 25), finalNewline: seed % 2 == 0, edits: 1 + (seed % 8), seed))));
     }
 
     [Fact]
