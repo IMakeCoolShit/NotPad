@@ -494,8 +494,7 @@ internal sealed partial class NoteTabViewModel : ViewModelBase, IDisposable
         }
 
         LanguageId = languageId;
-        await _notes.SetLanguageAsync(Id, languageId, cancellationToken);
-        await AdoptStoredTimestampAsync(cancellationToken);
+        await WriteSettingAsync(token => _notes.SetLanguageAsync(Id, languageId, token), cancellationToken);
     }
 
     public async Task ApplyWordWrapAsync(bool wordWrap, CancellationToken cancellationToken = default)
@@ -506,8 +505,7 @@ internal sealed partial class NoteTabViewModel : ViewModelBase, IDisposable
         }
 
         WordWrap = wordWrap;
-        await _notes.SetWordWrapAsync(Id, wordWrap, cancellationToken);
-        await AdoptStoredTimestampAsync(cancellationToken);
+        await WriteSettingAsync(token => _notes.SetWordWrapAsync(Id, wordWrap, token), cancellationToken);
     }
 
     public async Task ApplySpellCheckAsync(bool enabled, CancellationToken cancellationToken = default)
@@ -518,8 +516,34 @@ internal sealed partial class NoteTabViewModel : ViewModelBase, IDisposable
         }
 
         SpellCheck = enabled;
-        await _notes.SetSpellCheckAsync(Id, enabled, cancellationToken);
-        await AdoptStoredTimestampAsync(cancellationToken);
+        await WriteSettingAsync(token => _notes.SetSpellCheckAsync(Id, enabled, token), cancellationToken);
+    }
+
+    /// <summary>Writes one of this note's settings, then takes the timestamp that write stamped on the row.</summary>
+    /// <remarks>
+    /// A setting write stamps the row whatever it holds, so the stamp is adopted only when the row was still at this
+    /// tab's version just before it. Otherwise another copy wrote in between, perhaps text this tab never saw: the row is
+    /// reloaded, or, with edits pending, the next autosave reports the conflict instead of saving over that text.
+    /// </remarks>
+    private async Task WriteSettingAsync(Func<CancellationToken, Task> write, CancellationToken cancellationToken)
+    {
+        // A save in flight moves the expectation when it lands; it must not read as another writer.
+        while (!_saveInFlight.IsCompleted)
+        {
+            await Task.WhenAny(_saveInFlight);
+        }
+
+        var before = await _noteRows.GetUpdatedUtcAsync(Id, cancellationToken);
+        await write(cancellationToken);
+
+        // Huge and file-backed tabs keep their text in the file, so the row has none to miss.
+        if (IsHugeFile || IsFileBacked || before == _lastKnownUpdatedUtc)
+        {
+            await AdoptStoredTimestampAsync(cancellationToken);
+            return;
+        }
+
+        await ReloadFromDatabaseIfChangedAsync(cancellationToken);
     }
 
     public async Task ApplyTitleAsync(string title, CancellationToken cancellationToken = default)

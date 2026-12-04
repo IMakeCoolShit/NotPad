@@ -53,6 +53,34 @@ public sealed class NoteTabViewModelTests : IAsyncLifetime
         Assert.False(Directory.Exists(_environment.Paths.ConflictsDirectory) && Directory.EnumerateFiles(_environment.Paths.ConflictsDirectory).Any());
     });
 
+    /// <summary>A setting changed after another copy wrote text this tab never saw shows that text, not adopts past it.</summary>
+    [Fact]
+    public Task ApplyWordWrapAsync_AfterAnUnseenOutsideWrite_ReloadsItAsync() => RunOnUiAsync(async () =>
+    {
+        using var tab = await OpenTabAsync("Plan", "hello");
+        await SaveFromOutsideAsync(tab.Id, "theirs");
+
+        await tab.ApplyWordWrapAsync(!tab.WordWrap, CancellationToken.None);
+
+        Assert.Equal("theirs", tab.GetContentForSave());
+        Assert.Equal((await _rows.GetAsync(tab.Id, CancellationToken.None))?.UpdatedUtc, tab.LastKnownUpdatedUtc);
+    });
+
+    /// <summary>With typing pending, the next autosave reports the conflict rather than saving over the unseen text.</summary>
+    [Fact]
+    public Task ApplyLanguageAsync_AfterAnUnseenOutsideWrite_DoesNotSaveOverItAsync() => RunOnUiAsync(async () =>
+    {
+        using var tab = await OpenTabAsync("Plan", "hello");
+        await SaveFromOutsideAsync(tab.Id, "theirs");
+        tab.EditorDocument.InsertText(0, "hello".Length, " mine");
+
+        await tab.ApplyLanguageAsync("python", CancellationToken.None);
+        await tab.FlushAsync(CancellationToken.None);
+
+        Assert.Equal("theirs", (await _rows.GetAsync(tab.Id, CancellationToken.None))?.Content);
+        Assert.Contains(Directory.EnumerateFiles(_environment.Paths.ConflictsDirectory), path => File.ReadAllText(path) == "hello mine");
+    });
+
     [Fact]
     public Task SpellCheckEffective_FalseForCodeLanguageAndHugeFile() => RunOnUiAsync(async () =>
     {
