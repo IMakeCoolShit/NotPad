@@ -285,8 +285,14 @@ internal sealed class ZoomPanImage : Control
             _dragOrigin = position;
 
             // Panning implies a specific view, so fit mode ends here rather than silently ignoring
-            // the drag and leaving the user pushing a picture that will not move.
-            IsFitToWindow = false;
+            // the drag and leaving the user pushing a picture that will not move. It ends at the
+            // fitted scale, or the picture would jump to whatever the last manual zoom was.
+            if (IsFitToWindow)
+            {
+                Zoom = FittedScale;
+                IsFitToWindow = false;
+            }
+
             OffsetX += delta.X;
             OffsetY += delta.Y;
             return;
