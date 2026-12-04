@@ -2,12 +2,8 @@ namespace NotPad.Core.Models;
 
 /// <summary>One screenshot, imported image or screen recording belonging to a note.</summary>
 /// <remarks>
-/// <para>
-/// <see cref="DisplayName"/> and <see cref="FileName"/> are two different things and conflating
-/// them is the bug this type is shaped to prevent. <see cref="DisplayName"/> is whatever the
-/// user typed and is shown in the panel; <see cref="FileName"/> is the machine-generated
-/// <c>{guid:N}{ext}</c> that names the bytes on disk. User text never reaches the filesystem.
-/// </para>
+/// <see cref="DisplayName"/> is what the user typed and sees; <see cref="FileName"/> is the machine-generated
+/// <c>{guid:N}{ext}</c> on disk. User text never reaches the filesystem.
 /// </remarks>
 internal sealed class Attachment
 {

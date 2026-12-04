@@ -4,21 +4,9 @@ namespace NotPad.Core.Focus;
 
 /// <summary>Remembers which application the user was in, and hands the foreground back to it afterwards.</summary>
 /// <remarks>
-/// <para>
-/// <b>Why it works after the hotkey.</b> Windows lets a process set the foreground only if it received the last input
-/// event or already owns the foreground. A <c>WM_HOTKEY</c> counts as input to this process, so the quick-note box may
-/// come forward and, once it is the foreground, may hand the foreground back with <see cref="TryRestore"/>.
-/// </para>
-/// <para>
-/// <b>Limitations.</b> Restoring is best effort: a window can close while the box is open (handles are then checked
-/// with <c>IsWindow</c>, which a reused handle can fool), an elevated window cannot be brought forward from a normal
-/// process, and Windows may flash the taskbar button instead of switching. Each failure leaves the user where Windows
-/// put them, never anywhere worse.
-/// </para>
-/// <para>
-/// <b>Linux does nothing, on purpose.</b> X11 and Wayland window managers own focus policy, and a client that fights
-/// them gets ignored or penalised; closing the box lets the window manager return focus as it sees fit.
-/// </para>
+/// A <c>WM_HOTKEY</c> counts as input to this process, which is what lets the quick-note box take the foreground and
+/// later hand it back with <see cref="TryRestore"/>. Restoring is best effort (closed or reused handles, elevated
+/// windows). Linux does nothing: the window manager owns focus policy.
 /// </remarks>
 internal static class ForegroundWindow
 {

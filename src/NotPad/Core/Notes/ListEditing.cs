@@ -4,18 +4,9 @@ namespace NotPad.Core.Notes;
 
 /// <summary>Line edits for lists: continuing a bullet list on Enter.</summary>
 /// <remarks>
-/// <para>
-/// Pure text rules over document lines (which never carry their line break), so the editor, its tests and any later
-/// caller agree on what Enter does. A bullet is <c>- x</c> or <c>* x</c>, the bullet with a space after it.
-/// </para>
-/// <para>
-/// Todos are line functions now (see <see cref="LineFunction"/>); a typed <c>- [ ]</c> is plain text and continues as a
-/// <c>- </c> bullet.
-/// </para>
-/// <para>
-/// <b>Only lists continue.</b> There is no general auto-indent: Enter on any other line is a plain break, so the
-/// continued line copies the indent of the line it continues and nothing else changes.
-/// </para>
+/// Pure text rules over lines (without line breaks), so the editor and its tests agree on what Enter does. A bullet is
+/// <c>- </c> or <c>* </c>; a typed <c>- [ ]</c> is plain text and continues as a <c>- </c> bullet (todos are
+/// <see cref="LineFunction"/>s). Only lists continue: there is no general auto-indent.
 /// </remarks>
 internal static partial class ListEditing
 {

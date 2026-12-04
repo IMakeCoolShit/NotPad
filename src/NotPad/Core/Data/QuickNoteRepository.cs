@@ -6,15 +6,9 @@ namespace NotPad.Core.Data;
 
 /// <summary>Entity Framework queries over the <c>quick_notes</c> table.</summary>
 /// <remarks>
-/// <para>
-/// Every conditional write is one <c>ExecuteUpdate</c> or <c>ExecuteDelete</c> whose condition carries the expectation
-/// (the text still being what the panel showed, the card still belonging to the note) and whose affected-row count is
-/// the answer, so no other writer can slip between a check and its write.
-/// </para>
-/// <para>
-/// Every method runs on a thread-pool thread through <see cref="NotPadDbContextFactory.ExecuteAsync{T}"/>, which is where
-/// the provider exception is translated as well.
-/// </para>
+/// Every conditional write is one <c>ExecuteUpdate</c>/<c>ExecuteDelete</c> whose condition carries the expectation and
+/// whose affected-row count is the answer, so no writer can slip between check and write. Every method runs through
+/// <see cref="NotPadDbContextFactory.ExecuteAsync{T}"/>.
 /// </remarks>
 internal sealed class QuickNoteRepository(NotPadDbContextFactory connectionFactory) : IQuickNoteRepository
 {

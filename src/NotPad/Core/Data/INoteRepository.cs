@@ -4,28 +4,10 @@ namespace NotPad.Core.Data;
 
 /// <summary>Every statement the application runs against the <c>notes</c> table.</summary>
 /// <remarks>
-/// <para>
-/// The split between the metadata setters and <see cref="UpdateContentAsync"/> is not incidental.
-/// Autosave fires every 500 ms of idle typing and writes only the body, the caret and, while the
-/// row is automatic (<c>title_is_auto</c>) and unlinked, the title derived from that body. A rename
-/// clears <c>title_is_auto</c> in the same statement that writes the title, so autosave never writes
-/// a manual title back. Rewriting the whole row instead would make a rename or a language change
-/// racing with a keystroke silently revert.
-/// </para>
-/// <para>
-/// <b>Each metadata setter writes one column and returns the rows it affected.</b> They replaced
-/// a read-modify-write that loaded the note's whole body to change a boolean and then wrote back
-/// <c>is_open</c> and <c>tab_order</c> as they stood at the read — reverting a tab another writer
-/// had closed in between, and costing a measured 120 ms freeze to toggle word wrap on a large
-/// note. <c>is_open</c> and <c>tab_order</c> now have exactly two writers,
-/// <see cref="SetOpenStateAsync"/> and <see cref="ReorderTabsAsync"/>, and nothing else touches
-/// them.
-/// </para>
-/// <para>
-/// <b>There is no unbounded list query here.</b> <see cref="ListSummariesAsync(string?, int, int, CancellationToken)"/> takes a
-/// mandatory limit and <see cref="ListOpenTabsAsync"/> is bounded internally, because the note
-/// list is the one table that grows without any user action that feels like "adding data".
-/// </para>
+/// Autosave writes only the body, caret and (while <c>title_is_auto</c> and unlinked) the derived title; each metadata
+/// setter writes one column. Rewriting the whole row would let a rename or setting change racing a keystroke silently
+/// revert. <c>is_open</c> and <c>tab_order</c> have exactly two writers, <see cref="SetOpenStateAsync"/> and
+/// <see cref="ReorderTabsAsync"/>. Every list query is bounded.
 /// </remarks>
 internal interface INoteRepository
 {
@@ -158,17 +140,9 @@ internal interface INoteRepository
     /// holds, or <b>null when nothing was written</b> (stale expectation or missing row).
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Pass <c>default</c> for <paramref name="expectedUpdatedUtc"/> to write unconditionally.
-    /// That is for the caller that genuinely has no expectation to state — never for one that has
-    /// simply not kept track, because an unconditional write is the lost update this parameter
-    /// exists to stop.
-    /// </para>
-    /// <para>
-    /// A null <paramref name="caretOffset"/> keeps the stored caret, clamped to the new length.
-    /// <paramref name="snapshot"/> keeps the previous body as a version in the same transaction; a write that
-    /// does not happen keeps no version.
-    /// </para>
+    /// Pass <c>default</c> for <paramref name="expectedUpdatedUtc"/> only when there is genuinely no expectation; an
+    /// unconditional write is the lost update this parameter exists to stop. A null <paramref name="caretOffset"/> keeps the
+    /// stored caret, clamped. <paramref name="snapshot"/> keeps the previous body as a version in the same transaction.
     /// </remarks>
     /// <param name="lineFunctions">Keep the stored line functions, or replace them in the same statement.</param>
     public Task<string?> UpdateContentAsync(
@@ -196,12 +170,9 @@ internal interface INoteRepository
     /// metadata half affected.
     /// </summary>
     /// <remarks>
-    /// One transaction because the two statements together are one fact. Run separately, a second
-    /// statement that failed left the row claiming to be freshly saved to a file while its content
-    /// was stale — the one place in the schema where <c>updated_utc</c> could outrun what it
-    /// describes. <c>caret_offset</c> is deliberately not written: the last autosave already
-    /// recorded the live caret, and saving to a file does not move it. <paramref name="snapshot"/> keeps the
-    /// previous body as a version inside the same transaction.
+    /// One transaction, so <c>updated_utc</c> can never claim a file save whose content write failed. <c>caret_offset</c>
+    /// is not written: the last autosave already recorded the live caret. <paramref name="snapshot"/> keeps the previous
+    /// body as a version in the same transaction.
     /// </remarks>
     /// <param name="lineFunctions">Keep the stored line functions (Save to File), or replace them (a reload from disk).</param>
     public Task<int> UpdateAfterFileSaveAsync(

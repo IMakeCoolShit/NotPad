@@ -6,14 +6,8 @@ namespace NotPad.Core.Data;
 
 /// <summary>Upserting key/value access to <c>app_meta</c>, plus a JSON convenience layer.</summary>
 /// <remarks>
-/// <para>
-/// <b>Unparseable JSON returns null instead of throwing.</b> Everything stored through
-/// <see cref="SetJsonAsync"/> is a remembered convenience — window bounds, capture options —
-/// and none of it is worth failing startup over. If the shape changed between builds, or the row
-/// was truncated by a crash mid-write, the correct behaviour is to fall back to the default and
-/// let the next save overwrite it. That is a logged decision, not a swallowed error, but the log
-/// sink is not a dependency here: the caller decides whether a missing preference is interesting.
-/// </para>
+/// Unparseable JSON returns null instead of throwing: everything stored through <see cref="SetJsonAsync"/> is a
+/// remembered convenience, so the caller falls back to its default and the next save overwrites the row.
 /// </remarks>
 internal sealed class AppMetaRepository(NotPadDbContextFactory connectionFactory) : IAppMetaRepository
 {

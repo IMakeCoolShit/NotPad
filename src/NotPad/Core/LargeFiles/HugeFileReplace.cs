@@ -7,19 +7,9 @@ namespace NotPad.Core.LargeFiles;
 /// without ever holding the file in memory.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Two paths, chosen by whether the edit changes the file's length. When the replacement encodes to
-/// the same number of bytes as the search text (a case-sensitive "change this value to that one"),
-/// the matches are overwritten <b>in place</b>: only the changed bytes are written, nothing else in
-/// the file moves, and no second copy is made. This is the "editing only what you changed" case.
-/// </para>
-/// <para>
-/// When the length changes, everything after a match must shift, so the file is streamed through a
-/// temporary file in the same folder and then swapped over the original by an atomic rename. The
-/// path the user opened is the one that ends up updated; the rewrite is crash-safe (a failure leaves
-/// the original intact) and never buffers more than a window of text. If nothing matched, neither
-/// path touches the file.
-/// </para>
+/// When the replacement encodes to the same byte length as the search text, matches are overwritten in place and
+/// nothing else moves. Otherwise the file is streamed through a temporary file in the same folder and swapped in by an
+/// atomic rename, so a failure leaves the original intact. If nothing matched, the file is not touched.
 /// </remarks>
 internal sealed class HugeFileReplace(LargeFileModel model)
 {

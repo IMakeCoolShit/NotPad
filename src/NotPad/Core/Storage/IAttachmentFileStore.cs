@@ -2,25 +2,9 @@ namespace NotPad.Core.Storage;
 
 /// <summary>Owns the attachment bytes on disk. The only code that touches <c>attachments/</c>.</summary>
 /// <remarks>
-/// <para>
-/// <b>Every method validates its file name.</b> Names are always machine generated as
-/// <c>{guid:N}{ext}</c>, so validating them looks redundant — and it is not. The name arrives
-/// back from a SQLite file in the user's own data folder, which anyone can open and edit. A
-/// tampered row must not be able to make the app write to, read from, or delete a path outside
-/// its own folder, so the check is repeated on every entry point rather than assumed once at the
-/// point of creation.
-/// </para>
-/// <para>
-/// Every write goes through <see cref="BeginWrite"/> and lands in <c>tmp/</c> first. There is no
-/// method here that writes directly into <c>attachments/</c>.
-/// </para>
-/// <para>
-/// <b>No sweep on this interface deletes a file the user could still want.</b> The orphan sweep
-/// moves; the staging sweep only touches files old enough to belong to a dead process; and both
-/// refuse a root that does not look like this application's own. Those three properties are what
-/// make an automatic startup operation an acceptable thing to run against a folder full of the
-/// user's screenshots.
-/// </para>
+/// Every method validates its file name: names come back from a database the user can edit, and a tampered row must
+/// not reach outside the folder. Every write goes through <see cref="BeginWrite"/> into <c>tmp/</c> first. No sweep
+/// deletes a file the user could still want.
 /// </remarks>
 internal interface IAttachmentFileStore
 {
@@ -86,31 +70,11 @@ internal interface IAttachmentFileStore
     /// the quarantine folder. Returns how many were moved.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>This is the most destructive operation in the application and it runs with no user
-    /// action at all</b>, so it is fenced four ways.
-    /// </para>
-    /// <para>
-    /// It <b>moves rather than deletes</b>. The keep-set is every <c>file_name</c> in the
-    /// database, so a database that is missing, replaced by an older backup, quarantined by
-    /// antivirus or resolved backwards by a sync client makes every screenshot the user has ever
-    /// taken look orphaned. Deleting on that reading is unrecoverable; quarantining gives them a
-    /// week to notice, and <see cref="PurgeExpiredQuarantine"/> bounds the disk cost.
-    /// </para>
-    /// <para>
-    /// It <b>refuses a root that holds neither the marker file nor the database</b>, because
-    /// <c>NOTPAD_DATA_DIR</c> is accepted verbatim and a typo can point it at a real folder.
-    /// It <b>only touches names this application could itself have written</b>, so a file dropped
-    /// into the folder from outside is left where it is. And it <b>skips anything younger than an
-    /// hour</b>, because a second instance may be between committing its bytes and inserting its
-    /// row — a window that ends with a permanently broken tile if this wins the race.
-    /// </para>
-    /// <para>
-    /// It also <b>declines entirely when the keep-set is empty and there are candidates</b>. An
-    /// empty keep-set means the database has no attachments at all, which on a folder that holds
-    /// some is never a reconciliation — it is a missing or replaced database, or the run that
-    /// created a fresh one. Nothing legitimate is lost by waiting for the next start.
-    /// </para>
+    /// Runs at startup with no user action, so it is fenced: it moves to quarantine rather than deleting (a missing or
+    /// older database makes everything look orphaned; <see cref="PurgeExpiredQuarantine"/> bounds the cost), refuses a
+    /// root with neither the marker file nor the database, only touches names this app could have written, skips files
+    /// younger than an hour (a second instance may not have inserted its row yet), and does nothing when the keep-set is
+    /// empty but candidates exist.
     /// </remarks>
     public int SweepOrphans(IReadOnlySet<string> keep);
 

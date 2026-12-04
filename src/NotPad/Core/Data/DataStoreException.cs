@@ -4,12 +4,7 @@ namespace NotPad.Core.Data;
 
 /// <summary>What went wrong in the store, at the granularity the user can act on.</summary>
 /// <remarks>
-/// <para>
-/// The dialog layer branches on this to say something useful. "The database is locked, another
-/// copy of NotPad may be running" is actionable; "SQLite Error 5: 'database is locked'" is
-/// not. Every member below corresponds to a row in the failure-modes table with a defined
-/// behaviour.
-/// </para>
+/// Lets the dialog layer say something actionable ("another copy of NotPad may be running") instead of a SQLite error.
 /// </remarks>
 internal enum DataStoreFailure
 {
@@ -37,12 +32,8 @@ internal enum DataStoreFailure
 
 /// <summary>Wraps a provider failure so no layer above <c>Core/Data</c> ever sees a SQLite type.</summary>
 /// <remarks>
-/// <para>
-/// <b>Why wrap at all.</b> Leaking <see cref="SqliteException"/> upward would let the ViewModels
-/// and dialogs grow knowledge of SQLite result codes, and would make swapping the store — or
-/// even just adding a retry — a change that touches the UI. The <c>From</c> overloads below are
-/// the only place in the codebase that knows what a SQLite result code means.
-/// </para>
+/// Keeps SQLite result codes out of the view models and dialogs; the <c>From</c> overloads below are the only code that
+/// interprets them.
 /// </remarks>
 internal sealed class DataStoreException(DataStoreFailure failure, string message, Exception? innerException = null)
     : Exception(message, innerException)

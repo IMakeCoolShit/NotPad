@@ -2,16 +2,9 @@ namespace NotPad.Core.Data;
 
 /// <summary>Typed access to the <c>app_meta</c> key/value table.</summary>
 /// <remarks>
-/// <para>
-/// This is where the handful of things the app remembers between runs live: the active note,
-/// window bounds, side-panel width, editor font size and the capture options. A settings file
-/// was rejected because it would be a second source of truth that can disagree with the database
-/// after a crash.
-/// </para>
-/// <para>
-/// Keys come from the <c>META_KEY_*</c> constants on <see cref="AppConstants"/>. Nothing invents
-/// a key at a call site.
-/// </para>
+/// What the app remembers between runs (active note, window bounds, panel width, font size, capture options), kept in
+/// the database so there is no second source of truth. Keys come from the <c>META_KEY_*</c> constants on
+/// <see cref="AppConstants"/>.
 /// </remarks>
 internal interface IAppMetaRepository
 {

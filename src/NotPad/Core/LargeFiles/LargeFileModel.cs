@@ -7,20 +7,9 @@ namespace NotPad.Core.LargeFiles;
 /// A text file too large to hold in memory, read one line at a time straight from disk.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The whole point is that the file never lives in RAM. A single pass counts the lines and drops
-/// a byte offset every <see cref="INDEX_STRIDE"/> lines into a sparse index; that index is a few
-/// hundred kilobytes even for a file of tens of gigabytes. Reading line <c>N</c> then means seeking
-/// to the nearest checkpoint at or before it and scanning forward a few thousand lines — a few
-/// kilobytes of disk, over in well under a millisecond — so the view can jump to the end of a
-/// twenty-gigabyte file as fast as to the top.
-/// </para>
-/// <para>
-/// Newlines are found by scanning bytes for <c>\n</c>, which is correct for UTF-8, ASCII and the
-/// other single-byte encodings that virtually every large log or data file uses. Each line's bytes
-/// are decoded with the file's detected encoding; a trailing <c>\r</c> is dropped so CRLF files
-/// read cleanly. A recently-read window of lines is cached so scrolling by a line does not re-seek.
-/// </para>
+/// The file never lives in RAM: one pass records a byte offset every <see cref="INDEX_STRIDE"/> lines, and reading a
+/// line seeks to the nearest checkpoint and scans forward. Newlines are found by scanning for <c>\n</c> bytes (correct
+/// for UTF-8 and single-byte encodings); a trailing <c>\r</c> is dropped. A window of recently read lines is cached.
 /// </remarks>
 internal sealed class LargeFileModel : IDisposable
 {

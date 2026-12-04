@@ -10,27 +10,11 @@ namespace NotPad.Core.Instance;
 
 /// <summary>One running copy per data folder: a lock file that says who is first, and a pipe the others talk to it through.</summary>
 /// <remarks>
-/// <para>
-/// <b>A lock file, not a named mutex.</b> It behaves the same on Windows and Linux (on Unix .NET maps
-/// <see cref="FileShare.None"/> to <c>flock</c>), and the operating system releases it when the process dies, so a crash
-/// never leaves a copy that refuses to start. The file itself is never deleted; it is only ever held.
-/// </para>
-/// <para>
-/// <b>The key is the data folder, and it is worked out without constructing <see cref="AppPaths"/></b>, whose constructor
-/// moves data folders and migrates legacy ones: a second copy must not touch the data at all. Two copies pointed at
-/// different data folders are different instances and both run.
-/// </para>
-/// <para>
-/// <b>A second copy never opens the database.</b> It sends one line (<c>show</c>, <c>quick-note</c> or
-/// <c>open</c>, a tab and a full path) and exits. The primary queues it until the shell drains it. The pipe is
-/// <see cref="PipeOptions.CurrentUserOnly"/>, a message is at most <see cref="MAX_MESSAGE_BYTES"/> bytes, and anything
-/// malformed is dropped with only its verb logged, never the payload.
-/// </para>
-/// <para>
-/// <b>It fails open.</b> A lock file that cannot be opened for a reason other than "someone holds it" (permissions, a
-/// missing folder) gives a normal, primary copy with no IPC, which is how the application behaved before this existed
-/// and is safe because the store already tolerates a second writer. Nothing here throws.
-/// </para>
+/// A lock file rather than a named mutex: it works the same on Windows and Linux and the OS releases it when the
+/// process dies. The key is the data folder, computed without constructing <see cref="AppPaths"/> (which moves data),
+/// and a second copy never opens the database: it sends one line over a <see cref="PipeOptions.CurrentUserOnly"/> pipe,
+/// at most <see cref="MAX_MESSAGE_BYTES"/> bytes, and exits. It fails open: if the lock cannot be opened for any other
+/// reason, the copy runs as a primary without IPC. Nothing here throws.
 /// </remarks>
 internal sealed class SingleInstanceChannel(string pipeName, FileStream? lockStream, bool isPrimary, string? ipcDisabledReason)
     : IDisposable

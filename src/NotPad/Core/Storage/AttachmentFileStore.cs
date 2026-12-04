@@ -4,14 +4,8 @@ namespace NotPad.Core.Storage;
 
 /// <summary>Atomic, name-validated file storage under <c>attachments/</c>.</summary>
 /// <remarks>
-/// <para>
-/// The path guard in <see cref="GetFullPath"/> is deliberately belt and braces. The name is
-/// first matched against the exact <c>{guid:N}{ext}</c> shape, which already excludes every
-/// separator and every dot segment; then the combined path is fully resolved and re-checked
-/// against the attachments folder. The second check exists because the first one is a pattern
-/// match and pattern matches are the kind of thing that gets relaxed later by someone adding a
-/// legitimate-looking exception.
-/// </para>
+/// <see cref="GetFullPath"/> checks the name's exact <c>{guid:N}{ext}</c> shape and then re-checks the fully resolved
+/// path against the attachments folder, so relaxing the pattern later cannot open a traversal.
 /// </remarks>
 internal sealed class AttachmentFileStore(IAppPaths paths, ILogSink log) : IAttachmentFileStore
 {

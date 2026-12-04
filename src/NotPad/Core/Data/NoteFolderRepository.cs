@@ -6,14 +6,8 @@ namespace NotPad.Core.Data;
 
 /// <summary>LINQ over <c>note_folders</c>, and the folder side of <c>notes.folder_id</c>.</summary>
 /// <remarks>
-/// <para>
-/// <b>Deleting a folder never deletes a note.</b> The notes are unfiled and the folder row removed in one transaction,
-/// so a crash leaves either both done or neither. Reads treat a <c>folder_id</c> naming no folder as unfiled anyway.
-/// </para>
-/// <para>
-/// Name uniqueness is the <c>ux_note_folders_name</c> NOCASE index, not a read before the write, so two writers
-/// racing on one name cannot both win.
-/// </para>
+/// Deleting a folder unfiles its notes and removes the row in one transaction; it never deletes a note. Name uniqueness
+/// is enforced by the <c>ux_note_folders_name</c> NOCASE index, so two racing writers cannot both win.
 /// </remarks>
 internal sealed class NoteFolderRepository(NotPadDbContextFactory connectionFactory) : INoteFolderRepository
 {

@@ -9,17 +9,9 @@ namespace NotPad.Core.Services;
 
 /// <summary>Attachment use cases: add, import, rename, delete, and the startup reconciliation.</summary>
 /// <remarks>
-/// <para>
-/// Every add follows the same shape and the order is load-bearing: generate a machine name,
-/// write the bytes atomically, and only then insert the row. Nothing here ever derives a file
-/// name from user input, so the path-traversal guard in the file store is defending against a
-/// tampered database rather than against this class.
-/// </para>
-/// <para>
-/// <b>When the row insert fails, bytes are kept whenever the row could still exist later, and
-/// always for a recording</b>: a recording is the only copy of something that cannot be made
-/// again, and the failure may be a transient lock from a second instance.
-/// </para>
+/// Every add generates a machine name, writes the bytes atomically, and only then inserts the row. When the insert
+/// fails, the bytes are kept whenever the row could still exist later (a transient lock from a second instance), and
+/// always for a recording, which is the only copy of something that cannot be captured again.
 /// </remarks>
 internal sealed class AttachmentService(
     IAttachmentRepository attachmentRepository,
@@ -580,17 +572,9 @@ internal sealed class AttachmentService(
 
     /// <summary>Writes the row. The bytes are already on disk by now.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The bytes are kept whenever the row could still be created later.</b> A lock from a
-    /// second instance and a full disk are both transient, and the design's stated policy for the
-    /// first of them elsewhere is to retry — so deleting the user's screenshot because of one
-    /// would be the application contradicting itself. A kept file becomes an orphan, and an orphan
-    /// is now quarantined rather than deleted, so the worst case is recoverable.
-    /// </para>
-    /// <para>
-    /// <b>A recording's bytes are never deleted, whatever the failure.</b> They are the only copy
-    /// of something that cannot be captured again.
-    /// </para>
+    /// The bytes are kept whenever the row could still be created later (a second instance's lock or a full disk is
+    /// transient); a kept file becomes an orphan, which the sweep quarantines rather than deletes. A recording's bytes are
+    /// never deleted, whatever the failure.
     /// </remarks>
     private async Task<Attachment> InsertAsync(Attachment attachment, CancellationToken cancellationToken)
     {

@@ -34,12 +34,8 @@ internal sealed record CaptureRequest
 
 /// <summary>The bridge between the UI and the native capture and recording machinery.</summary>
 /// <remarks>
-/// <para>
-/// Every method does its native work on a worker thread, because capture objects are
-/// thread-affine and must be created, used and disposed on one thread that is not the UI thread.
-/// That is also why nothing here hands back a live <c>IScreenCapture</c>: the caller would have
-/// no way to honour the affinity rule.
-/// </para>
+/// Native work runs on a worker thread because capture objects are thread-affine, which is also why no live
+/// <c>IScreenCapture</c> is handed back.
 /// </remarks>
 internal interface ICaptureService
 {

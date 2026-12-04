@@ -2,20 +2,9 @@ namespace NotPad.Core.Sync;
 
 /// <summary>Decides whether a folder may be the sync folder: outside the data folder, present and writable.</summary>
 /// <remarks>
-/// <para>
-/// <b>Never inside the data folder, and never around it.</b> Sync writes and deletes files under its folder; pointed
-/// at the data folder, or at a parent of it, a pass could reach the database and the attachments.
-/// </para>
-/// <para>
-/// <b>A pass never creates the folder.</b> Only configuring does (<c>createIfMissing</c>). A folder that
-/// vanishes later is an unplugged drive or an unmounted share, and recreating it would mirror every note onto the
-/// wrong disk.
-/// </para>
-/// <para>
-/// <b>Only configuring probes for write access.</b> The probe creates and deletes a file, which a cloud client
-/// (OneDrive, Dropbox) or git would see as activity on every pass. A pass checks presence only; a folder that has
-/// become read-only shows up as failed writes in the pass's error count.
-/// </para>
+/// Never inside or around the data folder, or a pass could reach the database. Only configuring creates the folder or
+/// probes for write access: a vanished folder is usually an unplugged drive, and a probe on every pass would look like
+/// activity to cloud clients.
 /// </remarks>
 internal static class SyncFolderValidator
 {

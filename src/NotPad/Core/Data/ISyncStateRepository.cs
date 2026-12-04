@@ -4,14 +4,8 @@ namespace NotPad.Core.Data;
 
 /// <summary>Folder sync's memory: per note and sync folder, the mirrored file and the hash both sides last agreed on.</summary>
 /// <remarks>
-/// <para>
-/// Rows have no foreign key to <c>notes</c> on purpose: when a note is deleted its row must survive so the next
-/// pass can remove the mirrored file (only if the file is unchanged since the last sync).
-/// </para>
-/// <para>
-/// Rows of other folders are kept when the user switches folders, so switching back finds the files sync wrote
-/// there as sync's own rather than adopting them as the user's.
-/// </para>
+/// Rows have no foreign key to <c>notes</c>: a deleted note's row must survive so the next pass can remove its file.
+/// Rows of other folders are kept, so switching back to a folder still recognises sync's own files.
 /// </remarks>
 internal interface ISyncStateRepository
 {

@@ -2,19 +2,9 @@ namespace NotPad.Core.Storage;
 
 /// <summary>An in-progress attachment write that is not visible until it is committed.</summary>
 /// <remarks>
-/// <para>
-/// <b>This is what makes a crash mid-recording leave no garbage behind.</b> Bytes are written
-/// into <c>tmp/</c>, not into <c>attachments/</c>. Only <see cref="CommitAsync"/> moves the
-/// finished file into place, and because <c>tmp/</c> lives inside the data folder that move is a
-/// same-volume rename — instantaneous and atomic. A reader therefore never sees a partial file:
-/// it either is not there or it is complete.
-/// </para>
-/// <para>
-/// Disposing without committing aborts. That is the default on every exception path, so a
-/// failed encode, a full disk or a killed process all leave the partial file in <c>tmp/</c>,
-/// where the startup sweep removes it. The database row is only inserted after the commit
-/// returns, so there is no window in which a row points at a file that does not exist.
-/// </para>
+/// Bytes are written into <c>tmp/</c>; only <see cref="CommitAsync"/> moves the finished file into place with a
+/// same-volume rename, so a reader never sees a partial file. Disposing without committing aborts, and the row is
+/// inserted only after the commit, so no row ever points at a missing file.
 /// </remarks>
 internal interface IStagingWrite : IAsyncDisposable
 {

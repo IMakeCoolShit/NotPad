@@ -4,17 +4,9 @@ namespace NotPad.Core;
 
 /// <summary>Every magic number and magic string in the application, in one place.</summary>
 /// <remarks>
-/// <para>
-/// <b>Nothing anywhere else may hard-code these values.</b> The one sanctioned exception is
-/// <see cref="Recording.RecordingFormat"/>, which owns the byte-level container constants
-/// because they are a wire format rather than a tuning knob and must never be "adjusted".
-/// </para>
-/// <para>
-/// The alternative — a settings file with all of this in it — was rejected outright. The
-/// product requirement is a notepad "without all the settings and shit at the top", so the
-/// only user-changeable state in the whole app is the four Capture submenus. Everything else
-/// is a decision made here, once.
-/// </para>
+/// Nothing else may hard-code these values. The exception is <see cref="Recording.RecordingFormat"/>, which owns
+/// the container's wire-format constants. There is deliberately no settings file: the product is a notepad
+/// without settings.
 /// </remarks>
 internal static class AppConstants
 {
@@ -99,16 +91,8 @@ internal static class AppConstants
     /// 16384 x 16384 = 268 435 456 pixels, or one gigabyte of BGRA32.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>This is a decompression-bomb ceiling, not a quality limit.</b> A PNG whose IHDR declares
-    /// 20000 x 20000 of all-zero image data compresses to under a hundred kilobytes, so it passes
-    /// <see cref="MAX_IMPORT_BYTES"/>, the magic-byte sniff and the extension check, and then asks
-    /// the decoder for 1.6 GB. The byte cap cannot see that coming; only the pixel count can.
-    /// </para>
-    /// <para>
-    /// 16384 on an edge is far beyond any screenshot — an eight-monitor 4K wall is 15360 px wide —
-    /// so nothing a user of this application would legitimately attach comes close to it.
-    /// </para>
+    /// A decompression-bomb ceiling, not a quality limit: a tiny PNG can declare 20000 x 20000 pixels and pass
+    /// <see cref="MAX_IMPORT_BYTES"/>, so only the pixel count catches it. 16384 on an edge is beyond any real screenshot.
     /// </remarks>
     internal const long MAX_IMAGE_PIXELS = 16384L * 16384L;
 
@@ -137,12 +121,7 @@ internal static class AppConstants
     /// Bytes of decoded frames the recording player's LRU may hold before it evicts: 64 MiB.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Sized in bytes rather than in entries on purpose.</b> An entry count costs whatever the
-    /// user's monitor happens to be: thirty-two 1920x1080 frames are 253 MiB, and thirty-two
-    /// 1920x540 frames from a wide dual-monitor recording are 126 MiB. A byte budget costs the
-    /// same on every recording, which is the property a memory cap is supposed to have.
-    /// </para>
+    /// A byte budget rather than an entry count, so the cap costs the same whatever the recording's frame size.
     /// </remarks>
     internal const long DECODED_FRAME_CACHE_BYTES = 64L * 1024 * 1024;
 
@@ -480,12 +459,8 @@ internal static class AppConstants
 
     /// <summary>Image extensions the importer accepts, and the only extensions a stored image may carry.</summary>
     /// <remarks>
-    /// <para>
-    /// The extension alone is never trusted — <see cref="Imaging.ImageProbe"/> sniffs the magic
-    /// bytes and rejects a file whose content disagrees with its name. This set exists so that
-    /// the name a file is stored under can be validated against a closed list, which is what
-    /// makes the path-traversal guard in the file store a whitelist rather than a blacklist.
-    /// </para>
+    /// The extension is never trusted on its own (<see cref="Imaging.ImageProbe"/> sniffs the content); this closed list
+    /// lets stored names be validated against a whitelist.
     /// </remarks>
     internal static readonly FrozenSet<string> AllowedImageExtensions =
         FrozenSet.ToFrozenSet([".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"], StringComparer.OrdinalIgnoreCase);

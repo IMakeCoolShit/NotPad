@@ -21,17 +21,9 @@ internal sealed partial class NoteRepository
     /// the same way (<see cref="FoldAsciiCase"/>) is found in <c>lower(content)</c> exactly where LIKE matched.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// The match source is the first of title and body that matches. It is computed once per note: it is a result column
-    /// and the leading sort key, which SQLite evaluates once, and the page is cut over every note with the misses ranked
-    /// last rather than filtered by a <c>WHERE</c> that would run each <c>LIKE</c> over a body a second time. The misses
-    /// that reach the page are dropped here, so the hits, their order, the limit and the offset are what filtering first
-    /// would give.
-    /// </para>
-    /// <para>
-    /// The scope filters before the page is cut, so a page is always full when enough notes in the scope match. The second
-    /// read fetches the page's summaries and snippets by id; a note deleted between the two reads drops out of the page.
-    /// </para>
+    /// The match source (title, then body) is a result column and the leading sort key, so SQLite evaluates each
+    /// <c>LIKE</c> once; misses rank last and are dropped here, giving the same page as filtering first. The scope filters
+    /// before the page is cut. A second read fetches the page's summaries and snippets by id.
     /// </remarks>
     private static async Task<IReadOnlyList<NoteSummary>> SearchSummariesAsync(
         NotPadDbContext context, IQueryable<NoteEntity> notes, SearchTerm term, int limit, int offset, CancellationToken cancellationToken)

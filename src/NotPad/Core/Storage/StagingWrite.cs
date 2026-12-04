@@ -2,13 +2,8 @@ namespace NotPad.Core.Storage;
 
 /// <summary>The one implementation of <see cref="IStagingWrite"/>.</summary>
 /// <remarks>
-/// <para>
-/// The ordering inside <see cref="CommitAsync"/> is the whole design: flush, close, measure,
-/// rename, and only then mark the write committed. If the rename fails — the disk filled between
-/// the last write and the move — the object is still uncommitted, so disposing it aborts and the
-/// partial file is deleted. Marking it committed before the move would leave the partial file
-/// behind in <c>tmp/</c> and report success for a file that never arrived.
-/// </para>
+/// <see cref="CommitAsync"/> flushes, closes, measures and renames, and only then marks the write committed: if the
+/// rename fails, disposing still aborts and deletes the partial file instead of reporting success.
 /// </remarks>
 internal sealed class StagingWrite(string stagingPath, string finalPath, string finalFileName, ILogSink log) : IStagingWrite
 {

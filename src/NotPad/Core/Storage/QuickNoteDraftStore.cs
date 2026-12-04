@@ -4,15 +4,9 @@ namespace NotPad.Core.Storage;
 
 /// <summary>Keeps the quick-note box's unsent text in a file, so a crash or a closed box never loses it.</summary>
 /// <remarks>
-/// <para>
-/// A file beside the database rather than a database row: the box saves as the user types, and an atomic file write
-/// is cheaper than a transaction and survives a database that is locked or being repaired. Writes are serialised by
-/// a gate, so the last save wins, and each is atomic, so a crash mid-write leaves the previous draft intact.
-/// </para>
-/// <para>
-/// Nothing here throws for a disk problem: a draft that cannot be saved is logged (never its text) and the box keeps
-/// working. A file too large to be a draft is ignored, not deleted, in case it is the only copy of something.
-/// </para>
+/// A file rather than a row, so saving as the user types survives a locked or repairing database. Writes are
+/// serialised and atomic. A disk problem is logged (never the text) and never thrown; an oversized file is ignored,
+/// not deleted.
 /// </remarks>
 internal sealed class QuickNoteDraftStore(IAppPaths paths, ILogSink log) : IDisposable
 {

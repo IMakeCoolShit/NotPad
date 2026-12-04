@@ -5,16 +5,10 @@ namespace NotPad.Core.Data.Ef;
 
 /// <summary>Creates <see cref="NotPadDbContext"/>s for the notes database and runs every unit of work against one.</summary>
 /// <remarks>
-/// <para>
-/// <b>Foreign keys and the busy timeout are connection-string settings, so every connection gets them.</b>
-/// <c>foreign_keys</c> defaults to OFF in SQLite and is scoped to the connection: forget it once and <c>ON DELETE CASCADE</c>
-/// silently does nothing. WAL persists in the file; EF creates new databases in WAL mode and existing ones already are.
-/// </para>
-/// <para>
-/// <b><see cref="ExecuteAsync{T}"/> moves the work to the thread pool</b> because <c>Microsoft.Data.Sqlite</c> has no real
-/// asynchrony: its async methods complete inline, so without the hop every query ran on the UI thread that started it.
-/// Provider exceptions are translated to <see cref="DataStoreException"/> here, so no caller sees a SQLite or EF type.
-/// </para>
+/// Foreign keys and the busy timeout are connection-string settings, because SQLite's <c>foreign_keys</c> is
+/// per-connection and off by default (without it <c>ON DELETE CASCADE</c> silently does nothing).
+/// <see cref="ExecuteAsync{T}"/> hops to the thread pool because <c>Microsoft.Data.Sqlite</c>'s async methods complete
+/// inline, and translates provider exceptions to <see cref="DataStoreException"/>.
 /// </remarks>
 internal sealed class NotPadDbContextFactory
 {

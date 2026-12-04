@@ -7,21 +7,9 @@ namespace NotPad.Core;
 
 /// <summary>Turns user text into a file name, and validates names that come back out of the database.</summary>
 /// <remarks>
-/// <para>
-/// Two jobs that look similar and are not. <see cref="ToSafeFileName"/> is cosmetic: it produces
-/// the name pre-filled into a Save-As dialog, where the user can still change it and the OS
-/// still gets the final say. <see cref="IsSafeStoredName"/> is a security boundary: it is the
-/// whitelist that decides whether a string is allowed to be joined onto the attachments
-/// directory at all.
-/// </para>
-/// <para>
-/// <b>Stored names are never derived from user input.</b> They are always <c>{guid:N}{ext}</c>
-/// with the extension drawn from <see cref="AppConstants.AllowedAttachmentExtensions"/>, so
-/// <see cref="IsSafeStoredName"/> can afford to be a strict exact-shape check rather than a
-/// blacklist of bad characters. It is still applied on every call, because the name arrives from
-/// a SQLite file on disk that a determined user could have edited, and a tampered database must
-/// not be able to make the app write outside its own folder.
-/// </para>
+/// <see cref="ToSafeFileName"/> is cosmetic (a Save-As suggestion). <see cref="IsSafeStoredName"/> is a security
+/// boundary: stored names are always <c>{guid:N}{ext}</c>, so it is a strict exact-shape check, applied on every call
+/// because a tampered database must not make the app write outside its folder.
 /// </remarks>
 internal static class FileNameSanitizer
 {

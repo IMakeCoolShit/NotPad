@@ -8,18 +8,8 @@ internal sealed record LanguageInfo(string Id, string DisplayName, string ScopeN
 
 /// <summary>The syntax-highlighting language list, resolved once and cached.</summary>
 /// <remarks>
-/// <para>
-/// Wraps <c>TextMateSharp</c>'s <c>RegistryOptions</c>, which reads its grammar and theme corpus
-/// from embedded resources on first construction. That is not free, and the View menu, every
-/// file open and every tab switch all ask the same questions of it, so the answers are computed
-/// once here and served from frozen lookups afterwards.
-/// </para>
-/// <para>
-/// <b>This file is allowed in <c>Core</c>.</b> <c>RegistryOptions</c> comes from TextMateSharp,
-/// a plain tokenisation library with no UI dependency. The Avalonia-specific part — installing
-/// the grammar into the editor control — lives in the view's code-behind, which is where an
-/// imperative call that cannot be expressed in XAML belongs.
-/// </para>
+/// Wraps TextMateSharp's <c>RegistryOptions</c>, which is expensive to build, and serves frozen lookups computed once.
+/// It has no UI dependency, so it lives in <c>Core</c>; installing a grammar into the editor is the view's job.
 /// </remarks>
 internal sealed class LanguageCatalog
 {

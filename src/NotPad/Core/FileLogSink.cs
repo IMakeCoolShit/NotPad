@@ -5,25 +5,10 @@ namespace NotPad.Core;
 
 /// <summary>Appends log lines to <c>logs/notpad.log</c>, rolling at 5 MB.</summary>
 /// <remarks>
-/// <para>
-/// <b>The file handle is opened and closed per write.</b> Holding a buffered writer open would
-/// be faster, but this app exists to help people investigate crashes, and a crash is exactly
-/// when a buffer's contents are lost. Log volume is a handful of lines per session, so the cost
-/// of an open/append/close is irrelevant next to the guarantee that whatever was logged before
-/// the process died is on disk.
-/// </para>
-/// <para>
-/// <b>A logging failure must never propagate.</b> If the folder is read-only or the volume is
-/// full, throwing from here would take down the very error path that was trying to report the
-/// real problem. That is the one place in the codebase where a caught exception does not reach a
-/// logger, because it is the logger.
-/// </para>
-/// <para>
-/// <b>A transient failure is retried and never disables the sink.</b> The usual cause of an
-/// <see cref="IOException"/> is a sharing violation (a second instance, an antivirus scanner, a
-/// log viewer), which must not silence the log for the rest of the run. Only a failure that
-/// survives every retry suppresses output, and only until <see cref="SUPPRESSION_SECONDS"/> have passed.
-/// </para>
+/// The file is opened and closed per write, so whatever was logged before a crash is on disk. A logging failure never
+/// propagates (this is the logger, so it cannot log it). A transient <see cref="IOException"/> (usually a sharing
+/// violation) is retried; only a failure that survives every retry suppresses output, for
+/// <see cref="SUPPRESSION_SECONDS"/>.
 /// </remarks>
 internal sealed class FileLogSink(IAppPaths paths) : ILogSink
 {

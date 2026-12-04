@@ -2,17 +2,9 @@ namespace NotPad.Core.Services;
 
 /// <summary>What happened to an autosave, including the case where somebody else won.</summary>
 /// <remarks>
-/// <para>
-/// <b>An autosave that wrote nothing must be distinguishable from one that succeeded.</b> Two
-/// running instances can restore the same tabs and autosave over one row; without this, the second
-/// write would silently replace the first and the losing tab would show text that exists nowhere.
-/// </para>
-/// <para>
-/// <see cref="Applied"/> false is not an error and must not be shown as one. The user's buffer is
-/// safe — it is in <see cref="ConflictFilePath"/> — and <see cref="UpdatedUtc"/> carries the
-/// winner's timestamp, so the caller should adopt it and its next save will go through. Telling
-/// the user where the file is, without a modal prompt, is the v1 behaviour.
-/// </para>
+/// Distinguishes an autosave that lost a race with another instance from one that landed. <see cref="Applied"/> false is
+/// not an error: the buffer is in <see cref="ConflictFilePath"/>, and the caller should adopt <see cref="UpdatedUtc"/> so
+/// its next save goes through.
 /// </remarks>
 /// <param name="Applied">True when the row was written.</param>
 /// <param name="UpdatedUtc">

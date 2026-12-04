@@ -7,28 +7,14 @@ namespace NotPad.Core.Sync;
 
 /// <summary>Mirrors every unlinked note to a Markdown file in the sync folder, and imports edits made to those files.</summary>
 /// <remarks>
-/// <para>
-/// <b>Data safety outranks freshness.</b> Each note is decided three ways by <see cref="SyncDecision"/> against the
-/// hash both sides last agreed on. When both changed, the file is copied twice (into <c>.notpad-conflicts</c> in the
-/// sync folder and into the data folder's conflicts directory) before the note is written over it; if either copy
-/// fails the file is left alone. A file is deleted only when its note was deleted and its bytes still hash to what
-/// sync last wrote, checked under a handle that stops anyone writing meanwhile. Every path is resolved and checked to
-/// be inside the sync folder before use, and a sync folder that vanishes is reported, never recreated.
-/// </para>
-/// <para>
-/// <b>Notes drive, files follow.</b> Folders map to one directory level. A pass never imports a file or directory it
-/// did not write, never deletes a directory, and moves a file to follow a renamed or refiled note only while the file
-/// is unchanged. Imports go through <see cref="INoteService.TryRewriteAsync(Guid, string, string?, DateTime, NoteVersionReason, CancellationToken)"/>,
-/// which keeps a version first and refuses a note that changed meanwhile; a note open with unsaved edits is left for a
-/// later pass. Line functions never reach the file; an import remaps them by line text.
-/// </para>
-/// <para>
-/// <b>Bounded.</b> Each pass looks at most <see cref="AppConstants.MAX_SYNC_NOTES_PER_PASS"/> orphans, changed notes
-/// and mapped files, skips files over <see cref="AppConstants.MAX_SYNC_FILE_BYTES"/>, and asks for another pass when a
-/// page was full. Passes never overlap. A file changed between the last re-check and the swap is not lost either: the
-/// write keeps the file it replaced and checks it, and a replaced file that is not what the pass read becomes a
-/// conflict copy.
-/// </para>
+/// Data safety outranks freshness. Each note is decided by <see cref="SyncDecision"/> against the hash both sides last
+/// agreed on; when both changed, the file is copied twice before the note overwrites it. A file is deleted only when its
+/// note was deleted and its bytes still hash to what sync wrote. Every path is checked to be inside the sync folder, and
+/// a vanished folder is reported, never recreated.
+/// Notes drive, files follow: a pass never imports a file it did not write, never deletes a directory, and imports go
+/// through <see cref="INoteService.TryRewriteAsync(Guid, string, string?, DateTime, NoteVersionReason, CancellationToken)"/>.
+/// Each pass is bounded by <see cref="AppConstants.MAX_SYNC_NOTES_PER_PASS"/> and
+/// <see cref="AppConstants.MAX_SYNC_FILE_BYTES"/>, and passes never overlap.
 /// </remarks>
 internal sealed partial class FolderSyncService(
     INoteRepository noteRows,

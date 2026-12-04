@@ -5,19 +5,9 @@ namespace NotPad.Core.Services;
 
 /// <summary>Adding, renaming, deleting and reconciling attachments.</summary>
 /// <remarks>
-/// <para>
-/// <b>The file is always written before the row is inserted.</b> That ordering is what makes a
-/// disk-full or a failed encode harmless: the staging write aborts, nothing lands in
-/// <c>attachments/</c>, no row is created, and the database never refers to bytes that are not
-/// there. The reverse order would produce a visible broken thumbnail on a note the user is
-/// actively working on.
-/// </para>
-/// <para>
-/// <b>Imports are validated by content, never by extension.</b> A file whose magic bytes
-/// disagree with its name is rejected before a single byte is copied in, which is what stops a
-/// renamed executable from ever reaching <c>attachments/</c> — where the shell-open command
-/// would otherwise be willing to launch it.
-/// </para>
+/// The file is always written before the row is inserted, so a failed write leaves no row pointing at missing bytes.
+/// Imports are validated by content (magic bytes), never by extension, so a renamed executable never reaches
+/// <c>attachments/</c>.
 /// </remarks>
 internal interface IAttachmentService
 {
@@ -57,19 +47,9 @@ internal interface IAttachmentService
     /// files were quarantined.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Three passes, all on a thread-pool thread: orphaned attachments are moved to quarantine,
-    /// quarantined files older than the retention window are hard-deleted, and thumbnails whose
-    /// attachment is gone are removed.
-    /// </para>
-    /// <para>
-    /// <b>Nothing here deletes an attachment.</b> The guards live in
-    /// <see cref="Storage.IAttachmentFileStore.SweepOrphans"/>, including the one that matters
-    /// most: an empty keep-set alongside files on disk means the database is missing, replaced or
-    /// brand new, and the sweep declines rather than treating the user's whole attachment history
-    /// as garbage. That also makes it safe to call on the run after a corrupt database is moved
-    /// aside, without the caller having to remember to skip it.
-    /// </para>
+    /// Runs on the thread pool: moves orphans to quarantine, purges expired quarantine, and removes thumbnails whose
+    /// attachment is gone. It never deletes an attachment; the guards (including declining on an empty keep-set) live in
+    /// <see cref="Storage.IAttachmentFileStore.SweepOrphans"/>.
     /// </remarks>
     public Task<int> SweepOrphansAsync(CancellationToken cancellationToken = default);
 

@@ -2,17 +2,8 @@ namespace NotPad.Core;
 
 /// <summary>Resolves the data folder once, at construction, and never again.</summary>
 /// <remarks>
-/// <para>
-/// Resolution order is deliberate: the <c>NOTPAD_DATA_DIR</c> override wins over
-/// everything, because it is what makes the test suite safe and what makes a portable install
-/// possible. Only then does the per-OS convention apply.
-/// </para>
-/// <para>
-/// <b>The paths are computed eagerly and stored.</b> An earlier shape recomputed them from the
-/// environment on every property read, which meant a test that changed the variable mid-run saw
-/// a store writing into one folder and a reader looking in another. Reading the environment
-/// exactly once, here, removes that whole class of bug.
-/// </para>
+/// <c>NOTPAD_DATA_DIR</c> wins over the per-OS convention; it is what keeps tests and portable installs safe.
+/// The paths are read from the environment once and stored, so a reader and a writer can never disagree on the folder.
 /// </remarks>
 internal sealed class AppPaths : IAppPaths
 {

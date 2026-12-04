@@ -8,17 +8,8 @@ namespace NotPad.Core.Services;
 
 /// <summary>Runs every native capture operation on a worker thread and hands back plain data.</summary>
 /// <remarks>
-/// <para>
-/// Each method creates its own <c>IScreenCapture</c>, uses it and disposes it inside a single
-/// <c>Task.Run</c>, so the whole lifetime of every native handle stays on one thread. That is
-/// what makes the thread-affinity rule a structural property here rather than a comment someone
-/// has to remember.
-/// </para>
-/// <para>
-/// Recording is the one exception and it is not really one: the region is resolved on a worker
-/// thread here, and the session then opens its <i>own</i> capture object on its <i>own</i>
-/// dedicated thread. No handle is ever shared between the two.
-/// </para>
+/// Each method creates, uses and disposes its own <c>IScreenCapture</c> inside one <c>Task.Run</c>, so every native
+/// handle stays on one thread. A recording session opens its own capture object on its own thread; no handle is shared.
 /// </remarks>
 internal sealed class CaptureService(
     IScreenCaptureFactory captureFactory,

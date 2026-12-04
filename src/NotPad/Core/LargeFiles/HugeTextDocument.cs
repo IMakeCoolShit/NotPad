@@ -5,21 +5,10 @@ namespace NotPad.Core.LargeFiles;
 /// is still read a line at a time from disk; a save writes the file back in place.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The document is a list of <i>pieces</i>, each either a run of original lines (a start line and a
-/// count, read straight from the file) or a run of added lines (strings held in memory). A brand-new
-/// document is a single original run spanning the whole file, so opening a twenty-gigabyte file costs
-/// nothing. Editing a line splits the original run around it and drops in a one-line added run, so the
-/// memory the document holds is exactly the text the user has typed — never the file.
-/// </para>
-/// <para>
-/// Saving is done in place in the same file, with no temporary copy: only the spans that move are
-/// shifted within the file, and unedited runs are left byte-for-byte where they are, so line endings
-/// and encoding are preserved. Before writing, the whole intent is recorded in a small journal
-/// (<see cref="SaveJournal"/>) holding only the changed bytes and a durable frontier; a save that a
-/// crash interrupts is completed on next open by replaying the journal against the side of the file
-/// that was not yet finalised — the part still holding the original bytes.
-/// </para>
+/// The document is a list of pieces: runs of original lines read from the file, or runs of added lines held in memory,
+/// so memory holds only what the user typed. Saving rewrites the same file in place, moving only the spans that shift;
+/// the intent is first recorded in a <see cref="SaveJournal"/>, so a save interrupted by a crash is completed on the
+/// next open.
 /// </remarks>
 internal sealed partial class HugeTextDocument : IEditorDocument
 {

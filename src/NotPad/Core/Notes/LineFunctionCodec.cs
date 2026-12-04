@@ -5,27 +5,12 @@ namespace NotPad.Core.Notes;
 
 /// <summary>The stored form of a note's line functions: sparse <c>index:code:hash</c> entries joined by <c>;</c>.</summary>
 /// <remarks>
-/// <para>
-/// <b>The letter codes are persisted; never change one.</b> <c>t</c> To do, <c>p</c> In progress, <c>r</c> In for
-/// review, <c>d</c> Done, <c>c</c> Comment. <c>index</c> is the zero-based line, <c>hash</c> eight lowercase hex digits of
-/// 32-bit FNV-1a over the line's UTF-16 code units, or <c>-</c> for a blank line. Example: <c>0:t:9f3a01bc;4:d:-</c>.
-/// </para>
-/// <para>
-/// The hash is what lets a reader trust the value after a writer that knows nothing about functions (an older build,
-/// an external tool) changed the text: an entry whose line no longer hashes the same is moved to the nearest line that
-/// does, or dropped. Blank entries are never moved, since blank lines are interchangeable. A per-line hash was chosen over
-/// one hash of the whole body so that one edited line costs only its own function.
-/// </para>
-/// <para>
-/// Reading never throws: malformed, unknown-code and duplicate-index entries are skipped. Nothing here logs; the value
-/// is derived from note text.
-/// </para>
-/// <para>
-/// Among identical lines, entries that still match in place keep their line, and the rest go to the nearest free copy.
-/// When a writer that knows nothing about functions inserts a line above several identical lines, two of them can
-/// swap functions. Identical lines are interchangeable as text, so this is accepted rather than paying for an
-/// order-preserving match on every read. Open tabs repair by diff instead (<see cref="LineFunctionRemap"/>).
-/// </para>
+/// The letter codes are persisted; never change one: <c>t</c> To do, <c>p</c> In progress, <c>r</c> In for review,
+/// <c>d</c> Done, <c>c</c> Comment. Each entry is <c>index:code:hash</c>, the hash being 32-bit FNV-1a of the line as
+/// eight hex digits, or <c>-</c> for a blank line; e.g. <c>0:t:9f3a01bc;4:d:-</c>.
+/// The per-line hash lets a reader trust the value after a writer that ignores functions changed the text: an entry
+/// whose line no longer matches moves to the nearest matching line or is dropped (identical lines may swap, which is
+/// accepted). Reading never throws; malformed entries are skipped.
 /// </remarks>
 internal static class LineFunctionCodec
 {

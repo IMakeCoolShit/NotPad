@@ -8,23 +8,10 @@ namespace NotPad.Core.Data;
 
 /// <summary>LINQ over the <c>notes</c> table through Entity Framework. No SQL text anywhere.</summary>
 /// <remarks>
-/// <para>
-/// Every value reaches the database as a bound parameter. Search is the only place a user string reaches a query, and it
-/// is bound as a <c>LIKE</c> pattern with <c>%</c>, <c>_</c> and <c>\</c> escaped in C# first, so a search for
-/// <c>100%</c> matches the literal text rather than everything.
-/// </para>
-/// <para>
-/// <b>Every method runs through <see cref="NotPadDbContextFactory.ExecuteAsync{T}"/> (the two search reads through
-/// <see cref="NotPadDbContextFactory.ExecuteReadInterruptibleAsync{T}"/>), which puts it on a thread-pool thread.</b> The
-/// provider's async members are synchronous underneath, so without that the entire data layer executed on whichever
-/// thread called it — in practice the UI thread, on every autosave, every tab switch and every keystroke in the search box.
-/// </para>
-/// <para>
-/// <b>Nothing here reads a row in order to write it back.</b> The metadata setters each write one column and
-/// <c>updated_utc</c> in one <c>ExecuteUpdate</c>. The read-modify-write they replaced loaded the note's entire body to
-/// change a boolean — a measured 120 ms freeze to toggle word wrap on a large note — and wrote back <c>is_open</c> and
-/// <c>tab_order</c> as they had been at the read, silently reverting a tab another writer had closed in between.
-/// </para>
+/// Every value is a bound parameter; the search term is a <c>LIKE</c> pattern escaped in C# first. Every method runs on
+/// the thread pool through <see cref="NotPadDbContextFactory.ExecuteAsync{T}"/> (search through
+/// <see cref="NotPadDbContextFactory.ExecuteReadInterruptibleAsync{T}"/>), because the provider's async members are
+/// synchronous underneath. Nothing reads a row in order to write it back.
 /// </remarks>
 internal sealed partial class NoteRepository(NotPadDbContextFactory connectionFactory) : INoteRepository
 {

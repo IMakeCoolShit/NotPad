@@ -8,30 +8,11 @@ namespace NotPad.Core.Services;
 
 /// <summary>Note use cases: creation, opening files, autosave, tab state and deletion.</summary>
 /// <remarks>
-/// <para>
-/// <b><see cref="DeleteAsync"/> is the method to read carefully.</b> Its ordering is chosen so
-/// that a process death at any point leaves a recoverable state: file names are captured before
-/// anything is removed, the database delete is the commit point, and the files go last. If the
-/// process dies between the row delete and the file delete, the result is orphan files with no
-/// rows — harmless, invisible, and quarantined by the startup sweep. The opposite order would
-/// leave rows pointing at files that no longer exist, which is a broken tile in the user's face.
-/// </para>
-/// <para>
-/// <b><see cref="SaveContentAsync(Guid, string, int, DateTime, CancellationToken)"/> is the second
-/// one.</b> It is the only write in the
-/// application that can lose a race with another process, and losing it silently would discard
-/// the user's typing. It therefore states what it expected, checks whether the write landed, and
-/// keeps the buffer on disk when it did not.
-/// </para>
-/// <para>
-/// It also owns automatic titles: it derives the title from the body and the store writes it in
-/// the same statement while the row is automatic.
-/// </para>
-/// <para>
-/// <b>Version history is maintained here, so every writer gets it alike.</b>
-/// Every body write asks the store to keep the pre-image (throttled for autosave, forced before any
-/// whole-body rewrite the user did not type).
-/// </para>
+/// <see cref="DeleteAsync"/> captures file names first, deletes the rows as the commit point, and removes files last,
+/// so a crash leaves only orphan files for the startup sweep, never rows pointing at missing files.
+/// <see cref="SaveContentAsync(Guid, string, int, DateTime, CancellationToken)"/> can lose a race with another process,
+/// so it states what it expected and keeps the buffer on disk when the write did not land. Automatic titles and version
+/// history (throttled for autosave, forced before other whole-body rewrites) are handled here for every writer.
 /// </remarks>
 internal sealed partial class NoteService(
     INoteRepository noteRepository,

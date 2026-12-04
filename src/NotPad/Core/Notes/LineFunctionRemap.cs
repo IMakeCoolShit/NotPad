@@ -2,18 +2,9 @@ namespace NotPad.Core.Notes;
 
 /// <summary>Carries line functions from an old text to a new one by matching line text.</summary>
 /// <remarks>
-/// <para>
-/// Used where a whole body is replaced from outside the editor (a file reloaded from disk, a folder-sync import, a
-/// write by a program that knows nothing about functions). Unchanged lines keep their function, also when lines were
-/// inserted or removed around them; a line that moved keeps its function when its exact text reappears; an edited
-/// line loses it, because its text no longer identifies it.
-/// </para>
-/// <para>
-/// The unchanged head and tail are matched by index first, so only the changed middle is diffed (<see cref="LineDiff"/>):
-/// an append or a trailing trim costs one pass, and the diff's line cap applies to what changed, not to the note. Past
-/// the diff's bounds each function goes to the nearest unclaimed new line with identical non-blank text instead. Blank
-/// lines are interchangeable, so a function on a blank line survives only as part of an unchanged run.
-/// </para>
+/// For a body replaced from outside the editor (reload, sync import, an external writer). Unchanged lines keep their
+/// function, a moved line keeps it when its exact text reappears, and an edited line loses it. Only the changed middle
+/// is diffed with <see cref="LineDiff"/>; past its bounds, functions go to the nearest unclaimed identical non-blank line.
 /// </remarks>
 internal static class LineFunctionRemap
 {

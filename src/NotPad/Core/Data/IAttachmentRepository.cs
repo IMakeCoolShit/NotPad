@@ -4,14 +4,8 @@ namespace NotPad.Core.Data;
 
 /// <summary>Every statement the application runs against the <c>attachments</c> table.</summary>
 /// <remarks>
-/// <para>
-/// The two file-name queries exist for the delete flow and the orphan sweep respectively, and
-/// they are the reason those flows can be crash-safe.
-/// <see cref="ListFileNamesForNoteAsync"/> captures the names <i>before</i> the rows are deleted,
-/// because after the cascade there is no pointer left to the files.
-/// <see cref="ListAllFileNamesAsync"/> is the other side of the same coin: it lets startup
-/// reconcile the folder against the database and delete whatever the crash left behind.
-/// </para>
+/// <see cref="ListFileNamesForNoteAsync"/> captures file names before the rows are deleted, because after the cascade
+/// nothing points at the files. <see cref="ListAllFileNamesAsync"/> lets startup reconcile the folder against the database.
 /// </remarks>
 internal interface IAttachmentRepository
 {

@@ -10,22 +10,10 @@ namespace NotPad.Core.Spelling;
 /// Spell check over the embedded en_US Hunspell dictionary (WeCantSpell.Hunspell) plus the user's own words.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The dictionary loads once, on the thread pool. Until it has, <see cref="IsCorrect"/> says yes to everything,
-/// so opening a note never flashes squiggles. A load failure is logged and leaves spell check off.
-/// </para>
-/// <para>
-/// User words are not added to the Hunspell <see cref="WordList"/>: <c>WordList.Add</c> is not safe while other
-/// threads query it. They live in an immutable set that is replaced whole on every add, so a reader always sees
-/// either the old set or the new one. Adds are serialised by a gate and written through <c>AtomicFile</c>, so a
-/// crash leaves the old file or the new one, never half of each. A file that is not a valid word list is copied to
-/// a timestamped <c>.bad-…</c> backup before the first add replaces it. A file that could not be opened (locked) is
-/// never replaced: the next add reads it again first, and refuses while it still cannot.
-/// </para>
-/// <para>
-/// The dictionary load ignores the caller's token on purpose (it is shared); a caller that stops waiting uses
-/// <c>LoadAsync(...).WaitAsync(token)</c>.
-/// </para>
+/// The dictionary loads once on the thread pool; until then <see cref="IsCorrect"/> accepts everything. User words
+/// live in an immutable set replaced whole on every add, because <c>WordList.Add</c> is not thread-safe. Adds are
+/// serialised and written with <c>AtomicFile</c>; an invalid file is backed up before it is replaced, and an
+/// unreadable (locked) one is never replaced. The load ignores the caller's token because it is shared.
 /// </remarks>
 internal sealed class HunspellSpellChecker(string userDictionaryPath, ILogSink log) : ISpellChecker, IDisposable
 {

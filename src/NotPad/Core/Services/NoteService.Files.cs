@@ -223,16 +223,8 @@ internal sealed partial class NoteService
     /// even that failed.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// The alternative considered and rejected was a modal "keep yours or theirs?" prompt. It
-    /// would arrive 500 ms after the user stopped typing, in a window they may not be looking at,
-    /// about a note they may have moved on from — and the correct answer is almost always "keep
-    /// both", which a file gives them without asking anything.
-    /// </para>
-    /// <para>
-    /// A failure here is reported and swallowed on purpose: it is already the recovery path, and
-    /// throwing would replace "your text is in this file" with a generic error and no file.
-    /// </para>
+    /// A file rather than a "keep yours or theirs?" prompt, because the right answer is almost always "keep both". A
+    /// failure is logged and swallowed: this is already the recovery path.
     /// </remarks>
     private async Task<string?> WriteConflictFileAsync(
         Guid id, string content, string stamp, string suffix, CancellationToken cancellationToken)

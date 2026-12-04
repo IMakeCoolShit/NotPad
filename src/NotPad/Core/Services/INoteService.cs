@@ -5,19 +5,9 @@ namespace NotPad.Core.Services;
 
 /// <summary>The note use cases, sitting above the repository.</summary>
 /// <remarks>
-/// <para>
-/// <b>Closing a tab is not deleting.</b> <see cref="CloseTabAsync"/> sets <c>is_open = 0</c> and
-/// nothing else; the note stays in the side panel forever.
-/// <see cref="DeleteAsync"/> is the only method in the entire application that removes a note,
-/// and it is reachable only from an explicit context-menu action behind a confirmation. That
-/// separation is what makes "data is persisted unless deleted from the UI" a property of the
-/// code rather than a promise.
-/// </para>
-/// <para>
-/// Because a note is written to the database the instant it is created, there is no
-/// "unsaved changes" state for a note. The classic prompt applies only to a note bound to a
-/// disk file whose buffer has diverged from what is on that disk.
-/// </para>
+/// Closing a tab is not deleting: <see cref="CloseTabAsync"/> only clears <c>is_open</c>. <see cref="DeleteAsync"/> is
+/// the only way a note is removed, reachable only from an explicit, confirmed UI action. A note is stored from the
+/// moment it is created, so "unsaved changes" applies only to a note bound to a disk file.
 /// </remarks>
 internal interface INoteService
 {
@@ -90,16 +80,9 @@ internal interface INoteService
     /// Also maintains an automatic title; the result's <see cref="SaveContentResult.Title"/> is the stored one.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// This overload exists for the caller that genuinely has no prior timestamp to state — the
-    /// first flush of a note this process just created. Using it anywhere else reintroduces the
-    /// lost update: two copies of the application can hold a live autosave timer over one row,
-    /// and an unconditional write means the second one silently replaces the first one's text.
-    /// </para>
-    /// <para>
-    /// Leaves the stored line functions as they are: a writer that knows nothing about them must not erase them, and
-    /// a reader puts them back on their lines by their per-line hash.
-    /// </para>
+    /// Only for a caller with no prior timestamp (the first flush of a note this process just created); anywhere else an
+    /// unconditional write lets a second instance's autosave silently replace this one's text. Leaves the stored line
+    /// functions as they are.
     /// </remarks>
     public Task<SaveContentResult> SaveContentAsync(
         Guid id, string content, int caretOffset, CancellationToken cancellationToken = default);
@@ -174,17 +157,8 @@ internal interface INoteService
     /// Writes the buffer to a disk file and binds the note to it. Used by both Save and Save-As.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// The database copy is untouched if the write fails, so a read-only or vanished target
-    /// costs the user an error dialog rather than their text.
-    /// </para>
-    /// <para>
-    /// <b>This also renames the note to the file's name</b>, because a note bound to
-    /// <c>bug-123.txt</c> and titled "Untitled" is a note the user cannot find again. The caller
-    /// must refresh the tab header and the side panel afterwards, or the two disagree until the
-    /// next restart. The stored caret offset is deliberately left alone: the last autosave already
-    /// recorded the live one, and saving to a file does not move it.
-    /// </para>
+    /// A failed write leaves the database copy untouched. This also renames the note to the file's name, so the caller must
+    /// refresh the tab header and side panel. The stored caret is left alone.
     /// </remarks>
     /// <exception cref="InvalidOperationException">There is no note with that id.</exception>
     /// <summary>
@@ -273,17 +247,9 @@ internal interface INoteService
     /// row still carries <paramref name="expectedUpdatedUtc"/>, keeping the previous body as a version first.
     /// </summary>
     /// <remarks>
-    /// Keeps the stored caret (clamped), re-indexes, and <b>never writes a conflict file</b>: a
-    /// <see cref="RewriteOutcome.Stale"/> result means the caller should re-read and decide.
-    /// <para>
-    /// Refuses, writing nothing, a note bound to a file (<see cref="RewriteOutcome.LinkedFile"/>: the file would
-    /// silently diverge) and a body too large to keep as a version (<see cref="RewriteOutcome.TooLargeToKeep"/>: it
-    /// could not be recovered). Every caller below goes through here, so each can return either.
-    /// </para>
-    /// <para>
-    /// This overload leaves the stored line functions as they are (a reader re-checks them by line hash); callers in this
-    /// app that know the new functions use the overload that takes them.
-    /// </para>
+    /// Keeps the stored caret (clamped), re-indexes, and never writes a conflict file: <see cref="RewriteOutcome.Stale"/>
+    /// means re-read and decide. Refuses a file-linked note (<see cref="RewriteOutcome.LinkedFile"/>) and a body too large
+    /// to keep as a version (<see cref="RewriteOutcome.TooLargeToKeep"/>). This overload leaves the line functions as stored.
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="expectedUpdatedUtc"/> is default.</exception>
     public Task<RewriteResult> TryRewriteAsync(

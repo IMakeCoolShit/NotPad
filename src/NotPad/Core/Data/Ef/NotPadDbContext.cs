@@ -6,15 +6,9 @@ namespace NotPad.Core.Data.Ef;
 
 /// <summary>The notes database as Entity Framework sees it: every table the application reads or writes, mapped onto the existing schema.</summary>
 /// <remarks>
-/// <para>
-/// <b>The mapping matches the schema already on users' disks, column for column.</b> Ids are lowercase hyphenated TEXT and
-/// timestamps are round-trip ("o") UTC TEXT, so they keep sorting and comparing exactly as before; EF's own defaults
-/// (uppercase GUIDs, space-separated timestamps) would silently stop matching existing rows. The converters below are the
-/// only place those formats are written.
-/// </para>
-/// <para>
-/// One context per unit of work, created by <see cref="NotPadDbContextFactory"/>; never shared across threads.
-/// </para>
+/// The mapping matches the schema already on users' disks: ids are lowercase hyphenated TEXT and timestamps are
+/// round-trip ("o") UTC TEXT. EF's defaults would silently stop matching existing rows, so the converters below are
+/// the only place those formats are written. One context per unit of work; never shared across threads.
 /// </remarks>
 internal sealed class NotPadDbContext(DbContextOptions<NotPadDbContext> options) : DbContext(options)
 {

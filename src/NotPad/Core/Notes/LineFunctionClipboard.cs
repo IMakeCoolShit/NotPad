@@ -4,17 +4,9 @@ namespace NotPad.Core.Notes;
 
 /// <summary>Copy with Functions: readable text for other apps and a private payload that NotPad pastes back with functions.</summary>
 /// <remarks>
-/// <para>
-/// Ordinary Copy is text only. Copy with Functions is the explicit option: other apps get each function as a readable
-/// prefix (<c>- [ ] </c>, <c>// </c>...), and a NotPad note gets the clean text with its functions from the private format.
-/// </para>
-/// <para>
-/// The payload is <c>"1\n" + encoded functions + "\n" + clean text</c>, the functions encoded by
-/// <see cref="LineFunctionCodec"/> over the copied fragments. Any process can write the clipboard, so parsing never throws
-/// and refuses a payload whose hashes do not match its own text: a forged payload can only paste its own text, which is
-/// what pasting text does anyway. Parsing decodes strictly (no relocation work) and refuses a payload longer than
-/// <see cref="MAX_PAYLOAD_CHARS"/> before splitting it, so a crafted payload costs at most one bounded pass. Nothing here logs.
-/// </para>
+/// Copy with Functions gives other apps readable prefixes and NotPad the clean text plus a private format:
+/// <c>"1\n" + encoded functions + "\n" + clean text</c>. Any process can write the clipboard, so parsing never throws,
+/// refuses a payload over <see cref="MAX_PAYLOAD_CHARS"/>, and refuses one whose hashes do not match its own text.
 /// </remarks>
 internal static class LineFunctionClipboard
 {

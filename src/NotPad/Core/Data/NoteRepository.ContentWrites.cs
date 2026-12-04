@@ -6,26 +6,10 @@ namespace NotPad.Core.Data;
 internal sealed partial class NoteRepository
 {
     /// <remarks>
-    /// <para>
-    /// <b>The <c>updated_utc</c> precondition is the whole point.</b> Launching the application twice is permitted,
-    /// and both copies restore the same <c>is_open = 1</c> tabs, so two processes end up with a
-    /// live 500 ms autosave timer over the same row. Without the precondition, whichever wrote
-    /// second replaced the other's paragraph wholesale, both writes succeeded, and nothing
-    /// anywhere detected it. With it, the loser affects zero rows and the caller can keep the
-    /// text rather than discard it.
-    /// </para>
-    /// <para>
-    /// The title rides in the same statement while the row is automatic and unlinked, so a failed
-    /// save retries it with the body and a rename is never overwritten.
-    /// </para>
-    /// <para>
-    /// A null caret keeps the stored caret, clamped to the new length: a whole-body rewrite made
-    /// away from the editor (restore, link rename, sync import) has no caret of its own to write.
-    /// </para>
-    /// <para>
-    /// Line functions ride in the same statement, so they share the precondition; <see cref="LineFunctionsWrite.Keep"/>
-    /// leaves them as stored.
-    /// </para>
+    /// The <c>updated_utc</c> precondition stops two running instances autosaving over the same row from silently
+    /// replacing each other's text: the loser affects zero rows and the caller keeps its text. The title (while automatic
+    /// and unlinked) and the line functions ride in the same statement and share the precondition. A null caret keeps the
+    /// stored caret, clamped to the new length.
     /// </remarks>
     public Task<string?> UpdateContentAsync(
         Guid id,

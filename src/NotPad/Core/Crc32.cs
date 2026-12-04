@@ -4,26 +4,10 @@ namespace NotPad.Core;
 
 /// <summary>Standard IEEE 802.3 CRC-32.</summary>
 /// <remarks>
-/// <para>
-/// This carries two unrelated jobs. It is the integrity check on every <c>.nxrec</c> frame
-/// payload, and it is the duplicate-frame detector in the recorder: a frame whose CRC matches
-/// the previous frame's is dropped without ever being encoded, which removes 60-90% of frames
-/// during real bug triage and skips the expensive JPEG encode for all of them.
-/// </para>
-/// <para>
-/// <b>A cryptographic hash was rejected for the second job.</b> SHA-256 over a 5.8 MB frame at
-/// 8 fps is real CPU for a comparison whose only failure mode is a missed elision. A collision
-/// means one duplicate frame is written — a wasted 40 KB, not a correctness problem.
-/// </para>
-/// <para>
-/// <b><see cref="Compute"/> delegates to the vectorised <see cref="System.IO.Hashing.Crc32"/></b>
-/// (0.42 ms against 12.2 ms for a table loop on an 8 MB frame, on the recorder's tick thread). The
-/// output is bit-for-bit standard CRC-32; <c>Crc32Tests</c> pins it against the IEEE vectors.
-/// </para>
-/// <para>
-/// <b><see cref="Append"/> keeps the table loop</b> because the BCL type cannot be seeded with a
-/// running state. Only tests call it.
-/// </para>
+/// Two jobs: the integrity check on every <c>.nxrec</c> frame, and the recorder's duplicate-frame detector, where a
+/// collision only costs one redundant frame (so a cryptographic hash is not needed).
+/// <see cref="Compute"/> uses the vectorised <see cref="System.IO.Hashing.Crc32"/>; <see cref="Append"/> keeps a table
+/// loop because the BCL type cannot be seeded with a running state. <c>Crc32Tests</c> pins both to the IEEE vectors.
 /// </remarks>
 internal static class Crc32
 {

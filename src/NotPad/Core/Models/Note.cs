@@ -2,17 +2,8 @@ namespace NotPad.Core.Models;
 
 /// <summary>One note: a tab's entire persisted state, body included.</summary>
 /// <remarks>
-/// <para>
-/// A note is a database row from the instant it is created. There is no draft, scratch or
-/// unsaved state anywhere in the app, which is what makes "data is persisted unless deleted
-/// from the UI" true rather than aspirational. <see cref="IsOpen"/> is the only thing closing a
-/// tab changes.
-/// </para>
-/// <para>
-/// <b>Load this only when a note is actually being opened.</b> It carries the full document
-/// text; listing the side panel uses <see cref="NoteSummary"/> instead, so showing 500 notes
-/// does not materialise 500 documents.
-/// </para>
+/// A note is a database row from the moment it is created; there is no unsaved state. It carries the full text, so
+/// load it only to open a note; lists use <see cref="NoteSummary"/>.
 /// </remarks>
 internal sealed class Note
 {

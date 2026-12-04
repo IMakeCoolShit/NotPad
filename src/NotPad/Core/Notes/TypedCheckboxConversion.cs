@@ -2,15 +2,9 @@ namespace NotPad.Core.Notes;
 
 /// <summary>Edit &gt; Convert Typed Checkboxes to Functions: <c>- [ ] a</c> becomes <c>a</c> marked To do.</summary>
 /// <remarks>
-/// <para>
-/// Typed checkboxes are plain text now; this turns the ones already in a note into functions on request, never on its
-/// own. The whole marker (bullet, brackets and the space after them) goes, the indent stays, the rest of the line is
-/// untouched. <c>[ ]</c> gives To do, <c>[x]</c> or <c>[X]</c> Done, replacing any function the line had.
-/// </para>
-/// <para>
-/// Pure, so it is tested without the editor. The companion <see cref="TypedCheckboxResult"/> lives in this file because
-/// nothing else produces it.
-/// </para>
+/// Turns typed checkboxes into line functions, on request only. The marker goes, the indent stays: <c>[ ]</c> gives
+/// To do, <c>[x]</c> or <c>[X]</c> Done, replacing any function the line had. <see cref="TypedCheckboxResult"/> lives
+/// in this file because nothing else produces it.
 /// </remarks>
 internal static class TypedCheckboxConversion
 {
