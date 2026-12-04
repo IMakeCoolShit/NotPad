@@ -39,6 +39,19 @@ public sealed class BackForwardShellHeadlessTests
         });
 
     [Fact]
+    public Task OpenNote_TwiceAtOnce_OpensOneTabAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var other = await services.Notes.CreateWithContentAsync("Other", "Other\nbody", openTab: false, CancellationToken.None);
+            var tabsBefore = viewModel.OpenTabs.Count;
+
+            await Task.WhenAll(viewModel.OpenNoteAsync(other.Id), viewModel.OpenNoteAsync(other.Id));
+
+            Assert.Equal(tabsBefore + 1, viewModel.OpenTabs.Count);
+            Assert.Equal(other.Id, viewModel.SelectedTab?.Id);
+        });
+
+    [Fact]
     public Task Back_ThenForward_ReturnsAsync() =>
         HeadlessShell.RunAsync(async (window, viewModel, services) =>
         {

@@ -68,6 +68,13 @@ internal sealed partial class MainWindowViewModel
             return false;
         }
 
+        // A second open of the same note may have added its tab during the awaits; use that one, not a twin.
+        if (FindOpenTab(noteId) is { } opened)
+        {
+            ActivateTab(opened);
+            return SelectedTab?.Id == noteId;
+        }
+
         ActivateTab(AddTab(note));
         await PersistTabOrderAsync(cancellationToken);
         return SelectedTab?.Id == noteId;
