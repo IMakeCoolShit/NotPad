@@ -10,27 +10,11 @@ namespace NotPad.Services;
 
 /// <summary>Disk-backed and memory-backed thumbnails for attachment tiles.</summary>
 /// <remarks>
-/// <para>
-/// <b>Evicted bitmaps are dropped, not disposed, and that is deliberate.</b> Avalonia has no
-/// reference counting on a <c>Bitmap</c>: the instant one is disposed, every <c>Image</c> control
-/// still bound to it throws on the next render pass. Since the panel binds these bitmaps
-/// directly, disposing on eviction would turn a scroll into a crash. Two hundred 160x120 entries
-/// is roughly fifteen megabytes, the references are dropped so the GC reclaims them, and the
-/// bound is what the cache is for. Everything is disposed in <see cref="Dispose"/>, which runs
-/// after the windows are gone.
-/// </para>
-/// <para>
-/// The cache is locked even though every call comes from the UI thread. The cost is a handful of
-/// uncontended lock acquisitions per panel refresh, and the alternative is that the first caller
-/// who forgets is a corrupted linked list rather than a compile error.
-/// </para>
-/// <para>
-/// <b>Video thumbnails are bounded in every dimension.</b> ffmpeg runs with a timeout and the
-/// caller's token, both of which kill it; it decodes only a keyframe, with two threads, and scales
-/// to <see cref="THUMBNAIL_DECODE_WIDTH"/> itself, so a 4K recording does not produce a 33 MB PNG
-/// for the codec to decode again. A file that failed once is not retried this session unless it
-/// changes (<see cref="ThumbnailFailureCache"/>).
-/// </para>
+/// Evicted bitmaps are dropped, not disposed: Avalonia does not reference-count a <c>Bitmap</c>, and an
+/// <c>Image</c> still bound to a disposed one throws on the next render. Everything is disposed in
+/// <see cref="Dispose"/>, after the windows are gone. Video thumbnails run ffmpeg with a timeout, decode one
+/// keyframe scaled to <see cref="THUMBNAIL_DECODE_WIDTH"/>, and a failed file is not retried this session
+/// unless it changes (<see cref="ThumbnailFailureCache"/>).
 /// </remarks>
 internal sealed class ThumbnailService(
     IAppPaths paths,

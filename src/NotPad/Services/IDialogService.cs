@@ -4,11 +4,7 @@ namespace NotPad.Services;
 
 /// <summary>What the user chose when asked about a modified linked file.</summary>
 /// <remarks>
-/// <para>
-/// This exists only for notes bound to a disk file. A note itself is never unsaved — it is a
-/// database row from the moment it is created — so the classic three-button prompt applies
-/// solely to the copy of the buffer that lives outside the application.
-/// </para>
+/// Only for notes bound to a disk file: the note itself is a database row and is never unsaved.
 /// </remarks>
 internal enum SaveChangesResult
 {
@@ -24,17 +20,9 @@ internal enum SaveChangesResult
 
 /// <summary>Every modal interaction in the application, behind one seam.</summary>
 /// <remarks>
-/// <para>
-/// ViewModels never construct a <c>Window</c>. They ask this. That is what keeps a command body
-/// free of view types and lets the whole decision flow be read without opening a single
-/// <c>.axaml</c> file.
-/// </para>
-/// <para>
-/// The implementation holds a <c>Func&lt;Window?&gt;</c> owner provider rather than a captured
-/// window, so it keeps working if the main window is ever replaced, and it degrades to a no-op
-/// rather than throwing when there is no window yet — which is the state during startup, where
-/// a failed migration still has to report itself.
-/// </para>
+/// ViewModels never construct a <c>Window</c>; they ask this. The owner is read through a
+/// <c>Func&lt;Window?&gt;</c> at call time, and with no window yet (startup) the dialogs degrade to no-ops
+/// instead of throwing.
 /// </remarks>
 internal interface IDialogService
 {

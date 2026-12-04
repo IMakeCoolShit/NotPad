@@ -6,20 +6,10 @@ namespace NotPad.Core.Hotkeys;
 
 /// <summary>Picks the hotkey backend for the running platform and session. Never throws.</summary>
 /// <remarks>
-/// <para>
-/// The Wayland decision is made here, before any backend is constructed, because a Wayland session
-/// with no X server cannot have system-wide shortcuts at all and the honest answer is a sentence
-/// rather than a listener that never hears anything. The two variables are read here and passed
-/// into <see cref="LinuxHotkeySupport"/> as plain strings, which is what lets that decision be
-/// tested on a machine with no display server.
-/// </para>
-/// <para>
-/// <b>Every failure becomes a value.</b> A missing <c>libX11</c>, a Wayland-only session and an
-/// operating system with no backend all produce an <see cref="UnsupportedGlobalHotkeys"/> carrying
-/// a reason, exactly as <c>ScreenCaptureFactory</c> does. Nothing that happens in here reaches the
-/// caller as an exception, because a factory that can throw on the startup path turns a
-/// convenience feature into an application that will not start.
-/// </para>
+/// The Wayland decision is made before any backend is built, because a Wayland session without X cannot
+/// have system-wide chords and deserves a sentence rather than a silent listener. Every failure (no
+/// <c>libX11</c>, Wayland-only, unsupported OS) becomes an <see cref="UnsupportedGlobalHotkeys"/> with a
+/// reason, so nothing here throws on the startup path.
 /// </remarks>
 internal sealed class GlobalHotkeyBackendFactory(ILogSink log) : IGlobalHotkeyBackendFactory
 {

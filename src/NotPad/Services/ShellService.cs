@@ -7,18 +7,9 @@ namespace NotPad.Services;
 
 /// <summary>Opens and reveals attachment files, refusing everything else.</summary>
 /// <remarks>
-/// <para>
-/// The guard is a whitelist in three parts and all three must pass: the resolved absolute path
-/// has to sit inside <see cref="IAppPaths.AttachmentsDirectory"/>, the extension has to be one of
-/// the known image types, and the file has to exist. A recording is refused explicitly with its
-/// own message so the caller can route it to the internal viewer instead of showing an error.
-/// </para>
-/// <para>
-/// <b>Why the containment check is done on the resolved path.</b> Comparing the string the caller
-/// passed in would be defeated by <c>attachments\..\..\Windows\System32\cmd.exe</c>.
-/// <c>Path.GetFullPath</c> collapses those segments first, so the comparison is against what the
-/// filesystem would actually open.
-/// </para>
+/// A path must resolve inside <see cref="IAppPaths.AttachmentsDirectory"/>, have a known image extension and
+/// exist. Containment is checked on the <c>Path.GetFullPath</c> result so <c>..</c> segments cannot escape.
+/// Recordings are refused with their own message so the caller can route them to the built-in viewer.
 /// </remarks>
 internal sealed class ShellService(IAppPaths paths, ILogSink log) : IShellService
 {

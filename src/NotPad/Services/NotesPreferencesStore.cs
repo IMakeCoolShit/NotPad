@@ -6,16 +6,9 @@ namespace NotPad.Services;
 
 /// <summary>The one owner of <see cref="NotesPreferences"/>: the quick-note box, Settings and the shell all go through it.</summary>
 /// <remarks>
-/// <para>
-/// One writer, so there are no lost updates: before this, the box wrote a fresh object holding only its target and
-/// would have wiped every other field. Each change is applied to the live instance under a gate and then persisted
-/// whole.
-/// </para>
-/// <para>
-/// A preference that cannot be saved is logged and kept in memory for the session; a preference is never worth an
-/// error dialog. Lists are trimmed to their caps on every update, so a bug in a caller cannot grow the JSON without
-/// bound.
-/// </para>
+/// The single writer, so no caller can overwrite fields it does not know about: each change is applied to the
+/// live instance under a gate and persisted whole. A failed save is logged and kept in memory, and lists are
+/// trimmed to their caps on every update.
 /// </remarks>
 internal sealed class NotesPreferencesStore(IAppMetaRepository appMeta, ILogSink log) : IDisposable
 {

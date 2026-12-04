@@ -2,16 +2,8 @@ namespace NotPad.Core.Hotkeys;
 
 /// <summary>The backend for a session that cannot have system-wide chords. Does nothing, and says why.</summary>
 /// <remarks>
-/// <para>
-/// This is what a Wayland-only session, a platform with no backend and a failed backend
-/// construction all get, and it is what makes "the in-window shortcuts still work" true rather
-/// than aspirational: the two <c>KeyBinding</c> entries in <c>MainWindow.axaml</c> are untouched,
-/// so refusing the registration is the whole of the degradation.
-/// </para>
-/// <para>
-/// It copies <c>UnsupportedScreenCapture</c> deliberately, down to the empty <c>Dispose</c> — a
-/// caller disposes whatever backend it was handed rather than testing which one it got.
-/// </para>
+/// Used for Wayland-only sessions, unsupported platforms and failed backend construction; the in-window key
+/// bindings keep working. <c>Dispose</c> is empty so callers can dispose whatever backend they were given.
 /// </remarks>
 internal sealed class UnsupportedGlobalHotkeys(string reason) : IGlobalHotkeyBackend
 {

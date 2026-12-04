@@ -8,41 +8,12 @@ namespace NotPad.Services;
 
 /// <summary>Wires a platform hotkey backend to the shell window and to one command per chord.</summary>
 /// <remarks>
-/// <para>
-/// <b>This is the only type in the feature that touches Avalonia.</b> Everything under
-/// <c>Core/Hotkeys/</c> speaks in <c>nint</c>, <c>uint</c> and <c>string</c>, which is what keeps
-/// <c>CoreLayerPurityTests</c> green (ADR-08) and what lets the mask expansion, the repeat gate and
-/// the Wayland decision be tested on the Windows build machine.
-/// </para>
-/// <para>
-/// <b>The command is invoked exactly the way the key binding invokes it</b> — <c>CanExecute</c>
-/// then <c>Execute</c>, never <c>ExecuteAsync</c>. <c>AsyncRelayCommand</c> refuses a second press
-/// through <c>CanExecute</c> and <c>ExecuteAsync</c> does not consult it, so calling the latter
-/// would let a background press start a second recording over a live session and strand its capture
-/// thread, its staging handle and its pooled buffers until the process exits.
-/// </para>
-/// <para>
-/// <b>Nothing here throws.</b> A failed registration is a value, reported through
-/// <c>reportWarning</c>; the alternative is an exception on the startup path, which turns a
-/// convenience feature into an application that will not start.
-/// </para>
-/// <para>
-/// <b>Closing the window does not release the chords.</b> The shell may hide to the tray instead of closing,
-/// and <c>Window.Closing</c> fires before a handler can cancel the close, so releasing there gave the chords away
-/// on every cancelled close and left a tray-resident application whose hotkey silently did nothing. Release now
-/// happens explicitly when shutdown starts (the shell calls <see cref="Dispose"/>), with <c>Window.Closed</c> as the
-/// backstop.
-/// </para>
-/// <para>
-/// <b>The outcome is a state, not only a message.</b> <see cref="IsQuickCaptureActive"/> and <see cref="Problem"/>
-/// let Settings and the status bar show whether the quick-note chord works, so a failed registration is visible
-/// after the one-off warning has gone.
-/// </para>
-/// <para>
-/// <b>No <c>IGlobalHotkeyService</c> interface.</b> Nothing substitutes this, so
-/// it does not get one. The substitutable seam is <c>IGlobalHotkeyBackend</c>, which has three
-/// implementations and is where the tests live.
-/// </para>
+/// The only hotkey type that touches Avalonia; <c>Core/Hotkeys/</c> stays platform-free so its logic is
+/// testable anywhere. Commands are run as <c>CanExecute</c> then <c>Execute</c>, like the key binding, because
+/// <c>ExecuteAsync</c> skips <c>CanExecute</c> and would let a press start a second recording over a live one.
+/// Nothing throws (a failed registration is reported and exposed as <see cref="Problem"/>), and chords are
+/// released at shutdown via <see cref="Dispose"/>, not on <c>Window.Closing</c>, which also fires for a
+/// cancelled close to the tray.
 /// </remarks>
 internal sealed class GlobalHotkeyService(IGlobalHotkeyBackendFactory backends, ILogSink log) : IDisposable
 {
@@ -242,9 +213,8 @@ internal sealed class GlobalHotkeyService(IGlobalHotkeyBackendFactory backends, 
 
     /// <summary>Turns a press on any thread into one command invocation on the UI thread.</summary>
     /// <remarks>
-    /// <b>It posts even on Windows, where it is already on the UI thread</b>, for two reasons: one
-    /// rule instead of a platform-dependent one, and a window procedure is not a place to start a
-    /// ten-minute recording — the post lets <c>AppWndProc</c> return first.
+    /// It posts even on Windows, where it is already on the UI thread, so the window procedure
+    /// returns before a recording starts.
     /// </remarks>
     private void OnHotkeyPressed(object? sender, GlobalHotkey hotkey)
     {

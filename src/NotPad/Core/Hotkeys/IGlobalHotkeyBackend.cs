@@ -2,16 +2,9 @@ namespace NotPad.Core.Hotkeys;
 
 /// <summary>A platform's way of hearing a chord that another application has focus for.</summary>
 /// <remarks>
-/// <para>
-/// <b><see cref="Pressed"/> may be raised on any thread.</b> The Windows backend raises it from the
-/// window procedure, which is the UI thread; the X11 backend raises it from its own event thread.
-/// The caller marshals, exactly as <c>RecordingSession.Failed</c> requires.
-/// </para>
-/// <para>
-/// <b>Nothing here throws for a refusal.</b> A chord another application owns, a Wayland session
-/// and an unsupported operating system are all values, not exceptions — a startup path that has to
-/// guard a convenience feature with a try/catch is the shape this avoids.
-/// </para>
+/// <see cref="Pressed"/> may be raised on any thread (the X11 backend uses its own event thread), so the
+/// caller marshals. Refusals (a chord owned elsewhere, Wayland, an unsupported OS) are values, never
+/// exceptions, so startup need not guard a convenience feature.
 /// </remarks>
 internal interface IGlobalHotkeyBackend : IDisposable
 {
@@ -38,11 +31,8 @@ internal interface IGlobalHotkeyBackend : IDisposable
 
     /// <summary>Decodes one native window message. True when it was a hotkey this backend owns.</summary>
     /// <remarks>
-    /// Only the Windows backend needs this: <c>WM_HOTKEY</c> arrives through the window procedure
-    /// and there is no other way in. The alternative — a downcast to the Windows backend inside
-    /// <c>GlobalHotkeyService</c> — would put a platform test in the one layer that is supposed not
-    /// to have one, so the neutral method that the other two backends answer <c>false</c> to is the
-    /// cheaper honesty.
+    /// Only the Windows backend uses this, because <c>WM_HOTKEY</c> arrives only through the window procedure;
+    /// the others return false, which keeps a platform downcast out of <c>GlobalHotkeyService</c>.
     /// </remarks>
     public bool TryHandleNativeMessage(uint message, nint wParam);
 }

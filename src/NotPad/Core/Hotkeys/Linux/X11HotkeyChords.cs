@@ -2,13 +2,8 @@ namespace NotPad.Core.Hotkeys.Linux;
 
 /// <summary>The X11 numbers behind the chords, and the lock-modifier expansion.</summary>
 /// <remarks>
-/// <para>
-/// <b>No <c>[SupportedOSPlatform("linux")]</c>, on purpose.</b> Nothing here calls into libX11; it
-/// is arithmetic over constants from <c>X.h</c>. Annotating it would make <c>CA1416</c> — a
-/// warning, which is a build error here — fire on every unit test that reads one of these numbers
-/// on the Windows build machine, and the mask expansion is the single most worthwhile thing in the
-/// Linux path to have a test for.
-/// </para>
+/// No <c>[SupportedOSPlatform("linux")]</c>: this is arithmetic over <c>X.h</c> constants, and the
+/// annotation would make <c>CA1416</c> fail the unit tests that run it on Windows.
 /// </remarks>
 internal static class X11HotkeyChords
 {
@@ -64,19 +59,9 @@ internal static class X11HotkeyChords
     /// chord fires with CapsLock, NumLock or ScrollLock on. Eight masks, ascending, no duplicates.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// X reports the lock modifiers in a key event's <c>state</c>, and a passive grab only matches
-    /// an exact mask — so a single <c>XGrabKey</c> for <c>Control|Shift</c> silently stops working
-    /// the moment the user's NumLock is on. Grabbing all eight is what every X hotkey daemon does.
-    /// </para>
-    /// <para>
-    /// <b>The set is fixed rather than read from the server.</b> The correct-by-construction
-    /// alternative is <c>XGetModifierMapping</c> plus <c>XKeysymToKeycode</c> for
-    /// <c>XK_Num_Lock</c> and <c>XK_Scroll_Lock</c>, which is three more P/Invokes and a struct to
-    /// find out that ScrollLock is Mod5 — which it is on every mainstream desktop. The failure mode
-    /// of being wrong is also asymmetric and mild: a superfluous grab is a chord nobody presses,
-    /// while a missing one costs the shortcut only while an indicator lamp is lit.
-    /// </para>
+    /// A passive grab matches the exact modifier mask, and lock modifiers are part of it, so one grab stops
+    /// working when NumLock is on. The lock set is fixed (ScrollLock is Mod5 on every mainstream desktop) rather
+    /// than read from the server; a superfluous grab is harmless.
     /// </remarks>
     internal static uint[] Expand(uint baseMask)
     {

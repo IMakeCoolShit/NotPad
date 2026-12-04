@@ -4,17 +4,8 @@ namespace NotPad.Models;
 
 /// <summary>The four capture settings, as they are persisted between runs.</summary>
 /// <remarks>
-/// <para>
-/// A plain class with settable properties because it is serialised to and from the
-/// <c>app_meta</c> row. It is deliberately not the ViewModel: a shape change between builds must
-/// degrade to the defaults rather than throwing, and the repository returns null for JSON it can
-/// no longer parse.
-/// </para>
-/// <para>
-/// It sits under <c>Models/</c> for the same reason as <see cref="WindowBounds"/> — plain
-/// serialised state is not a ViewModel — which also leaves <c>CaptureOptionsViewModel.cs</c> with
-/// a single companion type.
-/// </para>
+/// Serialised into an <c>app_meta</c> row; JSON that no longer parses reads as null, so a shape change falls
+/// back to the defaults. Plain state, so it lives in <c>Models/</c> like <see cref="WindowBounds"/>.
 /// </remarks>
 internal sealed class CapturePreferences
 {

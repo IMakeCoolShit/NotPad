@@ -5,18 +5,9 @@ namespace NotPad.Converters;
 
 /// <summary>True when the bound value equals the converter parameter. Drives radio-style menus.</summary>
 /// <remarks>
-/// <para>
-/// The Capture menu's Delay, Quality and Display submenus are sets of mutually exclusive toggles
-/// bound to one property each. Without this, each would need its own <c>IsChecked</c> property on
-/// the ViewModel — nine properties that all have to be kept in step by hand, which is nine
-/// chances to leave two ticks showing at once.
-/// </para>
-/// <para>
-/// The comparison is on the string form rather than on the boxed values, because a XAML
-/// <c>ConverterParameter</c> arrives as a string and the bound value arrives as an enum. Parsing
-/// the parameter into the enum type would work for enums and then quietly fail for the display
-/// id, which is a string.
-/// </para>
+/// Lets the Capture menu's exclusive submenus bind to one property each instead of a bool per item.
+/// Compares string forms, because <c>ConverterParameter</c> arrives as a string and the bound value may be an
+/// enum or (for the display id) a string.
 /// </remarks>
 internal sealed class EnumEqualsConverter : IValueConverter
 {

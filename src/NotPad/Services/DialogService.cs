@@ -7,18 +7,9 @@ namespace NotPad.Services;
 
 /// <summary>Owner-modal dialogs and the platform file pickers.</summary>
 /// <remarks>
-/// <para>
-/// <paramref name="ownerProvider"/> is a function rather than a captured window on purpose. The
-/// composition root is built before any window exists, and the main window can in principle be
-/// replaced; resolving the owner at call time means neither of those is a special case.
-/// </para>
-/// <para>
-/// <b>Every method degrades instead of throwing when there is no owner.</b> A modal with no
-/// parent cannot be shown, and the states where that happens — startup failure, shutdown — are
-/// exactly the states where throwing would replace a useful message with a crash. Confirm
-/// answers false, the prompts answer null, and <see cref="AskSaveChangesAsync"/> answers
-/// <see cref="SaveChangesResult.Cancel"/>, which are all the outcome that changes nothing.
-/// </para>
+/// The owner is resolved at call time through <paramref name="ownerProvider"/>, because services exist before
+/// any window. With no owner (startup failure, shutdown) every method degrades to the answer that changes
+/// nothing (false, null, <see cref="SaveChangesResult.Cancel"/>) instead of throwing.
 /// </remarks>
 internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) : IDialogService
 {

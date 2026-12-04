@@ -9,13 +9,8 @@ namespace NotPad.Core.Hotkeys.Linux;
 /// <see cref="XKeyEvent"/> is ever read out of it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <c>XNextEvent</c> writes <c>sizeof(XEvent)</c> bytes whatever the event turns out to be, so
-/// passing a buffer the size of the largest member this code cares about would let the server
-/// scribble past it. An <c>[InlineArray]</c> of <c>nint</c> is the blittable way to reserve that,
-/// and it is the same technique <c>Capture.Windows.DeviceNameBuffer</c> uses for
-/// <c>MONITORINFOEXW.szDevice</c>.
-/// </para>
+/// <c>XNextEvent</c> writes <c>sizeof(XEvent)</c> bytes whatever the event, so the buffer must be full size;
+/// an <c>[InlineArray]</c> of <c>nint</c> reserves it blittably.
 /// </remarks>
 [InlineArray(NativeMethodsX11.XEVENT_WORDS)]
 internal struct XEventBuffer
@@ -50,18 +45,9 @@ internal struct XKeyEvent
 
 /// <summary>Source-generated P/Invoke for the X11 passive key grab and its event loop.</summary>
 /// <remarks>
-/// <para>
-/// The grab lives on its own <c>Display*</c>, opened by the hotkey backend and never shared with
-/// Avalonia's connection. That is what makes <c>owner_events: false</c> mean "report the key press
-/// to us and to nobody else, including our own toolkit".
-/// </para>
-/// <para>
-/// <b>The simple name is shared with <c>NotPad.Core.Capture.Linux.NativeMethodsX11</c>.</b>
-/// Same reasoning as the Windows pair: the folder shape is
-/// <c>Core/&lt;Feature&gt;/&lt;Platform&gt;/NativeMethods&lt;Platform&gt;.cs</c> and no file needs
-/// both, so no file has an ambiguous <c>using</c>. The rejected alternative was putting grab and
-/// event-loop imports inside the capture subsystem.
-/// </para>
+/// The grab uses its own <c>Display*</c>, never Avalonia's, so <c>owner_events: false</c> delivers the key
+/// only here. The simple name is shared with <c>NotPad.Core.Capture.Linux.NativeMethodsX11</c>; no file
+/// uses both.
 /// </remarks>
 [SupportedOSPlatform("linux")]
 internal static partial class NativeMethodsX11

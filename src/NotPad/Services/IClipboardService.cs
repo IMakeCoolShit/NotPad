@@ -2,18 +2,8 @@ namespace NotPad.Services;
 
 /// <summary>The only seam over the system clipboard.</summary>
 /// <remarks>
-/// <para>
-/// <b>Exactly one implementation file in this codebase knows about Avalonia's data-transfer
-/// API.</b> Avalonia 12 replaced <c>IClipboard.GetTextAsync</c>/<c>GetDataAsync</c> with an
-/// <c>IAsyncDataTransfer</c> model plus extension methods, which means every clipboard sample
-/// written for Avalonia 11 fails to compile. Confining that knowledge to one file means the next
-/// framework change is a one-file edit rather than a search across the ViewModels.
-/// </para>
-/// <para>
-/// The image side returns PNG bytes rather than a bitmap so that a paste can be handed straight
-/// to <c>IAttachmentService.AddImageAsync</c> without the UI layer having to think about pixel
-/// formats or bitmap ownership.
-/// </para>
+/// Keeps Avalonia 12's data-transfer API confined to one implementation file. Images come back as PNG bytes
+/// so a paste goes straight to <c>IAttachmentService.AddImageAsync</c> with no bitmap ownership to manage.
 /// </remarks>
 internal interface IClipboardService
 {

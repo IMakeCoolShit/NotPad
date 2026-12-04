@@ -9,19 +9,9 @@ namespace NotPad;
 
 /// <summary>Process entry point, and the last place an exception can be recorded.</summary>
 /// <remarks>
-/// <para>
-/// <b>The crash hooks are installed before Avalonia starts.</b> A failure during framework
-/// initialisation — a missing native library, a broken graphics stack — happens before any
-/// ViewModel exists to guard it, and without these hooks it produces a process that vanishes with
-/// no explanation at all. This application exists to help people investigate bugs; it has no
-/// excuse for being unable to explain its own.
-/// </para>
-/// <para>
-/// <b>The crash log is written by hand, not through <c>FileLogSink</c>.</b> By the time this code
-/// runs the composition root may not have been built, or may be the thing that failed. Resolving
-/// the path directly and appending one block of text has no dependencies that can themselves be
-/// broken.
-/// </para>
+/// The crash hooks are installed before Avalonia starts, so a failure during framework initialisation is
+/// still recorded. The crash log is written directly, not through <c>FileLogSink</c>, because the
+/// composition root may not exist yet or may be what failed.
 /// </remarks>
 internal static class Program
 {

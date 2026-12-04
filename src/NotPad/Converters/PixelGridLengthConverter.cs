@@ -6,19 +6,9 @@ namespace NotPad.Converters;
 
 /// <summary>Two-way bridge between a <c>double</c> of pixels and a <c>GridLength</c>.</summary>
 /// <remarks>
-/// <para>
-/// <b>This exists so the side panel is genuinely resizable.</b> A <c>GridSplitter</c> writes a
-/// <c>GridLength</c> into the adjacent <c>ColumnDefinition.Width</c>; it does not and cannot write
-/// the child control's <c>Width</c> property. The panel used to carry a two-way binding on its own
-/// <c>Width</c> inside an <c>Auto</c> column, so the drag moved the column, the child stayed at the
-/// value it was born with, and the binding never fired back — which is why the persisted width was
-/// always the field initialiser and the restore was a no-op.
-/// </para>
-/// <para>
-/// <see cref="ConvertBack"/> answers zero for a star or auto length rather than throwing. Neither
-/// is a pixel count, and a binding failure at that point would leave the ViewModel holding a stale
-/// width with nothing to say about it.
-/// </para>
+/// A <c>GridSplitter</c> writes a <c>GridLength</c> into <c>ColumnDefinition.Width</c>, never into the child's
+/// <c>Width</c>, so the panel width must be bound through the column for a drag to persist.
+/// <see cref="ConvertBack"/> answers zero for star or auto lengths rather than throwing.
 /// </remarks>
 internal sealed class PixelGridLengthConverter : IValueConverter
 {

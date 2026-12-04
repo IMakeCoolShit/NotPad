@@ -2,21 +2,9 @@ namespace NotPad.Core.Hotkeys.Linux;
 
 /// <summary>What a Linux session's display variables say about system-wide chords.</summary>
 /// <remarks>
-/// <para>
-/// Two pure functions over two strings, so the whole "is this Wayland" decision is testable without
-/// a display, a display server, or an environment variable a test has to set and put back. The
-/// factory reads the real variables and passes them in; nothing here reads the environment.
-/// </para>
-/// <para>
-/// <b>No platform attribute, for the same reason as <see cref="X11HotkeyChords"/>.</b> It calls
-/// nothing, and annotating it would make <c>CA1416</c> — a build error here — fire on every test
-/// that exercises it on the Windows build machine.
-/// </para>
-/// <para>
-/// The four cases mirror how <c>X11ScreenCapture.EnsureConnectionAttempted</c> distinguishes the
-/// same session shapes, so a Wayland user is told the same thing about their shortcuts that they
-/// are already told about their screenshots.
-/// </para>
+/// Pure functions over the two display variables, which the factory reads and passes in, so the Wayland
+/// decision is testable without a display. No platform attribute, for the same <c>CA1416</c> reason as
+/// <see cref="X11HotkeyChords"/>.
 /// </remarks>
 internal static class LinuxHotkeySupport
 {

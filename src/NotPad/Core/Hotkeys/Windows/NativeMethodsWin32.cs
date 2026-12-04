@@ -5,20 +5,8 @@ namespace NotPad.Core.Hotkeys.Windows;
 
 /// <summary>Source-generated P/Invoke for the system-wide hotkey registration.</summary>
 /// <remarks>
-/// <para>
-/// <c>LibraryImport</c> rather than <c>DllImport</c>, matching
-/// <c>NotPad.Core.Capture.Windows.NativeMethodsWin32</c>: the marshalling stubs are generated
-/// at compile time, so there is nothing to trim away and every signature is provably blittable.
-/// </para>
-/// <para>
-/// <b>The simple name is shared with the capture subsystem's own <c>NativeMethodsWin32</c>, and
-/// only the namespace tells them apart.</b> That is the established shape in this repository —
-/// <c>Core/&lt;Feature&gt;/&lt;Platform&gt;/NativeMethods&lt;Platform&gt;.cs</c> with the namespace
-/// following the folder — and following it is what keeps the layout predictable. The rejected
-/// alternative was adding these two imports to the capture file, which puts hotkey machinery inside
-/// the capture subsystem where it has no business being. No file needs both, so no file has an
-/// ambiguous <c>using</c>.
-/// </para>
+/// Source-generated <c>LibraryImport</c>, like the capture subsystem's <c>NativeMethodsWin32</c>, which shares
+/// the simple name; only the namespace tells them apart, and no file uses both.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal static partial class NativeMethodsWin32

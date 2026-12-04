@@ -5,38 +5,12 @@ namespace NotPad.Core.Hotkeys.Linux;
 
 /// <summary>Takes the requested chords with a passive <c>XGrabKey</c> on the root window.</summary>
 /// <remarks>
-/// <para>
-/// <b>It has its own X connection, and that is the whole design.</b> The grab is made with
-/// <c>owner_events: false</c>, which makes the server report the <c>KeyPress</c> to the grabbing
-/// client on the grabbing connection and to nobody else — including Avalonia, whose connection
-/// therefore never sees the chord even when this application's own window has focus. One shared
-/// connection would mean the toolkit and this listener pulling events off the same queue from two
-/// threads, which Xlib without <c>XInitThreads</c> does not allow.
-/// </para>
-/// <para>
-/// <b>The display is opened and grabbed on the calling thread, then handed to the event thread and
-/// never touched from anywhere else again</b> — including the ungrab and the close, which run at
-/// the end of the loop. Xlib forbids <i>concurrent</i> use of one <c>Display*</c>, not a sequential
-/// handoff across a <c>Thread.Start</c>, which carries a full memory barrier. The rejected
-/// alternative — opening and grabbing on the event thread — makes <see cref="Register"/> either
-/// asynchronous, so a refusal has nowhere to be reported from, or a bounded wait on the UI thread
-/// with a timeout that then needs its own reason string.
-/// </para>
-/// <para>
-/// <b>The loop polls every 50 ms rather than blocking on the connection's file descriptor.</b> A
-/// press therefore waits at most 50 ms, averaging 25, before it is noticed — invisible next to the
-/// capture itself and next to the 0/3/5-second delay the Capture menu offers. The alternatives were
-/// weighed: <c>poll(2)</c> on <c>XConnectionNumber</c> is genuinely event-driven but adds this
-/// project's first <c>libc.so.6</c> import, which breaks on musl and would need a second, untested
-/// code path; a wake-up window plus <c>XSendEvent</c> from a second connection adds four more X
-/// calls and a shutdown path that hangs if the second <c>XOpenDisplay</c> fails; wrapping a
-/// <c>Socket</c> around the X file descriptor is a clever trick over a Unix domain socket, which is
-/// exactly what the house style says not to reach for.
-/// </para>
-/// <para>
-/// An explicit constructor rather than a primary one, because it wires a thread and a
-/// <c>ManualResetEventSlim</c>, which is real construction work.
-/// </para>
+/// It opens its own X connection: the grab uses <c>owner_events: false</c>, so the chord reaches only this
+/// connection (never Avalonia's), and sharing one connection across two threads is not allowed without
+/// <c>XInitThreads</c>. The display is opened and grabbed on the calling thread so <see cref="Register"/> can
+/// report a refusal synchronously, then handed to the event thread, which alone touches it afterwards
+/// (including ungrab and close). The loop polls every 50 ms instead of blocking on the socket, to avoid a
+/// libc <c>poll</c> import and a second wake-up connection.
 /// </remarks>
 [SupportedOSPlatform("linux")]
 internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
@@ -108,11 +82,8 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
                 + $"{AppConstants.APP_NAME} has focus.");
         }
 
-        // Per-client, so this changes nothing about how Avalonia sees the keyboard on its own
-        // connection. Both the return value and the out parameter are checked: the return is False
-        // on a server with no XKB at all, and in that case Xlib has no reason to have written to
-        // `supported`, so reading it alone would be reading whatever was on the stack. A server
-        // that refuses this is the case GlobalHotkeyGate exists to absorb.
+        // Per-client, so Avalonia's connection is unaffected. The return value is checked first: without
+        // XKB it is False and `supported` was never written. A refusal is absorbed by GlobalHotkeyGate.
         _detectableAutoRepeat = NativeMethodsX11.XkbSetDetectableAutoRepeat(_display, true, out var supported) != 0
             && supported != 0;
 
@@ -211,20 +182,10 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
 
     /// <summary>Grabs every chord against every lock-modifier combination, and says whether it worked.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The absorbed-error counter is the only signal a passive grab offers.</b> <c>XGrabKey</c>
-    /// has no return value and reports its refusal asynchronously as a <c>BadAccess</c>, so the
-    /// counter is read, every grab is issued, <c>XSync</c> waits for the server to have processed
-    /// all of them, and the counter is read again.
-    /// </para>
-    /// <para>
-    /// <b>This is a heuristic, because the counter is process-wide.</b> It is sound at the one
-    /// moment it is used: the only other X client in this process is Avalonia's, whose event loop
-    /// runs on the UI thread — the very thread blocked inside this method — and a recording cannot
-    /// be running, because this is called once, at startup. It is also asymmetric in the safe
-    /// direction: a false positive costs the system-wide shortcuts and leaves the in-window ones,
-    /// while trusting a refused grab would leave a chord that silently never fires.
-    /// </para>
+    /// <c>XGrabKey</c> reports a refusal only asynchronously as <c>BadAccess</c>, so the absorbed-error counter is
+    /// read before the grabs and again after <c>XSync</c>. The counter is process-wide, but this runs once at
+    /// startup with the UI thread (Avalonia's X client) blocked here; a false positive only costs the
+    /// system-wide chords.
     /// </remarks>
     private bool TryGrab()
     {
@@ -296,19 +257,9 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
 
     /// <summary>Turns one X event into at most one <see cref="Pressed"/>.</summary>
     /// <remarks>
-    /// <para>
-    /// The buffer is reinterpreted rather than copied field by field: every <c>XEvent</c> member
-    /// begins with the same <c>type</c>, <c>serial</c>, <c>send_event</c>, <c>display</c>,
-    /// <c>window</c> prefix, and a passive key grab only ever delivers <c>KeyPress</c> and
-    /// <c>KeyRelease</c>, both of which are <see cref="XKeyEvent"/>.
-    /// </para>
-    /// <para>
-    /// <b>The down flag is what stops a held chord becoming a burst.</b> With detectable auto-repeat
-    /// on, the server sends repeat <c>KeyPress</c> events with no intervening <c>KeyRelease</c>, so
-    /// a chord that is already down is a repeat. Where the server has no XKB and the setting was
-    /// refused, the flag cannot tell the two apart and the press is raised — which is exactly the
-    /// case <c>GlobalHotkeyGate</c> exists to absorb.
-    /// </para>
+    /// A passive key grab only delivers <c>KeyPress</c>/<c>KeyRelease</c>, so the buffer is reinterpreted as
+    /// <see cref="XKeyEvent"/>. The down flag turns auto-repeat (repeat presses with no release) into one press;
+    /// where detectable auto-repeat is unavailable, <c>GlobalHotkeyGate</c> absorbs the repeats.
     /// </remarks>
     private void HandleEvent(ref XEventBuffer buffer)
     {

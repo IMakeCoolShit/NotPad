@@ -5,25 +5,10 @@ namespace NotPad.Core.Hotkeys.Windows;
 
 /// <summary>Takes the requested chords machine-wide with <c>RegisterHotKey</c>.</summary>
 /// <remarks>
-/// <para>
-/// <b>A registered chord stops being ordinary keyboard input for everybody, including this
-/// application.</b> While the registration holds, pressing it produces a <c>WM_HOTKEY</c> posted to
-/// the registering window and no <c>WM_KEYDOWN</c> to anyone at all — so the in-window
-/// <c>KeyBinding</c> quietly stops firing and this becomes the only path. That is why the bindings
-/// stay in the XAML untouched: on every run where registration is refused they are still there and
-/// still the working path, with no code to arrange it.
-/// </para>
-/// <para>
-/// <b>Thread affinity.</b> <c>RegisterHotKey</c> and <c>UnregisterHotKey</c> must be called from the
-/// thread that owns the window's message queue, and <c>WM_HOTKEY</c> is delivered on that same
-/// thread. Both are the Avalonia UI thread, because on Win32 the dispatcher loop is the message
-/// loop, and <c>GlobalHotkeyService</c> calls both from there.
-/// </para>
-/// <para>
-/// <b>Nothing here throws.</b> A chord another application already owns is the ordinary outcome on
-/// a real desktop — it is what a second instance of this application gets — so it is a
-/// <see cref="GlobalHotkeyRegistration"/> carrying a sentence, not an exception on the startup path.
-/// </para>
+/// A registered chord produces only <c>WM_HOTKEY</c>, no <c>WM_KEYDOWN</c>, so the in-window key bindings
+/// stay in XAML as the working path whenever registration is refused. Register and unregister must run on
+/// the thread owning the window's message queue, which is the Avalonia UI thread. A chord owned by another
+/// application is an expected outcome, returned as a <see cref="GlobalHotkeyRegistration"/>, never thrown.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsGlobalHotkeys(ILogSink log) : IGlobalHotkeyBackend
@@ -156,12 +141,8 @@ internal sealed class WindowsGlobalHotkeys(ILogSink log) : IGlobalHotkeyBackend
 
         log.Warn($"WindowsGlobalHotkeys - Could not take a chord. Hotkey={hotkey} Chord={chord} Error={error}");
 
-        // Two different situations, and only one of them leaves the key binding working. A chord
-        // another application registered is taken away from every application on the desktop,
-        // including this one and including while this window has focus, so telling the user it
-        // "still works while NotPad has focus" would be a confident, false explanation —
-        // measured with two instances of this application running. Any other error means nobody
-        // took the chord, and the in-window binding really is the fallback.
+        // A chord registered by another application is taken from every window, including this one,
+        // so the in-window binding does not work either. Any other error leaves the binding as fallback.
         refusal = error == NativeMethodsWin32.ERROR_HOTKEY_ALREADY_REGISTERED
             ? $"Another application already owns {chord}. While it does, that key combination does not reach "
               + $"{AppConstants.APP_NAME} at all — use the Capture menu for {action}, or close the other application."

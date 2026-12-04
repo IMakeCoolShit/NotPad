@@ -8,17 +8,9 @@ namespace NotPad.Services;
 
 /// <summary>The notification-area icon that keeps NotPad, and so its quick-note hotkey, reachable with no window open.</summary>
 /// <remarks>
-/// <para>
-/// Avalonia owns the platform work: a shell notify icon on Windows and a StatusNotifierItem over D-Bus on Linux. A
-/// Linux desktop without a tray host (stock GNOME, some Wayland compositors, a bare X session) accepts the icon without
-/// an error and shows nothing, so <see cref="IsShown"/> cannot tell. <see cref="CanRestoreHiddenWindow"/> is therefore
-/// true only where a tray always exists; elsewhere the shell treats a close as a real exit.
-/// </para>
-/// <para>
-/// <b>Nothing here throws.</b> A tray is a convenience, and a broken D-Bus session or a missing icon host must never
-/// stop the application, so <see cref="Show"/> is a last-resort boundary that logs and leaves <see cref="IsShown"/>
-/// false.
-/// </para>
+/// A Linux desktop without a tray host accepts the icon silently and shows nothing, so
+/// <see cref="CanRestoreHiddenWindow"/> is true only where a tray always exists; elsewhere a close is a real
+/// exit. <see cref="Show"/> logs and swallows failures, because a tray is never worth stopping the app.
 /// </remarks>
 internal sealed class TrayIconService(ILogSink log) : IDisposable
 {

@@ -9,19 +9,9 @@ namespace NotPad.Services;
 
 /// <summary>The Avalonia 12 clipboard, wrapped so nothing else has to know its shape.</summary>
 /// <remarks>
-/// <para>
-/// <b>The API here is verified against the real assembly, not against samples.</b> In Avalonia 12
-/// <c>IClipboard</c> exposes only <c>ClearAsync</c>, <c>SetDataAsync</c>, <c>FlushAsync</c>,
-/// <c>TryGetDataAsync</c> and <c>TryGetInProcessDataAsync</c>. Everything convenient —
-/// <c>TryGetTextAsync</c>, <c>TryGetBitmapAsync</c>, <c>SetTextAsync</c> — lives in
-/// <c>ClipboardExtensions</c>. The Avalonia 11 members this replaced do not exist.
-/// </para>
-/// <para>
-/// The bitmap returned by <c>TryGetBitmapAsync</c> is owned by this method and disposed here.
-/// Re-encoding it to PNG immediately is what lets that ownership be so short: the caller gets a
-/// plain byte array with no framework lifetime attached to it, which is the only form the
-/// attachment layer can accept anyway.
-/// </para>
+/// In Avalonia 12 <c>IClipboard</c> has only the raw data methods; the text and bitmap helpers are in
+/// <c>ClipboardExtensions</c>. A pasted bitmap is re-encoded to PNG and disposed here, so callers get plain
+/// bytes with no framework lifetime.
 /// </remarks>
 internal sealed class ClipboardService(Func<TopLevel?> topLevelProvider, ILogSink log) : IClipboardService
 {

@@ -5,16 +5,9 @@ namespace NotPad.Services;
 
 /// <summary>The file-type filters offered by the pickers, defined once.</summary>
 /// <remarks>
-/// <para>
-/// This file exists because <c>FilePickerFileType</c> is an Avalonia type and therefore cannot
-/// live in <c>AppConstants</c>, which is in the framework-free core. The extension lists are
-/// still derived from <see cref="AppConstants.AllowedImageExtensions"/> where they overlap, so
-/// there is one source of truth for what the application accepts.
-/// </para>
-/// <para>
-/// Each list is built once and held <c>static readonly</c>: the pickers are opened from menu
-/// commands and rebuilding the same three objects per keystroke-triggered dialog is pure waste.
-/// </para>
+/// <c>FilePickerFileType</c> is an Avalonia type, so it cannot live in the framework-free
+/// <c>AppConstants</c>; the image list is still derived from
+/// <see cref="AppConstants.AllowedImageExtensions"/>.
 /// </remarks>
 internal static class FilePickerFilters
 {

@@ -16,34 +16,10 @@ namespace NotPad;
 
 /// <summary>The composition root. Everything the application owns is constructed here, once.</summary>
 /// <remarks>
-/// <para>
-/// <b>There is no dependency-injection container, and that is a decision rather than an
-/// oversight.</b> Sixteen services, one lifetime, zero runtime reflection — which matters under
-/// <c>PublishSingleFile</c>, where a container's assembly scanning is exactly the thing that
-/// breaks. The whole graph is visible in one constructor that the compiler type-checks, and the
-/// construction order is strictly leaf to root, so a dependency that does not exist yet is a
-/// build error rather than a null at startup.
-/// </para>
-/// <para>
-/// <b><see cref="MainWindow"/> is settable and that is the one piece of mutable state here.</b>
-/// The dialog and clipboard services need an owner window, and no window can exist before the
-/// services that the window's ViewModel is built from. They therefore receive a function that
-/// reads this property at call time, which also means a replaced main window is not a special
-/// case.
-/// </para>
-/// <para>
-/// <b><see cref="Dispose"/> tears down the thumbnail cache and the connection pool.</b>
-/// <see cref="FileLogSink"/> opens, appends and closes per line on purpose — a buffered writer
-/// would lose its buffer in exactly the crash the log exists to explain — so it has nothing to
-/// release.
-/// </para>
-/// <para>
-/// <b>Nothing constructed here may touch the Avalonia platform.</b> This constructor runs on a
-/// thread-pool thread so the grammar corpus does not block the first frame, which means every
-/// static initialiser it reaches runs there too. The closest call is
-/// <see cref="ClipboardService"/>'s cached encoder options, which were checked and are a plain
-/// options object with no platform-interface resolution behind them.
-/// </para>
+/// No DI container: one lifetime and no reflection, which keeps <c>PublishSingleFile</c> safe and makes the
+/// graph a compile-checked constructor built leaf to root. <see cref="MainWindow"/> is the one mutable piece,
+/// read at call time by the dialog and clipboard services because the window is built after them. This
+/// constructor runs on a thread-pool thread, so nothing constructed here may touch the Avalonia platform.
 /// </remarks>
 internal sealed class AppServices : IDisposable
 {
@@ -119,11 +95,8 @@ internal sealed class AppServices : IDisposable
         Shell = new ShellService(Paths, Log);
         Thumbnails = new ThumbnailService(Paths, fileStore, codec, Log);
 
-        // Constructed here and attached later. Its constructor stores two references and calls
-        // nothing, so it keeps this class's promise that nothing built on the pool touches the
-        // Avalonia platform: the backend is created inside Attach, on the UI thread, because the
-        // X11 connection must be opened by the thread that hands it on and the Windows registration
-        // needs a window handle that does not exist yet.
+        // Its constructor touches nothing platform-specific; the backend is created later in Attach, on
+        // the UI thread, which owns the X11 connection and the window handle Windows needs.
         Hotkeys = new GlobalHotkeyService(hotkeyFactory, Log);
     }
 
@@ -213,9 +186,7 @@ internal sealed class AppServices : IDisposable
 
     /// <summary>The system-wide capture chords. A property because <c>App</c> is its only consumer.</summary>
     /// <remarks>
-    /// It has no interface: nothing substitutes it, so it does not get one.
-    /// The substitutable seam is <c>IGlobalHotkeyBackend</c>, one layer down, which is where the
-    /// three platform implementations and the tests are.
+    /// No interface: nothing substitutes it. The test seam is <c>IGlobalHotkeyBackend</c>.
     /// </remarks>
     public GlobalHotkeyService Hotkeys { get; }
 

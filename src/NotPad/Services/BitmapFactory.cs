@@ -8,19 +8,9 @@ namespace NotPad.Services;
 
 /// <summary>Turns framework-free decoded pixels into an Avalonia bitmap. UI thread only.</summary>
 /// <remarks>
-/// <para>
-/// <b>This is the whole boundary between the decode pipeline and the UI.</b> Everything below it
-/// works on <see cref="DecodedImage"/>, which is a plain array and can be produced on a worker
-/// thread; everything above it works on <c>Bitmap</c>, which cannot. Keeping the conversion in
-/// one place means there is exactly one line in the codebase that has to be on the UI thread for
-/// a frame to appear, and it is this one.
-/// </para>
-/// <para>
-/// <b>The row copy honours both strides.</b> Skia's decoded stride and Avalonia's framebuffer
-/// <c>RowBytes</c> are independently chosen and are not reliably equal — a single
-/// <c>Marshal.Copy</c> of the whole buffer produces a picture that shears progressively down the
-/// frame, which looks like a decoder bug and is not one.
-/// </para>
+/// The single boundary between the worker-thread decode pipeline (<see cref="DecodedImage"/>) and Avalonia's
+/// UI-thread <c>Bitmap</c>. Rows are copied one by one because Skia's stride and Avalonia's
+/// <c>RowBytes</c> can differ, and a single bulk copy shears the picture.
 /// </remarks>
 internal static class BitmapFactory
 {
