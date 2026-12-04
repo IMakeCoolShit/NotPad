@@ -65,7 +65,7 @@ internal sealed partial class DailyNoteCoordinator(
         await _openToday.WaitAsync(cancellationToken);
         try
         {
-            var now = time.GetLocalNow();
+            var now = LocalNow();
             var title = DailyNoteNames.TitleFor(DateOnly.FromDateTime(now.DateTime));
 
             var existing = await notes.FindByTitleAsync(title, cancellationToken);
@@ -106,7 +106,7 @@ internal sealed partial class DailyNoteCoordinator(
             return false;
         }
 
-        var content = await ExpandAsync(template.Content, currentTitle, time.GetLocalNow());
+        var content = await ExpandAsync(template.Content, currentTitle, LocalNow());
 
         // The user may have switched notes during the reads; the text belongs to the note it was asked for.
         if (!isTargetCurrent())
@@ -131,7 +131,7 @@ internal sealed partial class DailyNoteCoordinator(
             return null;
         }
 
-        var content = await ExpandAsync(template.Content, TemplateNameOf(template.Title), time.GetLocalNow());
+        var content = await ExpandAsync(template.Content, TemplateNameOf(template.Title), LocalNow());
         var created = await notes.CreateWithContentAsync(
             null, content, LineFunctionCodec.Remap(template.Content, template.LineFunctions, content), openTab: true, cancellationToken);
         if (FileNewNote != null)
@@ -156,6 +156,14 @@ internal sealed partial class DailyNoteCoordinator(
     }
 
     public void Dispose() => _openToday.Dispose();
+
+    /// <summary>Now, in the time zone the machine is in at this moment.</summary>
+    /// <remarks>.NET caches the local zone for the process's life; dropped first, so a zone changed while running is seen.</remarks>
+    private DateTimeOffset LocalNow()
+    {
+        TimeZoneInfo.ClearCachedData();
+        return time.GetLocalNow();
+    }
 
     private async Task<string> ExpandAsync(string template, string title, DateTimeOffset now)
     {

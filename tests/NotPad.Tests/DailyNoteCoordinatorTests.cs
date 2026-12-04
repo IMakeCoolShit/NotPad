@@ -57,6 +57,17 @@ public sealed class DailyNoteCoordinatorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task OpenToday_RereadsTheMachinesTimeZoneAsync()
+    {
+        // .NET hands back the same cached zone until the cache is dropped; a new instance means a time-zone change is seen.
+        var cachedZone = TimeZoneInfo.Local;
+
+        await _daily.OpenTodayAsync(CancellationToken.None);
+
+        Assert.NotSame(cachedZone, TimeZoneInfo.Local);
+    }
+
+    [Fact]
     public async Task OpenToday_SecondCall_OpensTheSameNoteAsync()
     {
         var first = await _daily.OpenTodayAsync(CancellationToken.None);
