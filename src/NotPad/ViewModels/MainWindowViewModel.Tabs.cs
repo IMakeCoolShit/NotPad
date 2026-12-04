@@ -234,6 +234,20 @@ internal sealed partial class MainWindowViewModel
 
         await tab.FlushAsync(cancellationToken);
 
+        // A save the database refused (locked by another copy) leaves the typing only in the buffer, which closing
+        // disposes: it goes to the conflicts folder as at shutdown, and if even that fails the tab stays open.
+        if (tab.HasPendingEdits)
+        {
+            if (await tab.SaveUnsavedCopyIfPendingAsync(cancellationToken) is not { } copyPath)
+            {
+                StatusBar.ShowStickyMessage($"\"{tab.Title}\" could not be saved, so its tab was kept open. Try closing it again in a moment.");
+                return false;
+            }
+
+            Log.Warn($"MainWindow - Unsaved edits were written to the conflicts folder on close. NoteId={tab.Id} Path={copyPath}");
+            StatusBar.ShowStickyMessage($"\"{tab.Title}\" could not be saved; its unsaved text was written to {Path.GetDirectoryName(copyPath)}.");
+        }
+
         // Closing sets is_open = 0 and nothing else; the note stays on the board.
         await _notes.CloseTabAsync(tab.Id, cancellationToken);
 

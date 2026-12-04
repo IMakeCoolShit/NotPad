@@ -585,6 +585,56 @@ public sealed class ShellHeadlessTests
             },
             CancellationToken.None);
 
+    /// <summary>
+    /// Closing a tab whose last save the database refused keeps the typing: in the conflicts folder, or, when even that
+    /// cannot be written, in the tab, which stays open.
+    /// </summary>
+    [Fact]
+    public Task CloseTab_SaveRefused_KeepsTheTypingAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                HookedNoteService? notes = null;
+                var (window, viewModel, services) = await StartShellAsync(inner => notes = new HookedNoteService(inner));
+                try
+                {
+                    await SettleUntilAsync(() => viewModel.OpenTabs.Count == 1 && viewModel.SelectedTab != null);
+                    var tab = viewModel.SelectedTab!;
+                    notes!.BeforeSave = () => throw new DataStoreException(DataStoreFailure.Locked, "database is locked (simulated)");
+                    ((InMemoryDocument)tab.EditorDocument).InsertText(0, 0, "typed while locked");
+
+                    // The conflicts folder cannot be created: the tab stays open with its text.
+                    var conflicts = services.Paths.ConflictsDirectory;
+                    if (Directory.Exists(conflicts))
+                    {
+                        Directory.Delete(conflicts, recursive: true);
+                    }
+
+                    await File.WriteAllTextAsync(conflicts, string.Empty, CancellationToken.None);
+                    await viewModel.CloseTabCommand.ExecuteAsync(null);
+                    Assert.Contains(tab, viewModel.OpenTabs);
+                    Assert.Equal("typed while locked", tab.GetContentForSave());
+                    Assert.Contains("kept open", viewModel.StatusBar.WarningText, StringComparison.Ordinal);
+
+                    File.Delete(conflicts);
+                    await viewModel.CloseTabCommand.ExecuteAsync(null);
+                    Assert.DoesNotContain(tab, viewModel.OpenTabs);
+                    var copy = Assert.Single(Directory.EnumerateFiles(conflicts));
+                    Assert.Equal("typed while locked", await File.ReadAllTextAsync(copy, CancellationToken.None));
+                    notes.BeforeSave = null;
+                }
+                finally
+                {
+                    await viewModel.ShutdownAsync();
+                    window.Close();
+                    services.Dispose();
+                }
+
+                return true;
+            },
+            CancellationToken.None);
+
     /// <summary>Text typed while a slow file save runs is not in the file, so the tab still has unsaved changes.</summary>
     [Fact]
     public Task MarkFileSaved_TypedDuringTheWrite_StaysUnsavedAsync() =>
@@ -703,7 +753,9 @@ public sealed class ShellHeadlessTests
     private static NoteTabViewModel CreateTab(Note note, INoteService notes, AppServices services) =>
         new(note, notes, services.NoteRows, services.Languages, services.Dialogs, NullLogSink.Instance);
 
-    private static async Task<(MainWindow Window, MainWindowViewModel ViewModel, AppServices Services)> StartShellAsync()
+    /// <param name="wrapNotes">Wraps the shell's note service (to inject a failure); null keeps the real one.</param>
+    private static async Task<(MainWindow Window, MainWindowViewModel ViewModel, AppServices Services)> StartShellAsync(
+        Func<INoteService, INoteService>? wrapNotes = null)
     {
         AppServices services = new();
         await services.InitializeAsync(CancellationToken.None);
@@ -729,7 +781,7 @@ public sealed class ShellHeadlessTests
         QuickNotesPanelViewModel quickNotes = new(services.QuickNoteRows, services.Dialogs, services.Log);
 
         MainWindowViewModel viewModel = new(
-            services.Notes,
+            wrapNotes?.Invoke(services.Notes) ?? services.Notes,
             services.NoteRows,
             services.NoteFolders,
             services.AttachmentRows,
