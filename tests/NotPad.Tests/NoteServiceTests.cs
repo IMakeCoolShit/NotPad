@@ -233,6 +233,41 @@ public sealed class NoteServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SaveToFileAsync_Utf8FileWithoutAMark_StaysWithoutOneAsync()
+    {
+        var path = Path.Combine(_environment.RootDirectory, "deploy.sh");
+        await File.WriteAllBytesAsync(path, "echo hi\n"u8.ToArray(), CancellationToken.None);
+        var note = await _service.CreateFromFileAsync(path, CancellationToken.None);
+
+        await _service.SaveToFileAsync(note.Id, path, "echo bye\n", Encoding.GetEncoding(note.EncodingName), CancellationToken.None);
+
+        Assert.Equal("echo bye\n"u8.ToArray(), await File.ReadAllBytesAsync(path, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SaveToFileAsync_Utf8FileWithAMark_KeepsItAsync()
+    {
+        var path = Path.Combine(_environment.RootDirectory, "marked.txt");
+        await File.WriteAllBytesAsync(path, [0xEF, 0xBB, 0xBF, .. "old"u8], CancellationToken.None);
+        var note = await _service.CreateFromFileAsync(path, CancellationToken.None);
+
+        await _service.SaveToFileAsync(note.Id, path, "new", Encoding.GetEncoding(note.EncodingName), CancellationToken.None);
+
+        Assert.Equal([0xEF, 0xBB, 0xBF, .. "new"u8], await File.ReadAllBytesAsync(path, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SaveStreamedToFileAsync_NewFile_GetsNoMarkAsync()
+    {
+        var note = await _service.CreateAsync("scratch", cancellationToken: CancellationToken.None);
+        var path = Path.Combine(_environment.RootDirectory, "streamed.txt");
+
+        await _service.SaveStreamedToFileAsync(note.Id, path, writer => writer.Write("big"), Encoding.UTF8, CancellationToken.None);
+
+        Assert.Equal("big"u8.ToArray(), await File.ReadAllBytesAsync(path, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task DeleteAsync_RemovesTheNoteItsRowsAndItsFilesAsync()
     {
         var note = await _service.CreateAsync("doomed", cancellationToken: CancellationToken.None);

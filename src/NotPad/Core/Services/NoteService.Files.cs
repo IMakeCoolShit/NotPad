@@ -9,6 +9,9 @@ namespace NotPad.Core.Services;
 
 internal sealed partial class NoteService
 {
+    private static readonly UTF8Encoding _utf8WithBom = new(encoderShouldEmitUTF8Identifier: true);
+    private static readonly UTF8Encoding _utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
+
     public async Task<Note> CreateFromFileAsync(string path, CancellationToken cancellationToken = default)
     {
         var fullPath = Path.GetFullPath(path);
@@ -95,7 +98,7 @@ internal sealed partial class NoteService
         // The document writes itself into a same-directory temp which then atomically replaces the file, so
         // a very large note never exists as one string AND a crash mid-write can't truncate the user's file.
         // The database keeps no copy of a file-backed note's text, so that atomicity is the only safety net.
-        await AtomicFile.WriteTextAsync(fullPath, encoding, write, cancellationToken);
+        await AtomicFile.WriteTextAsync(fullPath, ForTarget(encoding, fullPath), write, cancellationToken);
 
         var now = UtcNow();
         var affected = await noteRepository.UpdateAfterFileSaveAsync(
@@ -135,7 +138,7 @@ internal sealed partial class NoteService
         // keeps the destination's ACLs; only the rare Move fallback (file systems without Replace) lets the
         // file inherit directory-default ACLs. The database copy is also intact for small notes, but the
         // on-disk file is the user's, so it must not be left corrupt either.
-        await AtomicFile.WriteAllTextAsync(fullPath, content, encoding, cancellationToken);
+        await AtomicFile.WriteAllTextAsync(fullPath, content, ForTarget(encoding, fullPath), cancellationToken);
 
         var now = UtcNow();
         var affected = await noteRepository.UpdateAfterFileSaveAsync(
@@ -152,6 +155,43 @@ internal sealed partial class NoteService
         if (affected == 0)
         {
             throw new InvalidOperationException($"There is no note with id {id}.");
+        }
+    }
+
+    /// <summary>
+    /// The encoding to write <paramref name="fullPath"/> with: UTF-8 keeps a byte-order mark only
+    /// when the file being overwritten already starts with one.
+    /// </summary>
+    /// <remarks>
+    /// A note stores only the encoding's web name, which is <c>utf-8</c> with or without a mark,
+    /// and that name resolves to an encoding that always writes one; a BOM-less script must not
+    /// gain one on save.
+    /// </remarks>
+    private static Encoding ForTarget(Encoding encoding, string fullPath)
+    {
+        if (encoding is not UTF8Encoding)
+        {
+            return encoding;
+        }
+
+        return StartsWithUtf8Bom(fullPath) ? _utf8WithBom : _utf8WithoutBom;
+    }
+
+    /// <summary>True when the file exists and its first three bytes are the UTF-8 byte-order mark.</summary>
+    private static bool StartsWithUtf8Bom(string fullPath)
+    {
+        try
+        {
+            using FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> head = stackalloc byte[3];
+            return stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length
+                && head.SequenceEqual(_utf8WithBom.Preamble);
+        }
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
+        {
+            // A new file, or one that cannot be read: no mark to keep. If it cannot be written
+            // either, the write that follows reports that.
+            return false;
         }
     }
 
