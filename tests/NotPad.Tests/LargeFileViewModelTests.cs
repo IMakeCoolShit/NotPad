@@ -53,6 +53,20 @@ public sealed class LargeFileViewModelTests : IDisposable
         return vm;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FindBarReplaceAll_SmallFile_ReplacesEveryMatchAsync(bool matchCase)
+    {
+        using var vm = await OpenAsync("foo bar foo\nfoo\n");
+
+        var replaced = await ((IEditorSearch)vm).ReplaceAllAsync(
+            "foo", "baz", new FindOptions(matchCase, false, false), SearchScope.All, CancellationToken.None);
+
+        Assert.Equal(3, replaced);
+        Assert.Equal("baz bar baz\nbaz\n", File.ReadAllText(Path.Combine(_dir, "f.txt")));
+    }
+
     [Fact]
     public async Task Initialises_WithTheFilesLinesAsync()
     {
