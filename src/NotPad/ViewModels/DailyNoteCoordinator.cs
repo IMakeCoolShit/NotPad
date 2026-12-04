@@ -10,12 +10,12 @@ namespace NotPad.ViewModels;
 /// <summary>Today's note and the "Template: " notes that it and the template menus are made from.</summary>
 /// <remarks>
 /// <para>
-/// <b>Templates are ordinary notes</b> whose title starts with <see cref="AppConstants.TEMPLATE_TITLE_PREFIX"/>,
+/// Templates are ordinary notes whose title starts with <see cref="AppConstants.TEMPLATE_TITLE_PREFIX"/>,
 /// so they are edited, searched and synced like any other note. Every use reads the template fresh,
 /// so an edit applies at once.
 /// </para>
 /// <para>
-/// <b>Today's note is found by title</b> (<see cref="AppConstants.DAILY_NOTE_TITLE_FORMAT"/>, local date).
+/// Today's note is found by title (<see cref="AppConstants.DAILY_NOTE_TITLE_FORMAT"/>, local date).
 /// Opening is single-flight, so a double press makes one note. Two app instances pressing at the same
 /// instant can still make two; both are kept and the newest is the one found from then on.
 /// </para>

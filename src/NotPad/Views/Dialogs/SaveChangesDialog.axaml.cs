@@ -7,7 +7,7 @@ namespace NotPad.Views.Dialogs;
 /// <summary>The three-way Save / Don't save / Cancel prompt for a modified linked file.</summary>
 /// <remarks>
 /// <para>
-/// <b>This is never shown for a note.</b> Notes autosave into the database and cannot be lost.
+/// This is never shown for a note. Notes autosave into the database and cannot be lost.
 /// It appears only when a tab is bound to a file on disk whose buffer has diverged from what
 /// was last written there, so "Don't save" discards the write, not the text.
 /// </para>

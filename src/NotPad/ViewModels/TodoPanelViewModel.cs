@@ -10,20 +10,20 @@ namespace NotPad.ViewModels;
 /// <summary>The current note's todo lines, grouped by their function (To do, In progress, In for review, Done).</summary>
 /// <remarks>
 /// <para>
-/// <b>The list is read from the open tab's buffer, not from the store.</b> Todos are per note, and the buffer is what
+/// The list is read from the open tab's buffer, not from the store. Todos are per note, and the buffer is what
 /// the user is looking at: unsaved typing shows up after a short debounce, and nothing waits for an autosave.
 /// It follows the selected tab and rescans only while its tab of the right panel is showing.
 /// </para>
 /// <para>
-/// <b>The list comes from the lines' functions, never from their text.</b> A typed <c>- [ ]</c> is plain text; Comment
+/// The list comes from the lines' functions, never from their text. A typed <c>- [ ]</c> is plain text; Comment
 /// and None lines are not todos. Each row's state button sets the line's function, as one undo step in the note.
 /// </para>
 /// <para>
-/// <b>A state change checks the actual line first.</b> Each item carries the line text and the function it was read
+/// A state change checks the actual line first. Each item carries the line text and the function it was read
 /// with; when either changed, nothing is written, the user is told and the list is rescanned.
 /// </para>
 /// <para>
-/// <b>The "Add a todo" box appends to the note's buffer too</b>: a plain text line marked To do, as one undo step, so
+/// The "Add a todo" box appends to the note's buffer too: a plain text line marked To do, as one undo step, so
 /// it is in the note at once and Ctrl+Z in the editor takes it back out.
 /// </para>
 /// </remarks>

@@ -21,7 +21,7 @@ namespace NotPad.Views;
 /// The chrome — toolbar, find bar, status — is identical; only the search and save backends differ.
 /// </summary>
 /// <remarks>
-/// <b>One editor control for every tab, not one per tab.</b> Switching tabs swaps the document the editor
+/// One editor control for every tab, not one per tab. Switching tabs swaps the document the editor
 /// draws over. This control lives for the process; its editor subscriptions are acquired once in the
 /// constructor, and a huge tab's view-model subscriptions are taken and released per <see cref="ApplyTab"/>.
 /// </remarks>

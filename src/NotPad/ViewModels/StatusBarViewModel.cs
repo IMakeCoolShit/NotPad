@@ -5,17 +5,8 @@ namespace NotPad.ViewModels;
 
 /// <summary>The parts of the status strip that do not belong to a document.</summary>
 /// <remarks>
-/// <para>
-/// Caret position, length, language, encoding and last-save time all live on
-/// <see cref="NoteTabViewModel"/> and are bound straight through, because they are properties of
-/// the tab and pushing them here would create a second, slightly stale opinion about what the
-/// buffer contains. What is left is genuinely global: the recording indicator and the one-line
-/// messages that answer something the user just did.
-/// </para>
-/// <para>
-/// Derives from <c>ObservableObject</c> rather than <see cref="ViewModelBase"/> because it has no
-/// commands and therefore nothing that can fail.
-/// </para>
+/// Per-document readouts (caret, length, language, encoding) bind straight to <see cref="NoteTabViewModel"/>; this
+/// holds only the global ones: the recording readout and one-line messages.
 /// </remarks>
 internal sealed partial class StatusBarViewModel : ObservableObject, IDisposable
 {
@@ -44,13 +35,7 @@ internal sealed partial class StatusBarViewModel : ObservableObject, IDisposable
     public bool HasMessage => !string.IsNullOrEmpty(WarningText);
 
     /// <summary>Says something once and takes it back after a few seconds.</summary>
-    /// <remarks>
-    /// <para>
-    /// This is where "there is no image on the clipboard" and "the recording was too short" go.
-    /// Both are answers to something the user just did, not failures, and a modal dialog for them
-    /// would be an interruption that has to be dismissed before work continues.
-    /// </para>
-    /// </remarks>
+    /// <remarks>For answers to something the user just did, which are not failures and need no dialog.</remarks>
     public void ShowTransientMessage(string message)
     {
         if (_disposed)

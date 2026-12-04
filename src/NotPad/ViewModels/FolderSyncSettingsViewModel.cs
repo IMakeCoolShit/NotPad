@@ -12,12 +12,12 @@ namespace NotPad.ViewModels;
 /// <summary>The settings window's "Folder sync" section: folder, switch, Apply, Sync now and the last result.</summary>
 /// <remarks>
 /// <para>
-/// <b>Nothing changes until Apply.</b> Browsing and ticking only edit this view model; Apply hands both to
+/// Nothing changes until Apply. Browsing and ticking only edit this view model; Apply hands both to
 /// <see cref="IFolderSyncService.ConfigureAsync"/>, which validates the folder and saves nothing when it refuses one.
 /// A refusal is shown in <see cref="ErrorText"/> and the switch goes back to what is saved.
 /// </para>
 /// <para>
-/// <b>Conflict notices are the shell's job.</b> The main window shows the sticky message for every pass with
+/// Conflict notices are the shell's job. The main window shows the sticky message for every pass with
 /// conflicts; this section keeps the latest result, conflict copy included, in <see cref="LastResultText"/>, and
 /// uses <c>showSticky</c> only when a "Sync now" the user asked for fails outright.
 /// </para>

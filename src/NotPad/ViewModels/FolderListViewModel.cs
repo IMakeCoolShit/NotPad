@@ -17,10 +17,10 @@ namespace NotPad.ViewModels;
 /// The selection is the scope of the note list and of the tab strip.
 /// </para>
 /// <para>
-/// <b>Deleting a folder never deletes a note.</b> Its notes move to Unfiled, and the confirmation says so.
+/// Deleting a folder never deletes a note. Its notes move to Unfiled, and the confirmation says so.
 /// </para>
 /// <para>
-/// <b>One wanted scope survives every rebuild.</b> Folder changes arrive from any thread and reload the list on the
+/// One wanted scope survives every rebuild. Folder changes arrive from any thread and reload the list on the
 /// UI thread; a rebuild selects <c>_wanted</c> (the user's choice, or the folder just created), so a reload racing an
 /// explicit one cannot put the old selection back. <see cref="ScopeChanged"/> is raised only when the scope really
 /// changed, never by the initial load.

@@ -21,9 +21,8 @@ namespace NotPad.Views;
 /// frames, small and at the top edge.
 /// </para>
 /// <para>
-/// <b>Stop is one click per recording.</b> The button disables itself before calling back, and
-/// stays disabled while the file is saved. It used to call the panel's toggle: a second click
-/// during a slow save found no live session and started a new recording.
+/// Stop is one click per recording: the button disables itself before calling back and stays disabled while the
+/// file is saved, so a second click during a slow save cannot start a new recording.
 /// </para>
 /// </remarks>
 internal sealed partial class RecordingIndicatorWindow : Window

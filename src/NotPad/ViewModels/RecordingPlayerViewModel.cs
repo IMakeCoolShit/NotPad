@@ -16,40 +16,19 @@ namespace NotPad.ViewModels;
 /// <summary>Plays back an <c>.nxrec</c> recording: play, pause, scrub, step and speed.</summary>
 /// <remarks>
 /// <para>
-/// <b>Playback is timestamp-driven, never frame-driven.</b> Duplicate frames are elided at
-/// capture time, so frame timestamps are deliberately non-uniform — a static screen produces one
-/// frame covering ten seconds. Advancing a frame index on a timer would replay that ten seconds
-/// in one tick. Instead the timer computes an elapsed time and asks the reader which frame covers
-/// it, which handles gaps natively.
+/// Playback is timestamp-driven: duplicate frames are dropped at capture, so one frame can cover ten seconds. The
+/// timer computes the elapsed time and asks the reader which frame covers it.
 /// </para>
 /// <para>
-/// <b>Exactly one decode is ever in flight.</b> A 16 ms timer against a decode that takes longer
-/// than 16 ms would otherwise queue an unbounded pile of stale work, and the player would fall
-/// further behind the more it was asked to do. The guard means a slow decode costs a repeated
-/// frame, which is invisible, rather than a growing backlog, which is fatal.
+/// Exactly one decode is in flight at a time, so a slow decode repeats a frame instead of building a backlog. One
+/// frame is decoded ahead during playback so the cache actually hits.
 /// </para>
 /// <para>
-/// <b>The cache owns every bitmap and never evicts the one on screen.</b> Disposing a bitmap that
-/// is still bound to an <c>Image</c> is an immediate crash on the next render pass, and the
-/// visible frame is precisely the one an LRU would consider least recently added right after a
-/// seek.
+/// The cache owns every bitmap, never evicts the one on screen (disposing a bound bitmap crashes the next render),
+/// and is bounded by bytes as well as entries, since frame size depends on the monitor.
 /// </para>
 /// <para>
-/// <b>The cache is bounded by bytes as well as by entries.</b> An entry count alone costs whatever
-/// the user's monitor happens to be: thirty-two 1920x1080 frames are 253 MiB of unmanaged Skia
-/// memory, which was five times the figure this class used to claim, and would have been the
-/// application's peak working set by a wide margin the moment a recording was opened.
-/// </para>
-/// <para>
-/// <b>One frame is decoded ahead during playback.</b> Without it every tick asked for a frame that
-/// had never been decoded, so the cache never hit during ordinary forward playback and each frame
-/// arrived a decode-time late. Read-ahead is what makes the memory the cache costs buy anything.
-/// </para>
-/// <para>
-/// <b>A corrupt frame does not stop playback.</b> CRC failures surface in
-/// <c>ReadFramePayload</c>, are recorded so the same frame is not retried sixty times a second,
-/// and leave the previous frame on screen. The recording exists because something went wrong;
-/// refusing to show the ninety per cent that survived would be the wrong call.
+/// A corrupt frame is recorded so it is not retried every tick, and the previous frame stays on screen.
 /// </para>
 /// </remarks>
 internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisposable
@@ -374,15 +353,8 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
 
     /// <summary>Starts the one decode that is worth doing next, if none is already running.</summary>
     /// <remarks>
-    /// <para>
-    /// Two jobs, in priority order. First, the frame that is wanted <i>now</i>: a step or a scrub
-    /// that arrived while a decode was in flight used to be dropped outright, and a paused player
-    /// has no timer tick to ask again — so the user pressed Step twice and moved one frame.
-    /// </para>
-    /// <para>
-    /// Second, read-ahead. Only one decode ever runs at a time, so this chains rather than piles
-    /// up: each finished decode starts at most one more.
-    /// </para>
+    /// First the frame wanted now (a step or scrub that arrived mid-decode; a paused player has no tick to ask again),
+    /// then read-ahead. Each finished decode starts at most one more.
     /// </remarks>
     private void PumpDecodes()
     {

@@ -43,21 +43,12 @@ internal sealed partial class NoteListItemViewModel(
     /// <summary>
     /// The note's title, or the same placeholder the tab strip shows for a blank one.
     /// </summary>
-    /// <remarks>
-    /// This used to read "(untitled)" while <c>HeaderText</c> on the tab read "Untitled", so the
-    /// side panel and the tab strip disagreed about the name of the same note.
-    /// </remarks>
     [ObservableProperty]
     public partial string Title { get; private set; } = ToDisplayTitle(summary.Title);
 
     public string LanguageDisplayName => languageDisplayName;
 
     /// <summary>The badge count. Observable so one attachment change does not rebuild the board.</summary>
-    /// <remarks>
-    /// Taking a screenshot used to re-run the two-hundred-row summary query — which carries a
-    /// correlated per-row <c>COUNT(*)</c> — and then clear and refill the collection, losing the
-    /// selection and the scroll position each time, in order to change one integer.
-    /// </remarks>
     [ObservableProperty]
     public partial int AttachmentCount { get; set; } = summary.AttachmentCount;
 

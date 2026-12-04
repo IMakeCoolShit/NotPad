@@ -4,26 +4,12 @@ namespace NotPad.ViewModels;
 
 /// <summary>The three things the attachments panel needs the shell to do for it.</summary>
 /// <remarks>
-/// <para>
-/// The panel takes screenshots, and a screenshot has to happen with the main window out of the
-/// way and every pending edit already written — neither of which the panel owns. The alternative
-/// to this seam was passing the shell ViewModel into the panel, which makes the two mutually
-/// dependent and untestable in either direction.
-/// </para>
-/// <para>
-/// It is a property on the panel rather than a constructor argument because the shell constructs
-/// the panel, so it cannot hand itself over until it exists.
-/// </para>
+/// A seam so the panel does not depend on the shell ViewModel. It is a property on the panel, not a constructor
+/// argument, because the shell constructs the panel.
 /// </remarks>
 internal interface IShellHost
 {
     /// <summary>True when a status message would be seen now. False while the shell is out of sight.</summary>
-    /// <remarks>
-    /// The panel's commands can be started by a system-wide chord while the user is in another
-    /// application, and the status strip lives inside a window that is then minimised or behind
-    /// something else. This is what lets one result be said once and another be left on screen for
-    /// when the user looks.
-    /// </remarks>
     public bool IsStatusVisibleToUser { get; }
 
     /// <summary>Writes every tab's pending buffer to the database. Runs before any capture.</summary>
@@ -63,19 +49,7 @@ internal interface IShellHost
         IReadOnlyList<Attachment> attachments, Guid selectedId, bool startAnnotating = false, long? startPositionMs = null);
 
     /// <summary>Refreshes one note's attachment badge after an attachment was added or removed.</summary>
-    /// <remarks>
-    /// <para>
-    /// Each row carries its note's attachment count, and that count comes from a query the panel
-    /// does not run. Without this the badge keeps the number it had when the board was last built,
-    /// and the delete-note confirmation then offers to remove attachments that are already gone.
-    /// </para>
-    /// <para>
-    /// It names the note because only that note's count changed. Rebuilding the whole board re-ran
-    /// a two-hundred-row query carrying a correlated per-row <c>COUNT(*)</c>, allocated two hundred
-    /// row ViewModels and raised two hundred and one collection notifications — and lost the user's
-    /// scroll position and selection — every time a screenshot was taken.
-    /// </para>
-    /// </remarks>
+    /// <remarks>Names the note so only its row is refreshed, keeping the board's scroll position and selection.</remarks>
     public Task NotifyAttachmentsChangedAsync(Guid noteId);
 
     /// <summary>Tells an open viewer that one attachment no longer exists.</summary>

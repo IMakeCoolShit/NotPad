@@ -15,30 +15,17 @@ namespace NotPad.ViewModels;
 /// <summary>The viewer window: an image or a player, plus navigation across a note's attachments.</summary>
 /// <remarks>
 /// <para>
-/// <b>One window, reused.</b> A separate non-modal top-level rather than a pane in the shell,
-/// because the actual workflow is looking at the screenshot while typing the bug report — which
-/// means dragging it to a second monitor, which a pane cannot do. It also keeps the lifetime
-/// simple: this ViewModel owns the reader, the decode task and the frame cache, and drops all of
-/// them when the window closes.
+/// A separate, reused window (not a pane) so it can sit on another monitor while the user types. This ViewModel owns
+/// the reader, decode task and frame cache, and drops them when the window closes.
 /// </para>
 /// <para>
-/// <b>Exactly one of <see cref="ImageViewer"/> and <see cref="Player"/> is ever non-null.</b>
-/// Switching attachments disposes the old one before building the new one, so two decoded
-/// recordings can never be resident at once — which, at a 64 MiB frame budget each, is the
-/// difference between sixty-four megabytes and a hundred and twenty-eight.
+/// At most one of <see cref="ImageViewer"/> and <see cref="Player"/> is non-null; switching disposes the old one
+/// first, so two decoded recordings are never resident. Content is detached from the bindings before it is
+/// disposed, because disposing a bound bitmap crashes the next render.
 /// </para>
 /// <para>
-/// <b>Content is detached from the bindings before it is disposed, never after.</b> Disposing a
-/// bitmap that an <c>Image</c> control is still bound to is an immediate crash on the next render
-/// pass — the render thread can be rasterising the last committed scene — and moving to the next
-/// attachment is the common gesture that reaches it.
-/// </para>
-/// <para>
-/// <b>Images are decoded through <see cref="IImageCodec"/>, not through Avalonia.</b> That is what
-/// puts the pixel ceiling in front of the decode: a PNG declaring 20000x20000 of all-zero image
-/// data is under a hundred kilobytes on disk and asks a decoder for 1.6 GB, and
-/// <c>new Bitmap(stream)</c> has no way to refuse it. It also keeps every Avalonia bitmap
-/// construction on the UI thread, which the old worker-thread decode did not.
+/// Images are decoded through <see cref="IImageCodec"/>, not Avalonia, so a pixel ceiling guards against a tiny
+/// file that declares a huge image, and bitmaps are built on the UI thread.
 /// </para>
 /// </remarks>
 internal sealed partial class ViewerWindowViewModel(
@@ -61,9 +48,8 @@ internal sealed partial class ViewerWindowViewModel(
     private bool _disposed;
 
     /// <summary>
-    /// Bumped by every load. Next/Previous pressed faster than a recording opens used to let the
-    /// slower, older load finish last and replace the newer one, leaking its reader; a load whose
-    /// generation is no longer current disposes what it opened instead.
+    /// Bumped by every load. A load that finishes after a newer one started disposes what it opened instead of
+    /// replacing the newer content.
     /// </summary>
     private int _loadGeneration;
 

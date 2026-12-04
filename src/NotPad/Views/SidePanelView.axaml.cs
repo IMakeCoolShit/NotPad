@@ -10,15 +10,13 @@ namespace NotPad.Views;
 /// <summary>The persistent board: folders, search, the notes list and the attachments panel beneath it.</summary>
 /// <remarks>
 /// <para>
-/// This is the "pre-board" half of the product. Every note the user has ever made is in this
-/// list, including ones whose tab is closed, because closing a tab has never removed anything.
+/// Every note is listed, including ones whose tab is closed.
 /// </para>
 /// <para>
-/// The code-behind carries only the gestures a binding cannot express: double-click and Enter to open, F2 to
-/// rename, Delete to delete; the "Move to Folder" submenu, built when the menu opens; and F2/Delete on the folder
-/// dropdown. The list selects several notes with Ctrl+click, Shift+click and Ctrl+A; Delete and the row menu's Delete
-/// and Move to Folder then act on all of them (a right-click inside the selection keeps it). Notes move between folders through that submenu only: a dropdown's rows exist only while it is open,
-/// so they cannot be drop targets.
+/// The code-behind carries only the gestures a binding cannot express: open, rename, delete, the "Move to Folder"
+/// submenu (built when the menu opens) and F2/Delete on the folder dropdown. Multi-selection verbs act on every
+/// selected note. Notes move between folders through that submenu only, because a dropdown's rows exist only while
+/// it is open and cannot be drop targets.
 /// </para>
 /// </remarks>
 public partial class SidePanelView : UserControl
@@ -135,11 +133,8 @@ public partial class SidePanelView : UserControl
 
     /// <summary>Enter opens, F2 renames and Delete deletes the selected row.</summary>
     /// <remarks>
-    /// Handled on the list rather than on the item template. A key event bubbles up from the
-    /// focused element — the <c>ListBoxItem</c> container — and the template's own grid is a
-    /// descendant of it, so a handler attached there is never on the route. Resolving the list's
-    /// <c>SelectedItem</c> also makes the gestures work for keyboard-only navigation, which
-    /// per-item focus would not.
+    /// On the list, not the item template: keys bubble from the focused <c>ListBoxItem</c>, which is above the
+    /// template's grid, so a handler there is never on the route.
     /// </remarks>
     private void OnNoteListKeyDown(object? sender, KeyEventArgs e)
     {

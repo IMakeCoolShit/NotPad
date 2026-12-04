@@ -28,10 +28,8 @@ internal enum CaptureQuality
 /// <summary>Backs the Capture menu, which is the entire settings surface of the application.</summary>
 /// <remarks>
 /// <para>
-/// <b>There is no preferences dialog and there will not be one.</b> The product requirement is a
-/// notepad "without all the settings and shit at the top". These four choices exist because
-/// capture genuinely cannot be done without them, and they live inline in the menu that uses
-/// them, one click from the action they affect.
+/// These choices live inline in the Capture menu, one click from the action they affect, rather than in a
+/// preferences dialog.
 /// </para>
 /// <para>
 /// The selected display is persisted by its platform id, never by its index in the list. A
@@ -49,12 +47,7 @@ internal sealed partial class CaptureOptionsViewModel(
     internal const string ALL_DISPLAYS_ID = "";
 
     /// <summary>The largest value the Delay submenu offers.</summary>
-    /// <remarks>
-    /// This must never exceed <see cref="AppConstants.MAX_CAPTURE_DELAY_SECONDS"/>, which is the
-    /// hard limit <c>CaptureService</c> clamps to. Both used to be called <c>MAX_DELAY_SECONDS</c>
-    /// with different values in different files, so grepping the name gave two answers for what
-    /// looked like one rule.
-    /// </remarks>
+    /// <remarks>Must not exceed <see cref="AppConstants.MAX_CAPTURE_DELAY_SECONDS"/>, the hard limit <c>CaptureService</c> clamps to.</remarks>
     private const int MAX_MENU_DELAY_SECONDS = 5;
 
     /// <summary>Label for the entry that captures the whole virtual screen.</summary>

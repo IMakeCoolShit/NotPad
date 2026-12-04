@@ -19,9 +19,7 @@ public partial class TextPromptDialog : Window
     {
         InitializeComponent();
 
-        // Assigned here rather than in the XAML so the cap is the same constant the services
-        // enforce. It used to be a literal 200 in the markup, which meant this one dialog was the
-        // only thing in the application that bounded a title at all.
+        // Assigned here rather than in the XAML so the cap is the same constant the services enforce.
         ValueBox.MaxLength = AppConstants.MAX_TITLE_LENGTH;
     }
 

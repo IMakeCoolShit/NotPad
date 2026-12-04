@@ -8,12 +8,10 @@ namespace NotPad.ViewModels;
 /// <summary>The right-hand column: a tab per per-note panel, the last one chosen remembered.</summary>
 /// <remarks>
 /// <para>
-/// Quick notes used to own the column outright. The current note's todos belong beside it, so the
-/// column became a tab container and each panel keeps its own ViewModel; this one only knows which
-/// tab is showing.
+/// Each panel keeps its own ViewModel; this one only knows which tab is showing.
 /// </para>
 /// <para>
-/// <b>A failed save of the tab choice is logged and forgotten.</b> It is a preference; the visible
+/// A failed save of the tab choice is logged and forgotten. It is a preference; the visible
 /// change stands and the next launch simply opens on the previous tab.
 /// </para>
 /// </remarks>

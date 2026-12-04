@@ -10,7 +10,7 @@ namespace NotPad.ViewModels;
 /// <summary>The settings window's "Check spelling" switch and the dictionary's state.</summary>
 /// <remarks>
 /// <para>
-/// <b>Not a <see cref="ViewModelBase"/>.</b> It has no command that could need an error dialog: a failed save is
+/// Not a <see cref="ViewModelBase"/>. It has no command that could need an error dialog: a failed save is
 /// logged and the switch still applies for this session, which is what the user asked for.
 /// </para>
 /// </remarks>

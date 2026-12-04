@@ -36,14 +36,11 @@ internal interface IAttachmentCommands
 /// <summary>One thumbnail tile: the attachment's label, badge, size and preview.</summary>
 /// <remarks>
 /// <para>
-/// The tile does not own its bitmap. <c>IThumbnailService</c> does, and it hands out the same
-/// instance to every tile that asks for the same attachment. A tile that disposed what it was
-/// given would blank the cache for everyone else, so it never does.
+/// The tile does not own its bitmap: <c>IThumbnailService</c> shares one instance per attachment, so a tile never
+/// disposes it.
 /// </para>
 /// <para>
-/// <see cref="IsFileMissing"/> exists because the plan is explicit that a file deleted outside
-/// the application must produce a placeholder, not a silent row deletion. The user decides what
-/// happens to their data; the application never quietly tidies it away.
+/// A file deleted outside the app shows as <see cref="IsFileMissing"/>; the row is kept for the user to decide.
 /// </para>
 /// </remarks>
 internal sealed partial class AttachmentItemViewModel(

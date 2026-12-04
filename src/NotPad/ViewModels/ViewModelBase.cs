@@ -10,19 +10,9 @@ namespace NotPad.ViewModels;
 
 /// <summary>The base every ViewModel derives from, and the one place a command can fail.</summary>
 /// <remarks>
-/// <para>
-/// <b>Every command body in the application runs inside
-/// <see cref="ExecuteGuardedAsync(Func{Task}, string)"/>.</b> An unhandled exception in an async
-/// command is an unobserved task exception, which in a desktop app means the operation silently
-/// did nothing and the user has no idea why. Routing all of them through one boundary means every
-/// failure is logged with the operation that caused it and reported in the user's own terms, and
-/// the application is still running afterwards.
-/// </para>
-/// <para>
-/// The bare <c>catch (Exception)</c> here is one of the few the conventions permit: this is a
-/// last-resort boundary, it names what it did with the exception, and the alternative is a
-/// process that dies while the user is holding a bug report they have not finished writing.
-/// </para>
+/// Every command body runs inside <see cref="ExecuteGuardedAsync(Func{Task}, string)"/>, so an exception in an async
+/// command is logged with its operation and reported to the user instead of vanishing as an unobserved task
+/// exception. Its bare <c>catch (Exception)</c> is a deliberate last-resort boundary.
 /// </remarks>
 internal abstract class ViewModelBase(IDialogService dialogs, ILogSink log) : ObservableObject
 {
@@ -33,13 +23,6 @@ internal abstract class ViewModelBase(IDialogService dialogs, ILogSink log) : Ob
     protected ILogSink Log => log;
 
     /// <summary>The concrete ViewModel's type name, used as the log-message prefix.</summary>
-    /// <remarks>
-    /// Every guarded command failure in the application used to log under the literal prefix
-    /// "ViewModel", so ten different screens produced indistinguishable lines and the log could not
-    /// say which one failed — <c>AttachmentsPanelViewModel.DeleteAttachmentAsync</c> and
-    /// <c>MainWindowViewModel.DeleteNoteAsync</c> in particular read almost identically. The
-    /// operation name alone names the method, never the type.
-    /// </remarks>
     private string LogPrefix => GetType().Name;
 
     /// <summary>Runs a command body, turning any failure into a log line and an error dialog.</summary>
@@ -51,8 +34,7 @@ internal abstract class ViewModelBase(IDialogService dialogs, ILogSink log) : Ob
         }
         catch (OperationCanceledException)
         {
-            // Cancellation is the caller changing their mind — a shutdown, a closed window. It is
-            // an outcome, not a failure, and telling the user about it would be noise.
+            // Cancellation (a shutdown, a closed window) is an outcome, not a failure.
             log.Info($"{LogPrefix} - Operation cancelled. Operation={operationName}");
         }
         catch (Exception exception)
@@ -63,30 +45,12 @@ internal abstract class ViewModelBase(IDialogService dialogs, ILogSink log) : Ob
     }
 
     /// <summary>How a guarded failure reaches the user. Overridden where a modal would land behind their work.</summary>
-    /// <remarks>
-    /// <para>
-    /// A modal error dialog is the right answer for a command the user just clicked. It is the wrong
-    /// answer for one a system-wide hotkey started while they were in another application: the
-    /// dialog is owned by a minimised window, it takes focus from whatever they were capturing, and
-    /// it has to be dismissed before anything else can happen.
-    /// </para>
-    /// <para>
-    /// Only <c>AttachmentsPanelViewModel</c> can run a command with the shell out of sight, so it is
-    /// the only override. The log line above is unchanged on every path, which is the point of
-    /// extracting the report rather than the whole catch.
-    /// </para>
-    /// </remarks>
+    /// <remarks>The failure has already been logged; an override changes only how the user is told.</remarks>
     protected virtual Task ReportFailureAsync(string message, string details) =>
         dialogs.ShowErrorAsync(GENERIC_ERROR_TITLE, message, details);
 
     /// <summary>Turns an exception into something worth reading, by the kind of failure it is.</summary>
-    /// <remarks>
-    /// <para>
-    /// Every branch here corresponds to a row in the plan's failure-modes table. The default is
-    /// the exception's own message rather than a generic sentence, because for the failures that
-    /// were not anticipated the raw text is the only information anyone has.
-    /// </para>
-    /// </remarks>
+    /// <remarks>Unanticipated failures fall back to the exception's own message, the only information there is.</remarks>
     protected static string Describe(Exception exception) => exception switch
     {
         DataStoreException dataStore => dataStore.Message,

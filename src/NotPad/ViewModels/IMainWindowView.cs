@@ -47,28 +47,13 @@ internal enum EditorAction
 
 /// <summary>The window operations the shell ViewModel cannot express as a binding.</summary>
 /// <remarks>
-/// <para>
-/// Minimising for a capture, opening a second top-level window and driving the editor's undo
-/// stack are genuinely view actions: there is no property whose value makes them happen. The rule
-/// that a ViewModel never touches a <c>Window</c> still holds, because what it touches is this —
-/// a handful of methods with no Avalonia types in their signatures, implemented by the code-behind
-/// that already owns the window.
-/// </para>
-/// <para>
-/// Every member tolerates being called when the window is gone. Shutdown races are real: a
-/// capture in flight when the user closes the app will call <see cref="RestoreFromCapture"/> on a
-/// window that no longer exists.
-/// </para>
+/// No Avalonia types in the signatures, so the ViewModel never touches a <c>Window</c>. Every member tolerates being
+/// called when the window is gone: a capture in flight at shutdown still calls <see cref="RestoreFromCapture"/>.
 /// </remarks>
 internal interface IMainWindowView
 {
     /// <summary>True when the status strip is somewhere the user can actually read it.</summary>
-    /// <remarks>
-    /// A capture started by a system-wide hotkey finishes with the window minimised, behind another
-    /// application, or simply unfocused, and a six-second transient message has expired long before
-    /// the user looks. This is what decides whether a result is said once or left on screen. Like
-    /// every other member here it tolerates being called when the window is gone, and answers false.
-    /// </remarks>
+    /// <remarks>Decides whether a result is said once or left on screen; false when the window is gone.</remarks>
     public bool IsStatusVisibleToUser { get; }
 
     /// <summary>Minimises the shell so it is not in the shot, unless it is already out of the way.</summary>

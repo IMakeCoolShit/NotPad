@@ -13,17 +13,17 @@ namespace NotPad.ViewModels;
 /// <summary>The version history of one note: its kept versions, a diff of one against the current text, and restore.</summary>
 /// <remarks>
 /// <para>
-/// <b>The current text is the open tab's buffer when there is one</b>, so the diff shows what the user sees,
+/// The current text is the open tab's buffer when there is one, so the diff shows what the user sees,
 /// unsaved typing included. A closed note is compared with its stored row.
 /// </para>
 /// <para>
-/// <b>Restore never loses the current text.</b> An open tab is flushed first, so its typing is in the row; the
+/// Restore never loses the current text. An open tab is flushed first, so its typing is in the row; the
 /// service then keeps that text as a <c>BeforeRestore</c> version and replaces it only if the row still carries
 /// the timestamp this window expected. Anything else (a sync import, another copy of the app) is
 /// <see cref="RewriteOutcome.Stale"/>: nothing is written, and the list is refreshed.
 /// </para>
 /// <para>
-/// <b>A file-linked note is restored through its tab, never the store.</b> Its text belongs to the file, so the
+/// A file-linked note is restored through its tab, never the store. Its text belongs to the file, so the
 /// version goes into the open buffer as one undoable edit: the tab shows unsaved changes against the file and the
 /// close prompts. A linked note that is not open is refused; it has to be opened first.
 /// </para>

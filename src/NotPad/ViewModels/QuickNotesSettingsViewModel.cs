@@ -8,13 +8,13 @@ namespace NotPad.ViewModels;
 /// <summary>The settings window's quick notes section: the tray switch, the jot time stamp, and whether the chord works.</summary>
 /// <remarks>
 /// <para>
-/// <b>The switches read the shared store live rather than copying it.</b> This view model is built before the shell
+/// The switches read the shared store live rather than copying it. This view model is built before the shell
 /// loads <see cref="NotesPreferencesStore"/>, so a copy taken at construction would show the defaults; reading
 /// <see cref="NotesPreferencesStore.Current"/> on every get, and re-raising on <see cref="NotesPreferencesStore.Changed"/>,
 /// shows whatever the box, the tray or this window last wrote.
 /// </para>
 /// <para>
-/// <b>Not a <see cref="ViewModelBase"/>.</b> The store never throws on save (it logs and keeps the change), so there is no
+/// Not a <see cref="ViewModelBase"/>. The store never throws on save (it logs and keeps the change), so there is no
 /// failure to put in a dialog.
 /// </para>
 /// </remarks>
