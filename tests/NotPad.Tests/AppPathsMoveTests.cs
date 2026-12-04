@@ -139,6 +139,29 @@ public sealed class AppPathsMoveTests : IDisposable
     }
 
     [Fact]
+    public void ResolveCrashLogPath_ScheduledMovePending_FollowsThePointerAndMovesNothing()
+    {
+        var defaultRoot = Path.Combine(_scratch, "default");
+        var target = Path.Combine(_scratch, "moved");
+        Directory.CreateDirectory(defaultRoot);
+        File.WriteAllText(Path.Combine(defaultRoot, AppConstants.DATABASE_FILE_NAME), "db");
+
+        WithoutEnvironmentOverride(() =>
+        {
+            new AppPaths(defaultRoot).ScheduleMove(target);
+
+            var crashLogPath = AppPaths.ResolveCrashLogPath(defaultRoot);
+
+            Assert.Equal(
+                Path.Combine(Path.GetFullPath(target), AppConstants.LOGS_DIRECTORY_NAME, AppConstants.CRASH_LOG_FILE_NAME),
+                crashLogPath);
+            Assert.True(File.Exists(Path.Combine(defaultRoot, AppConstants.DATA_MOVE_FROM_FILE_NAME)));
+            Assert.True(File.Exists(Path.Combine(defaultRoot, AppConstants.DATABASE_FILE_NAME)));
+            Assert.False(Directory.Exists(target));
+        });
+    }
+
+    [Fact]
     public void Construct_BlankOverrideBesideTheLegacyOverride_UsesTheLegacyOne()
     {
         var defaultRoot = Path.Combine(_scratch, "default");

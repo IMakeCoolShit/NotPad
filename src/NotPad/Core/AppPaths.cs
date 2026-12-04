@@ -418,6 +418,13 @@ internal sealed class AppPaths : IAppPaths
     }
 
     /// <summary>
+    /// The crash log's path, read from the environment and the pointer file only. Unlike the
+    /// constructor it never moves or renames anything, so it is safe while the application runs.
+    /// </summary>
+    internal static string ResolveCrashLogPath(string defaultRoot) =>
+        Path.Combine(ResolveRootDirectory(defaultRoot), AppConstants.LOGS_DIRECTORY_NAME, AppConstants.CRASH_LOG_FILE_NAME);
+
+    /// <summary>
     /// The environment override, trimmed: the first of the current and the legacy variable that is
     /// not blank, or null. Blank counts as unset, so an empty current variable never hides the legacy one.
     /// </summary>

@@ -161,8 +161,9 @@ internal static class Program
     {
         try
         {
-            AppPaths paths = new();
-            var directory = Path.GetDirectoryName(paths.CrashLogPath);
+            // Not a new AppPaths: its constructor performs pending data-folder moves, and this can run at any time.
+            var crashLogPath = AppPaths.ResolveCrashLogPath(AppPaths.ResolveDefaultRootDirectory());
+            var directory = Path.GetDirectoryName(crashLogPath);
 
             if (!string.IsNullOrEmpty(directory))
             {
@@ -178,7 +179,7 @@ internal static class Program
 
             lock (_crashLogGate)
             {
-                File.AppendAllText(paths.CrashLogPath, entry);
+                File.AppendAllText(crashLogPath, entry);
             }
         }
         catch (Exception writeFailure)
