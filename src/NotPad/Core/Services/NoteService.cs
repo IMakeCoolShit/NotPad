@@ -59,6 +59,8 @@ internal sealed class NoteService(
     /// <summary>What every appended block ends with, so the next jot starts on its own line.</summary>
     private const string NEW_LINE = "\n";
 
+    private readonly AttachmentCleanup _cleanup = new(fileStore, paths, log, nameof(NoteService));
+
     public async Task<Note> CreateAsync(
         string? title = null,
         string languageId = AppConstants.DEFAULT_LANGUAGE_ID,
@@ -699,13 +701,13 @@ internal sealed class NoteService(
 
         foreach (var attachment in attachments)
         {
-            if (TryDeleteAttachmentFile(attachment.FileName))
+            if (_cleanup.TryDeleteFile(attachment.FileName))
             {
                 removedFiles++;
             }
 
-            TryDeleteThumbnail(attachment.Id);
-            TryDeleteOriginals(attachment.Id);
+            _cleanup.TryDeleteThumbnail(attachment.Id);
+            _cleanup.TryDeleteOriginals(attachment.Id);
         }
 
         log.Info(
@@ -880,53 +882,10 @@ internal sealed class NoteService(
 
             return path;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))
         {
             log.Error($"NoteService - the conflicting buffer could not be written - NoteId={id} Path={path}", ex);
             return null;
-        }
-    }
-
-    private bool TryDeleteAttachmentFile(string fileName)
-    {
-        try
-        {
-            fileStore.Delete(fileName);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            // The row is already gone, so this file is now an orphan and the startup sweep will
-            // quarantine it. Failing the delete here would tell the user the note was not deleted
-            // when in fact it was.
-            log.Warn($"NoteService - attachment file left behind - FileName={fileName} Error={ex.GetType().Name}");
-            return false;
-        }
-    }
-
-    private void TryDeleteOriginals(Guid attachmentId)
-    {
-        try
-        {
-            fileStore.DeleteOriginals(attachmentId);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            log.Warn($"NoteService - original left behind - AttachmentId={attachmentId} Error={ex.GetType().Name}");
-        }
-    }
-
-    private void TryDeleteThumbnail(Guid attachmentId)
-    {
-        try
-        {
-            File.Delete(paths.GetThumbnailPath(attachmentId));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A thumbnail is a regenerable cache entry. Leaving one behind costs a few kilobytes
-            // and nothing else.
-            log.Warn($"NoteService - thumbnail left behind - AttachmentId={attachmentId} Error={ex.GetType().Name}");
         }
     }
 }

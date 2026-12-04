@@ -31,6 +31,8 @@ internal sealed class AttachmentService(
     IAppPaths paths,
     ILogSink log) : IAttachmentService
 {
+    private readonly AttachmentCleanup _cleanup = new(fileStore, paths, log, nameof(AttachmentService));
+
     public Task<IReadOnlyList<Attachment>> ListAsync(Guid noteId, CancellationToken cancellationToken = default) =>
         attachmentRepository.ListForNoteAsync(noteId, cancellationToken);
 
@@ -277,9 +279,9 @@ internal sealed class AttachmentService(
         // before the file is removed leaves a harmless orphan rather than a row with no bytes.
         await attachmentRepository.DeleteAsync(attachmentId, cancellationToken);
 
-        TryDeleteFile(attachment.FileName);
-        TryDeleteThumbnail(attachmentId);
-        TryDeleteOriginals(attachmentId);
+        _cleanup.TryDeleteFile(attachment.FileName);
+        _cleanup.TryDeleteThumbnail(attachmentId);
+        _cleanup.TryDeleteOriginals(attachmentId);
 
         log.Info($"AttachmentService - deleted - AttachmentId={attachmentId} FileName={attachment.FileName}");
     }
@@ -364,10 +366,10 @@ internal sealed class AttachmentService(
         // The row now points at the new name; a stored file under the old name is an orphan.
         if (attachment.LinkedPath == null && !string.Equals(attachment.FileName, fileName, StringComparison.Ordinal))
         {
-            TryDeleteFile(attachment.FileName);
+            _cleanup.TryDeleteFile(attachment.FileName);
         }
 
-        TryDeleteThumbnail(attachment.Id);
+        _cleanup.TryDeleteThumbnail(attachment.Id);
         log.Info($"AttachmentService - image replaced - AttachmentId={attachment.Id} FileName={fileName} Bytes={byteSize}");
 
         return await attachmentRepository.GetAsync(attachment.Id, cancellationToken)
@@ -623,7 +625,7 @@ internal sealed class AttachmentService(
             log.Error($"AttachmentService - row insert failed, bytes removed - FileName={attachment.FileName}", ex);
             if (attachment.LinkedPath == null)
             {
-                TryDeleteFile(attachment.FileName);
+                _cleanup.TryDeleteFile(attachment.FileName);
             }
 
             throw;
@@ -634,43 +636,5 @@ internal sealed class AttachmentService(
             + $"Kind={attachment.Kind} Bytes={attachment.ByteSize.ToString(CultureInfo.InvariantCulture)}");
 
         return attachment;
-    }
-
-    private void TryDeleteFile(string fileName)
-    {
-        try
-        {
-            fileStore.Delete(fileName);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            log.Warn($"AttachmentService - attachment file left behind - FileName={fileName} Error={ex.GetType().Name}");
-        }
-    }
-
-    private void TryDeleteOriginals(Guid attachmentId)
-    {
-        try
-        {
-            fileStore.DeleteOriginals(attachmentId);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Nothing points at an original once its attachment is gone; a leftover costs disk
-            // space and nothing else.
-            log.Warn($"AttachmentService - original left behind - AttachmentId={attachmentId} Error={ex.GetType().Name}");
-        }
-    }
-
-    private void TryDeleteThumbnail(Guid attachmentId)
-    {
-        try
-        {
-            File.Delete(paths.GetThumbnailPath(attachmentId));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            log.Warn($"AttachmentService - thumbnail left behind - AttachmentId={attachmentId} Error={ex.GetType().Name}");
-        }
     }
 }
