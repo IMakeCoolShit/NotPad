@@ -120,6 +120,30 @@ public sealed class RecordingSessionTests
     }
 
     [Fact]
+    public async Task ReadStats_BeforeTheFirstFrame_ReportsNoElapsedTimeAsync()
+    {
+        // The status strip polls during the Wayland permission dialog; that wait is setup, not recording.
+        const int firstCaptureDelayMs = 600;
+
+        FakeCaptureFactory factory = new(captureIndex => (byte)(captureIndex * 19), firstCaptureDelayMs: firstCaptureDelayMs);
+        MemoryStagingWrite staging = new("00000000000000000000000000000022.nxrec");
+
+        var session = RecordingSession.Start(factory, _codec, staging, BuildOptions(), _region, NullLogSink.Instance);
+
+        try
+        {
+            await WaitForCapturesAsync(factory, minimumCaptures: 1);
+            await Task.Delay(firstCaptureDelayMs / 3);
+
+            Assert.Equal(0, session.ReadStats().ElapsedMs);
+        }
+        finally
+        {
+            await session.AbortAsync();
+        }
+    }
+
+    [Fact]
     public async Task Record_AsksTheFactoryForARecordingBackendAsync()
     {
         // Wayland screenshots and Wayland recordings go through two different portals, so a

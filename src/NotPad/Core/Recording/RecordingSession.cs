@@ -30,6 +30,7 @@ internal sealed class RecordingSession : IRecordingSession
 {
     private const int CHANNEL_CAPACITY = 4;
     private const string CAPTURE_THREAD_NAME = "nxrec-capture";
+    private const long NO_FIRST_FRAME = -1;
 
     private readonly IScreenCaptureFactory _captureFactory;
     private readonly IImageCodec _codec;
@@ -61,8 +62,9 @@ internal sealed class RecordingSession : IRecordingSession
     /// <remarks>
     /// Subtracted from every timestamp and from the reported duration, so the recording starts at
     /// its first frame rather than at the button press. See <see cref="CaptureLoop"/>.
+    /// <see cref="NO_FIRST_FRAME"/> until the first frame arrives.
     /// </remarks>
-    private long _captureStartOffsetMs;
+    private long _captureStartOffsetMs = NO_FIRST_FRAME;
 
     private long _framesCaptured;
     private long _framesWritten;
@@ -394,11 +396,15 @@ internal sealed class RecordingSession : IRecordingSession
     /// <summary>Milliseconds of actual recording, excluding whatever the first frame cost.</summary>
     /// <remarks>
     /// Safe from any thread: the offset is written once by the capture thread with an interlocked
-    /// exchange and is zero until the first frame arrives, so a status-strip read during the
-    /// Wayland permission dialog reports zero rather than counting the dialog as recorded time.
+    /// exchange. Until the first frame arrives this is zero, so a status-strip read during the
+    /// Wayland permission dialog, or a capture that fails before any frame, does not count the
+    /// wait as recorded time.
     /// </remarks>
-    private long ElapsedSinceFirstFrameMs() =>
-        Math.Max(0, _stopwatch.ElapsedMilliseconds - Interlocked.Read(ref _captureStartOffsetMs));
+    private long ElapsedSinceFirstFrameMs()
+    {
+        var startOffsetMs = Interlocked.Read(ref _captureStartOffsetMs);
+        return startOffsetMs == NO_FIRST_FRAME ? 0 : Math.Max(0, _stopwatch.ElapsedMilliseconds - startOffsetMs);
+    }
 
     private bool HasReachedACap(long elapsedMs) =>
         elapsedMs >= RecordingFormat.MAX_RECORDING_SECONDS * 1000L
