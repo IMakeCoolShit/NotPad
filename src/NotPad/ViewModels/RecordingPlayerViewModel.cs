@@ -285,11 +285,22 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
 
         Pause();
 
-        var index = _currentIndex == STEP_NOT_SET
+        // From the frame last asked for, not the one on screen: that only moves once a decode lands,
+        // so a press mid-decode, or one after a frame that never decodes, would ask for it again.
+        var from = _wantedIndex == STEP_NOT_SET
             ? _reader.FindFrameIndexAt((int)PositionMs)
-            : _currentIndex;
+            : _wantedIndex;
 
-        index = Math.Clamp(index + delta, 0, FrameCount - 1);
+        var index = from + delta;
+        while (_unreadableFrames.Contains(index))
+        {
+            index += delta;
+        }
+
+        if (index < 0 || index >= FrameCount)
+        {
+            index = Math.Clamp(from, 0, FrameCount - 1);
+        }
 
         _baseMs = _reader.Frames[index].TimestampMs;
         PositionMs = _baseMs;
