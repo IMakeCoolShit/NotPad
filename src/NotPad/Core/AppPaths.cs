@@ -437,10 +437,10 @@ internal sealed class AppPaths : IAppPaths
             return Path.Combine(appData, AppConstants.WINDOWS_DATA_FOLDER_NAME);
         }
 
-        var xdgDataHome = Environment.GetEnvironmentVariable(AppConstants.XDG_DATA_HOME_VARIABLE);
-        if (!string.IsNullOrWhiteSpace(xdgDataHome))
+        var xdgDataHome = ValidXdgDataHome(Environment.GetEnvironmentVariable(AppConstants.XDG_DATA_HOME_VARIABLE));
+        if (xdgDataHome != null)
         {
-            return Path.Combine(Path.GetFullPath(xdgDataHome.Trim()), AppConstants.UNIX_DATA_FOLDER_NAME);
+            return Path.Combine(xdgDataHome, AppConstants.UNIX_DATA_FOLDER_NAME);
         }
 
         // SpecialFolder.UserProfile is $HOME on Unix and never empty in a real session, but it does
@@ -453,5 +453,15 @@ internal sealed class AppPaths : IAppPaths
         }
 
         return Path.Combine(home, AppConstants.XDG_DATA_HOME_FALLBACK_RELATIVE_PATH, AppConstants.UNIX_DATA_FOLDER_NAME);
+    }
+
+    /// <summary>
+    /// <paramref name="value"/>, normalised, when it is an absolute path; otherwise null. The XDG
+    /// spec makes a relative value invalid, and resolving it would move the data with the working directory.
+    /// </summary>
+    internal static string? ValidXdgDataHome(string? value)
+    {
+        var trimmed = value?.Trim();
+        return !string.IsNullOrEmpty(trimmed) && Path.IsPathFullyQualified(trimmed) ? Path.GetFullPath(trimmed) : null;
     }
 }

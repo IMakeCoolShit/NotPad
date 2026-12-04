@@ -58,6 +58,24 @@ public sealed class AppPathsTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("data")]
+    [InlineData("./share")]
+    [InlineData("  ")]
+    [InlineData(null)]
+    public void ValidXdgDataHome_RelativeOrBlank_IsIgnored(string? value)
+    {
+        Assert.Null(AppPaths.ValidXdgDataHome(value));
+    }
+
+    [Fact]
+    public void ValidXdgDataHome_Absolute_IsUsed()
+    {
+        var absolute = Path.Combine(Path.GetTempPath(), "xdg-data");
+
+        Assert.Equal(absolute, AppPaths.ValidXdgDataHome(" " + absolute + " "));
+    }
+
     [Fact]
     public void EveryPath_IsInsideRootDirectory()
     {
