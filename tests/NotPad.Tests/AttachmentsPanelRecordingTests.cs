@@ -77,6 +77,52 @@ public sealed class AttachmentsPanelRecordingTests
             },
             CancellationToken.None);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task FirstScreenshot_AsksAboutTheClipboardOnlyWhenTheShellIsInViewAsync(bool shellInView) =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync("shot", cancellationToken: CancellationToken.None);
+
+                ScriptedDialogs dialogs = new();
+                FakeCaptureService capture = new(new FakeRecordingSession());
+                FakeShellHost host = new() { IsStatusVisibleToUser = shellInView };
+                StatusBarViewModel statusBar = new();
+                CaptureOptionsViewModel captureOptions = new(capture, services.AppMeta, dialogs, services.Log);
+                using AttachmentsPanelViewModel panel = new(
+                    services.Attachments,
+                    capture,
+                    services.Thumbnails,
+                    services.Clipboard,
+                    services.Shell,
+                    services.FileStore,
+                    services.Paths,
+                    services.Mp4Exporter,
+                    captureOptions,
+                    statusBar,
+                    dialogs,
+                    services.Log)
+                {
+                    Host = host,
+                    NoteId = note.Id
+                };
+
+                await panel.TakeScreenshotCommand.ExecuteAsync(null);
+
+                // Hidden to the tray, a modal would throw over its invisible owner; the question waits for next time.
+                Assert.Equal(shellInView ? 1 : 0, dialogs.Confirms.Count);
+                Assert.Equal(shellInView, captureOptions.ClipboardPromptShown);
+                Assert.Empty(dialogs.Errors);
+                Assert.StartsWith("Screenshot attached", statusBar.WarningText, StringComparison.Ordinal);
+                return true;
+            },
+            CancellationToken.None);
+
     private sealed class FakeCaptureService(IRecordingSession session) : ICaptureService
     {
         public int Starts { get; private set; }
@@ -88,7 +134,7 @@ public sealed class AttachmentsPanelRecordingTests
             Task.FromResult<IReadOnlyList<CaptureDisplay>>([]);
 
         public Task<ScreenshotResult> CaptureScreenshotAsync(CaptureRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(new ScreenshotResult(AttachmentsPanelPasteTests.MakePng(), 1, 1));
 
         public Task WarmUpRecordingAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -140,7 +186,7 @@ public sealed class AttachmentsPanelRecordingTests
 
         public Func<Task>? StopCallback { get; private set; }
 
-        public bool IsStatusVisibleToUser => false;
+        public bool IsStatusVisibleToUser { get; init; }
 
         public Task FlushPendingEditsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 

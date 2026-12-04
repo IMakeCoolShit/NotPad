@@ -66,9 +66,13 @@ internal sealed partial class AttachmentsPanelViewModel
     /// clipboard and remember the answer; thereafter copy silently when enabled. Never throws into the
     /// capture path — a clipboard failure is logged and ignored.
     /// </summary>
+    /// <remarks>
+    /// The prompt waits for a capture that finishes with the shell in view: a modal cannot be shown over a window
+    /// hidden to the tray, and one the user cannot see would be answered by nobody.
+    /// </remarks>
     private async Task MaybeAutoCopyCaptureAsync(bool isImage, ReadOnlyMemory<byte>? png, string? filePath)
     {
-        if (!_captureOptions.ClipboardPromptShown)
+        if (!_captureOptions.ClipboardPromptShown && Host?.IsStatusVisibleToUser == true)
         {
             var auto = await Dialogs.ConfirmAsync(
                 "Copy captures to the clipboard?",

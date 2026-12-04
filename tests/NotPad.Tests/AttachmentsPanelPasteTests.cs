@@ -95,7 +95,7 @@ public sealed class AttachmentsPanelPasteTests
             CancellationToken.None);
 
     /// <summary>A minimal valid PNG header and end chunk, enough for the store to accept it as an image.</summary>
-    private static byte[] MakePng()
+    internal static byte[] MakePng()
     {
         byte[] header = new byte[13];
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(0, 4), 1);
