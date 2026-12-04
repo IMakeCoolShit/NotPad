@@ -282,6 +282,9 @@ internal sealed class AttachmentFileStore(IAppPaths paths, ILogSink log) : IAtta
                 // overwrite: a name can only repeat if a previous sweep quarantined the same
                 // attachment, in which case the newer bytes are the ones worth keeping.
                 File.Move(path, destination, overwrite: true);
+
+                // The retention window counts from quarantine, not from when the attachment was written.
+                File.SetLastWriteTimeUtc(destination, DateTime.UtcNow);
                 moved++;
             }
             catch (Exception ex) when (ExceptionFilters.IsFileAccessFailure(ex))

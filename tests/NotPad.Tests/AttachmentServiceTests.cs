@@ -393,6 +393,18 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SweepOrphansAsync_MonthOldOrphan_SurvivesItsFirstSweepInQuarantineAsync()
+    {
+        await _service.AddImageAsync(_noteId, "kept", MakePng(10, 10), CancellationToken.None);
+        var orphan = await WriteAgedOrphanAsync(AppConstants.PNG_EXTENSION);
+        File.SetLastWriteTimeUtc(_fileStore.GetFullPath(orphan), DateTime.UtcNow.AddDays(-30));
+
+        await _service.SweepOrphansAsync(CancellationToken.None);
+
+        Assert.True(File.Exists(Path.Combine(_environment.Paths.OrphansDirectory, orphan)));
+    }
+
+    [Fact]
     public async Task SweepOrphansAsync_FileYoungerThanTheGracePeriod_IsLeftAloneAsync()
     {
         await _service.AddImageAsync(_noteId, "kept", MakePng(10, 10), CancellationToken.None);
