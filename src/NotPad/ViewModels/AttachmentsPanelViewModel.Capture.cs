@@ -12,23 +12,46 @@ internal sealed partial class AttachmentsPanelViewModel
     /// <summary>What a capture says when there is nothing for it to attach to; a chord pressed from another app must not fail silently.</summary>
     private const string NO_NOTE_OPEN_MESSAGE = "There is no note open to attach a capture to. Open or create one first.";
 
+    /// <summary>Why a screenshot is refused while a recording is being set up: both would hide and restore the window.</summary>
+    private const string RECORDING_STARTING_MESSAGE = "A recording is starting. Take the screenshot once it is running.";
+
     [RelayCommand]
     private Task TakeScreenshotAsync() => ExecuteGuardedAsync(
         async () =>
         {
+            if (_startTask != null)
+            {
+                ReportCaptureOutcome(RECORDING_STARTING_MESSAGE);
+                return;
+            }
+
             await EnsureCaptureNoteAsync();
             if (!TryBeginCapture(out var noteId, out var host) || !EnsureCaptureSupported())
             {
                 return;
             }
 
+            // A running recording already has the window out of the way and restores it when it stops; hiding and
+            // restoring it here too would overwrite what that restore has to put back.
+            var ownsWindow = !_recordingHoldsWindow;
+            void FinishOwnCapture()
+            {
+                if (ownsWindow)
+                {
+                    host.FinishCapture();
+                }
+            }
+
             await host.FlushPendingEditsAsync(CancellationToken.None);
-            await host.PrepareForCaptureAsync(_captureOptions.HideMainWindow);
+            if (ownsWindow)
+            {
+                await host.PrepareForCaptureAsync(_captureOptions.HideMainWindow);
+            }
 
             var selection = await host.SelectCaptureRegionAsync();
             if (selection.Cancelled)
             {
-                host.FinishCapture();
+                FinishOwnCapture();
                 _statusBar.ShowTransientMessage("Screenshot cancelled.");
                 return;
             }
@@ -45,7 +68,7 @@ internal sealed partial class AttachmentsPanelViewModel
             finally
             {
                 // The window has to come back even when the capture threw.
-                host.FinishCapture();
+                FinishOwnCapture();
             }
 
             var attachment = await _attachments.AddImageAsync(

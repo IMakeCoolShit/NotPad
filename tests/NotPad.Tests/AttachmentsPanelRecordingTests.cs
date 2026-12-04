@@ -126,6 +126,44 @@ public sealed class AttachmentsPanelRecordingTests
             },
             CancellationToken.None);
 
+    [Fact]
+    public Task ScreenshotDuringARecording_NeverTakesOverTheWindowsRestoreAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeRecordingSession session = new();
+                TaskCompletionSource<RegionSelection> region = new();
+                FakeCaptureService capture = new(session);
+                FakeShellHost host = new() { NextSelection = region.Task };
+                using var panel = CreatePanel(services, capture, host);
+
+                // Mid-setup: the recording has hidden the window and is waiting on the region.
+                var start = panel.ToggleRecordingCommand.ExecuteAsync(null);
+                await panel.TakeScreenshotCommand.ExecuteAsync(null);
+                Assert.Equal(1, host.Prepares);
+                Assert.Equal(0, host.Finishes);
+
+                region.SetResult(RegionSelection.WholeScreen);
+                await start;
+                Assert.True(panel.IsRecording);
+
+                // Live: the window is the recording's to restore.
+                await panel.TakeScreenshotCommand.ExecuteAsync(null);
+                Assert.Equal(1, host.Prepares);
+                Assert.Equal(0, host.Finishes);
+
+                var stop = panel.ToggleRecordingCommand.ExecuteAsync(null);
+                session.Finish(new RecordingResult(string.Empty, 0, 0, 0, 0, 0, false, RecordingOutcome.DiscardedEmpty));
+                await stop;
+                Assert.Equal(1, host.Finishes);
+                return true;
+            },
+            CancellationToken.None);
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -275,7 +313,15 @@ public sealed class AttachmentsPanelRecordingTests
 
         public void FinishCapture() => Finishes++;
 
-        public Task<RegionSelection> SelectCaptureRegionAsync() => Task.FromResult(RegionSelection.WholeScreen);
+        /// <summary>What the next region pick resolves to; the whole screen at once unless a test holds it open.</summary>
+        public Task<RegionSelection>? NextSelection { get; set; }
+
+        public Task<RegionSelection> SelectCaptureRegionAsync()
+        {
+            var selection = NextSelection ?? Task.FromResult(RegionSelection.WholeScreen);
+            NextSelection = null;
+            return selection;
+        }
 
         public void ShowRecordingIndicator(Func<Task> stopAsync) => StopCallback = stopAsync;
 
