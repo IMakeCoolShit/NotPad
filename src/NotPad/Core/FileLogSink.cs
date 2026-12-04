@@ -19,13 +19,10 @@ namespace NotPad.Core;
 /// logger, because it is the logger.
 /// </para>
 /// <para>
-/// <b>A transient failure is retried and never disables the sink.</b> An earlier version set a
-/// permanent <c>_disabled</c> flag on the first <see cref="IOException"/>, and the most common
-/// cause of one is a sharing violation: a second instance of the application — which the design
-/// explicitly permits — an antivirus scanner, or the user opening the log in a viewer. One
-/// moment's contention silenced the log for the rest of the run, in exactly the session where
-/// somebody was reading it to find out what went wrong. Only a failure that survives every retry
-/// suppresses output, and only until <see cref="SUPPRESSION_SECONDS"/> have passed.
+/// <b>A transient failure is retried and never disables the sink.</b> The usual cause of an
+/// <see cref="IOException"/> is a sharing violation (a second instance, an antivirus scanner, a
+/// log viewer), which must not silence the log for the rest of the run. Only a failure that
+/// survives every retry suppresses output, and only until <see cref="SUPPRESSION_SECONDS"/> have passed.
 /// </para>
 /// </remarks>
 internal sealed class FileLogSink(IAppPaths paths) : ILogSink

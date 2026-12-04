@@ -44,10 +44,8 @@ internal interface INoteRepository
     /// The most recently updated note bound to <paramref name="linkedFilePath"/>, or null.
     /// </summary>
     /// <remarks>
-    /// Reopening a file used to create a second note every time, so the screenshots attached to
-    /// it last week stayed on a row the user was no longer looking at. The path is compared
-    /// exactly, and every caller passes <c>Path.GetFullPath</c>, so the two spellings of one file
-    /// resolve to one row.
+    /// Lets reopening a file reuse its note (and its attachments) instead of creating another. The
+    /// path is compared exactly; every caller passes <c>Path.GetFullPath</c>.
     /// </remarks>
     public Task<Note?> FindByLinkedPathAsync(string linkedFilePath, CancellationToken cancellationToken = default);
 

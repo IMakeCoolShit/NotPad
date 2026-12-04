@@ -11,8 +11,8 @@ internal sealed class NotesPreferences
     public QuickCaptureTarget CaptureTarget { get; set; } = QuickCaptureTarget.CurrentNote;
 
     /// <summary>
-    /// Whether the user chose <see cref="CaptureTarget"/> in the box's picker. Until they do, jots go to the open note:
-    /// earlier builds saved their Inbox default as if it were a choice, and that must not stick.
+    /// Whether the user chose <see cref="CaptureTarget"/> in the box's picker. Until they do, jots go to the open note,
+    /// so a stored default is not mistaken for a choice.
     /// </summary>
     public bool TargetPicked { get; set; }
 

@@ -3,11 +3,9 @@ namespace NotPad.Core.Services;
 /// <summary>What happened to an autosave, including the case where somebody else won.</summary>
 /// <remarks>
 /// <para>
-/// <b>This type exists because an autosave that wrote nothing used to be indistinguishable from
-/// one that succeeded.</b> Launching the application twice is permitted and both copies restore
-/// the same open tabs, so two processes can hold a live 500 ms timer over one row. The write that
-/// arrived second replaced the other's paragraph wholesale; both succeeded, neither knew, and the
-/// losing tab went on displaying text that no longer existed anywhere.
+/// <b>An autosave that wrote nothing must be distinguishable from one that succeeded.</b> Two
+/// running instances can restore the same tabs and autosave over one row; without this, the second
+/// write would silently replace the first and the losing tab would show text that exists nowhere.
 /// </para>
 /// <para>
 /// <see cref="Applied"/> false is not an error and must not be shown as one. The user's buffer is

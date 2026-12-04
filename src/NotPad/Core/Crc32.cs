@@ -16,21 +16,13 @@ namespace NotPad.Core;
 /// means one duplicate frame is written — a wasted 40 KB, not a correctness problem.
 /// </para>
 /// <para>
-/// <b><see cref="Compute"/> delegates to the vectorised BCL implementation.</b> The hand-rolled
-/// byte-at-a-time table loop it replaced was measured at 12.2 ms on the 8.29 MB frame the
-/// recorder actually produces — 37% of a 33 ms tick at 30 fps, on the one thread whose whole job
-/// is not to be late — against 0.42 ms for <see cref="System.IO.Hashing.Crc32"/>. The
-/// polynomial, the bit reflection and the final complement are identical, so the output is
-/// bit-for-bit the same and every <c>.nxrec</c> written by an earlier build still verifies.
-/// <c>Crc32Tests</c> pins that against the published IEEE vectors.
+/// <b><see cref="Compute"/> delegates to the vectorised <see cref="System.IO.Hashing.Crc32"/></b>
+/// (0.42 ms against 12.2 ms for a table loop on an 8 MB frame, on the recorder's tick thread). The
+/// output is bit-for-bit standard CRC-32; <c>Crc32Tests</c> pins it against the IEEE vectors.
 /// </para>
 /// <para>
-/// <b><see cref="Append"/> keeps the table loop, deliberately.</b> The BCL type holds its running
-/// state pre-complement and exposes no way to install one, so seeding it would mean inverting a
-/// CRC step rather than calling a method. Nothing in the application calls <c>Append</c> — it
-/// exists for the composition property the elision logic relies on conceptually, and is exercised
-/// only by its tests — so the fast path is the one that matters and the correct one is the one
-/// that is obviously correct.
+/// <b><see cref="Append"/> keeps the table loop</b> because the BCL type cannot be seeded with a
+/// running state. Only tests call it.
 /// </para>
 /// </remarks>
 internal static class Crc32

@@ -102,9 +102,8 @@ internal sealed class ScreenCaptureFactory(IImageCodec codec, IScreenCastTokenSt
     /// The sentence shown when neither route works, naming both so the user knows what to install.
     /// </summary>
     /// <remarks>
-    /// Reporting only the X11 failure on a Wayland session used to send people looking for an X
-    /// server they do not want and should not need. The portal is the thing to fix; X11 is the
-    /// afterthought, so it is worded that way.
+    /// On a Wayland session the portal is the thing to fix, so it leads; reporting only the X11
+    /// failure would send people looking for an X server they do not need.
     /// </remarks>
     private static string CombineReasons(string? portalReason, string? x11Reason)
     {

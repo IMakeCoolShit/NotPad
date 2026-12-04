@@ -27,7 +27,7 @@ namespace NotPad.Services;
 /// <para>
 /// <b>Video thumbnails are bounded in every dimension.</b> ffmpeg runs with a timeout and the
 /// caller's token, both of which kill it; it decodes only a keyframe, with two threads, and scales
-/// to <see cref="THUMBNAIL_DECODE_WIDTH"/> itself, so a 4K recording no longer produces a 33 MB PNG
+/// to <see cref="THUMBNAIL_DECODE_WIDTH"/> itself, so a 4K recording does not produce a 33 MB PNG
 /// for the codec to decode again. A file that failed once is not retried this session unless it
 /// changes (<see cref="ThumbnailFailureCache"/>).
 /// </para>

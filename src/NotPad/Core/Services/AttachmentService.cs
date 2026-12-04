@@ -16,12 +16,9 @@ namespace NotPad.Core.Services;
 /// tampered database rather than against this class.
 /// </para>
 /// <para>
-/// <b>What happens when the row fails is the part to read.</b> Deleting the bytes on any failure
-/// was wrong for the case that matters most: a recording's bytes are the only copy of something
-/// that cannot be made again — the bug it captured has already happened — and the failures that
-/// reach here include a transient lock from a second instance, which the rest of the application
-/// treats as "retry", not "destroy". Bytes are now kept whenever the row could still exist later,
-/// and always for a recording.
+/// <b>When the row insert fails, bytes are kept whenever the row could still exist later, and
+/// always for a recording</b>: a recording is the only copy of something that cannot be made
+/// again, and the failure may be a transient lock from a second instance.
 /// </para>
 /// </remarks>
 internal sealed class AttachmentService(
@@ -380,9 +377,8 @@ internal sealed class AttachmentService(
     {
         var keep = await attachmentRepository.ListAllFileNamesAsync(cancellationToken);
 
-        // The file work is enumeration, stats and moves — real syscalls against a folder that can
-        // hold thousands of files — and it used to run on the UI thread while the window was
-        // already on screen and unresponsive.
+        // Enumeration, stats and moves over a folder that can hold thousands of files: keep it off
+        // the UI thread.
         return await Task.Run(
             () =>
             {
@@ -449,8 +445,7 @@ internal sealed class AttachmentService(
     /// is copied into the data folder.
     /// </summary>
     /// <remarks>
-    /// The probe already reads the dimensions and used to throw them away. A PNG declaring
-    /// 20000 x 20000 of all-zero image data is under a hundred kilobytes on disk, so it passes the
+    /// A PNG declaring 20000 x 20000 of all-zero image data is under a hundred kilobytes on disk, so it passes the
     /// byte cap, the magic-byte sniff and the extension check, and then asks the decoder for
     /// 1.6 GB the moment its thumbnail is rendered. Rejecting it here is cheaper than rejecting it
     /// in the codec, and this is the only place that can do so before the file is stored.

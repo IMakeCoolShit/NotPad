@@ -437,10 +437,8 @@ internal sealed class RecordingSession : IRecordingSession
         var durationMs = (int)Math.Min(Interlocked.Read(ref _durationMs), int.MaxValue);
         var frameCount = _writer.FrameCount;
 
-        // A recording with no frames is a 56-byte header and trailer that no player can show. It
-        // used to be committed into attachments/ regardless, where it sat as an orphan until the
-        // next startup sweep — the one case in the application that deliberately created one. The
-        // caller was discarding it anyway, so the decision belongs here, before the commit.
+        // A recording with no frames is a 56-byte header and trailer that no player can show, so it
+        // is discarded here, before the commit, rather than left in attachments/ as an orphan.
         var outcome = !commit
             ? RecordingOutcome.Aborted
             : frameCount > 0 ? RecordingOutcome.Committed : RecordingOutcome.DiscardedEmpty;

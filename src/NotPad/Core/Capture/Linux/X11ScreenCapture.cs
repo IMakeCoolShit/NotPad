@@ -63,11 +63,8 @@ internal sealed class X11ScreenCapture : IScreenCapture
     /// in it — this capture backend, the hotkey backend and Avalonia's own backend alike.
     /// </summary>
     /// <remarks>
-    /// The handler itself moved to <see cref="X11ErrorTrap"/> when the hotkey backend became a
-    /// second X client: <c>XSetErrorHandler</c> is process-wide, and a grab issued before anything
-    /// had probed capture used to run under Xlib's default handler, which calls <c>exit()</c>. This
-    /// forwards rather than being deleted because it is the name the capture subsystem's own
-    /// diagnostics use.
+    /// Forwards to <see cref="X11ErrorTrap"/>, which owns the process-wide handler; this is the name
+    /// the capture diagnostics use.
     /// </remarks>
     internal static long SuppressedX11ErrorCount => X11ErrorTrap.SuppressedErrorCount;
 

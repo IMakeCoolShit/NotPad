@@ -7,9 +7,9 @@ namespace NotPad.Core.Capture.Windows;
 /// <remarks>
 /// <para>
 /// <c>ddagrab</c> takes an output index <i>on one adapter</i>, and ffmpeg's D3D11 device defaults
-/// to adapter 0. The old code used the index in the GDI monitor list, which is the same thing only
-/// on a single-GPU machine: on a laptop whose panel hangs off the iGPU while NVENC sits on the
-/// dGPU, it captured the wrong screen or failed to open. Enumerating DXGI directly gives the
+/// to adapter 0. The GDI monitor index matches that only on a single-GPU machine: on a laptop whose
+/// panel hangs off the iGPU while NVENC sits on the dGPU, it picks the wrong screen or fails to
+/// open. Enumerating DXGI directly gives the
 /// adapter index for <c>-init_hw_device d3d11va=dda:N</c>, the output index on it, and the
 /// adapter's vendor, which decides whether the encoder can take the GPU frames as they are.
 /// </para>

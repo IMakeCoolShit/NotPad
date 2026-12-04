@@ -25,8 +25,7 @@ internal enum ProbedImageFormat
 /// </para>
 /// <para>
 /// <b>The numbers are a claim the file makes about itself, not a measurement.</b> A 24-byte PNG
-/// header can declare two billion by two billion, and those numbers used to be written straight
-/// into the attachment row and shown on the tile.
+/// header can declare two billion by two billion.
 /// <see cref="ExceedsPixelCeiling"/> is how a caller asks whether the claim is credible.
 /// </para>
 /// </remarks>

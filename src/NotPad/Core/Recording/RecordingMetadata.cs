@@ -5,8 +5,7 @@ namespace NotPad.Core.Recording;
 /// <para>
 /// Produced by <c>RecordingReader.ReadMetadata</c>. Every field lives in the file header or the
 /// trailer, which is why reading them does not require the O(n) frame scan that
-/// <c>RecordingReader.Open</c> performs — importing a recording and rendering its first-frame
-/// thumbnail both used to build the whole index to learn four numbers.
+/// <c>RecordingReader.Open</c> performs.
 /// </para>
 /// <para>
 /// <see cref="DurationMs"/> and <see cref="FrameCount"/> are already clamped to zero or more, so

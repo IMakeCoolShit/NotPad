@@ -36,10 +36,8 @@ internal interface INoteService
     /// The note already bound to <paramref name="path"/>, or null when there is none.
     /// </summary>
     /// <remarks>
-    /// Call this before <see cref="CreateFromFileAsync"/>. Reopening a file used to create a
-    /// second note every time, so the screenshots attached to it last week stayed on a row the
-    /// user was no longer looking at, and two rows shared one <c>linked_file_path</c> — after
-    /// which saving from either tab silently overwrote the other's work in the user's own file.
+    /// Call this before <see cref="CreateFromFileAsync"/>: two notes sharing one
+    /// <c>linked_file_path</c> would overwrite each other's work in the user's file.
     /// The path is resolved with <c>Path.GetFullPath</c> here, so a relative argument from a file
     /// association matches the absolute one a restored tab holds.
     /// </remarks>

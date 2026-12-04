@@ -39,9 +39,8 @@ namespace NotPad;
 /// on every launch for ever and can only be fixed by editing the data folder by hand.
 /// </para>
 /// <para>
-/// <b>Shutdown is owned by the shell window, not by this class.</b> Both used to cancel the first
-/// close they saw, with no shared flag, so a session end ran the entire sequence twice: the
-/// recording stop, an autosave flush of every open tab, three metadata writes and a bounds write.
+/// <b>Shutdown is owned by the shell window, not by this class.</b> If both cancelled the first
+/// close they saw, a session end would run the whole stop/flush/save sequence twice.
 /// </para>
 /// </remarks>
 public partial class App : Application
@@ -386,8 +385,8 @@ public partial class App : Application
     /// </para>
     /// <para>
     /// <b>No screen capture costs the capture chords only.</b> Quick capture needs no capture
-    /// backend, so it is still taken system-wide; skipping every chord here used to leave a session
-    /// without screen capture with no way to jot from another application at all.
+    /// backend, so it is still taken system-wide; a session without screen capture can still jot
+    /// from another application.
     /// </para>
     /// </remarks>
     private static void AttachGlobalHotkeys(

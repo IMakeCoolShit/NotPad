@@ -144,9 +144,8 @@ internal sealed partial class NoteRepository
 
     /// <remarks>
     /// Writes the body without touching <c>caret_offset</c>, and the line functions as the caller says (kept on Save to
-    /// File, remapped on a reload from disk). Saving to a file used to write back the caret offset it had read from the
-    /// row moments earlier, which threw away the position the tab was actually at. Leaving the column alone is both
-    /// simpler and correct: the most recent autosave already wrote the live caret, and Ctrl+S does not move it.
+    /// File, remapped on a reload from disk). The caret is left alone because the latest autosave already wrote the live
+    /// one; writing back an offset read earlier would lose where the tab actually is.
     /// </remarks>
     public Task<int> UpdateAfterFileSaveAsync(
         Guid id,

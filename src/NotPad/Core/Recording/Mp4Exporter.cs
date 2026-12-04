@@ -8,7 +8,7 @@ namespace NotPad.Core.Recording;
 /// <remarks>
 /// <para>
 /// ffmpeg is found on <c>PATH</c>, never bundled: the project deliberately does not ship it. When
-/// it is absent the caller says so once and the <c>.nxrec</c> stands on its own, exactly as before.
+/// it is absent the caller says so once and the <c>.nxrec</c> stands on its own.
 /// </para>
 /// <para>
 /// The container elides duplicate frames, so frames are not evenly spaced. The export walks a

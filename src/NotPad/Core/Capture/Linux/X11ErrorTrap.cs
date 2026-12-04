@@ -15,9 +15,8 @@ namespace NotPad.Core.Capture.Linux;
 /// <para>
 /// <b>There can only be one.</b> <c>XSetErrorHandler</c> is process-wide, so this is a static with
 /// an idempotent installer that both X11 users — the screen capture backend and the hotkey backend
-/// — call before their first request. It used to live inside <see cref="X11ScreenCapture"/>, which
-/// meant a hotkey grab issued before anything had probed capture ran under the default handler:
-/// the ordinary outcome of a chord collision was then the loss of the user's unsaved work.
+/// — call before their first request, so a hotkey grab issued before capture is probed never runs
+/// under Xlib's default handler, which calls <c>exit()</c>.
 /// </para>
 /// <para>
 /// <b>It counts what it swallowed.</b> A counter cannot be a log call: this runs on Xlib's stack

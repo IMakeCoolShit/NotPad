@@ -8,7 +8,7 @@ namespace NotPad.Core.Recording;
 /// <remarks>
 /// <para>
 /// On Windows ffmpeg reads its interactive keys with <c>_kbhit</c>, which only sees a real console, so a <c>q</c> on
-/// a redirected stdin is never noticed and every stop used to run out the grace period. A Ctrl+C delivered to its
+/// a redirected stdin is never noticed and the stop would run out the grace period. A Ctrl+C delivered to its
 /// hidden console is what it does honour. Elsewhere the <c>q</c> works, because stdin is polled with <c>select</c>.
 /// Both are always sent.
 /// </para>

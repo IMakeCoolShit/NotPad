@@ -108,8 +108,7 @@ internal sealed class RecordingReader : IDisposable
     /// <remarks>
     /// <para>
     /// Every field it returns lives in the 32-byte header or the 24-byte trailer, so a finalized
-    /// recording of any size costs two reads. Importing a 363 MB recording previously opened a
-    /// full reader for three integers, and rendering its thumbnail did the same for frame zero.
+    /// recording of any size costs two reads.
     /// </para>
     /// <para>
     /// A recording with no valid trailer — one the process was killed during — falls back to the

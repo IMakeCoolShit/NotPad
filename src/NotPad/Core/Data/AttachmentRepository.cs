@@ -7,10 +7,9 @@ namespace NotPad.Core.Data;
 /// <summary>Entity Framework queries over the <c>attachments</c> table.</summary>
 /// <remarks>
 /// <para>
-/// <b>Every list is bounded.</b> <see cref="ListForNoteAsync"/> used to argue that attachments per
-/// note are self-limited by how many a person would add to one bug report, which is a hope rather
-/// than a bound: a held-down paste shortcut, a script or a bulk import breaks it, and the panel
-/// that renders the result does not virtualise. <see cref="ListAllFileNamesAsync"/> is the one
+/// <b>Every list is bounded</b>, because a held-down paste shortcut, a script or a bulk import can
+/// put any number of attachments on one note, and the panel that renders them does not
+/// virtualise. <see cref="ListAllFileNamesAsync"/> is the one
 /// deliberate exception — it selects a single short column and its whole purpose is completeness,
 /// because a keep-set missing one row would make the orphan sweep quarantine a live attachment.
 /// </para>

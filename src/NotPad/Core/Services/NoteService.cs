@@ -596,8 +596,7 @@ internal sealed partial class NoteService(
 
     /// <summary>Trims, substitutes the placeholder for blank, and caps the length.</summary>
     /// <remarks>
-    /// The cap used to live only in the rename dialog's <c>MaxLength</c>, so every other route to
-    /// a title — opening a file with a very long name, or any future caller — had no bound at all.
+    /// The cap is enforced here, not only in the rename dialog, so every route to a title is bounded.
     /// </remarks>
     private static string NormaliseTitle(string? title)
     {

@@ -19,9 +19,8 @@ namespace NotPad.Core.Recording.Windows;
 /// </para>
 /// <para>
 /// <b>The pipe is fed by a <see cref="ClockLockedPcmWriter"/>, at wall-clock rate whatever the
-/// device does.</b> WASAPI delivers nothing while nothing plays, and the old pad-after-quiet writer
-/// fed ffmpeg a fraction of real time in that state; ffmpeg's muxer then throttled the video to
-/// the audio's pace and the recording "got stuck". The writer owns the pipe on its own thread, so
+/// device does.</b> WASAPI delivers nothing while nothing plays; feeding ffmpeg less than real time
+/// makes its muxer throttle the video to the audio's pace. The writer owns the pipe on its own thread, so
 /// capture callbacks only enqueue, and a pipe ffmpeg stops reading blocks nobody else.
 /// </para>
 /// <para>

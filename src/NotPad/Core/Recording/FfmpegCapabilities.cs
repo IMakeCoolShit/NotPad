@@ -7,19 +7,15 @@ namespace NotPad.Core.Recording;
 /// <remarks>
 /// <para>
 /// <b>Why pre-warmed.</b> The encoder probe makes each hardware encoder encode one frame, which
-/// costs about 3 s on a machine with NVENC, and it used to run inside the first Record click,
-/// on the UI thread. <see cref="WarmUpAsync"/> runs the probes at startup; a start arriving while
+/// costs about 3 s on a machine with NVENC; it must not run inside the first Record click.
+/// <see cref="WarmUpAsync"/> runs the probes at startup; a start arriving while
 /// they are in flight awaits the same tasks rather than starting its own.
 /// </para>
 /// <para>
-/// <b>Why failures are not cached for good.</b> The old static cache kept whatever the first
-/// probe found for the life of the process, so a driver hiccup at the first recording meant
-/// x264 (and a shrunken, 30 fps video) until restart. Here a faulted or failed probe is retried on
-/// the next call, a software fallback is trusted for <see cref="FALLBACK_RETRY_MS"/>, and a
-/// recording that dies with an encoder error calls <see cref="InvalidateEncoder"/>. Successful
-/// hardware results stay for the process. A disk cache keyed by driver version was rejected:
-/// pre-warming already takes the probe off the user's path, and a disk cache adds an invalidation
-/// problem for no remaining benefit.
+/// <b>Why failures are not cached for good.</b> A driver hiccup at the first probe must not mean
+/// x264 until restart. A faulted or failed probe is retried on the next call, a software fallback
+/// is trusted for <see cref="FALLBACK_RETRY_MS"/>, and a recording that dies with an encoder error
+/// calls <see cref="InvalidateEncoder"/>. Successful hardware results stay for the process.
 /// </para>
 /// <para>
 /// Never throws for a failed probe: the answer is the fallback (x264, no filters, no microphone).

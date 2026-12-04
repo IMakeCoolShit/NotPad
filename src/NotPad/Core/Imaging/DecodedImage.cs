@@ -12,14 +12,9 @@ namespace NotPad.Core.Imaging;
 /// playback.
 /// </para>
 /// <para>
-/// <b>The buffer is pooled, and the owner must dispose it.</b> An earlier version allocated a
-/// fresh array per frame and argued that decoded frames arrive "at most once per displayed frame
-/// rather than at capture rate". At fifteen frames a second a 1920x1080 surface is 7.91 MiB per
-/// frame, which is 119 MiB a second straight onto the large object heap — measured at eight
-/// gen-2 collections per thirty frames, every one of them a pause on the thread the player's
-/// 16 ms timer is trying to hit. The ownership rule the same comment worried about turns out to
-/// be one <c>using</c>: the consumer copies the pixels into a bitmap and is done with this object
-/// on the next line, and the player's frame cache never sees it at all.
+/// <b>The buffer is pooled, and the owner must dispose it.</b> A fresh 1080p array per frame at
+/// 15 fps is ~119 MiB a second on the large object heap, and the gen-2 pauses land on the player's
+/// 16 ms timer. The consumer copies the pixels into a bitmap and disposes this on the next line.
 /// </para>
 /// <para>
 /// <b><see cref="Bgra"/> is longer than the picture.</b> A pooled array is at least the size
