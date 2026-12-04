@@ -254,6 +254,38 @@ internal sealed partial class HugeEditor
     }
 
     /// <summary>
+    /// One line's cell in the function column: the drag highlight, then its glyph, or a faint hollow dot where a function
+    /// would go so every line shows the column is there.
+    /// </summary>
+    private void DrawFunctionCell(
+        DrawingContext context,
+        InMemoryDocument memory,
+        long lineIndex,
+        double rowTop,
+        double rowHeight,
+        IBrush selectionBrush,
+        Pen placeholderPen,
+        FunctionGlyphCache? glyphs)
+    {
+        var function = memory.GetFunction(lineIndex);
+        if (_functionDragStart >= 0 && _functionDragEnd >= 0
+            && lineIndex >= Math.Min(_functionDragStart, _functionDragEnd) && lineIndex <= Math.Max(_functionDragStart, _functionDragEnd))
+        {
+            context.FillRectangle(selectionBrush, new Rect(_numbersWidth, rowTop, _functionColumnWidth, rowHeight));
+        }
+
+        if (function == LineFunction.None || glyphs == null)
+        {
+            var radius = Math.Max(1.5, _functionColumnWidth * PLACEHOLDER_RADIUS_SCALE);
+            context.DrawEllipse(null, placeholderPen, new Point(_numbersWidth + _functionColumnWidth / 2, rowTop + rowHeight / 2), radius, radius);
+        }
+        else
+        {
+            DrawFunctionGlyph(context, function, rowTop + ((rowHeight - _lineHeight) / 2), glyphs);
+        }
+    }
+
+    /// <summary>
     /// Draws what shows the function column is there: its border lines (the right one is the collapse edge) when shown,
     /// or the thin strip with a chevron when collapsed. Returns the pen for the per-line placeholder dots, or null when the
     /// column is not drawn.

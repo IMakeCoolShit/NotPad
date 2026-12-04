@@ -88,242 +88,127 @@ internal sealed partial class HugeEditor
             var rowStarts = RowStarts(view);
             for (var sub = Math.Min(subStart, rowStarts.Length - 1); sub < rowStarts.Length && rowTop < Bounds.Height; sub++, rowTop += rowHeight)
             {
-            var y = rowTop + _textTop;
-            var text = view.Text;
-            var firstRowOfLine = sub == 0;
+                var y = rowTop + _textTop;
+                var text = view.Text;
+                var firstRowOfLine = sub == 0;
 
-            // Gutter text sits on the line's baseline, which a bigger font on the line moves down.
-            double GutterY(FormattedText gutterText) => styled == null ? y : rowTop + styled.BaselineY - gutterText.Baseline;
+                // Gutter text sits on the line's baseline, which a bigger font on the line moves down.
+                double GutterY(FormattedText gutterText) => styled == null ? y : rowTop + styled.BaselineY - gutterText.Baseline;
 
-            // A wrapped row is the line's text viewed through a window: shifted left by the row's start, clipped at its end.
-            var shiftX = IsWrapping ? CellOf(view, rowStarts[sub]) * _charWidth : 0;
-            var rowRight = IsWrapping && sub + 1 < rowStarts.Length
-                ? textLeft + ((CellOf(view, rowStarts[sub + 1]) - CellOf(view, rowStarts[sub])) * _charWidth)
-                : Bounds.Width;
-            var foldEnd = FoldEndAt(lineIndex);
+                // A wrapped row is the line's text viewed through a window: shifted left by the row's start, clipped at its end.
+                var shiftX = IsWrapping ? CellOf(view, rowStarts[sub]) * _charWidth : 0;
+                var rowRight = IsWrapping && sub + 1 < rowStarts.Length
+                    ? textLeft + ((CellOf(view, rowStarts[sub + 1]) - CellOf(view, rowStarts[sub])) * _charWidth)
+                    : Bounds.Width;
+                var foldEnd = FoldEndAt(lineIndex);
 
-            // The caret's line gets a faint band (not while selecting, where the selection says enough).
-            if (NotPad.Services.EditorLook.HighlightCurrentLine && !hasSelection && lineIndex == _caretLine)
-            {
-                context.FillRectangle(CurrentLineBrush(), new Rect(_gutterWidth, rowTop, Math.Max(0, Bounds.Width - _gutterWidth), rowHeight));
-            }
-
-            // Fold arrows: a right arrow on a collapsed region (click opens it), a down arrow on the first line of a
-            // multi-line selection (click collapses it).
-            if (_foldMarginWidth > 0 && firstRowOfLine)
-            {
-                var arrow = foldEnd >= 0 ? FOLD_COLLAPSED_ARROW
-                    : hasSelection && lineIndex == selStartLine && selEndLine > selStartLine ? FOLD_OPEN_ARROW
-                    : null;
-                if (arrow != null)
+                // The caret's line gets a faint band (not while selecting, where the selection says enough).
+                if (NotPad.Services.EditorLook.HighlightCurrentLine && !hasSelection && lineIndex == _caretLine)
                 {
-                    var arrowText = new FormattedText(arrow, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, foldEnd >= 0 ? foreground : lineNumberBrush);
-                    context.DrawText(arrowText, new Point((_foldMarginWidth - arrowText.Width) / 2, GutterY(arrowText)));
+                    context.FillRectangle(CurrentLineBrush(), new Rect(_gutterWidth, rowTop, Math.Max(0, Bounds.Width - _gutterWidth), rowHeight));
                 }
-            }
 
-            DrawingContext.PushedState? rowClip = IsWrapping ? context.PushClip(new Rect(textLeft, rowTop, Math.Max(0, rowRight - textLeft), rowHeight)) : null;
-            DrawingContext.PushedState? rowShift = IsWrapping ? context.PushTransform(Matrix.CreateTranslation(-shiftX, 0)) : null;
-            if (hasSelection && lineIndex >= selStartLine && lineIndex <= selEndLine)
-            {
-                var from = lineIndex == selStartLine ? selStartCol : 0;
-                var to = lineIndex == selEndLine ? selEndCol : text.Length;
-                var extendNewline = lineIndex < selEndLine ? 0.4 : 0.0;   // show the line break as selected
-                var x0 = textLeft + CellOf(view, from) * _charWidth;
-                var width = (CellOf(view, to) - CellOf(view, from) + extendNewline) * _charWidth;
-                context.FillRectangle(selectionBrush, new Rect(x0, rowTop, Math.Max(width, 1), rowHeight));
-            }
-
-            // The bracket at the caret and its partner get a thin box.
-            if (bracketPair is { } pair)
-            {
-                foreach (var (bracketLine, bracketColumn) in new[] { pair.Open, pair.Close })
+                // Fold arrows: a right arrow on a collapsed region (click opens it), a down arrow on the first line of a
+                // multi-line selection (click collapses it).
+                if (_foldMarginWidth > 0 && firstRowOfLine)
                 {
-                    if (bracketLine == lineIndex)
+                    var arrow = foldEnd >= 0 ? FOLD_COLLAPSED_ARROW
+                        : hasSelection && lineIndex == selStartLine && selEndLine > selStartLine ? FOLD_OPEN_ARROW
+                        : null;
+                    if (arrow != null)
                     {
-                        var bx = textLeft + CellOf(view, bracketColumn) * _charWidth;
-                        var bw = (CellOf(view, bracketColumn + 1) - CellOf(view, bracketColumn)) * _charWidth;
-                        context.DrawRectangle(null, bracketPen!, new Rect(bx + 0.5, rowTop + 0.5, Math.Max(1, bw - 1), rowHeight - 1));
+                        var arrowText = new FormattedText(arrow, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, foldEnd >= 0 ? foreground : lineNumberBrush);
+                        context.DrawText(arrowText, new Point((_foldMarginWidth - arrowText.Width) / 2, GutterY(arrowText)));
                     }
                 }
-            }
 
-            // "Find all": highlight every match of the search pattern on this visible line.
-            if (_highlight != null && text.Length > 0)
-            {
-                DrawSearchHighlight(context, view, textLeft, rowTop, rowHeight);
-            }
-
-            rowShift?.Dispose();
-            rowClip?.Dispose();
-
-            if (_showLineNumbers && firstRowOfLine)
-            {
-                var number = new FormattedText((lineIndex + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, lineNumberBrush);
-                context.DrawText(number, new Point(_numbersWidth - GUTTER_GAP - number.Width, GutterY(number)));
-            }
-
-            if (placeholderPen != null && firstRowOfLine && _document is InMemoryDocument memory)
-            {
-                var function = memory.GetFunction(lineIndex);
-                if (_functionDragStart >= 0 && _functionDragEnd >= 0
-                    && lineIndex >= Math.Min(_functionDragStart, _functionDragEnd) && lineIndex <= Math.Max(_functionDragStart, _functionDragEnd))
+                DrawingContext.PushedState? rowClip = IsWrapping ? context.PushClip(new Rect(textLeft, rowTop, Math.Max(0, rowRight - textLeft), rowHeight)) : null;
+                DrawingContext.PushedState? rowShift = IsWrapping ? context.PushTransform(Matrix.CreateTranslation(-shiftX, 0)) : null;
+                if (hasSelection && lineIndex >= selStartLine && lineIndex <= selEndLine)
                 {
-                    context.FillRectangle(selectionBrush, new Rect(_numbersWidth, rowTop, _functionColumnWidth, rowHeight));
+                    var from = lineIndex == selStartLine ? selStartCol : 0;
+                    var to = lineIndex == selEndLine ? selEndCol : text.Length;
+                    var extendNewline = lineIndex < selEndLine ? 0.4 : 0.0;   // show the line break as selected
+                    var x0 = textLeft + CellOf(view, from) * _charWidth;
+                    var width = (CellOf(view, to) - CellOf(view, from) + extendNewline) * _charWidth;
+                    context.FillRectangle(selectionBrush, new Rect(x0, rowTop, Math.Max(width, 1), rowHeight));
                 }
 
-                if (function == LineFunction.None || glyphs == null)
+                // The bracket at the caret and its partner get a thin box.
+                if (bracketPair is { } pair)
                 {
-                    // Every line shows the column is there: a faint hollow dot where a function would go.
-                    var radius = Math.Max(1.5, _functionColumnWidth * PLACEHOLDER_RADIUS_SCALE);
-                    context.DrawEllipse(null, placeholderPen, new Point(_numbersWidth + _functionColumnWidth / 2, rowTop + rowHeight / 2), radius, radius);
-                }
-                else
-                {
-                    DrawFunctionGlyph(context, function, rowTop + ((rowHeight - _lineHeight) / 2), glyphs);
-                }
-            }
-
-            rowClip = IsWrapping ? context.PushClip(new Rect(textLeft, rowTop, Math.Max(0, rowRight - textLeft), rowHeight)) : null;
-            rowShift = IsWrapping ? context.PushTransform(Matrix.CreateTranslation(-shiftX, 0)) : null;
-            if (text.Length > 0)
-            {
-                // A line with a function carries that function's colour in its text, whether or not the column shows.
-                var lineBrush = foreground;
-                var lineFunction = _functionColumnEnabled && _document is InMemoryDocument functionDocument
-                    ? functionDocument.GetFunction(lineIndex)
-                    : LineFunction.None;
-                if (lineFunction != LineFunction.None)
-                {
-                    functionTextBrushes ??= FunctionTextBrushes();
-                    lineBrush = functionTextBrushes[(int)lineFunction];
-                }
-
-                // Colours and underlines, in document columns: syntax, then links over it.
-                var spans = new List<(int Start, int Length, IBrush Brush, bool Underline)>();
-
-                // Syntax colours for a code-language note (plain text notes have no highlighter).
-                if (_highlighter != null)
-                {
-                    foreach (var run in _highlighter.Runs(lineIndex))
+                    foreach (var (bracketLine, bracketColumn) in new[] { pair.Open, pair.Close })
                     {
-                        if (run.Start < text.Length)
+                        if (bracketLine == lineIndex)
                         {
-                            spans.Add((run.Start, Math.Min(run.Length, text.Length - run.Start), SyntaxBrush(run.Color), false));
+                            var bx = textLeft + CellOf(view, bracketColumn) * _charWidth;
+                            var bw = (CellOf(view, bracketColumn + 1) - CellOf(view, bracketColumn)) * _charWidth;
+                            context.DrawRectangle(null, bracketPen!, new Rect(bx + 0.5, rowTop + 0.5, Math.Max(1, bw - 1), rowHeight - 1));
                         }
                     }
                 }
 
-                // A [name] that points at a real attachment is drawn as a link.
-                if (_isAttachmentName != null)
+                // "Find all": highlight every match of the search pattern on this visible line.
+                if (_highlight != null && text.Length > 0)
                 {
-                    foreach (var (start, length, name) in AttachmentLink.Scan(text))
+                    DrawSearchHighlight(context, view, textLeft, rowTop, rowHeight);
+                }
+
+                rowShift?.Dispose();
+                rowClip?.Dispose();
+
+                if (_showLineNumbers && firstRowOfLine)
+                {
+                    var number = new FormattedText((lineIndex + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, lineNumberBrush);
+                    context.DrawText(number, new Point(_numbersWidth - GUTTER_GAP - number.Width, GutterY(number)));
+                }
+
+                if (placeholderPen != null && firstRowOfLine && _document is InMemoryDocument memory)
+                {
+                    DrawFunctionCell(context, memory, lineIndex, rowTop, rowHeight, selectionBrush, placeholderPen, glyphs);
+                }
+
+                rowClip = IsWrapping ? context.PushClip(new Rect(textLeft, rowTop, Math.Max(0, rowRight - textLeft), rowHeight)) : null;
+                rowShift = IsWrapping ? context.PushTransform(Matrix.CreateTranslation(-shiftX, 0)) : null;
+                if (text.Length > 0)
+                {
+                    // A line with a function carries that function's colour in its text, whether or not the column shows.
+                    var lineBrush = foreground;
+                    var lineFunction = _functionColumnEnabled && _document is InMemoryDocument functionDocument
+                        ? functionDocument.GetFunction(lineIndex)
+                        : LineFunction.None;
+                    if (lineFunction != LineFunction.None)
                     {
-                        if (start < text.Length && _isAttachmentName(name))
-                        {
-                            spans.Add((start, Math.Min(length, text.Length - start), _linkBrush, true));
-                        }
+                        functionTextBrushes ??= FunctionTextBrushes();
+                        lineBrush = functionTextBrushes[(int)lineFunction];
+                    }
+
+                    var spans = TextSpans(lineIndex, text);
+                    if (styled == null)
+                    {
+                        DrawPlainText(context, text, spans, lineBrush, lineFunction, textLeft, shiftX, y);
+                    }
+                    else
+                    {
+                        DrawStyledText(context, text, styled, spans, lineBrush, lineFunction, textLeft, shiftX, rowTop);
+                    }
+
+                    if (spellOn)
+                    {
+                        DrawSpellingErrors(context, view, textLeft, rowTop, rowHeight, styled?.BaselineY ?? (_textTop + _baseline));
                     }
                 }
 
-                if (_openWebLink != null && text.Contains('.', StringComparison.Ordinal))
+                // A collapsed region's header shows a marker and a count of the hidden lines.
+                if (foldEnd >= 0)
                 {
-                    foreach (var (start, length, _) in WebLink.Scan(text))
-                    {
-                        spans.Add((start, length, _linkBrush, true));
-                    }
+                    var marker = string.Create(CultureInfo.InvariantCulture, $"  ▸ {foldEnd - lineIndex:N0} lines");
+                    var markerText = new FormattedText(marker, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, markBrush);
+                    context.DrawText(markerText, new Point(textLeft + CellOf(view, text.Length) * _charWidth, GutterY(markerText)));
                 }
 
-                if (styled == null)
-                {
-                    var drawn = ExpandTabs(text);
-                    var tabbed = !ReferenceEquals(drawn, text);
-
-                    // The drawn string is in cells (tabs expanded), so a long line is cut to the cells on screen.
-                    var (windowStart, windowEnd) = VisibleCellWindow(drawn.Length, textLeft, shiftX);
-                    var shown = windowStart == 0 && windowEnd == drawn.Length ? drawn : drawn[windowStart..windowEnd];
-                    var formatted = new FormattedText(shown, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, lineBrush);
-                    if (lineFunction == LineFunction.Done)
-                    {
-                        formatted.SetTextDecorations(TextDecorations.Strikethrough);
-                    }
-
-                    foreach (var (start, length, brush, underline) in spans)
-                    {
-                        var spanStart = tabbed ? PlainCellOf(text, start) : start;
-                        var spanEnd = tabbed ? PlainCellOf(text, start + length) : start + length;
-                        var from = Math.Max(spanStart, windowStart) - windowStart;
-                        var to = Math.Min(spanEnd, windowEnd) - windowStart;
-                        if (to <= from)
-                        {
-                            continue;
-                        }
-
-                        formatted.SetForegroundBrush(brush, from, to - from);
-                        if (underline)
-                        {
-                            formatted.SetTextDecorations(TextDecorations.Underline, from, to - from);
-                        }
-                    }
-
-                    context.DrawText(formatted, new Point(textLeft + (windowStart * _charWidth), y));
-                }
-                else
-                {
-                    // A line with fonts is drawn piece by piece, each in its font, all on the line's baseline.
-                    foreach (var segment in styled.Segments)
-                    {
-                        if (textLeft + segment.X > Bounds.Width + shiftX)
-                        {
-                            break;
-                        }
-
-                        var piece = new FormattedText(
-                            text.Substring(segment.Start, segment.End - segment.Start),
-                            CultureInfo.InvariantCulture,
-                            FlowDirection.LeftToRight,
-                            segment.Typeface,
-                            segment.Size,
-                            lineBrush);
-                        if (lineFunction == LineFunction.Done)
-                        {
-                            piece.SetTextDecorations(TextDecorations.Strikethrough);
-                        }
-
-                        foreach (var (start, length, brush, underline) in spans)
-                        {
-                            var from = Math.Max(start, segment.Start);
-                            var to = Math.Min(start + length, segment.End);
-                            if (to > from)
-                            {
-                                piece.SetForegroundBrush(brush, from - segment.Start, to - from);
-                                if (underline)
-                                {
-                                    piece.SetTextDecorations(TextDecorations.Underline, from - segment.Start, to - from);
-                                }
-                            }
-                        }
-
-                        context.DrawText(piece, new Point(textLeft + segment.X, rowTop + styled.BaselineY - piece.Baseline));
-                    }
-                }
-
-                if (spellOn)
-                {
-                    DrawSpellingErrors(context, view, textLeft, rowTop, rowHeight, styled?.BaselineY ?? (_textTop + _baseline));
-                }
-            }
-
-            // A collapsed region's header shows a marker and a count of the hidden lines.
-            if (foldEnd >= 0)
-            {
-                var marker = string.Create(CultureInfo.InvariantCulture, $"  ▸ {foldEnd - lineIndex:N0} lines");
-                var markerText = new FormattedText(marker, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, markBrush);
-                context.DrawText(markerText, new Point(textLeft + CellOf(view, text.Length) * _charWidth, GutterY(markerText)));
-            }
-
-            rowShift?.Dispose();
-            rowClip?.Dispose();
+                rowShift?.Dispose();
+                rowClip?.Dispose();
             }
 
             subStart = 0;
@@ -331,6 +216,132 @@ internal sealed partial class HugeEditor
         }
 
         DrawCaret(context, foreground, textLeft);
+    }
+
+    /// <summary>A colour (and maybe an underline) over part of a line, in document columns.</summary>
+    private readonly record struct TextSpan(int Start, int Length, IBrush Brush, bool Underline);
+
+    /// <summary>A line's colours and underlines: syntax first, then attachment and web links over it.</summary>
+    private List<TextSpan> TextSpans(long lineIndex, string text)
+    {
+        var spans = new List<TextSpan>();
+        if (_highlighter != null)
+        {
+            foreach (var run in _highlighter.Runs(lineIndex))
+            {
+                if (run.Start < text.Length)
+                {
+                    spans.Add(new TextSpan(run.Start, Math.Min(run.Length, text.Length - run.Start), SyntaxBrush(run.Color), false));
+                }
+            }
+        }
+
+        if (_isAttachmentName != null)
+        {
+            foreach (var (start, length, name) in AttachmentLink.Scan(text))
+            {
+                if (start < text.Length && _isAttachmentName(name))
+                {
+                    spans.Add(new TextSpan(start, Math.Min(length, text.Length - start), _linkBrush, true));
+                }
+            }
+        }
+
+        if (_openWebLink != null && text.Contains('.', StringComparison.Ordinal))
+        {
+            foreach (var (start, length, _) in WebLink.Scan(text))
+            {
+                spans.Add(new TextSpan(start, length, _linkBrush, true));
+            }
+        }
+
+        return spans;
+    }
+
+    /// <summary>Draws a line without fonts in the editor font, cut to the cells on screen when it is very long.</summary>
+    private void DrawPlainText(
+        DrawingContext context, string text, List<TextSpan> spans, IBrush lineBrush, LineFunction lineFunction, double textLeft, double shiftX, double y)
+    {
+        var drawn = ExpandTabs(text);
+        var tabbed = !ReferenceEquals(drawn, text);
+
+        // The drawn string is in cells (tabs expanded), so the window is too.
+        var (windowStart, windowEnd) = VisibleCellWindow(drawn.Length, textLeft, shiftX);
+        var shown = windowStart == 0 && windowEnd == drawn.Length ? drawn : drawn[windowStart..windowEnd];
+        var formatted = new FormattedText(shown, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, _fontSize, lineBrush);
+        if (lineFunction == LineFunction.Done)
+        {
+            formatted.SetTextDecorations(TextDecorations.Strikethrough);
+        }
+
+        foreach (var (start, length, brush, underline) in spans)
+        {
+            var spanStart = tabbed ? PlainCellOf(text, start) : start;
+            var spanEnd = tabbed ? PlainCellOf(text, start + length) : start + length;
+            var from = Math.Max(spanStart, windowStart) - windowStart;
+            var to = Math.Min(spanEnd, windowEnd) - windowStart;
+            if (to <= from)
+            {
+                continue;
+            }
+
+            formatted.SetForegroundBrush(brush, from, to - from);
+            if (underline)
+            {
+                formatted.SetTextDecorations(TextDecorations.Underline, from, to - from);
+            }
+        }
+
+        context.DrawText(formatted, new Point(textLeft + (windowStart * _charWidth), y));
+    }
+
+    /// <summary>Draws a line with fonts piece by piece, each in its font, all on the line's baseline.</summary>
+    private void DrawStyledText(
+        DrawingContext context,
+        string text,
+        StyledLayout styled,
+        List<TextSpan> spans,
+        IBrush lineBrush,
+        LineFunction lineFunction,
+        double textLeft,
+        double shiftX,
+        double rowTop)
+    {
+        foreach (var segment in styled.Segments)
+        {
+            if (textLeft + segment.X > Bounds.Width + shiftX)
+            {
+                break;
+            }
+
+            var piece = new FormattedText(
+                text.Substring(segment.Start, segment.End - segment.Start),
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                segment.Typeface,
+                segment.Size,
+                lineBrush);
+            if (lineFunction == LineFunction.Done)
+            {
+                piece.SetTextDecorations(TextDecorations.Strikethrough);
+            }
+
+            foreach (var (start, length, brush, underline) in spans)
+            {
+                var from = Math.Max(start, segment.Start);
+                var to = Math.Min(start + length, segment.End);
+                if (to > from)
+                {
+                    piece.SetForegroundBrush(brush, from - segment.Start, to - from);
+                    if (underline)
+                    {
+                        piece.SetTextDecorations(TextDecorations.Underline, from - segment.Start, to - from);
+                    }
+                }
+            }
+
+            context.DrawText(piece, new Point(textLeft + segment.X, rowTop + styled.BaselineY - piece.Baseline));
+        }
     }
 
     private void DrawSearchHighlight(DrawingContext context, LineView view, double textLeft, double y, double rowHeight)
