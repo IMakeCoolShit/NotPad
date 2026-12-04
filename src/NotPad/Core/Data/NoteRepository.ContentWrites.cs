@@ -39,7 +39,10 @@ internal sealed partial class NoteRepository
                     row = row.Where(n => n.UpdatedUtc == expectedUpdatedUtc);
                 }
 
-                var contentLength = caretOffset == null ? SqliteLength(content) : 0;
+                // The stored caret is clamped here rather than in SQL: SQLite's length() counts code points, the
+                // caret counts UTF-16 units, and only the text can say where a surrogate pair starts.
+                var caretToStore = caretOffset
+                    ?? ClampCaret(content, await context.Notes.Where(n => n.Id == id).Select(n => n.CaretOffset).FirstOrDefaultAsync(token));
                 var written = await row.ExecuteUpdateAsync(
                     setters =>
                     {
@@ -48,14 +51,7 @@ internal sealed partial class NoteRepository
                             .SetProperty(n => n.Title, n => n.TitleIsAuto && n.LinkedFilePath == null ? derivedTitle : n.Title)
                             .SetProperty(n => n.UpdatedUtc, updatedUtc);
 
-                        if (caretOffset is { } caret)
-                        {
-                            setters.SetProperty(n => n.CaretOffset, caret);
-                        }
-                        else
-                        {
-                            setters.SetProperty(n => n.CaretOffset, n => Math.Min(n.CaretOffset, contentLength));
-                        }
+                        setters.SetProperty(n => n.CaretOffset, caretToStore);
 
                         if (lineFunctions.IsWrite)
                         {
@@ -313,23 +309,12 @@ internal sealed partial class NoteRepository
     }
 
     /// <summary>
-    /// What SQLite's <c>length()</c> gives <paramref name="text"/> once stored: its characters before the first NUL, a
-    /// surrogate pair counting once. A null caret is clamped to it, as the statement this replaced clamped it to
-    /// <c>length(@content)</c>.
+    /// <paramref name="caret"/> clamped to <paramref name="text"/>'s UTF-16 length, stepped back off the second half of a
+    /// surrogate pair so the caret never splits a character.
     /// </summary>
-    private static int SqliteLength(string text)
+    private static int ClampCaret(string text, int caret)
     {
-        var end = text.IndexOf(NUL);
-        var stored = text.AsSpan(0, end < 0 ? text.Length : end);
-
-        var length = 0;
-        var index = 0;
-        while (index < stored.Length)
-        {
-            index += index + 1 < stored.Length && char.IsSurrogatePair(stored[index], stored[index + 1]) ? 2 : 1;
-            length++;
-        }
-
-        return length;
+        var clamped = Math.Clamp(caret, 0, text.Length);
+        return clamped > 0 && clamped < text.Length && char.IsSurrogatePair(text[clamped - 1], text[clamped]) ? clamped - 1 : clamped;
     }
 }

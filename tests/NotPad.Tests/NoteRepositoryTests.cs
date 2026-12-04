@@ -756,6 +756,23 @@ public sealed class NoteRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UpdateContentAsync_NullCaret_ClampsInUtf16UnitsAndNeverSplitsASurrogatePairAsync()
+    {
+        var pastTheEnd = CreateNote("past");
+        pastTheEnd.CaretOffset = 3;
+        var midPair = CreateNote("mid");
+        midPair.CaretOffset = 2;
+        await _repository.InsertAsync(pastTheEnd, CancellationToken.None);
+        await _repository.InsertAsync(midPair, CancellationToken.None);
+
+        await _repository.UpdateContentAsync(pastTheEnd.Id, "a😀", LineFunctionsWrite.Keep, null, "a", default, DateTime.UtcNow, NoteSnapshotRequest.None, CancellationToken.None);
+        await _repository.UpdateContentAsync(midPair.Id, "a😀b", LineFunctionsWrite.Keep, null, "a", default, DateTime.UtcNow, NoteSnapshotRequest.None, CancellationToken.None);
+
+        Assert.Equal(3, (await _repository.GetAsync(pastTheEnd.Id, CancellationToken.None))?.CaretOffset);
+        Assert.Equal(1, (await _repository.GetAsync(midPair.Id, CancellationToken.None))?.CaretOffset);
+    }
+
+    [Fact]
     public async Task AppendContentAsync_EmptyNote_TakesTheTextAndDerivesTheTitleAsync()
     {
         var note = CreateNote(AppConstants.UNTITLED_NOTE_TITLE);

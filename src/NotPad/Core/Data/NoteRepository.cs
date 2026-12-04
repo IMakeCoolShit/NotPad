@@ -24,9 +24,6 @@ internal sealed partial class NoteRepository(NotPadDbContextFactory connectionFa
     /// <summary>The line break an append puts after a body that does not already end with one.</summary>
     private const string LINE_FEED = "\n";
 
-    /// <summary>Where SQLite's <c>length()</c> stops counting a string.</summary>
-    private const char NUL = '\0';
-
     public Task<Note?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         connectionFactory.ExecuteAsync<Note?>(
             async (context, token) => await context.Notes.FirstOrDefaultAsync(n => n.Id == id, token) is { } row ? MapNote(row) : null,
