@@ -203,7 +203,33 @@ internal sealed partial class MainWindowViewModel
             return;
         }
 
-        await WriteTabToFileAsync(tab, path, cancellationToken);
+        // Two notes bound to one file would each save over the other, and sync could delete a mirror it lost.
+        var fullPath = Path.GetFullPath(path);
+        if (await IsFileOwnedByAnotherNoteAsync(tab.Id, fullPath, cancellationToken))
+        {
+            await Dialogs.ShowErrorAsync(
+                "Could not save file",
+                $"{Path.GetFileName(fullPath)} already belongs to another note. Open that note, or save under a different name.");
+            return;
+        }
+
+        await WriteTabToFileAsync(tab, fullPath, cancellationToken);
+    }
+
+    /// <summary>Whether a note other than <paramref name="noteId"/> is bound to, or sync-mirrored as, <paramref name="fullPath"/>.</summary>
+    private async Task<bool> IsFileOwnedByAnotherNoteAsync(Guid noteId, string fullPath, CancellationToken cancellationToken)
+    {
+        if (FindTabByLinkedPath(fullPath) is { } open && open.Id != noteId)
+        {
+            return true;
+        }
+
+        if (await _notes.FindByLinkedPathAsync(fullPath, cancellationToken) is { } bound && bound.Id != noteId)
+        {
+            return true;
+        }
+
+        return await FindSyncMappedNoteAsync(fullPath, cancellationToken) is { } mapped && mapped != noteId;
     }
 
     /// <summary>Writes the buffer to disk and brings the tab and the board back into agreement.</summary>
