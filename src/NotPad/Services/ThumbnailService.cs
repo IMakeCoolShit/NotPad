@@ -36,11 +36,19 @@ internal sealed class ThumbnailService(
     /// <summary>Two per decode times the panel's four concurrent loads is eight threads, not one per core per load.</summary>
     private const int THUMBNAIL_DECODE_THREADS = 2;
 
+    /// <summary>
+    /// Marks the thumbnail folder as drawn by the current renderer. Renamed whenever thumbnails would come out
+    /// differently, so ones cached the old way are redrawn once. v2: JPEGs turned upright by their EXIF orientation.
+    /// </summary>
+    private const string CACHE_VERSION_FILE_NAME = ".cache-v2";
+
     private readonly Lock _gate = new();
+    private readonly Lock _cacheVersionGate = new();
     private readonly HashSet<Guid> _skipLogged = [];
     private readonly Dictionary<Guid, LinkedListNode<CacheEntry>> _index = [];
     private readonly LinkedList<CacheEntry> _order = [];
     private bool _disposed;
+    private bool _cacheVersionChecked;
 
     /// <summary>Exposed for tests: whether a broken file is skipped rather than handed to ffmpeg again.</summary>
     internal ThumbnailFailureCache Failures { get; } = new();
@@ -182,6 +190,8 @@ internal sealed class ThumbnailService(
     /// <summary>Reads the cached PNG, or renders one. Runs on a worker thread; touches no UI type.</summary>
     private async Task<byte[]?> LoadOrCreatePngAsync(Attachment attachment, CancellationToken cancellationToken)
     {
+        EnsureCacheVersion();
+
         var cachePath = paths.GetThumbnailPath(attachment.Id);
 
         try
@@ -252,6 +262,47 @@ internal sealed class ThumbnailService(
 
         TryWriteCache(cachePath, png);
         return png;
+    }
+
+    /// <summary>Once per session: empties a thumbnail folder drawn by an older renderer, so every tile is redrawn.</summary>
+    /// <remarks>
+    /// A failure leaves the marker unwritten, so the next session tries again; until then the old thumbnails still show.
+    /// </remarks>
+    private void EnsureCacheVersion()
+    {
+        lock (_cacheVersionGate)
+        {
+            if (_cacheVersionChecked)
+            {
+                return;
+            }
+
+            _cacheVersionChecked = true;
+            var marker = Path.Combine(paths.ThumbnailsDirectory, CACHE_VERSION_FILE_NAME);
+
+            try
+            {
+                if (File.Exists(marker))
+                {
+                    return;
+                }
+
+                Directory.CreateDirectory(paths.ThumbnailsDirectory);
+                var removed = 0;
+                foreach (var stale in Directory.EnumerateFiles(paths.ThumbnailsDirectory, "*" + AppConstants.PNG_EXTENSION))
+                {
+                    File.Delete(stale);
+                    removed++;
+                }
+
+                File.WriteAllBytes(marker, []);
+                log.Info($"ThumbnailService - Thumbnails from an older renderer cleared. Removed={removed.ToString(CultureInfo.InvariantCulture)}");
+            }
+            catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+            {
+                log.Warn($"ThumbnailService - Old thumbnails could not be cleared. Reason={exception.Message}");
+            }
+        }
     }
 
     /// <summary>A cancelled render (the user switched notes) is not a failure of the file.</summary>
