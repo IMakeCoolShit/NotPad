@@ -16,17 +16,9 @@ public partial class App
 
     /// <summary>Migrates and reconciles the data folder, offering recovery for a corrupt database.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The database is moved aside, never deleted.</b> A corrupt file may still be recoverable
-    /// by a tool the user has and this application does not, and "never deletes it silently" is
-    /// what the failure-mode table promises. The write-ahead log and the shared-memory file travel
-    /// with it: leaving them behind would let a stale WAL be replayed into the fresh database.
-    /// </para>
-    /// <para>
-    /// The startup sweep needs no special case on the fresh run. It refuses outright when the
-    /// keep-set is empty while attachment files exist, which is exactly the shape a brand-new
-    /// database has — so the user's screenshots survive the recovery.
-    /// </para>
+    /// A corrupt database is moved aside, never deleted, together with its WAL and shared-memory files so a stale WAL
+    /// is not replayed into the fresh one. The startup sweep refuses to run on an empty keep-set while attachment files
+    /// exist, so the user's screenshots survive the recovery.
     /// </remarks>
     private static async Task InitializeStoreAsync(AppServices services)
     {

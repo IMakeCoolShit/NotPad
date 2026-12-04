@@ -14,28 +14,14 @@ namespace NotPad;
 /// <summary>Builds the composition root, opens the shell, and makes sure shutdown finishes.</summary>
 /// <remarks>
 /// <para>
-/// <b>Startup is asynchronous and the window is shown first.</b> Building the services reads the
-/// whole TextMate grammar corpus and runs the database migrations, which together take long
-/// enough to be visible. Blocking the framework callback on that would show the user nothing at
-/// all for that time, and doing it with <c>.Result</c> would deadlock against the dispatcher.
-/// The window therefore appears immediately with no data context, and gets one when the work is
-/// done.
+/// <b>Startup is asynchronous and the window is shown first.</b> Building services loads the grammar corpus and
+/// migrates the database off the UI thread; the window appears at once and gets its data context when that is done
+/// (blocking with <c>.Result</c> would deadlock against the dispatcher). A failed start names the failure and folder,
+/// and a corrupt database can be moved aside so the app does not fail on every launch.
 /// </para>
 /// <para>
-/// <b>None of that work happens on the UI thread.</b> The window is visible from the first frame,
-/// so anything synchronous behind it is a visible freeze that invites a click which then queues
-/// behind it. <c>AppServices.InitializeAsync</c> has no UI dependency at all — it creates
-/// directories, migrates and sweeps — so it runs on the pool.
-/// </para>
-/// <para>
-/// <b>A failed start reports itself, and a corrupt database is recoverable.</b> The dialog names
-/// the failure and the folder it happened in; for a corrupt database it also offers to move the
-/// file aside and start fresh, because the alternative is an application that shows the same error
-/// on every launch for ever and can only be fixed by editing the data folder by hand.
-/// </para>
-/// <para>
-/// <b>Shutdown is owned by the shell window, not by this class.</b> If both cancelled the first
-/// close they saw, a session end would run the whole stop/flush/save sequence twice.
+/// <b>Shutdown is owned by the shell window, not by this class.</b> If both cancelled the first close they saw, a
+/// session end would run the whole stop/flush/save sequence twice.
 /// </para>
 /// </remarks>
 public partial class App : Application
@@ -357,21 +343,9 @@ public partial class App : Application
 
     /// <summary>Hands a session-end or programmatic shutdown to the shell's own close pipeline.</summary>
     /// <remarks>
-    /// <para>
-    /// The window's <c>Closing</c> handler cancels the first close it sees regardless of who asked
-    /// for it, runs the shutdown, and closes for real — which
-    /// <see cref="ShutdownMode.OnMainWindowClose"/> turns into the process exit. Doing the work
-    /// here as well ran every flush and every metadata write a second time, against a window the
-    /// lifetime was already tearing down.
-    /// </para>
-    /// <para>
-    /// <b>The shell is only asked to close while it still has a window.</b>
-    /// <see cref="ShutdownMode.OnMainWindowClose"/> raises this event <i>because</i> the shell just
-    /// closed, so cancelling that request and asking the same already-closed window to close again
-    /// is a process that finishes all of its writes and then never exits. That is not theoretical:
-    /// it is what the first version of this method did, and it was caught by running the
-    /// application rather than by reading it.
-    /// </para>
+    /// The window's <c>Closing</c> handler owns the shutdown sequence, so doing it here too would flush and write
+    /// everything twice. The shell is only asked to close while it still has a window: this event is also raised
+    /// <i>because</i> the shell closed, and re-closing that window leaves a process that never exits.
     /// </remarks>
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {

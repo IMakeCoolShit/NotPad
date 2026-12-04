@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text;
 using NotPad.Core.Capture;
-using NotPad.Core.Capture.Windows;
 using NotPad.Core.Storage;
 
 namespace NotPad.Core.Recording;
@@ -13,29 +12,14 @@ namespace NotPad.Core.Recording;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing is captured in-process. ffmpeg is started with the region, the frame rate and the
-/// output path, runs on its own, and is told to stop by Ctrl+C on its console and a <c>q</c> on
-/// its standard input, which is how it finishes the file cleanly.
+/// ffmpeg does the capture out of process and is stopped with Ctrl+C plus a <c>q</c> on stdin so it finishes the file
+/// cleanly. Every decision (probes, monitor, command line) is made before it starts; <see cref="StartAsync"/> blocks on
+/// WASAPI and <c>Process.Start</c>, so call it inside <c>Task.Run</c>.
 /// </para>
 /// <para>
-/// <b>Every decision is made before the process starts, off the UI thread.</b> Probes come from
-/// <see cref="FfmpegCapabilities"/> (pre-warmed at startup), the monitor from
-/// <see cref="DxgiOutputLocator"/>, and the command line from the pure
-/// <see cref="FfmpegArgumentsBuilder"/>. <see cref="StartAsync"/> must be called inside
-/// <c>Task.Run</c>: WASAPI initialisation and <c>Process.Start</c> are both blocking.
-/// </para>
-/// <para>
-/// <b>ffmpeg's progress drives everything the user sees.</b> The pill shows wall time since the
-/// first media arrived; the saved duration is ffmpeg's <c>out_time</c>; and
-/// <see cref="RecordingHealthMonitor"/> compares the two, so a recording that falls behind says
-/// so while it runs instead of after it is saved. The ten-minute and 2 GB caps are enforced here
-/// too, by a graceful stop, so the file is finished properly rather than killed.
-/// </para>
-/// <para>
-/// <b>Stop finalizes without copying.</b> The fragmented file is remuxed to a progressive one
-/// with <c>+faststart</c> (<see cref="Mp4Finalizer"/>), and the result is renamed into
-/// <c>attachments/</c>. One telemetry line records every number needed to tell a slow stop, a
-/// starved input or a failed remux apart.
+/// ffmpeg's progress drives the pill, the saved duration and <see cref="RecordingHealthMonitor"/>; the time and size
+/// caps stop gracefully so the file is still finished. Stop remuxes to a progressive MP4 (<see cref="Mp4Finalizer"/>)
+/// and renames it into <c>attachments/</c>.
 /// </para>
 /// </remarks>
 internal sealed partial class FfmpegRecordingSession : IRecordingSession

@@ -19,17 +19,8 @@ public partial class App
 
     /// <summary>Takes the chords system-wide, once the shell is ready to act on them.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The command objects are the same ones the key bindings use.</b> A hotkey press and a
-    /// keystroke inside the window therefore go through one code path with one
-    /// <c>CanExecute</c> guard, rather than two that can disagree about whether a recording is
-    /// already running.
-    /// </para>
-    /// <para>
-    /// <b>No screen capture costs the capture chords only.</b> Quick capture needs no capture
-    /// backend, so it is still taken system-wide; a session without screen capture can still jot
-    /// from another application.
-    /// </para>
+    /// Uses the same command objects as the key bindings, so a hotkey and a keystroke share one <c>CanExecute</c>
+    /// guard. Without screen capture only the capture chords are skipped; quick capture is still taken system-wide.
     /// </remarks>
     private static void AttachGlobalHotkeys(
         AppServices services,
