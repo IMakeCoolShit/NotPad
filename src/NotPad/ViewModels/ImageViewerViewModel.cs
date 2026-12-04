@@ -54,6 +54,12 @@ internal sealed partial class ImageViewerViewModel(WriteableBitmap image) : Obse
     [ObservableProperty]
     public partial bool IsFitToWindow { get; set; } = true;
 
+    /// <summary>The scale fit mode shows the picture at. Reported by the view, which alone knows the window size.</summary>
+    public double FittedScale { get; set; } = 1.0d;
+
+    /// <summary>The scale on screen: in fit mode that is the fitted scale, not the last manual zoom.</summary>
+    private double DisplayedScale => IsFitToWindow ? FittedScale : Zoom;
+
     public string DimensionsText => string.Create(CultureInfo.InvariantCulture, $"{PixelWidth} x {PixelHeight}");
 
     public string ZoomText => IsFitToWindow
@@ -265,10 +271,10 @@ internal sealed partial class ImageViewerViewModel(WriteableBitmap image) : Obse
     }
 
     [RelayCommand]
-    private void ZoomIn() => ApplyZoom(Zoom * ZOOM_STEP);
+    private void ZoomIn() => ApplyZoom(DisplayedScale * ZOOM_STEP);
 
     [RelayCommand]
-    private void ZoomOut() => ApplyZoom(Zoom / ZOOM_STEP);
+    private void ZoomOut() => ApplyZoom(DisplayedScale / ZOOM_STEP);
 
     [RelayCommand]
     private void ActualSize()

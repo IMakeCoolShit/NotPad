@@ -98,6 +98,7 @@
                              OffsetX="{Binding OffsetX, Mode=TwoWay}"
                              OffsetY="{Binding OffsetY, Mode=TwoWay}"
                              IsFitToWindow="{Binding IsFitToWindow, Mode=TwoWay}"
+                             FittedScale="{Binding FittedScale, Mode=OneWayToSource}"
                              Annotations="{Binding Annotations}"
                              ActiveTool="{Binding ActiveTool}"
                              AnnotationColor="{Binding AnnotationColor}" />

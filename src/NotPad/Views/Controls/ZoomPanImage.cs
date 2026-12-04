@@ -48,6 +48,10 @@ internal sealed class ZoomPanImage : Control
         AvaloniaProperty.Register<ZoomPanImage, bool>(
             nameof(IsFitToWindow), defaultValue: true, defaultBindingMode: BindingMode.TwoWay);
 
+    public static readonly StyledProperty<double> FittedScaleProperty =
+        AvaloniaProperty.Register<ZoomPanImage, double>(
+            nameof(FittedScale), defaultValue: 1.0d, defaultBindingMode: BindingMode.OneWayToSource);
+
     public static readonly StyledProperty<AnnotationDocument?> AnnotationsProperty =
         AvaloniaProperty.Register<ZoomPanImage, AnnotationDocument?>(nameof(Annotations));
 
@@ -105,6 +109,13 @@ internal sealed class ZoomPanImage : Control
     {
         get => GetValue(IsFitToWindowProperty);
         set => SetValue(IsFitToWindowProperty, value);
+    }
+
+    /// <summary>The scale fit mode shows the picture at, reported so the zoom buttons step from what is on screen.</summary>
+    public double FittedScale
+    {
+        get => GetValue(FittedScaleProperty);
+        set => SetValue(FittedScaleProperty, value);
     }
 
     public AnnotationDocument? Annotations
@@ -202,6 +213,10 @@ internal sealed class ZoomPanImage : Control
         {
             _draft = null;
             Cursor = ActiveTool == AnnotationTool.None ? Cursor.Default : _drawCursor;
+        }
+        else if (change.Property == BoundsProperty || change.Property == SourceProperty)
+        {
+            FittedScale = FitScale(Source?.Size ?? default);
         }
     }
 
@@ -431,6 +446,11 @@ internal sealed class ZoomPanImage : Control
             return Math.Clamp(Zoom, ImageViewerViewModel.MIN_ZOOM, ImageViewerViewModel.MAX_ZOOM);
         }
 
+        return FitScale(imageSize);
+    }
+
+    private double FitScale(Size imageSize)
+    {
         if (imageSize.Width <= 0 || imageSize.Height <= 0)
         {
             return 1.0d;
