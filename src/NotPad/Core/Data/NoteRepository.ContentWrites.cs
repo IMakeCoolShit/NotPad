@@ -80,8 +80,8 @@ internal sealed partial class NoteRepository
             cancellationToken);
 
     /// <remarks>
-    /// Every <c>SET</c> expression reads the row as it was before the update, which is SQLite's semantics, so the title
-    /// test sees the old body. A file-linked note is refused: its text belongs to the file, not to this database.
+    /// The title test reads the old body, in the same transaction as the write. A file-linked note is refused: its text
+    /// belongs to the file, not to this database.
     /// </remarks>
     public Task<AppendOutcome?> AppendContentAsync(
         Guid id, string text, string derivedTitleIfEmpty, DateTime updatedUtc, CancellationToken cancellationToken = default) =>
@@ -101,12 +101,13 @@ internal sealed partial class NoteRepository
                 }
 
                 var appended = probe.AddsSeparator ? LINE_FEED + text : text;
+                var wasBlank = await row.Where(_contentIsBlank).AnyAsync(token);
                 var written = await row.ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(n => n.Content, n => n.Content + appended)
                         .SetProperty(
                             n => n.Title,
-                            n => n.TitleIsAuto && n.LinkedFilePath == null && n.Content.Trim() == string.Empty ? derivedTitleIfEmpty : n.Title)
+                            n => n.TitleIsAuto && n.LinkedFilePath == null && wasBlank ? derivedTitleIfEmpty : n.Title)
                         .SetProperty(n => n.UpdatedUtc, updatedUtc),
                     token);
 

@@ -765,8 +765,8 @@ public sealed class NoteRepositoryTests : IAsyncLifetime
         await _repository.InsertAsync(pastTheEnd, CancellationToken.None);
         await _repository.InsertAsync(midPair, CancellationToken.None);
 
-        await _repository.UpdateContentAsync(pastTheEnd.Id, "a😀", LineFunctionsWrite.Keep, null, "a", default, DateTime.UtcNow, NoteSnapshotRequest.None, CancellationToken.None);
-        await _repository.UpdateContentAsync(midPair.Id, "a😀b", LineFunctionsWrite.Keep, null, "a", default, DateTime.UtcNow, NoteSnapshotRequest.None, CancellationToken.None);
+        await _repository.UpdateContentAsync(pastTheEnd.Id, "a\U0001F600", LineFunctionsWrite.Keep, null, "a", default, DateTime.UtcNow, NoteSnapshotRequest.None, CancellationToken.None);
+        await _repository.UpdateContentAsync(midPair.Id, "a\U0001F600b", LineFunctionsWrite.Keep, null, "a", default, DateTime.UtcNow, NoteSnapshotRequest.None, CancellationToken.None);
 
         Assert.Equal(3, (await _repository.GetAsync(pastTheEnd.Id, CancellationToken.None))?.CaretOffset);
         Assert.Equal(1, (await _repository.GetAsync(midPair.Id, CancellationToken.None))?.CaretOffset);
@@ -784,6 +784,20 @@ public sealed class NoteRepositoryTests : IAsyncLifetime
         Assert.NotNull(outcome);
         Assert.Equal("milk", outcome.Value.Title);
         Assert.Equal("milk\n", (await _repository.GetAsync(note.Id, CancellationToken.None))?.Content);
+    }
+
+    [Fact]
+    public async Task AppendContentAsync_BodyOfOnlyLineBreaksAndTabs_DerivesTheTitleAsync()
+    {
+        var note = CreateNote(AppConstants.UNTITLED_NOTE_TITLE);
+        note.TitleIsAuto = true;
+        note.Content = "\n\t\r\n\u200B\n";
+        await _repository.InsertAsync(note, CancellationToken.None);
+
+        var outcome = await _repository.AppendContentAsync(note.Id, "Buy milk\n", "Buy milk", DateTime.UtcNow, CancellationToken.None);
+
+        Assert.NotNull(outcome);
+        Assert.Equal("Buy milk", outcome.Value.Title);
     }
 
     [Fact]

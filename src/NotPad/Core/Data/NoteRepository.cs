@@ -24,6 +24,14 @@ internal sealed partial class NoteRepository(NotPadDbContextFactory connectionFa
     /// <summary>The line break an append puts after a body that does not already end with one.</summary>
     private const string LINE_FEED = "\n";
 
+    /// <summary>True when the body holds only whitespace, zero-width characters and BOMs: blank by <c>NoteTitle</c>'s rule.</summary>
+    /// <remarks>
+    /// SQLite's one-argument <c>trim()</c> strips spaces only, so a body of line breaks never looked blank. Built by hand so
+    /// the characters reach SQL as a constant: EF translates <c>trim(X, Y)</c> only from a constant array, and a captured
+    /// field would be sent as a parameter.
+    /// </remarks>
+    private static readonly Expression<Func<NoteEntity, bool>> _contentIsBlank = BuildContentIsBlank();
+
     public Task<Note?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         connectionFactory.ExecuteAsync<Note?>(
             async (context, token) => await context.Notes.FirstOrDefaultAsync(n => n.Id == id, token) is { } row ? MapNote(row) : null,
@@ -383,6 +391,24 @@ internal sealed partial class NoteRepository(NotPadDbContextFactory connectionFa
             n.LinkedFilePath != null,
             null,
             n.FolderId);
+
+    /// <summary><c>n =&gt; n.Content.Trim(blank characters) == ""</c>, with the characters as a constant.</summary>
+    private static Expression<Func<NoteEntity, bool>> BuildContentIsBlank()
+    {
+        char[] blankChars =
+        [
+            .. Enumerable.Range(char.MinValue, char.MaxValue + 1).Select(code => (char)code).Where(char.IsWhiteSpace),
+            '\u200B', '\u200C', '\u200D', '\uFEFF'
+        ];
+
+        var note = Expression.Parameter(typeof(NoteEntity), "n");
+        var trimmed = Expression.Call(
+            Expression.Property(note, nameof(NoteEntity.Content)),
+            typeof(string).GetMethod(nameof(string.Trim), [typeof(char[])])!,
+            Expression.Constant(blankChars));
+
+        return Expression.Lambda<Func<NoteEntity, bool>>(Expression.Equal(trimmed, Expression.Constant(string.Empty)), note);
+    }
 
     private static Note MapNote(NoteEntity row) => new()
     {
