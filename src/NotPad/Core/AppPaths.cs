@@ -21,6 +21,9 @@ internal sealed class AppPaths : IAppPaths
     {
         DefaultRootDirectory = defaultRoot;
 
+        // First, because a move that fails takes the pointer file back, and that decides everything below.
+        PerformPendingMove(DefaultRootDirectory);
+
         // The legacy carry-over only applies when the default root is the one about to be used:
         // an environment override or a pointer file means the data is somewhere else entirely.
         var usesDefault = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(AppConstants.DATA_DIRECTORY_ENVIRONMENT_VARIABLE))
@@ -28,7 +31,6 @@ internal sealed class AppPaths : IAppPaths
             && ReadPointer(Path.Combine(defaultRoot, AppConstants.DATA_LOCATION_FILE_NAME)) == null;
 
         var deferredLegacyRoot = usesDefault ? MigrateLegacyRoot(DefaultRootDirectory) : null;
-        PerformPendingMove(DefaultRootDirectory);
         RootDirectory = deferredLegacyRoot ?? ResolveRootDirectory(DefaultRootDirectory);
 
         // A deferred carry-over means this run lives in the old folder, so it must also use the
@@ -110,15 +112,28 @@ internal sealed class AppPaths : IAppPaths
             return legacyRoot;
         }
 
-        RenameIfPresent(defaultRoot, AppConstants.LEGACY_DATABASE_FILE_NAME, AppConstants.DATABASE_FILE_NAME);
-        RenameIfPresent(defaultRoot, AppConstants.LEGACY_DATABASE_FILE_NAME + "-wal", AppConstants.DATABASE_FILE_NAME + "-wal");
-        RenameIfPresent(defaultRoot, AppConstants.LEGACY_DATABASE_FILE_NAME + "-shm", AppConstants.DATABASE_FILE_NAME + "-shm");
-        RenameIfPresent(defaultRoot, AppConstants.LEGACY_DATA_MARKER_FILE_NAME, AppConstants.DATA_MARKER_FILE_NAME);
-        RenameIfPresent(
-            Path.Combine(defaultRoot, AppConstants.LOGS_DIRECTORY_NAME), AppConstants.LEGACY_LOG_FILE_NAME, AppConstants.LOG_FILE_NAME);
-
+        AdoptCurrentFileNames(defaultRoot);
         return null;
     }
+
+    /// <summary>Gives the database, marker and log in <paramref name="root"/> their current names.</summary>
+    private static void AdoptCurrentFileNames(string root)
+    {
+        RenameIfPresent(root, AppConstants.LEGACY_DATABASE_FILE_NAME, AppConstants.DATABASE_FILE_NAME);
+        RenameIfPresent(root, AppConstants.LEGACY_DATABASE_FILE_NAME + "-wal", AppConstants.DATABASE_FILE_NAME + "-wal");
+        RenameIfPresent(root, AppConstants.LEGACY_DATABASE_FILE_NAME + "-shm", AppConstants.DATABASE_FILE_NAME + "-shm");
+        RenameIfPresent(root, AppConstants.LEGACY_DATA_MARKER_FILE_NAME, AppConstants.DATA_MARKER_FILE_NAME);
+        RenameIfPresent(
+            Path.Combine(root, AppConstants.LOGS_DIRECTORY_NAME), AppConstants.LEGACY_LOG_FILE_NAME, AppConstants.LOG_FILE_NAME);
+    }
+
+    private static bool HasDatabase(string root) =>
+        File.Exists(Path.Combine(root, AppConstants.DATABASE_FILE_NAME))
+        || File.Exists(Path.Combine(root, AppConstants.LEGACY_DATABASE_FILE_NAME));
+
+    private static bool IsDatabaseFile(string name) =>
+        name.StartsWith(AppConstants.DATABASE_FILE_NAME, StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith(AppConstants.LEGACY_DATABASE_FILE_NAME, StringComparison.OrdinalIgnoreCase);
 
     private static void RenameIfPresent(string directory, string oldName, string newName)
     {
@@ -149,6 +164,11 @@ internal sealed class AppPaths : IAppPaths
     /// Runs before any path is handed out: if a move was scheduled and the source still holds the
     /// database while the destination does not, the whole folder is moved now, with nothing open.
     /// </summary>
+    /// <remarks>
+    /// A move that fails part-way is undone and the pointer goes back to the old folder: the data
+    /// stays where it was, and the user can schedule the move again. The schedule is only forgotten
+    /// once the pointer is right, so a crash in between retries on the next start.
+    /// </remarks>
     private static void PerformPendingMove(string defaultRoot)
     {
         var moveFromPath = Path.Combine(defaultRoot, AppConstants.DATA_MOVE_FROM_FILE_NAME);
@@ -157,58 +177,139 @@ internal sealed class AppPaths : IAppPaths
             return;
         }
 
+        var locationPath = Path.Combine(defaultRoot, AppConstants.DATA_LOCATION_FILE_NAME);
         var from = ReadPointer(moveFromPath);
-        var to = ReadPointer(Path.Combine(defaultRoot, AppConstants.DATA_LOCATION_FILE_NAME));
+        var to = ReadPointer(locationPath);
 
-        try
+        if (from != null && to != null
+            && !string.Equals(Path.GetFullPath(from), Path.GetFullPath(to), StringComparison.OrdinalIgnoreCase)
+            && HasDatabase(from)
+            && !HasDatabase(to))
         {
-            if (from != null && to != null
-                && !string.Equals(Path.GetFullPath(from), Path.GetFullPath(to), StringComparison.OrdinalIgnoreCase)
-                && File.Exists(Path.Combine(from, AppConstants.DATABASE_FILE_NAME))
-                && !File.Exists(Path.Combine(to, AppConstants.DATABASE_FILE_NAME)))
+            try
             {
+                // The new folder is only ever read with the current names.
+                AdoptCurrentFileNames(from);
                 MoveContents(from, to, defaultRoot);
             }
+            catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+            {
+                Console.Error.WriteLine($"AppPaths - data move abandoned - From={from} To={to} Error={exception.GetType().Name}");
+                RestorePointer(locationPath, from, defaultRoot);
+            }
         }
-        finally
+
+        File.Delete(moveFromPath);
+    }
+
+    /// <summary>Points the application back at <paramref name="from"/> after a move that did not happen.</summary>
+    private static void RestorePointer(string locationPath, string from, string defaultRoot)
+    {
+        // No pointer for the default root, nor for a folder still holding only the old database
+        // name: that is the old-name folder, and the carry-over at start-up is what finds it.
+        if (string.Equals(Path.GetFullPath(from), Path.GetFullPath(defaultRoot), StringComparison.OrdinalIgnoreCase)
+            || !File.Exists(Path.Combine(from, AppConstants.DATABASE_FILE_NAME)))
         {
-            File.Delete(moveFromPath);
+            File.Delete(locationPath);
+        }
+        else
+        {
+            File.WriteAllText(locationPath, from);
         }
     }
 
     /// <summary>Moves every entry, renaming on the same volume and copying then deleting across volumes.</summary>
+    /// <remarks>
+    /// The database goes last, so a failure always leaves it in <paramref name="from"/>; whatever had
+    /// already gone across is brought back before the failure is rethrown.
+    /// </remarks>
     private static void MoveContents(string from, string to, string defaultRoot)
     {
         Directory.CreateDirectory(to);
         var sameAsDefault = string.Equals(Path.GetFullPath(from), Path.GetFullPath(defaultRoot), StringComparison.OrdinalIgnoreCase);
+        var entries = Directory.EnumerateFileSystemEntries(from).OrderBy(entry => IsDatabaseFile(Path.GetFileName(entry))).ToList();
+        var started = new List<string>();
 
-        foreach (var entry in Directory.EnumerateFileSystemEntries(from))
+        try
         {
-            var name = Path.GetFileName(entry);
-            if (sameAsDefault
-                && (string.Equals(name, AppConstants.DATA_LOCATION_FILE_NAME, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(name, AppConstants.DATA_MOVE_FROM_FILE_NAME, StringComparison.OrdinalIgnoreCase)))
+            foreach (var entry in entries)
             {
-                continue;
+                var name = Path.GetFileName(entry);
+                if (sameAsDefault
+                    && (string.Equals(name, AppConstants.DATA_LOCATION_FILE_NAME, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(name, AppConstants.DATA_MOVE_FROM_FILE_NAME, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                started.Add(name);
+                var destination = Path.Combine(to, name);
+                if (Directory.Exists(entry))
+                {
+                    try
+                    {
+                        Directory.Move(entry, destination);
+                    }
+                    catch (IOException)
+                    {
+                        CopyDirectory(entry, destination);
+                        Directory.Delete(entry, recursive: true);
+                    }
+                }
+                else
+                {
+                    File.Move(entry, destination, overwrite: true);
+                }
+            }
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            for (var index = started.Count - 1; index >= 0; index--)
+            {
+                MoveBack(Path.Combine(to, started[index]), Path.Combine(from, started[index]));
             }
 
-            var destination = Path.Combine(to, name);
-            if (Directory.Exists(entry))
+            throw;
+        }
+    }
+
+    /// <summary>Returns one entry to where it came from. Best effort: what cannot come back stays, intact, where it went.</summary>
+    private static void MoveBack(string moved, string original)
+    {
+        try
+        {
+            if (Directory.Exists(moved))
             {
-                try
-                {
-                    Directory.Move(entry, destination);
-                }
-                catch (IOException)
-                {
-                    CopyDirectory(entry, destination);
-                    Directory.Delete(entry, recursive: true);
-                }
+                // A copy fallback can fail half-deleted, so the original may exist with gaps.
+                CopyMissingFiles(moved, original);
+                Directory.Delete(moved, recursive: true);
             }
-            else
+            else if (File.Exists(moved) && !File.Exists(original))
             {
-                File.Move(entry, destination, overwrite: true);
+                File.Move(moved, original);
             }
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            Console.Error.WriteLine($"AppPaths - entry not moved back - Path={moved} Error={exception.GetType().Name}");
+        }
+    }
+
+    private static void CopyMissingFiles(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.EnumerateFiles(from))
+        {
+            var target = Path.Combine(to, Path.GetFileName(file));
+            if (!File.Exists(target))
+            {
+                File.Copy(file, target);
+            }
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(from))
+        {
+            CopyMissingFiles(directory, Path.Combine(to, Path.GetFileName(directory)));
         }
     }
 

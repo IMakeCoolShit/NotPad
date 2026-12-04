@@ -79,6 +79,66 @@ public sealed class AppPathsMoveTests : IDisposable
     }
 
     [Fact]
+    public void Construct_ScheduledMoveFailsPartWay_KeepsEverythingInTheOldFolderAndPointsBackAtIt()
+    {
+        // Only Windows refuses to delete a file that is open; elsewhere nothing makes the move fail.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var defaultRoot = Path.Combine(_scratch, "default");
+        var target = Path.Combine(_scratch, "moved");
+        var attachments = Path.Combine(defaultRoot, AppConstants.ATTACHMENTS_DIRECTORY_NAME);
+        Directory.CreateDirectory(attachments);
+        File.WriteAllText(Path.Combine(defaultRoot, AppConstants.DATABASE_FILE_NAME), "db");
+        File.WriteAllText(Path.Combine(attachments, "a.png"), "a");
+        File.WriteAllText(Path.Combine(attachments, "b.png"), "b");
+
+        WithoutEnvironmentOverride(() =>
+        {
+            new AppPaths(defaultRoot).ScheduleMove(target);
+
+            AppPaths after;
+            using (new FileStream(Path.Combine(attachments, "a.png"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                after = new AppPaths(defaultRoot);
+            }
+
+            Assert.Equal(defaultRoot, after.RootDirectory);
+            Assert.Equal("db", File.ReadAllText(after.DatabasePath));
+            Assert.Equal("a", File.ReadAllText(Path.Combine(attachments, "a.png")));
+            Assert.Equal("b", File.ReadAllText(Path.Combine(attachments, "b.png")));
+            Assert.False(File.Exists(Path.Combine(target, AppConstants.DATABASE_FILE_NAME)));
+            Assert.False(File.Exists(Path.Combine(defaultRoot, AppConstants.DATA_LOCATION_FILE_NAME)));
+            Assert.False(File.Exists(Path.Combine(defaultRoot, AppConstants.DATA_MOVE_FROM_FILE_NAME)));
+            Assert.Equal(defaultRoot, new AppPaths(defaultRoot).RootDirectory);
+        });
+    }
+
+    [Fact]
+    public void Construct_ScheduledMoveFromAnOldNameFolder_CarriesTheDatabaseAcrossUnderTheCurrentName()
+    {
+        var defaultRoot = Path.Combine(_scratch, "default");
+        var source = Path.Combine(_scratch, "old");
+        var target = Path.Combine(_scratch, "moved");
+        Directory.CreateDirectory(defaultRoot);
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, AppConstants.LEGACY_DATABASE_FILE_NAME), "db");
+        File.WriteAllText(Path.Combine(defaultRoot, AppConstants.DATA_MOVE_FROM_FILE_NAME), source);
+        File.WriteAllText(Path.Combine(defaultRoot, AppConstants.DATA_LOCATION_FILE_NAME), target);
+
+        WithoutEnvironmentOverride(() =>
+        {
+            AppPaths after = new(defaultRoot);
+
+            Assert.Equal(Path.GetFullPath(target), after.RootDirectory);
+            Assert.Equal("db", File.ReadAllText(after.DatabasePath));
+            Assert.False(File.Exists(Path.Combine(source, AppConstants.LEGACY_DATABASE_FILE_NAME)));
+        });
+    }
+
+    [Fact]
     public void Construct_LegacyFolderBesideTheDefault_IsCarriedAcrossWithItsFilesRenamed()
     {
         var parent = Path.Combine(_scratch, "roaming");
