@@ -194,6 +194,10 @@ internal sealed partial class CaptureOptionsViewModel(
 
     private bool _loadingMicrophone;
 
+    /// <summary>The newest save; each save waits for it, so the latest choices are always the last written.</summary>
+    /// <remarks>Only touched on the UI thread, so no lock.</remarks>
+    private Task _lastPersist = Task.CompletedTask;
+
     private string? ChosenMicrophoneDevice =>
         string.Equals(SelectedMicrophone, DEFAULT_MICROPHONE_NAME, StringComparison.Ordinal) ? null : SelectedMicrophone;
 
@@ -393,9 +397,11 @@ internal sealed partial class CaptureOptionsViewModel(
         ShowXWaylandBanner = !string.Equals(dismissed, bool.TrueString, StringComparison.OrdinalIgnoreCase);
     }
 
-    private Task PersistAsync(CancellationToken cancellationToken) => appMeta.SetJsonAsync(
-        AppConstants.META_KEY_CAPTURE_OPTIONS,
-        new CapturePreferences
+    /// <summary>Saves the current choices after every earlier save; separate writes could otherwise commit out of order.</summary>
+    private Task PersistAsync(CancellationToken cancellationToken)
+    {
+        // Taken now, not after the wait: this call's choices are the ones it must write.
+        CapturePreferences snapshot = new()
         {
             DisplayId = SelectedDisplayId,
             DelaySeconds = DelaySeconds,
@@ -407,8 +413,18 @@ internal sealed partial class CaptureOptionsViewModel(
             RecordSystemAudio = RecordSystemAudio,
             AutoAddCapturesToClipboard = AutoAddCapturesToClipboard,
             ClipboardPromptShown = ClipboardPromptShown
-        },
-        cancellationToken);
+        };
+
+        _lastPersist = PersistAfterAsync(_lastPersist, snapshot, cancellationToken);
+        return _lastPersist;
+    }
+
+    private async Task PersistAfterAsync(Task previous, CapturePreferences snapshot, CancellationToken cancellationToken)
+    {
+        // The earlier save's failure is reported by its own caller; it must not stop this one.
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        await appMeta.SetJsonAsync(AppConstants.META_KEY_CAPTURE_OPTIONS, snapshot, cancellationToken);
+    }
 
     private static string BuildDisplayName(CaptureDisplay display)
     {
