@@ -154,7 +154,11 @@ internal sealed class AttachmentFileStore(IAppPaths paths, ILogSink log) : IAtta
         var source = GetFullPath(fileName);
         var destination = GetOriginalPath(fileName);
 
-        if (File.Exists(destination))
+        // Markup always saves PNG, so after the first edit of a JPEG the stored name differs from
+        // the preserved one; any original for this id means the first edit already kept it.
+        if (File.Exists(destination)
+            || (Guid.TryParseExact(Path.GetFileNameWithoutExtension(fileName), "N", out var attachmentId)
+                && FindOriginalFileName(attachmentId) != null))
         {
             return true;
         }

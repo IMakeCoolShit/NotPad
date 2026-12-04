@@ -162,6 +162,26 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReplaceImageAsync_TwiceOnAWebp_RestoresTheWebpNotTheFirstEditAsync()
+    {
+        // Markup saves PNG, so the stored name changes from .webp to .png after the first edit;
+        // .webp sorts after .png, so a second preserved copy would be the one found first.
+        byte[] webp = [.. "RIFF"u8, 8, 0, 0, 0, .. "WEBP"u8];
+        var attachment = await _service.AddImageAsync(_noteId, "shot", webp, CancellationToken.None);
+
+        await _service.ReplaceImageAsync(attachment.Id, MakePng(40, 40), CancellationToken.None);
+        await _service.ReplaceImageAsync(attachment.Id, MakePng(50, 50), CancellationToken.None);
+
+        var restored = await _service.RestoreOriginalImageAsync(attachment.Id, CancellationToken.None);
+
+        Assert.EndsWith(".webp", restored.FileName, StringComparison.Ordinal);
+        using var stream = _fileStore.OpenRead(restored.FileName);
+        using MemoryStream buffer = new();
+        await stream.CopyToAsync(buffer);
+        Assert.Equal(webp, buffer.ToArray());
+    }
+
+    [Fact]
     public async Task RestoreOriginalImageAsync_WithoutAnEdit_IsRefusedAsync()
     {
         var attachment = await _service.AddImageAsync(_noteId, "shot", MakePng(10, 10), CancellationToken.None);
