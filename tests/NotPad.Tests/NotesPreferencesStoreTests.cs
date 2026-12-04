@@ -128,6 +128,27 @@ public sealed class NotesPreferencesStoreTests : IAsyncLifetime
         Assert.True(stored.TrayNoticeShown);
     }
 
+    [Fact]
+    public async Task Load_AfterChangesMadeWhileUnread_KeepsThemOnTopOfTheStoredPreferencesAsync()
+    {
+        await _appMeta.SetAsync(AppConstants.META_KEY_NOTES_PREFERENCES, "{\"stampJots\":true,\"keepRunningInTray\":false}", CancellationToken.None);
+        FlakyAppMeta flaky = new(_appMeta) { FailReads = true };
+        using NotesPreferencesStore store = new(flaky, _environment.Log);
+        await store.LoadAsync(CancellationToken.None);
+        await store.UpdateAsync(preferences => preferences.TrayNoticeShown = true, CancellationToken.None);
+
+        flaky.FailReads = false;
+        await store.LoadAsync(CancellationToken.None);
+
+        Assert.True(store.Current.TrayNoticeShown);
+        Assert.True(store.Current.StampJots);
+        var stored = await _appMeta.GetJsonAsync<NotesPreferences>(AppConstants.META_KEY_NOTES_PREFERENCES, CancellationToken.None);
+        Assert.NotNull(stored);
+        Assert.True(stored.StampJots);
+        Assert.False(stored.KeepRunningInTray);
+        Assert.True(stored.TrayNoticeShown);
+    }
+
     /// <summary>The real store, with reads that fail as a locked database does while <see cref="FailReads"/> is set.</summary>
     private sealed class FlakyAppMeta(IAppMetaRepository inner) : IAppMetaRepository
     {

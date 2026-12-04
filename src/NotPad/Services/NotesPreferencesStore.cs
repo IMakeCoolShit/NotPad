@@ -13,6 +13,9 @@ namespace NotPad.Services;
 internal sealed class NotesPreferencesStore(IAppMetaRepository appMeta, ILogSink log) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>Changes made while the stored preferences could not be read, replayed onto them once they are.</summary>
+    private readonly List<Action<NotesPreferences>> _unreadChanges = [];
     private NotesPreferences _current = new();
     private bool _loaded;
 
@@ -24,14 +27,22 @@ internal sealed class NotesPreferencesStore(IAppMetaRepository appMeta, ILogSink
 
     /// <summary>
     /// Reads the stored preferences once; later calls do nothing. A failure is logged and the defaults kept, and the
-    /// next call (or update) reads again.
+    /// next call (or update) reads again. Changes made meanwhile are applied on top of what is read, then saved.
     /// </summary>
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            await TryLoadAsync(cancellationToken);
+            var hadUnreadChanges = !_loaded && _unreadChanges.Count > 0;
+            if (await TryLoadAsync(cancellationToken) && hadUnreadChanges)
+            {
+                await appMeta.SetJsonAsync(AppConstants.META_KEY_NOTES_PREFERENCES, _current, cancellationToken);
+            }
+        }
+        catch (Exception exception) when (exception is DataStoreException or InvalidOperationException)
+        {
+            log.Warn($"NotesPreferencesStore - preferences not saved, kept for this session - Error={exception.GetType().Name}");
         }
         finally
         {
@@ -41,8 +52,8 @@ internal sealed class NotesPreferencesStore(IAppMetaRepository appMeta, ILogSink
 
     /// <summary>
     /// Applies <paramref name="change"/>, trims the lists and saves. A save failure is logged; the change is kept. While
-    /// the stored preferences cannot be read, the change is kept for this session only: saving it would overwrite them
-    /// with the defaults.
+    /// the stored preferences cannot be read, the change is not saved, as that would overwrite them with the defaults; it
+    /// is applied on top of them once they are read.
     /// </summary>
     public async Task UpdateAsync(Action<NotesPreferences> change, CancellationToken cancellationToken = default)
     {
@@ -52,7 +63,11 @@ internal sealed class NotesPreferencesStore(IAppMetaRepository appMeta, ILogSink
             var loaded = await TryLoadAsync(cancellationToken);
             change(_current);
             Trim(_current);
-            if (loaded)
+            if (!loaded)
+            {
+                _unreadChanges.Add(change);
+            }
+            else
             {
                 await appMeta.SetJsonAsync(AppConstants.META_KEY_NOTES_PREFERENCES, _current, cancellationToken);
             }
@@ -87,12 +102,18 @@ internal sealed class NotesPreferencesStore(IAppMetaRepository appMeta, ILogSink
                 // JSON may hold an explicit null for a list; the rest of the app relies on them being there.
                 stored.RecentTargets ??= [];
                 stored.BoxPlacements ??= [];
+                foreach (var change in _unreadChanges)
+                {
+                    change(stored);
+                }
+
                 Trim(stored);
                 _current = stored;
             }
 
             // Only after a successful read: a failed one must not let the defaults be saved over the stored preferences.
             _loaded = true;
+            _unreadChanges.Clear();
             return true;
         }
         catch (DataStoreException exception)
