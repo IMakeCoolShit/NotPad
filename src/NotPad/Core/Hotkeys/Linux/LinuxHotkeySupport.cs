@@ -54,4 +54,23 @@ internal static class LinuxHotkeySupport
             + $"and {AppConstants.SHORTCUT_QUICK_CAPTURE} only fire while an X11 window has focus. They always work "
             + $"while {AppConstants.APP_NAME} is focused. {QuickNoteShortcutHint}";
     }
+
+    /// <summary>What to tell the user about chords another X client already grabbed, or null when none were refused.</summary>
+    /// <remarks>
+    /// Not "they still work while NotPad has focus": an <c>XGrabKey</c> held by another client sends the key press to
+    /// that client and to nobody else, exactly as <c>RegisterHotKey</c> does on Windows, so the in-window binding does
+    /// not fire either.
+    /// </remarks>
+    internal static string? DescribeRefusedGrabs(IReadOnlyCollection<GlobalHotkey> refused)
+    {
+        if (refused.Count == 0)
+        {
+            return null;
+        }
+
+        var chords = string.Join(", ", refused.Select(GlobalHotkeyChords.Describe));
+        var reach = refused.Count == 1 ? "that key combination does" : "those key combinations do";
+        return $"Another application already owns {chords}. While it does, {reach} not reach "
+            + $"{AppConstants.APP_NAME} at all — use the menus, or close the other application.";
+    }
 }

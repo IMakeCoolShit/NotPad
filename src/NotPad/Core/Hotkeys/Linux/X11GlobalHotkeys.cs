@@ -97,19 +97,11 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
             return new GlobalHotkeyRegistration(false, missing);
         }
 
-        if (!TryGrab())
+        var refusal = LinuxHotkeySupport.DescribeRefusedGrabs(GrabEach());
+        if (refusal != null && _hotkeysByKeycode.Count == 0)
         {
-            ReleaseGrabs();
             CloseDisplay();
-
-            // Not "they still work while NotPad has focus": an XGrabKey held by another
-            // client sends the key press to that client and to nobody else, exactly as
-            // RegisterHotKey does on Windows, so the in-window binding does not fire either.
-            return new GlobalHotkeyRegistration(
-                false,
-                $"Another application already owns one of {string.Join(", ", hotkeys.Select(GlobalHotkeyChords.Describe))}. "
-                + $"While it does, those key combinations do not reach {AppConstants.APP_NAME} at all — use the menus, "
-                + "or close the other application.");
+            return new GlobalHotkeyRegistration(false, refusal);
         }
 
         _listening = true;
@@ -118,7 +110,10 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
         var waylandDisplay = Environment.GetEnvironmentVariable(Capture.Linux.NativeMethodsX11.WAYLAND_DISPLAY_ENVIRONMENT_VARIABLE);
         var x11Display = Environment.GetEnvironmentVariable(Capture.Linux.NativeMethodsX11.DISPLAY_ENVIRONMENT_VARIABLE);
 
-        return new GlobalHotkeyRegistration(true, LinuxHotkeySupport.DescribeLimitation(x11Display, waylandDisplay));
+        // Some chords refused still leaves the ones that were taken working, which the user should be told.
+        string?[] reasons = [refusal, LinuxHotkeySupport.DescribeLimitation(x11Display, waylandDisplay)];
+        var reason = string.Join(" ", reasons.OfType<string>());
+        return new GlobalHotkeyRegistration(true, reason.Length == 0 ? null : reason);
     }
 
     /// <summary>Always false. X11 has no window messages; the grab has its own connection.</summary>
@@ -180,19 +175,22 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
         return null;
     }
 
-    /// <summary>Grabs every chord against every lock-modifier combination, and says whether it worked.</summary>
+    /// <summary>Grabs each chord against every lock-modifier combination, and returns the chords that were refused.</summary>
     /// <remarks>
     /// <c>XGrabKey</c> reports a refusal only asynchronously as <c>BadAccess</c>, so the absorbed-error counter is
-    /// read before the grabs and again after <c>XSync</c>. The counter is process-wide, but this runs once at
-    /// startup with the UI thread (Avalonia's X client) blocked here; a false positive only costs the
-    /// system-wide chords.
+    /// read before each chord's grabs and again after its <c>XSync</c>: one chord owned elsewhere then costs only
+    /// that chord. A refused chord's partial grabs are let go and it is dropped. The counter is process-wide, but
+    /// this runs once at startup with the UI thread (Avalonia's X client) blocked here; a false positive only costs
+    /// that chord.
     /// </remarks>
-    private bool TryGrab()
+    private List<GlobalHotkey> GrabEach()
     {
-        var errorsBefore = Capture.Linux.X11ErrorTrap.SuppressedErrorCount;
+        List<GlobalHotkey> refused = [];
 
-        foreach (var keycode in _hotkeysByKeycode.Keys)
+        foreach (var (keycode, hotkey) in _hotkeysByKeycode.ToList())
         {
+            var errorsBefore = Capture.Linux.X11ErrorTrap.SuppressedErrorCount;
+
             foreach (var mask in _modifierMasks)
             {
                 NativeMethodsX11.XGrabKey(
@@ -204,18 +202,23 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
                     NativeMethodsX11.GRAB_MODE_ASYNC,
                     NativeMethodsX11.GRAB_MODE_ASYNC);
             }
+
+            NativeMethodsX11.XSync(_display, discard: false);
+
+            var absorbed = Capture.Linux.X11ErrorTrap.SuppressedErrorCount - errorsBefore;
+            if (absorbed == 0)
+            {
+                continue;
+            }
+
+            _log.Warn($"X11GlobalHotkeys - A key grab was refused. Hotkey={hotkey} AbsorbedErrors={absorbed}");
+            Ungrab(keycode);
+            NativeMethodsX11.XSync(_display, discard: false);
+            _hotkeysByKeycode.Remove(keycode);
+            refused.Add(hotkey);
         }
 
-        NativeMethodsX11.XSync(_display, discard: false);
-
-        var absorbed = Capture.Linux.X11ErrorTrap.SuppressedErrorCount - errorsBefore;
-        if (absorbed == 0)
-        {
-            return true;
-        }
-
-        _log.Warn($"X11GlobalHotkeys - At least one key grab was refused. AbsorbedErrors={absorbed}");
-        return false;
+        return refused;
     }
 
     private void Run()
@@ -300,13 +303,19 @@ internal sealed class X11GlobalHotkeys : IGlobalHotkeyBackend
 
         foreach (var keycode in _hotkeysByKeycode.Keys)
         {
-            foreach (var mask in _modifierMasks)
-            {
-                NativeMethodsX11.XUngrabKey(_display, (int)keycode, mask, _rootWindow);
-            }
+            Ungrab(keycode);
         }
 
         NativeMethodsX11.XSync(_display, discard: false);
+    }
+
+    /// <summary>Lets go of one keycode under every lock-modifier combination. Only this client's grabs are affected.</summary>
+    private void Ungrab(uint keycode)
+    {
+        foreach (var mask in _modifierMasks)
+        {
+            NativeMethodsX11.XUngrabKey(_display, (int)keycode, mask, _rootWindow);
+        }
     }
 
     private void CloseDisplay()

@@ -205,4 +205,23 @@ public sealed class X11HotkeyChordsTests
         Assert.Contains(AppConstants.APP_NAME, LinuxHotkeySupport.DescribeUnsupported(null, "wayland-0")!, StringComparison.Ordinal);
         Assert.Contains(AppConstants.APP_NAME, LinuxHotkeySupport.DescribeLimitation(":0", "wayland-0")!, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void RefusedGrabs_NoneRefused_HasNothingToSay()
+    {
+        Assert.Null(LinuxHotkeySupport.DescribeRefusedGrabs([]));
+    }
+
+    [Fact]
+    public void RefusedGrabs_NamesOnlyTheChordThatWasRefused()
+    {
+        // One chord owned elsewhere must not read as all three being lost.
+        var reason = LinuxHotkeySupport.DescribeRefusedGrabs([GlobalHotkey.ToggleRecording]);
+
+        Assert.NotNull(reason);
+        Assert.Contains(GlobalHotkeyChords.Describe(GlobalHotkey.ToggleRecording), reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(GlobalHotkeyChords.Describe(GlobalHotkey.Screenshot), reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(GlobalHotkeyChords.Describe(GlobalHotkey.QuickCapture), reason, StringComparison.Ordinal);
+        Assert.Contains(AppConstants.APP_NAME, reason, StringComparison.Ordinal);
+    }
 }
