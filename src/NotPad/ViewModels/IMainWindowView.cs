@@ -56,6 +56,9 @@ internal interface IMainWindowView
     /// <remarks>Decides whether a result is said once or left on screen; false when the window is gone.</remarks>
     public bool IsStatusVisibleToUser { get; }
 
+    /// <summary>True when the window is on screen and in front or always on top, so a capture would include it.</summary>
+    public bool IsWindowInTheShot { get; }
+
     /// <summary>Minimises the shell so it is not in the shot, unless it is already out of the way.</summary>
     public void MinimiseForCapture();
 

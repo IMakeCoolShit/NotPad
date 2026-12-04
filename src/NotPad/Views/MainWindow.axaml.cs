@@ -64,6 +64,9 @@ public partial class MainWindow : Window, IMainWindowView
     /// </remarks>
     bool IMainWindowView.IsStatusVisibleToUser => IsVisible && WindowState != WindowState.Minimized && IsActive;
 
+    // The same rule MinimiseForCapture uses to decide a window is in the way.
+    bool IMainWindowView.IsWindowInTheShot => IsVisible && WindowState != WindowState.Minimized && (IsActive || Topmost);
+
     void IMainWindowView.ApplyViewerBounds(WindowBounds bounds) => _viewerBounds = bounds;
 
     void IMainWindowView.ShowSettings(SettingsViewModel settings) =>

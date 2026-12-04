@@ -10,6 +10,9 @@ internal sealed partial class MainWindowViewModel
     /// <summary>False whenever there is no window, which is the honest answer during shutdown.</summary>
     public bool IsStatusVisibleToUser => View?.IsStatusVisibleToUser ?? false;
 
+    /// <summary>False whenever there is no window: nothing of the app can be in the shot.</summary>
+    public bool IsWindowInTheShot => View?.IsWindowInTheShot ?? false;
+
     public async Task OpenNoteForCaptureAsync(CancellationToken cancellationToken = default)
     {
         // A chord pressed while the tabs are still being restored must not add a note beside the one about to be selected.

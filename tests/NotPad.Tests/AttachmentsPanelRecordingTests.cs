@@ -182,7 +182,7 @@ public sealed class AttachmentsPanelRecordingTests
                 Assert.True(panel.IsRecording);
 
                 // The user brought the window back mid-recording: it would be in the screenshot.
-                host.IsStatusVisibleToUser = true;
+                host.IsWindowInTheShot = true;
                 await panel.TakeScreenshotCommand.ExecuteAsync(null);
                 Assert.Equal(2, host.Prepares);
                 Assert.Equal(1, host.Finishes);
@@ -326,6 +326,8 @@ public sealed class AttachmentsPanelRecordingTests
         public Func<Task>? StopCallback { get; private set; }
 
         public bool IsStatusVisibleToUser { get; set; }
+
+        public bool IsWindowInTheShot { get; set; }
 
         public Task FlushPendingEditsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 

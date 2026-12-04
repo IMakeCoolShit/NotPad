@@ -12,6 +12,9 @@ internal interface IShellHost
     /// <summary>True when a status message would be seen now. False while the shell is out of sight.</summary>
     public bool IsStatusVisibleToUser { get; }
 
+    /// <summary>True when the window would appear in a screenshot now: on screen and in front, or always on top.</summary>
+    public bool IsWindowInTheShot { get; }
+
     /// <summary>Writes every tab's pending buffer to the database. Runs before any capture.</summary>
     public Task FlushPendingEditsAsync(CancellationToken cancellationToken = default);
 
