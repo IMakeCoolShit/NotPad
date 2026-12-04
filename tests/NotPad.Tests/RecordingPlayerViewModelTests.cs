@@ -1,5 +1,7 @@
 using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using NotPad.Core;
+using NotPad.Core.Capture;
 using NotPad.Core.Imaging;
 using NotPad.Core.Recording;
 using NotPad.ViewModels;
@@ -42,6 +44,31 @@ public sealed class RecordingPlayerViewModelTests
                 player.StepBackCommand.Execute(null);
 
                 Assert.Equal(0, player.PositionMs);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task StepForward_WhenTwoFramesOverflowTheCache_ShowsALiveBitmapAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                // Two of these are just over the cache's byte cap, so adding the second forces an eviction.
+                var edge = (int)Math.Sqrt(AppConstants.DECODED_FRAME_CACHE_BYTES / 2 / CapturedFrame.BYTES_PER_PIXEL) + 1;
+                var large = MakeJpeg(edge, edge);
+                using var player = OpenPlayer(edge, edge, large, large);
+                await WaitUntilAsync(() => player.CurrentFrame != null);
+                var first = player.CurrentFrame;
+
+                player.StepForwardCommand.Execute(null);
+                await WaitUntilAsync(() => !ReferenceEquals(player.CurrentFrame, first));
+
+                var shown = Assert.IsType<WriteableBitmap>(player.CurrentFrame);
+                Assert.NotSame(first, shown);
+
+                // A disposed bitmap refuses to lock, and an Image bound to one crashes on its next render.
+                using var locked = shown.Lock();
+                Assert.Equal(edge, locked.Size.Width);
                 return true;
             },
             CancellationToken.None);

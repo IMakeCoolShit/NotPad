@@ -467,29 +467,21 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
         while (_cacheOrder.Count > AppConstants.DECODED_FRAME_CACHE_CAPACITY
             || _cachedBytes > AppConstants.DECODED_FRAME_CACHE_BYTES)
         {
+            // Never evict what is on screen, nor the frame just added, which is about to be. Either
+            // is a bitmap an Image control holds, and disposing it crashes the next render pass.
             var oldest = _cacheOrder.Last;
+            while (oldest != null && (oldest.Value.Index == _currentIndex || oldest.Value.Index == index))
+            {
+                oldest = oldest.Previous;
+            }
+
             if (oldest == null)
             {
+                // Nothing else left to give up, so the cache sits over budget by those two frames.
                 break;
             }
 
-            // Never evict what is on screen. It is the one bitmap an Image control is holding a
-            // reference to, and disposing it crashes the next render pass.
-            if (oldest.Value.Index == _currentIndex)
-            {
-                if (_cacheOrder.Count == 1)
-                {
-                    // Nothing else left to give up, so the cache sits one frame over budget. One
-                    // frame is the floor: there has to be something on screen.
-                    break;
-                }
-
-                _cacheOrder.Remove(oldest);
-                _cacheOrder.AddFirst(oldest);
-                continue;
-            }
-
-            _cacheOrder.RemoveLast();
+            _cacheOrder.Remove(oldest);
             _cacheIndex.Remove(oldest.Value.Index);
             _cachedBytes -= oldest.Value.ByteSize;
             oldest.Value.Bitmap.Dispose();
