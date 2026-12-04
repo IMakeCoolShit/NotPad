@@ -94,7 +94,6 @@ public sealed class SyncStateRepositoryTests : IAsyncLifetime
         var expected = notes.OrderBy(n => n.Id.ToString("D"), StringComparer.Ordinal).ToList();
         var rows = firstPage.Concat(secondPage).ToList();
         Assert.Equal(expected.Select(n => n.Id), rows.Select(r => r.State.NoteId));
-        Assert.Equal(expected.Select(n => n.Title), rows.Select(r => r.Title));
         Assert.All(rows, r => Assert.Null(r.FolderId));
     }
 

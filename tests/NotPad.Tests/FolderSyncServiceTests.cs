@@ -254,6 +254,35 @@ public sealed class FolderSyncServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FileFirstLineEdited_FileKeepsItsNameUntilTheNoteChangesAsync()
+    {
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var note = await _notes.CreateWithContentAsync(null, "Shopping\nmilk", openTab: false, CancellationToken.None);
+        await EnableAsync();
+        await PassAsync();
+
+        EditFile("Shopping.md", "Groceries\nmilk");
+        await PassAsync();
+        var quiet = await PassAsync();
+
+        Assert.Equal("Groceries", (await GetNoteAsync(note.Id)).Title);
+        Assert.Equal(0, quiet.Renamed);
+        Assert.Equal(["Shopping.md"], SyncedFiles());
+
+        // The editor saving the same text again: looked at, still not moved.
+        EditFile("Shopping.md", "Groceries\nmilk");
+        Assert.Equal(0, (await PassAsync()).Renamed);
+        Assert.Equal(["Shopping.md"], SyncedFiles());
+
+        await EditNoteAsync(note.Id, "Groceries\nmilk\neggs");
+        await PassAsync();
+        await PassAsync();
+
+        Assert.Equal(["Groceries.md"], SyncedFiles());
+        Assert.Equal("Groceries\nmilk\neggs", ReadSynced("Groceries.md"));
+    }
+
+    [Fact]
     public async Task TwoNotesSameTitle_GetDistinctFilesAsync()
     {
         await CreateNoteAsync("Same", "one");

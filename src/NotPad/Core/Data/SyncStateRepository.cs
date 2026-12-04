@@ -20,9 +20,9 @@ internal sealed class SyncStateRepository(NotPadDbContextFactory connectionFacto
             cancellationToken);
 
     /// <remarks>
-    /// The mapped-file page: an inner join, so rows whose note is gone drop out. Of the note only the title and folder are
-    /// read, both covered (with the id) by <c>ix_notes_sync_page</c>; <c>folder_id</c> is stored after <c>content</c>, so
-    /// whenever SQLite reads it from the note row instead, it walks the body's overflow pages.
+    /// The mapped-file page: an inner join, so rows whose note is gone drop out. Of the note only the folder is read,
+    /// covered (with the id) by <c>ix_notes_sync_page</c>; <c>folder_id</c> is stored after <c>content</c>, so whenever
+    /// SQLite reads it from the note row instead, it walks the body's overflow pages.
     /// </remarks>
     public Task<IReadOnlyList<SyncRowWithNote>> ListAfterWithNotesAsync(
         string folderKey, Guid? afterNoteId, int limit, CancellationToken cancellationToken = default) =>
@@ -37,10 +37,10 @@ internal sealed class SyncStateRepository(NotPadDbContextFactory connectionFacto
                 }
 
                 return await rows
-                    .Join(context.Notes, row => row.NoteId, note => note.Id, (row, note) => new { Row = row, note.Title, note.FolderId })
+                    .Join(context.Notes, row => row.NoteId, note => note.Id, (row, note) => new { Row = row, note.FolderId })
                     .OrderBy(joined => joined.Row.NoteId)
                     .Take(take)
-                    .Select(joined => new SyncRowWithNote(ToState(joined.Row), joined.Title, joined.FolderId))
+                    .Select(joined => new SyncRowWithNote(ToState(joined.Row), joined.FolderId))
                     .ToListAsync(token);
             },
             cancellationToken);

@@ -99,7 +99,10 @@ internal sealed partial class FolderSyncService
         }
     }
 
-    /// <summary>A mapped file needs a look when it was touched outside the app or no longer sits where its note says.</summary>
+    /// <summary>
+    /// A mapped file needs a look when it was touched outside the app or is not in its note's folder. A title that no
+    /// longer fits the name is not looked for here: a note-side rename comes through the changed-notes list.
+    /// </summary>
     private static bool NeedsAttention(SyncRowWithNote row, SyncPass pass)
     {
         var full = SyncFolderValidator.ResolveInside(pass.Root, row.State.RelativePath);
@@ -114,19 +117,14 @@ internal sealed partial class FolderSyncService
             return true;
         }
 
-        return NeedsMove(row.State.RelativePath, SegmentFor(row.FolderId, pass), row.Title, row.State.NoteId);
+        return !IsInFolder(row.State.RelativePath, SegmentFor(row.FolderId, pass));
     }
 
-    private static bool NeedsMove(string relativePath, string? segment, string title, Guid noteId)
-    {
-        var currentDirectory = Path.GetDirectoryName(relativePath) ?? string.Empty;
-        if (!string.Equals(currentDirectory, segment ?? string.Empty, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
+    private static bool IsInFolder(string relativePath, string? segment) =>
+        string.Equals(Path.GetDirectoryName(relativePath) ?? string.Empty, segment ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
-        return !SyncFileNamer.IsNameFor(Path.GetFileName(relativePath), title, noteId);
-    }
+    private static bool FitsTitle(string relativePath, string title, Guid noteId) =>
+        SyncFileNamer.IsNameFor(Path.GetFileName(relativePath), title, noteId);
 
     private static string? SegmentFor(Guid? folderId, SyncPass pass) =>
         folderId is { } id && pass.FolderNames.TryGetValue(id, out var name) ? SyncFileNamer.FolderSegment(name) : null;
@@ -274,8 +272,11 @@ internal sealed partial class FolderSyncService
             await KeepReplacedIfChangedAsync(note, relative, expected, replaced, pass, cancellationToken);
         }
 
+        // A title the name no longer fits leaves the note unagreed (default never matches), so the next pass renames
+        // the file. Only a note-side change does that: an import records the note's time, and its title change stays.
+        var agreedUtc = FitsTitle(relative, note.Title, note.Id) ? note.UpdatedUtc : default;
         FileInfo written = new(full);
-        await RecordAsync(note.Id, pass, relative, ContentHash.Of(note.Content), note.UpdatedUtc, written.Length, written.LastWriteTimeUtc, cancellationToken);
+        await RecordAsync(note.Id, pass, relative, ContentHash.Of(note.Content), agreedUtc, written.Length, written.LastWriteTimeUtc, cancellationToken);
         pass.Written++;
         return true;
     }
@@ -428,7 +429,10 @@ internal sealed partial class FolderSyncService
     private async Task KeepOrMoveAsync(
         Note note, SyncFileState row, string full, FileSnapshot file, string? segment, SyncPass pass, CancellationToken cancellationToken)
     {
-        if (NeedsMove(row.RelativePath, segment, note.Title, note.Id))
+        // A name is followed only after a note-side change: an imported first line retitles the note, and moving the
+        // file then would pull it from under the editor that wrote it.
+        var noteChanged = row.SyncedUpdatedUtc != note.UpdatedUtc;
+        if (!IsInFolder(row.RelativePath, segment) || (noteChanged && !FitsTitle(row.RelativePath, note.Title, note.Id)))
         {
             // UpToDate means the file still holds exactly what sync last wrote, so moving it loses nothing.
             var target = await SyncFileNamer.ChooseAsync(
@@ -442,8 +446,9 @@ internal sealed partial class FolderSyncService
                 await RecordAsync(note.Id, pass, target, row.SyncedHash, note.UpdatedUtc, moved.Length, moved.LastWriteTimeUtc, cancellationToken);
                 pass.Renamed++;
                 log.Info($"FolderSyncService - unchanged file moved to follow its note - NoteId={note.Id}");
-                return;
             }
+
+            return;   // not moved: left unagreed, so the next pass tries again
         }
 
         if (row.SyncedUpdatedUtc != note.UpdatedUtc || row.FileLength != file.Length || row.FileMtimeUtc != file.MtimeUtc)

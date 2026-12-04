@@ -13,7 +13,7 @@ internal interface ISyncStateRepository
 
     /// <summary>
     /// Rows of <paramref name="folderKey"/> whose note still exists, after <paramref name="afterNoteId"/> (all when
-    /// null), in note-id order with the note's title and folder: a resumable cursor.
+    /// null), in note-id order with the note's folder: a resumable cursor.
     /// </summary>
     public Task<IReadOnlyList<SyncRowWithNote>> ListAfterWithNotesAsync(
         string folderKey, Guid? afterNoteId, int limit, CancellationToken cancellationToken = default);
