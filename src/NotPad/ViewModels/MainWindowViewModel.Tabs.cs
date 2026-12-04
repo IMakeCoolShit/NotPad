@@ -221,6 +221,12 @@ internal sealed partial class MainWindowViewModel
         // those, mark the note closed (the row stays), then tear down the disk reader.
         if (tab.IsHugeFile)
         {
+            // A save or replace rewriting the file in place must finish before its reader is torn down.
+            if (tab.HugeFile is { IsBusy: true })
+            {
+                return false;
+            }
+
             if (tab.HugeFile is { IsModified: true })
             {
                 var answer = await Dialogs.AskSaveChangesAsync(tab.DescribeForPrompt());
@@ -229,9 +235,10 @@ internal sealed partial class MainWindowViewModel
                     return false;
                 }
 
-                if (answer == SaveChangesResult.Save)
+                // A save that did not happen (busy, or the write failed) keeps the tab and its edits open.
+                if (answer == SaveChangesResult.Save && !await tab.HugeFile.SaveAsync())
                 {
-                    await tab.HugeFile.SaveAsync();
+                    return false;
                 }
             }
 

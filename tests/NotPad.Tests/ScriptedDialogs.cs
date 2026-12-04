@@ -37,7 +37,16 @@ internal sealed class ScriptedDialogs : IDialogService
         return Task.FromResult(PromptAnswers.Count > 0 ? PromptAnswers.Dequeue() : null);
     }
 
-    public Task<SaveChangesResult> AskSaveChangesAsync(string displayName) => Task.FromResult(SaveChangesResult.Cancel);
+    /// <summary>The answer to every Save / Don't save / Cancel prompt; Cancel by default.</summary>
+    public SaveChangesResult SaveChangesAnswer { get; set; } = SaveChangesResult.Cancel;
+
+    public List<string> SaveChangesPrompts { get; } = [];
+
+    public Task<SaveChangesResult> AskSaveChangesAsync(string displayName)
+    {
+        SaveChangesPrompts.Add(displayName);
+        return Task.FromResult(SaveChangesAnswer);
+    }
 
     public Task<string?> OpenFolderAsync(string title) => Task.FromResult(FolderAnswer);
 

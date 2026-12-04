@@ -496,12 +496,20 @@ internal sealed partial class LargeFileViewModel(string path, ILogSink log, Lang
         return count;
     }
 
-    /// <summary>Writes the edits back to the same file, then rebuilds the view over the saved content.</summary>
-    public async Task SaveAsync()
+    /// <summary>
+    /// Writes the edits back to the same file, then rebuilds the view over the saved content. False when the
+    /// edits are still unsaved: another save or replace was running, or the write failed.
+    /// </summary>
+    public async Task<bool> SaveAsync()
     {
-        if (_document == null || _document.IsUnchangedFromOriginal || IsBusy)
+        if (_document == null || _document.IsUnchangedFromOriginal)
         {
-            return;   // nothing to write when the buffer already matches the file
+            return true;   // nothing to write when the buffer already matches the file
+        }
+
+        if (IsBusy)
+        {
+            return false;
         }
 
         try
@@ -519,14 +527,17 @@ internal sealed partial class LargeFileViewModel(string path, ILogSink log, Lang
             UpdateStatus();
             StatusText = "Saved";
             log.Info($"LargeFile - saved - Path={path} Bytes={_sizeBytes}");
+            return true;
         }
         catch (OperationCanceledException)
         {
+            return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             log.Error($"LargeFile - save failed - Path={path}", exception);
             StatusText = $"Save failed. {exception.Message}";
+            return false;
         }
         finally
         {
