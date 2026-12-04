@@ -337,6 +337,57 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CopyToNoteAsync_StoredMp4_KeepsItsTypeSizeAndLengthAsync()
+    {
+        var attachmentId = Guid.NewGuid();
+        var fileName = FileNameSanitizer.CreateStoredName(attachmentId, AppConstants.MP4_EXTENSION);
+        var byteSize = await _fileStore.WriteAsync(fileName, "pretend mp4"u8.ToArray(), CancellationToken.None);
+        RecordingResult result = new(fileName, byteSize, 1280, 720, 30, 83000, StoppedByCap: false, RecordingOutcome.Committed);
+        var source = await _service.AddRecordingAsync(_noteId, "Recording1", result, CancellationToken.None);
+        var otherId = await InsertNoteAsync("other");
+
+        var copy = await _service.CopyToNoteAsync(source.Id, otherId, CancellationToken.None);
+
+        Assert.NotEqual(source.Id, copy.Id);
+        Assert.Equal(otherId, copy.NoteId);
+        Assert.Equal(AttachmentKind.File, copy.Kind);
+        Assert.Equal(AppConstants.MP4_CONTENT_TYPE, copy.ContentType);
+        Assert.Equal(83000, copy.DurationMs);
+        Assert.Equal(1280, copy.Width);
+        Assert.Equal(720, copy.Height);
+        Assert.Equal(byteSize, copy.ByteSize);
+        Assert.Equal("Recording1", copy.DisplayName);
+        Assert.NotEqual(source.FileName, copy.FileName);
+        Assert.True(_fileStore.Exists(copy.FileName));
+        Assert.True(_fileStore.Exists(source.FileName));
+    }
+
+    [Fact]
+    public async Task CopyToNoteAsync_NameTakenThere_GetsTheNextFreeSuffixAsync()
+    {
+        var otherId = await InsertNoteAsync("other");
+        await _service.AddImageAsync(otherId, "Screenshot1", MakePng(10, 10), CancellationToken.None);
+        await _service.AddImageAsync(otherId, "Screenshot1 (2)", MakePng(10, 10), CancellationToken.None);
+        var source = await _service.AddImageAsync(_noteId, "Screenshot1", MakePng(20, 20), CancellationToken.None);
+
+        var copy = await _service.CopyToNoteAsync(source.Id, otherId, CancellationToken.None);
+
+        Assert.Equal("Screenshot1 (3)", copy.DisplayName);
+        Assert.Equal(20, copy.Width);
+    }
+
+    [Fact]
+    public async Task CopyToNoteAsync_SameNote_ReturnsTheAttachmentItselfAsync()
+    {
+        var source = await _service.AddImageAsync(_noteId, "here", MakePng(10, 10), CancellationToken.None);
+
+        var copy = await _service.CopyToNoteAsync(source.Id, _noteId, CancellationToken.None);
+
+        Assert.Equal(source.Id, copy.Id);
+        Assert.Single(await _service.ListAsync(_noteId, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task RenameAsync_ChangesTheLabelOnlyAsync()
     {
         var attachment = await _service.AddImageAsync(_noteId, "before", MakePng(10, 10), CancellationToken.None);
@@ -588,6 +639,21 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => _service.AddRecordingAsync(_noteId, "clip", result, CancellationToken.None));
+    }
+
+    /// <summary>A second note to copy attachments into.</summary>
+    private async Task<Guid> InsertNoteAsync(string title)
+    {
+        Note note = new()
+        {
+            Title = title,
+            Content = string.Empty,
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow
+        };
+
+        await _notes.InsertAsync(note, CancellationToken.None);
+        return note.Id;
     }
 
     /// <summary>Writes an attachment-shaped file with no row, aged past the sweep's grace period.</summary>

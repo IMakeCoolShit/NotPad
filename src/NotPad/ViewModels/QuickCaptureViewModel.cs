@@ -75,6 +75,12 @@ internal sealed partial class QuickCaptureViewModel(
 
     private readonly SemaphoreSlim _commitGate = new(1, 1);
 
+    /// <summary>The tiles dropped into the text, by attachment id, with the name their link was written with.</summary>
+    private readonly Dictionary<Guid, string> _droppedAttachments = [];
+
+    /// <summary>The name each dropped tile has in a note a jot went to, so a retried or undone-and-resent jot reuses one copy.</summary>
+    private readonly Dictionary<(Guid AttachmentId, Guid NoteId), string> _attachmentCopies = [];
+
     private bool _loaded;
     private bool _restoringDraft;
 
@@ -281,25 +287,21 @@ internal sealed partial class QuickCaptureViewModel(
     }
 
     /// <summary>
-    /// Attachments dragged in from the open note: the note the jot goes to gets its own copy of each, so the links work
-    /// there. Returns the names for links.
+    /// Tiles dropped into the text: returns their names for links, and remembers each by id, so that a jot sent to a note
+    /// other than theirs takes its own copies along. Nothing is copied here: the target can still change before Enter.
     /// </summary>
-    public async Task<IReadOnlyList<string>> LinkDroppedAttachmentsAsync(IReadOnlyList<string> displayNames)
+    public IReadOnlyList<string> LinkDroppedAttachments(IReadOnlyList<Guid> attachmentIds)
     {
-        IReadOnlyList<string> names = [];
-        await ExecuteGuardedAsync(
-            async () =>
+        List<string> names = [];
+        foreach (var attachmentId in attachmentIds)
+        {
+            var item = attachments.Items.FirstOrDefault(candidate => candidate.Id == attachmentId);
+            if (item != null)
             {
-                var noteId = await ResolveJotNoteIdAsync();
-                if (noteId == null)
-                {
-                    StatusText = NO_TARGET_FOR_PASTE;
-                    return;
-                }
-
-                names = await attachments.CopyToNoteAsync(noteId.Value, displayNames);
-            },
-            nameof(LinkDroppedAttachmentsAsync));
+                _droppedAttachments[attachmentId] = item.DisplayName;
+                names.Add(item.DisplayName);
+            }
+        }
 
         return names;
     }

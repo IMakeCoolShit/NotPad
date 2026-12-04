@@ -129,13 +129,13 @@ public partial class AttachmentsPanelView : UserControl
         }
 
         // Dragging a selected tile drags the whole selection.
-        var names = DataContext is AttachmentsPanelViewModel panel
-            ? panel.ResolveDragNames(item.Id)
-            : [item.DisplayName];
+        var items = DataContext is AttachmentsPanelViewModel panel
+            ? panel.ResolveDragItems(item.Id)
+            : [item];
 
         try
         {
-            await DragDrop.DoDragDropAsync(pressed, AttachmentLinkText.CreateDragData(names), DragDropEffects.Link);
+            await DragDrop.DoDragDropAsync(pressed, AttachmentLinkText.CreateDragData(items), DragDropEffects.Link);
         }
         catch (Exception exception)
         {

@@ -2,6 +2,7 @@ using System.Text;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Core.Notes;
 using NotPad.Models;
+using NotPad.Views.Controls;
 
 namespace NotPad.ViewModels;
 
@@ -119,6 +120,7 @@ internal sealed partial class QuickCaptureViewModel
             sentOk = true;
             _inFlight = null;
             _draftDirty = true;
+            ForgetDroppedAttachments(sent + LINE_FEED + Text);
 
             // Undo is offered only right after a send the user is still looking at; a hide meanwhile already moved on.
             if (_hideCount == hideCountAtSend)
@@ -151,13 +153,13 @@ internal sealed partial class QuickCaptureViewModel
     private async Task<LastJot> AppendToInboxAsync(string body, string sent)
     {
         var id = await inbox.GetOrCreateAsync(CancellationToken.None);
-        var receipt = await AppendOnceAsync(id, body);
+        var receipt = await AppendOnceAsync(id, await CopyDroppedAttachmentsAsync(id, body));
         if (receipt.Outcome is NoteWriteOutcome.NoteMissing or NoteWriteOutcome.NotAppendable)
         {
             Log.Warn($"QuickCapture - inbox not writable, resolving it again - NoteId={id} Outcome={receipt.Outcome}");
             inbox.Forget();
             id = await inbox.GetOrCreateAsync(CancellationToken.None);
-            receipt = await AppendOnceAsync(id, body);
+            receipt = await AppendOnceAsync(id, await CopyDroppedAttachmentsAsync(id, body));
         }
 
         if (receipt.Outcome is NoteWriteOutcome.NoteMissing or NoteWriteOutcome.NotAppendable)
@@ -177,7 +179,7 @@ internal sealed partial class QuickCaptureViewModel
             return null;
         }
 
-        var receipt = await AppendOnceAsync(id, body);
+        var receipt = await AppendOnceAsync(id, await CopyDroppedAttachmentsAsync(id, body));
         if (receipt.Outcome is NoteWriteOutcome.NoteMissing or NoteWriteOutcome.NotAppendable)
         {
             Log.Warn($"QuickCapture - picked note refused the jot - NoteId={id} Outcome={receipt.Outcome}");
@@ -211,8 +213,94 @@ internal sealed partial class QuickCaptureViewModel
             return null;
         }
 
-        var card = await quickNotes.AddAsync(tab.Id, sent, CancellationToken.None);
+        var card = await quickNotes.AddAsync(tab.Id, await CopyDroppedAttachmentsAsync(tab.Id, sent), CancellationToken.None);
         return card == null ? null : new LastJot(QuickCaptureTarget.CurrentNote, tab.Id, card.Text, card, sent);
+    }
+
+    /// <summary>
+    /// Gives <paramref name="noteId"/> its own copy of each dropped tile that <paramref name="text"/> links to and that
+    /// belongs to another note, and returns the text with each such link renamed to its copy's name there.
+    /// </summary>
+    /// <remarks>
+    /// Done at send, not at drop, so the copies go to the note the jot actually lands in. A tile that could not be
+    /// copied keeps its link as written; the panel has already said why on the status bar.
+    /// </remarks>
+    private async Task<string> CopyDroppedAttachmentsAsync(Guid noteId, string text)
+    {
+        if (_droppedAttachments.Count == 0)
+        {
+            return text;
+        }
+
+        var linked = LinkedNames(text);
+        var ids = _droppedAttachments.Where(pair => linked.Contains(pair.Value)).Select(pair => pair.Key).ToList();
+        var pending = ids.Where(id => !_attachmentCopies.ContainsKey((id, noteId))).ToList();
+        if (pending.Count > 0)
+        {
+            foreach (var (id, name) in await attachments.CopyToNoteAsync(noteId, pending))
+            {
+                _attachmentCopies[(id, noteId)] = name;
+            }
+        }
+
+        Dictionary<string, string> renames = new(StringComparer.Ordinal);
+        foreach (var id in ids)
+        {
+            var written = _droppedAttachments[id];
+            if (_attachmentCopies.TryGetValue((id, noteId), out var name) && !string.Equals(name, written, StringComparison.Ordinal))
+            {
+                renames[written] = name;
+            }
+        }
+
+        return renames.Count == 0 ? text : RenameLinks(text, renames);
+    }
+
+    /// <summary>Forgets the dropped tiles <paramref name="kept"/> no longer links to; those still linked can be sent again.</summary>
+    private void ForgetDroppedAttachments(string kept)
+    {
+        if (_droppedAttachments.Count == 0)
+        {
+            return;
+        }
+
+        var linked = LinkedNames(kept);
+        foreach (var (id, name) in _droppedAttachments.ToList())
+        {
+            if (!linked.Contains(name))
+            {
+                _droppedAttachments.Remove(id);
+                foreach (var key in _attachmentCopies.Keys.Where(key => key.AttachmentId == id).ToList())
+                {
+                    _attachmentCopies.Remove(key);
+                }
+            }
+        }
+    }
+
+    /// <summary>The attachment names <paramref name="text"/> links to, read as the editor reads them.</summary>
+    private static HashSet<string> LinkedNames(string text) =>
+        AttachmentLink.Scan(text).Select(link => AttachmentLink.ParseLink(link.Name).Name).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Renames the name part of every link in <paramref name="renames"/>, in one pass, keeping any <c>@ time</c>.</summary>
+    private static string RenameLinks(string text, IReadOnlyDictionary<string, string> renames)
+    {
+        StringBuilder builder = new(text.Length);
+        var copied = 0;
+        foreach (var (start, _, inner) in AttachmentLink.Scan(text))
+        {
+            var name = AttachmentLink.ParseLink(inner).Name;
+            if (!renames.TryGetValue(name, out var renamed))
+            {
+                continue;
+            }
+
+            var at = start + 1 + inner.IndexOf(name, StringComparison.Ordinal);
+            builder.Append(text, copied, at - copied).Append(renamed);
+            copied = at + name.Length;
+        }
+
+        return builder.Append(text, copied, text.Length - copied).ToString();
     }
 
     private async Task<NoteAppendReceipt> AppendOnceAsync(Guid id, string text)

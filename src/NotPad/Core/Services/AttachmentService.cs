@@ -238,6 +238,71 @@ internal sealed class AttachmentService(
             cancellationToken);
     }
 
+    public async Task<Attachment> CopyToNoteAsync(Guid attachmentId, Guid noteId, CancellationToken cancellationToken = default)
+    {
+        var source = await attachmentRepository.GetAsync(attachmentId, cancellationToken)
+            ?? throw new InvalidOperationException("That attachment no longer exists.");
+
+        if (source.NoteId == noteId)
+        {
+            return source;
+        }
+
+        var taken = (await attachmentRepository.ListForNoteAsync(noteId, cancellationToken))
+            .Select(existing => existing.DisplayName)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var copyId = Guid.NewGuid();
+        var fileName = FileNameSanitizer.CreateStoredName(copyId, Path.GetExtension(source.FileName));
+
+        // A linked file stays the user's own, at their path: the copy is a second link to it. Stored bytes are copied
+        // through the store's staging write, so a failure never leaves a half-written file under the final name.
+        var byteSize = source.LinkedPath == null
+            ? await fileStore.ImportAsync(fileStore.GetFullPath(source.FileName), fileName, cancellationToken)
+            : source.ByteSize;
+
+        return await InsertAsync(
+            new Attachment
+            {
+                Id = copyId,
+                NoteId = noteId,
+                Kind = source.Kind,
+                DisplayName = BuildUniqueDisplayName(source.DisplayName, taken),
+                FileName = fileName,
+                ContentType = source.ContentType,
+                ByteSize = byteSize,
+                Width = source.Width,
+                Height = source.Height,
+                DurationMs = source.DurationMs,
+                CreatedUtc = DateTime.UtcNow,
+                LinkedPath = source.LinkedPath
+            },
+            cancellationToken);
+    }
+
+    /// <summary><paramref name="name"/>, or <c>name (2)</c>, <c>name (3)</c>, ... before the extension: the first one not taken.</summary>
+    /// <remarks>Ordinal, as a <c>[name]</c> link is resolved: the editor opens the first exact match.</remarks>
+    private static string BuildUniqueDisplayName(string name, IReadOnlySet<string> taken)
+    {
+        if (!taken.Contains(name))
+        {
+            return name;
+        }
+
+        var extension = Path.GetExtension(name);
+        var stem = name[..^extension.Length];
+        var suffix = 1;
+        string candidate;
+        do
+        {
+            suffix++;
+            candidate = stem + " (" + suffix.ToString(CultureInfo.InvariantCulture) + ")" + extension;
+        }
+        while (taken.Contains(candidate));
+
+        return candidate;
+    }
+
     public Task RenameAsync(Guid attachmentId, string displayName, CancellationToken cancellationToken = default)
     {
         var trimmed = displayName.Trim();

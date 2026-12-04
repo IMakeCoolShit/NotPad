@@ -20,9 +20,8 @@ internal sealed partial class AttachmentsPanelViewModel
         },
         nameof(CopyAttachmentAsync));
 
-    /// <summary>The display names a drag from <paramref name="attachmentId"/> should carry.</summary>
-    public IReadOnlyList<string> ResolveDragNames(Guid attachmentId) =>
-        ResolveTargets(attachmentId).Select(item => item.DisplayName).ToList();
+    /// <summary>The attachments a drag from <paramref name="attachmentId"/> should carry.</summary>
+    public IReadOnlyList<AttachmentItemViewModel> ResolveDragItems(Guid attachmentId) => ResolveTargets(attachmentId);
 
     /// <summary>Puts every attachment on the note on the clipboard as files, in one go.</summary>
     [RelayCommand]

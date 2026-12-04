@@ -54,6 +54,46 @@ public sealed class AttachmentsPanelPasteTests
             },
             CancellationToken.None);
 
+    [Fact]
+    public Task PasteFromTheBoxIntoTheShownNote_FileThatCannotBeLinked_IsAStatusNotADialogAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var shown = await services.Notes.CreateAsync("shown", cancellationToken: CancellationToken.None);
+                var missing = Path.Combine(services.Paths.RootDirectory, "gone.txt");
+
+                ScriptedDialogs dialogs = new();
+                StatusBarViewModel statusBar = new();
+                CaptureOptionsViewModel captureOptions = new(services.Capture, services.AppMeta, dialogs, services.Log);
+                using AttachmentsPanelViewModel panel = new(
+                    services.Attachments,
+                    services.Capture,
+                    services.Thumbnails,
+                    new FilesClipboard([missing]),
+                    services.Shell,
+                    services.FileStore,
+                    services.Paths,
+                    services.Mp4Exporter,
+                    captureOptions,
+                    statusBar,
+                    dialogs,
+                    services.Log)
+                {
+                    NoteId = shown.Id
+                };
+
+                var names = await panel.PasteAttachmentsFromClipboardAsync(shown.Id);
+
+                Assert.Empty(names);
+                Assert.Empty(dialogs.Errors);
+                Assert.Contains("gone.txt", statusBar.WarningText, StringComparison.Ordinal);
+                return true;
+            },
+            CancellationToken.None);
+
     /// <summary>A minimal valid PNG header and end chunk, enough for the store to accept it as an image.</summary>
     private static byte[] MakePng()
     {
@@ -92,6 +132,23 @@ public sealed class AttachmentsPanelPasteTests
         public Task<byte[]?> TryGetImagePngAsync() => Task.FromResult<byte[]?>(png);
 
         public Task<IReadOnlyList<string>> TryGetFilePathsAsync() => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<string?> TryGetTextAsync() => Task.FromResult<string?>(null);
+
+        public Task SetTextAsync(string text) => Task.CompletedTask;
+
+        public Task<bool> SetImageAsync(ReadOnlyMemory<byte> png) => Task.FromResult(false);
+
+        public Task<bool> SetFilesAsync(IReadOnlyList<string> paths) => Task.FromResult(false);
+    }
+
+    private sealed class FilesClipboard(IReadOnlyList<string> files) : IClipboardService
+    {
+        public bool IsAvailable => true;
+
+        public Task<byte[]?> TryGetImagePngAsync() => Task.FromResult<byte[]?>(null);
+
+        public Task<IReadOnlyList<string>> TryGetFilePathsAsync() => Task.FromResult(files);
 
         public Task<string?> TryGetTextAsync() => Task.FromResult<string?>(null);
 

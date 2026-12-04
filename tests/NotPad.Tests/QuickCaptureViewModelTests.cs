@@ -455,6 +455,105 @@ public sealed class QuickCaptureViewModelTests
             Assert.Equal("saved\ntyped", capture.Text);
         });
 
+    [Fact]
+    public Task DroppedTile_SentToInboxWithTheSameName_LinksItsOwnRenamedCopyAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var capture = await viewModel.EnsureQuickCaptureAsync();
+            capture.Target = QuickCaptureTarget.Inbox;
+            capture.Refresh();
+            var tile = await AddTileAsync(viewModel, services, "mine");
+            var inboxId = await viewModel.Inbox.GetOrCreateAsync(CancellationToken.None);
+            var older = await services.Attachments.LinkFileAsync(inboxId, WriteFile(services, "theirs"), CancellationToken.None);
+            Assert.Equal(tile.DisplayName, older.DisplayName);
+
+            var names = capture.LinkDroppedAttachments([tile.Id]);
+            capture.Text = "see [" + Assert.Single(names) + "]";
+            await capture.CommitCommand.ExecuteAsync(null);
+
+            var copy = Assert.Single(await services.AttachmentRows.ListForNoteAsync(inboxId, CancellationToken.None), row => row.Id != older.Id);
+            Assert.Equal("shot (2).txt", copy.DisplayName);
+            Assert.Equal(Path.Combine(services.Paths.RootDirectory, "mine", "shot.txt"), copy.LinkedPath);
+            Assert.Equal("see [shot (2).txt]\n", await InboxContentAsync(viewModel, services));
+        });
+
+    [Fact]
+    public Task TargetChangedAfterTheDrop_CopiesToWhereTheJotLandsAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var capture = await viewModel.EnsureQuickCaptureAsync();
+            capture.Target = QuickCaptureTarget.CurrentNote;
+            capture.Refresh();
+            var tile = await AddTileAsync(viewModel, services, "mine");
+
+            capture.Text = "[" + Assert.Single(capture.LinkDroppedAttachments([tile.Id])) + "]";
+            capture.Target = QuickCaptureTarget.Inbox;
+            capture.Refresh();
+            await capture.CommitCommand.ExecuteAsync(null);
+
+            var inboxId = await viewModel.Inbox.GetOrCreateAsync(CancellationToken.None);
+            var copy = Assert.Single(await services.AttachmentRows.ListForNoteAsync(inboxId, CancellationToken.None));
+            Assert.Equal(tile.DisplayName, copy.DisplayName);
+            Assert.Equal("[" + tile.DisplayName + "]\n", await InboxContentAsync(viewModel, services));
+            Assert.Single(viewModel.Attachments.Items);
+        });
+
+    [Fact]
+    public Task SameTileDroppedTwice_SendsOneCopyAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var capture = await viewModel.EnsureQuickCaptureAsync();
+            capture.Target = QuickCaptureTarget.Inbox;
+            capture.Refresh();
+            var tile = await AddTileAsync(viewModel, services, "mine");
+
+            var first = Assert.Single(capture.LinkDroppedAttachments([tile.Id]));
+            var second = Assert.Single(capture.LinkDroppedAttachments([tile.Id]));
+            capture.Text = "[" + first + "] and [" + second + "]";
+            await capture.CommitCommand.ExecuteAsync(null);
+
+            var inboxId = await viewModel.Inbox.GetOrCreateAsync(CancellationToken.None);
+            Assert.Single(await services.AttachmentRows.ListForNoteAsync(inboxId, CancellationToken.None));
+        });
+
+    [Fact]
+    public Task DroppedTileSentToInbox_UpdatesTheInboxBadgeAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var capture = await viewModel.EnsureQuickCaptureAsync();
+            capture.Target = QuickCaptureTarget.Inbox;
+            capture.Refresh();
+            capture.Text = "first";
+            await capture.CommitCommand.ExecuteAsync(null);
+            var inboxId = await viewModel.Inbox.GetOrCreateAsync(CancellationToken.None);
+            await HeadlessShell.SettleUntilAsync(() => viewModel.Notes.Any(row => row.Id == inboxId));
+            var row = viewModel.Notes.Single(note => note.Id == inboxId);
+            Assert.Equal(0, row.AttachmentCount);
+
+            var tile = await AddTileAsync(viewModel, services, "mine");
+            capture.Text = "[" + Assert.Single(capture.LinkDroppedAttachments([tile.Id])) + "]";
+            await capture.CommitCommand.ExecuteAsync(null);
+
+            Assert.Equal(1, row.AttachmentCount);
+        });
+
+    /// <summary>Links <c>shot.txt</c> from <paramref name="folder"/> to the open note, as a tile in the panel.</summary>
+    private static async Task<AttachmentItemViewModel> AddTileAsync(MainWindowViewModel viewModel, AppServices services, string folder)
+    {
+        var names = await viewModel.Attachments.LinkDroppedPathsAsync([WriteFile(services, folder)]);
+        var name = Assert.Single(names);
+        return viewModel.Attachments.Items.Single(item => item.DisplayName == name);
+    }
+
+    private static string WriteFile(AppServices services, string folder)
+    {
+        var directory = Path.Combine(services.Paths.RootDirectory, folder);
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "shot.txt");
+        File.WriteAllText(path, folder);
+        return path;
+    }
+
     private static QuickCaptureViewModel Build(MainWindowViewModel viewModel, AppServices services, QuickNoteDraftStore drafts, INoteWriter writer) =>
         new(
             viewModel.QuickNotes,

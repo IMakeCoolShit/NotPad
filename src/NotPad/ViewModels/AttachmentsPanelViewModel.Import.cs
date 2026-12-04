@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
-using NotPad.Core.Storage;
 using NotPad.Services;
 
 namespace NotPad.ViewModels;
@@ -131,21 +130,20 @@ internal sealed partial class AttachmentsPanelViewModel
     /// Returns an empty list when there is nothing to paste (a normal, non-error outcome).
     /// </summary>
     public Task<IReadOnlyList<string>> PasteAttachmentsFromClipboardAsync() =>
-        NoteId is { } id ? PasteAttachmentsFromClipboardAsync(id) : Task.FromResult<IReadOnlyList<string>>([]);
+        NoteId is { } id ? PasteIntoShownNoteAsync(id, fromBox: false) : Task.FromResult<IReadOnlyList<string>>([]);
 
     /// <summary>As <see cref="PasteAttachmentsFromClipboardAsync()"/>, into <paramref name="noteId"/>, which may be another note.</summary>
     /// <remarks>
     /// The quick-note box pastes into whichever note the jot goes to. When that is not the note this panel shows, the
     /// tiles are left alone (they belong to another note), and an image is named with the time rather than a number
-    /// worked out from this panel's tiles.
+    /// worked out from this panel's tiles. Never a dialog: the box is often shown with the shell out of sight.
     /// </remarks>
-    public async Task<IReadOnlyList<string>> PasteAttachmentsFromClipboardAsync(Guid noteId)
-    {
-        if (noteId != NoteId)
-        {
-            return await PasteIntoOtherNoteAsync(noteId);
-        }
+    public Task<IReadOnlyList<string>> PasteAttachmentsFromClipboardAsync(Guid noteId) =>
+        noteId == NoteId ? PasteIntoShownNoteAsync(noteId, fromBox: true) : PasteIntoOtherNoteAsync(noteId);
 
+    /// <summary>The clipboard into the note this panel shows; from the quick-note box, a file that cannot be linked is only a status message.</summary>
+    private async Task<IReadOnlyList<string>> PasteIntoShownNoteAsync(Guid noteId, bool fromBox)
+    {
         if (!_clipboard.IsAvailable)
         {
             _statusBar.ShowTransientMessage("This session has no clipboard, so there is nothing to paste.");
@@ -157,7 +155,7 @@ internal sealed partial class AttachmentsPanelViewModel
         var files = await _clipboard.TryGetFilePathsAsync();
         if (files.Count > 0)
         {
-            return await LinkDroppedPathsAsync(files);
+            return fromBox ? await LinkQuietlyAsync(noteId, files) : await LinkDroppedPathsAsync(files);
         }
 
         var png = await _clipboard.TryGetImagePngAsync();
@@ -179,52 +177,37 @@ internal sealed partial class AttachmentsPanelViewModel
     }
 
     /// <summary>
-    /// Gives <paramref name="noteId"/> its own copy of each of this panel's attachments named in <paramref name="displayNames"/>,
-    /// so <c>[name]</c> links dropped into a jot for another note open there too. Returns the names to link.
+    /// Gives <paramref name="noteId"/> its own copy of each attachment in <paramref name="attachmentIds"/> that belongs to
+    /// another note, so <c>[name]</c> links in a jot sent there open there too. Returns the name each one has in that
+    /// note, by attachment id; one that could not be copied is left out, and the status bar says why.
     /// </summary>
     /// <remarks>
     /// Links resolve against the note they are in. The quick-note box can send a jot to the Inbox or a picked note while
-    /// the dragged tiles belong to the open note, so without a copy the links would point at nothing. A linked
-    /// attachment stays linked to the same file; a stored one is imported, so deleting the original keeps the copy.
+    /// the dragged tiles belong to the open note, so without a copy the links would point at nothing. The copy may be
+    /// renamed (<c>Screenshot1 (2)</c>) so that its link cannot open an older attachment of the same name there.
     /// </remarks>
-    public async Task<IReadOnlyList<string>> CopyToNoteAsync(Guid noteId, IReadOnlyList<string> displayNames)
+    public async Task<IReadOnlyDictionary<Guid, string>> CopyToNoteAsync(Guid noteId, IReadOnlyCollection<Guid> attachmentIds)
     {
-        if (noteId == NoteId)
+        Dictionary<Guid, string> names = [];
+        foreach (var attachmentId in attachmentIds)
         {
-            return displayNames;
-        }
-
-        List<string> names = [];
-        foreach (var displayName in displayNames)
-        {
-            var model = _models.FirstOrDefault(candidate => string.Equals(candidate.DisplayName, displayName, StringComparison.OrdinalIgnoreCase));
-            if (model == null)
-            {
-                names.Add(displayName);
-                continue;
-            }
-
             try
             {
-                var copy = model.LinkedPath is { } linkedPath
-                    ? await _attachments.LinkFileAsync(noteId, linkedPath, CancellationToken.None)
-                    : await _attachments.ImportFileAsync(noteId, AttachmentLocator.GetPath(_fileStore, model), CancellationToken.None);
-
-                if (!string.Equals(copy.DisplayName, model.DisplayName, StringComparison.Ordinal))
+                var copy = await _attachments.CopyToNoteAsync(attachmentId, noteId, CancellationToken.None);
+                names[attachmentId] = copy.DisplayName;
+                if (copy.Id != attachmentId)
                 {
-                    await _attachments.RenameAsync(copy.Id, model.DisplayName, CancellationToken.None);
+                    Log.Info($"AttachmentsPanel - copied to note - AttachmentId={attachmentId} CopyId={copy.Id} NoteId={noteId}");
+                    await AppendAndPreviewAsync(copy, noteId);
                 }
-
-                Log.Info($"AttachmentsPanel - copied to note - AttachmentId={model.Id} CopyId={copy.Id} NoteId={noteId}");
-                names.Add(model.DisplayName);
             }
             catch (Exception exception) when (exception
                 is InvalidOperationException or IOException or UnauthorizedAccessException
                 or ArgumentException or NotSupportedException)
             {
                 // No dialog: this runs from the quick-note box, often with the shell out of sight.
-                Log.Error($"AttachmentsPanel - Copy to note rejected. AttachmentId={model.Id}", exception);
-                _statusBar.ShowStickyMessage($"{model.DisplayName} was not added to the note. {Describe(exception)}");
+                Log.Error($"AttachmentsPanel - Copy to note rejected. AttachmentId={attachmentId}", exception);
+                _statusBar.ShowStickyMessage($"An attachment was not added to the note. {Describe(exception)}");
             }
         }
 
@@ -243,25 +226,7 @@ internal sealed partial class AttachmentsPanelViewModel
         var files = await _clipboard.TryGetFilePathsAsync();
         if (files.Count > 0)
         {
-            List<string> names = [];
-            foreach (var path in files)
-            {
-                try
-                {
-                    var linked = await _attachments.LinkFileAsync(noteId, path, CancellationToken.None);
-                    names.Add(linked.DisplayName);
-                }
-                catch (Exception exception) when (exception
-                    is InvalidOperationException or IOException or UnauthorizedAccessException
-                    or ArgumentException or NotSupportedException)
-                {
-                    // No dialog: this runs from the quick-note box, often with the shell out of sight.
-                    Log.Error($"AttachmentsPanel - Link rejected. File={Path.GetFileName(path)}", exception);
-                    _statusBar.ShowStickyMessage($"{Path.GetFileName(path)} was not linked. {Describe(exception)}");
-                }
-            }
-
-            return names;
+            return await LinkQuietlyAsync(noteId, files);
         }
 
         var png = await _clipboard.TryGetImagePngAsync();
@@ -274,6 +239,32 @@ internal sealed partial class AttachmentsPanelViewModel
         var name = PASTED_NAME_PREFIX + " " + DateTime.Now.ToString(PASTED_TIME_FORMAT, CultureInfo.InvariantCulture);
         var attachment = await _attachments.AddImageAsync(noteId, name, png, CancellationToken.None);
         Log.Info($"AttachmentsPanel - Image pasted into another note. NoteId={noteId}");
+        await NotifyBoardAsync(noteId);
         return [attachment.DisplayName];
+    }
+
+    /// <summary>Links pasted files to <paramref name="noteId"/> in place for the quick-note box: a failure is a status message, never a dialog.</summary>
+    private async Task<IReadOnlyList<string>> LinkQuietlyAsync(Guid noteId, IReadOnlyList<string> files)
+    {
+        List<string> names = [];
+        foreach (var path in files)
+        {
+            try
+            {
+                var linked = await _attachments.LinkFileAsync(noteId, path, CancellationToken.None);
+                await AppendAndPreviewAsync(linked, noteId);
+                names.Add(linked.DisplayName);
+            }
+            catch (Exception exception) when (exception
+                is InvalidOperationException or IOException or UnauthorizedAccessException
+                or ArgumentException or NotSupportedException)
+            {
+                // No dialog: this runs from the quick-note box, often with the shell out of sight.
+                Log.Error($"AttachmentsPanel - Link rejected. File={Path.GetFileName(path)}", exception);
+                _statusBar.ShowStickyMessage($"{Path.GetFileName(path)} was not linked. {Describe(exception)}");
+            }
+        }
+
+        return names;
     }
 }

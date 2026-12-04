@@ -48,7 +48,7 @@ public partial class QuickCaptureWindow : Window
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(Input, true);
         Input.AddHandler(DragDrop.DragOverEvent, OnInputDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
-        Input.AddHandler(DragDrop.DropEvent, OnInputDropAsync, RoutingStrategies.Bubble, handledEventsToo: true);
+        Input.AddHandler(DragDrop.DropEvent, OnInputDrop, RoutingStrategies.Bubble, handledEventsToo: true);
         Header.PointerPressed += OnHeaderPointerPressed;
         ResizeGrip.PointerPressed += OnResizeGripPointerPressed;
         CloseButton.Click += OnCloseClick;
@@ -371,7 +371,7 @@ public partial class QuickCaptureWindow : Window
 
     private static void OnInputDragOver(object? sender, DragEventArgs e)
     {
-        if (AttachmentLinkText.ReadDraggedNames(e).Count == 0)
+        if (AttachmentLinkText.ReadDraggedIds(e).Count == 0)
         {
             return;
         }
@@ -380,9 +380,10 @@ public partial class QuickCaptureWindow : Window
         e.Handled = true;
     }
 
-    private async void OnInputDropAsync(object? sender, DragEventArgs e)
+    /// <summary>Writes a link per dropped tile; the copies a jot for another note needs are made when it is sent.</summary>
+    private void OnInputDrop(object? sender, DragEventArgs e)
     {
-        var dropped = AttachmentLinkText.ReadDraggedNames(e);
+        var dropped = AttachmentLinkText.ReadDraggedIds(e);
         if (dropped.Count == 0 || DataContext is not QuickCaptureViewModel viewModel)
         {
             return;
@@ -390,18 +391,10 @@ public partial class QuickCaptureWindow : Window
 
         e.Handled = true;
 
-        try
+        var names = viewModel.LinkDroppedAttachments(dropped);
+        if (names.Count > 0)
         {
-            var names = await viewModel.LinkDroppedAttachmentsAsync(dropped);
-            if (names.Count > 0)
-            {
-                InsertText(AttachmentLinkText.FormatLinks(names));
-            }
-        }
-        catch (Exception exception)
-        {
-            // Async void boundary of a drop: a failed copy costs only the drop.
-            viewModel.NotePasteFailure(exception);
+            InsertText(AttachmentLinkText.FormatLinks(names));
         }
     }
 
@@ -422,7 +415,7 @@ public partial class QuickCaptureWindow : Window
 
         try
         {
-            await DragDrop.DoDragDropAsync(pressed, AttachmentLinkText.CreateDragData([item.DisplayName]), DragDropEffects.Link);
+            await DragDrop.DoDragDropAsync(pressed, AttachmentLinkText.CreateDragData([item]), DragDropEffects.Link);
         }
         catch (Exception exception) when (exception is InvalidOperationException or PlatformNotSupportedException)
         {

@@ -36,6 +36,14 @@ internal interface IAttachmentService
     public Task<Attachment> AddRecordingAsync(
         Guid noteId, string displayName, RecordingResult result, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Gives <paramref name="noteId"/> its own copy of an attachment from another note, with the same kind, type, size,
+    /// dimensions and length, under a display name no attachment there has yet. A linked attachment is linked again; a
+    /// stored one has its bytes copied. Returns the attachment itself when it already belongs to that note.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The attachment no longer exists.</exception>
+    public Task<Attachment> CopyToNoteAsync(Guid attachmentId, Guid noteId, CancellationToken cancellationToken = default);
+
     /// <summary>Changes the label only. The stored file keeps its machine-generated name.</summary>
     public Task RenameAsync(Guid attachmentId, string displayName, CancellationToken cancellationToken = default);
 
