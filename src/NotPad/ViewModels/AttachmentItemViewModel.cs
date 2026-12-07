@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using NotPad.Converters;
 using NotPad.Core;
 using NotPad.Core.Models;
+using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
 
@@ -124,9 +125,7 @@ internal sealed partial class AttachmentItemViewModel(
     public bool CanMarkUp => attachment.Kind == AttachmentKind.Image && !IsFileMissing;
 
     /// <summary>Recordings and MP4 videos with bytes on disk can be trimmed and cut.</summary>
-    public bool CanEditVideo => (IsRecording || IsMp4) && !IsFileMissing;
-
-    private bool IsMp4 => string.Equals(attachment.ContentType, AppConstants.MP4_CONTENT_TYPE, StringComparison.OrdinalIgnoreCase);
+    public bool CanEditVideo => RecordingEditService.IsEditableKind(attachment) && !IsFileMissing;
 
     /// <summary>An MP4 recording: a generic file to the store, a recording to the user.</summary>
     public bool IsVideo => attachment.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);

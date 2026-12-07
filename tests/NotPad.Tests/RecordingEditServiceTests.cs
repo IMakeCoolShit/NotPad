@@ -208,19 +208,19 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public void CanEdit_Matrix()
+    public void EditableKinds_AndWhichNeedFfmpeg()
     {
-        var service = NewService(() => null);
         Attachment nxrec = new() { Kind = AttachmentKind.Recording, ContentType = AppConstants.RECORDING_CONTENT_TYPE };
         Attachment mp4 = new() { Kind = AttachmentKind.File, ContentType = AppConstants.MP4_CONTENT_TYPE };
         Attachment image = new() { Kind = AttachmentKind.Image, ContentType = "image/png" };
         Attachment other = new() { Kind = AttachmentKind.File, ContentType = "application/pdf" };
 
-        Assert.True(service.CanEdit(nxrec, ffmpegAvailable: false));
-        Assert.True(service.CanEdit(mp4, ffmpegAvailable: true));
-        Assert.False(service.CanEdit(mp4, ffmpegAvailable: false));
-        Assert.False(service.CanEdit(image, ffmpegAvailable: true));
-        Assert.False(service.CanEdit(other, ffmpegAvailable: true));
+        Assert.True(RecordingEditService.IsEditableKind(nxrec));
+        Assert.True(RecordingEditService.IsEditableKind(mp4));
+        Assert.False(RecordingEditService.IsEditableKind(image));
+        Assert.False(RecordingEditService.IsEditableKind(other));
+        Assert.False(RecordingEditService.NeedsFfmpeg(nxrec));
+        Assert.True(RecordingEditService.NeedsFfmpeg(mp4));
     }
 
     private RecordingEditService NewService(Func<string?> findFfmpeg) =>

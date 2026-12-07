@@ -524,8 +524,6 @@ public sealed class VideoEditorViewModelTests
 
         public List<Attachment> Added { get; } = [];
 
-        public bool CanEdit(Attachment attachment, bool ffmpegAvailable) => true;
-
         public Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken) =>
             OpenFailure == null
                 ? Task.FromResult<IVideoFrameSource>(frames)

@@ -5,9 +5,6 @@ namespace NotPad.Core.Recording.Editing;
 /// <summary>Saves an edit as a new attachment beside the original, which is never touched.</summary>
 internal interface IRecordingEditService
 {
-    /// <summary>True when the attachment is a recording this build can edit (a .nxrec, or an MP4 with ffmpeg present).</summary>
-    public bool CanEdit(Attachment attachment, bool ffmpegAvailable);
-
     /// <summary>Opens the attachment for the editor's preview. The caller disposes the result.</summary>
     /// <exception cref="InvalidOperationException">The file is gone, or an MP4 needs ffmpeg that is not there.</exception>
     public Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken);

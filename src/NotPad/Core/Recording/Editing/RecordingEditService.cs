@@ -23,8 +23,11 @@ internal sealed class RecordingEditService(
     internal const string NOT_EDITABLE_MESSAGE = "Only recordings and MP4 videos can be cut.";
     private const string EDITED_SUFFIX = "edited";
 
-    public bool CanEdit(Attachment attachment, bool ffmpegAvailable) =>
-        IsNxrec(attachment) || (IsMp4(attachment) && ffmpegAvailable);
+    /// <summary>True for the kinds the editor opens: a .nxrec recording, or an MP4 video.</summary>
+    internal static bool IsEditableKind(Attachment attachment) => IsNxrec(attachment) || IsMp4(attachment);
+
+    /// <summary>True when opening or saving this attachment runs ffmpeg (an MP4); a .nxrec needs none.</summary>
+    internal static bool NeedsFfmpeg(Attachment attachment) => IsMp4(attachment);
 
     public async Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken)
     {

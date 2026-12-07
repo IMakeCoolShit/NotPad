@@ -353,7 +353,12 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             return;
         }
 
-        if (model.Kind != AttachmentKind.Recording && await Task.Run(Mp4Exporter.FindFfmpeg) == null)
+        if (!RecordingEditService.IsEditableKind(model))
+        {
+            return;
+        }
+
+        if (RecordingEditService.NeedsFfmpeg(model) && await Task.Run(Mp4Exporter.FindFfmpeg) == null)
         {
             _statusBar.ShowTransientMessage(RecordingEditService.NO_FFMPEG_MESSAGE);
             return;
