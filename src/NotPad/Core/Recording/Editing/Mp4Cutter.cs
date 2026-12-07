@@ -61,15 +61,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             var result = await RunAsync(cut, encoder, cancellationToken);
             if (result.Failure == Mp4CutFailure.FfmpegFailed && encoder != FfmpegArgumentsBuilder.LIBX264)
             {
+                // The fallback stays with this cut: a hardware encoder can fail one file (its size, its sessions in use)
+                // and still be right for recording, so the shared encoder choice is left alone.
                 log.Warn($"Mp4Cutter - hardware encode failed, retrying in software. Encoder={encoder}");
-                var failed = encoder;
                 encoder = FfmpegArgumentsBuilder.LIBX264;
                 result = await RunAsync(cut, encoder, cancellationToken);
-                if (result.Succeeded)
-                {
-                    // Software worked where hardware did not: the next recording should not trust that encoder either.
-                    capabilities.InvalidateEncoder(failed);
-                }
             }
 
             log.Info(
