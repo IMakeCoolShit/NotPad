@@ -65,7 +65,7 @@ internal sealed partial class VideoEditorViewModel
             {
                 StatusText = CANCELLED_MESSAGE;
             }
-            catch (InvalidOperationException exception)
+            catch (RecordingEditException exception)
             {
                 StatusText = exception.Message;
             }

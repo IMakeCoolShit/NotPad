@@ -40,10 +40,10 @@ internal sealed class RecordingEditService(
 
         if (!IsMp4(attachment))
         {
-            throw new InvalidOperationException(NOT_EDITABLE_MESSAGE);
+            throw new RecordingEditException(NOT_EDITABLE_MESSAGE);
         }
 
-        var ffmpeg = findFfmpeg() ?? throw new InvalidOperationException(NO_FFMPEG_MESSAGE);
+        var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         return await Mp4FrameSource.OpenAsync(ffmpeg, sourcePath, log, cancellationToken).ConfigureAwait(false);
     }
 
@@ -55,9 +55,9 @@ internal sealed class RecordingEditService(
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        if (!edits.IsSavable)
+        if (edits.WhyNotSavable is { } reason)
         {
-            throw new InvalidOperationException(edits.WhyNotSavable);
+            throw new RecordingEditException(reason);
         }
 
         var sourcePath = RequireSourcePath(source);
@@ -68,7 +68,7 @@ internal sealed class RecordingEditService(
 
         return IsMp4(source)
             ? SaveMp4Async(source, sourcePath, edits, noteId, displayName, progress, cancellationToken)
-            : throw new InvalidOperationException(NOT_EDITABLE_MESSAGE);
+            : throw new RecordingEditException(NOT_EDITABLE_MESSAGE);
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ internal sealed class RecordingEditService(
     private string RequireSourcePath(Attachment attachment) =>
         AttachmentLocator.Exists(fileStore, attachment)
             ? AttachmentLocator.GetPath(fileStore, attachment)
-            : throw new InvalidOperationException(SOURCE_MISSING_MESSAGE);
+            : throw new RecordingEditException(SOURCE_MISSING_MESSAGE);
 
     private async Task<Attachment> SaveNxrecAsync(
         Attachment source,
@@ -154,7 +154,7 @@ internal sealed class RecordingEditService(
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        var ffmpeg = findFfmpeg() ?? throw new InvalidOperationException(NO_FFMPEG_MESSAGE);
+        var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var stagingPath = fileStore.CreateStagingPath();
         var storedName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.MP4_EXTENSION);
         Mp4CutResult cut;
@@ -169,7 +169,7 @@ internal sealed class RecordingEditService(
 
             if (!cut.Succeeded)
             {
-                throw new InvalidOperationException(MessageFor(cut));
+                throw new RecordingEditException(MessageFor(cut));
             }
 
             byteSize = await fileStore.CommitStagedFileAsync(stagingPath, storedName, cancellationToken).ConfigureAwait(false);

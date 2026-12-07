@@ -27,7 +27,7 @@ internal static class NxrecCutter
     /// which is left open. Reports progress from 0 to 1.
     /// </summary>
     /// <exception cref="RecordingFormatException">A source frame failed its checksum.</exception>
-    /// <exception cref="InvalidOperationException">The list does not fit the source, or nothing would be written.</exception>
+    /// <exception cref="RecordingEditException">The list does not fit the source, or nothing would be written.</exception>
     /// <exception cref="OperationCanceledException">Cancelled; the destination holds a partial, unfinalized recording.</exception>
     public static NxrecCutResult Cut(
         RecordingReader source,
@@ -38,13 +38,13 @@ internal static class NxrecCutter
     {
         if (Math.Abs(edits.SourceDurationMs - source.DurationMs) > SOURCE_DURATION_TOLERANCE_MS)
         {
-            throw new InvalidOperationException(WRONG_SOURCE_MESSAGE);
+            throw new RecordingEditException(WRONG_SOURCE_MESSAGE);
         }
 
         var reason = edits.WhyNotSavable;
         if (reason != null || source.FrameCount == 0)
         {
-            throw new InvalidOperationException(reason ?? EditDecisionList.NOTHING_TO_SAVE_MESSAGE);
+            throw new RecordingEditException(reason ?? EditDecisionList.NOTHING_TO_SAVE_MESSAGE);
         }
 
         var plan = PlanFrames(source, edits);

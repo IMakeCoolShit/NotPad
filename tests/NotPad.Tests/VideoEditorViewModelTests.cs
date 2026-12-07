@@ -534,7 +534,7 @@ public sealed class VideoEditorViewModelTests
         public Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken) =>
             OpenFailure == null
                 ? Task.FromResult<IVideoFrameSource>(frames)
-                : throw new InvalidOperationException(OpenFailure);
+                : throw new RecordingEditException(OpenFailure);
 
         public async Task<Attachment> SaveAsync(
             Attachment source,
@@ -547,7 +547,7 @@ public sealed class VideoEditorViewModelTests
             Saves.Add((edits, displayName));
             if (SaveFailure != null)
             {
-                throw new InvalidOperationException(SaveFailure);
+                throw new RecordingEditException(SaveFailure);
             }
 
             if (HoldSave != null)

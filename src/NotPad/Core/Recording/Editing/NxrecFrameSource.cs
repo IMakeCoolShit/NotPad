@@ -50,7 +50,7 @@ internal sealed class NxrecFrameSource(RecordingReader reader) : IVideoFrameSour
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (reader.FrameCount == 0)
         {
-            throw new InvalidOperationException(EditDecisionList.NOTHING_TO_SAVE_MESSAGE);
+            throw new RecordingEditException(EditDecisionList.NOTHING_TO_SAVE_MESSAGE);
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

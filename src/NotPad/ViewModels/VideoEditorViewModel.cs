@@ -176,7 +176,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(DurationText));
                 SetPosition(0);
             }
-            catch (InvalidOperationException exception)
+            catch (RecordingEditException exception)
             {
                 StatusText = exception.Message;
             }
@@ -275,7 +275,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         {
             next = operation(Edits);
         }
-        catch (InvalidOperationException exception)
+        catch (RecordingEditException exception)
         {
             StatusText = exception.Message;
             return false;

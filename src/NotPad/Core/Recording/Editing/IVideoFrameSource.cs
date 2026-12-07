@@ -23,7 +23,7 @@ internal interface IVideoFrameSource : IDisposable
     public long FrameKeyAt(long positionMs);
 
     /// <summary>The encoded image (JPEG/PNG) on screen at <paramref name="positionMs"/>.</summary>
-    /// <exception cref="InvalidOperationException">No picture could be produced at that moment.</exception>
+    /// <exception cref="RecordingEditException">No picture could be produced at that moment.</exception>
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     public Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken);
 }

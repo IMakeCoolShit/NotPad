@@ -113,7 +113,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var original = await AddNxrecAsync();
         var edits = EditDecisionList.Whole(DURATION_MS).Trim(0, 100);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+        var error = await Assert.ThrowsAsync<RecordingEditException>(
             () => NewService(() => null).SaveAsync(original, edits, _noteId, "x", null, CancellationToken.None));
 
         Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, error.Message);
@@ -125,7 +125,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var original = await AddNxrecAsync();
         _fileStore.Delete(original.FileName);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NewService(() => null).SaveAsync(
+        var error = await Assert.ThrowsAsync<RecordingEditException>(() => NewService(() => null).SaveAsync(
             original, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), _noteId, "x", null, CancellationToken.None));
 
         Assert.Equal(RecordingEditService.SOURCE_MISSING_MESSAGE, error.Message);
@@ -136,7 +136,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
     {
         var mp4 = await AddFakeMp4Async();
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NewService(() => null).SaveAsync(
+        var error = await Assert.ThrowsAsync<RecordingEditException>(() => NewService(() => null).SaveAsync(
             mp4, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), _noteId, "x", null, CancellationToken.None));
 
         Assert.Equal(RecordingEditService.NO_FFMPEG_MESSAGE, error.Message);

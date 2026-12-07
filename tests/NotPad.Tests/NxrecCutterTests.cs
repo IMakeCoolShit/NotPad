@@ -164,7 +164,7 @@ public sealed class NxrecCutterTests
         using var source = OpenSource(EvenTimestamps(), DURATION_MS);
         using MemoryStream destination = new();
 
-        Assert.Throws<InvalidOperationException>(
+        Assert.Throws<RecordingEditException>(
             () => NxrecCutter.Cut(source, EditDecisionList.Whole(DURATION_MS * 3), destination, null, CancellationToken.None));
     }
 

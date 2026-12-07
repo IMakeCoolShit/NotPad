@@ -32,13 +32,13 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
     internal int GrabCount => Volatile.Read(ref _grabCount);
 
     /// <summary>Opens <paramref name="sourcePath"/>: its length from the file's boxes, its size from ffmpeg's listing.</summary>
-    /// <exception cref="InvalidOperationException">The file has no readable length.</exception>
+    /// <exception cref="RecordingEditException">The file has no readable length.</exception>
     public static async Task<Mp4FrameSource> OpenAsync(string ffmpegPath, string sourcePath, ILogSink log, CancellationToken cancellationToken)
     {
         var layout = Mp4BoxInspector.Inspect(sourcePath);
         if (layout.DurationMs <= 0)
         {
-            throw new InvalidOperationException(NO_LENGTH_MESSAGE);
+            throw new RecordingEditException(NO_LENGTH_MESSAGE);
         }
 
         var probe = await Mp4Probe.ProbeAsync(ffmpegPath, sourcePath, log, cancellationToken).ConfigureAwait(false);
@@ -108,7 +108,7 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"Mp4FrameSource - ffmpeg could not start. Reason={exception.Message}");
-            throw new InvalidOperationException("ffmpeg could not be started to show this video.", exception);
+            throw new RecordingEditException("ffmpeg could not be started to show this video.", exception);
         }
 
         if (run.Cancelled)
@@ -119,7 +119,7 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         if (!run.Succeeded || output.Length == 0)
         {
             log.Warn($"Mp4FrameSource - grab failed. PositionMs={positionMs} ExitCode={run.ExitCode} TimedOut={run.TimedOut}");
-            throw new InvalidOperationException($"No picture at {seconds} s.");
+            throw new RecordingEditException($"No picture at {seconds} s.");
         }
 
         return output.ToArray();

@@ -45,7 +45,7 @@ internal sealed class EditDecisionList
     }
 
     /// <summary>Keeps only [startMs, endMs) of what is currently kept (trims both ends at once).</summary>
-    /// <exception cref="InvalidOperationException">Nothing kept lies inside the span.</exception>
+    /// <exception cref="RecordingEditException">Nothing kept lies inside the span.</exception>
     public EditDecisionList Trim(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
@@ -69,7 +69,7 @@ internal sealed class EditDecisionList
     }
 
     /// <summary>Removes [startMs, endMs) from what is kept.</summary>
-    /// <exception cref="InvalidOperationException">The cut would remove everything that is left.</exception>
+    /// <exception cref="RecordingEditException">The cut would remove everything that is left.</exception>
     public EditDecisionList Cut(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
@@ -195,7 +195,7 @@ internal sealed class EditDecisionList
         EditDecisionList next = new(SourceDurationMs, kept);
         if (next.Kept.Count == 0)
         {
-            throw new InvalidOperationException(NOTHING_LEFT_MESSAGE);
+            throw new RecordingEditException(NOTHING_LEFT_MESSAGE);
         }
 
         return next;

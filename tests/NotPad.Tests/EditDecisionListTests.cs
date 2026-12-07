@@ -66,7 +66,7 @@ public sealed class EditDecisionListTests
     {
         var edits = EditDecisionList.Whole(DURATION_MS).Cut(0, 4_000);
 
-        var error = Assert.Throws<InvalidOperationException>(() => edits.Cut(3_000, DURATION_MS));
+        var error = Assert.Throws<RecordingEditException>(() => edits.Cut(3_000, DURATION_MS));
         Assert.Equal(EditDecisionList.NOTHING_LEFT_MESSAGE, error.Message);
     }
 
@@ -75,7 +75,7 @@ public sealed class EditDecisionListTests
     {
         var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000);
 
-        Assert.Throws<InvalidOperationException>(() => edits.Trim(3_000, 4_000));
+        Assert.Throws<RecordingEditException>(() => edits.Trim(3_000, 4_000));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.Input;
 using NotPad.Core;
 using NotPad.Core.Imaging;
 using NotPad.Core.Recording;
+using NotPad.Core.Recording.Editing;
 using NotPad.Services;
 
 namespace NotPad.ViewModels;
@@ -184,7 +185,7 @@ internal sealed partial class VideoEditorViewModel
         {
             // The editor closed while a picture was being fetched.
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ImageDecodeException or ObjectDisposedException or RecordingFormatException)
+        catch (Exception exception) when (exception is RecordingEditException or ImageDecodeException or ObjectDisposedException or RecordingFormatException)
         {
             // One moment that cannot be shown (a damaged frame, a failed grab, the file gone): keep the last picture.
             _shownFrameKey = frameKey;
