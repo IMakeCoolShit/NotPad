@@ -194,6 +194,20 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public void EditedName_LongOriginal_KeepsTheSuffixWithinTheTitleLimit()
+    {
+        var original = new string('a', AppConstants.MAX_TITLE_LENGTH) + AppConstants.RECORDING_EXTENSION;
+
+        var first = RecordingEditService.EditedName(original, []);
+        var second = RecordingEditService.EditedName(original, [first]);
+
+        Assert.Equal(AppConstants.MAX_TITLE_LENGTH, first.Length);
+        Assert.EndsWith(" (edited)" + AppConstants.RECORDING_EXTENSION, first, StringComparison.Ordinal);
+        Assert.True(second.Length <= AppConstants.MAX_TITLE_LENGTH);
+        Assert.EndsWith(" (edited 2)" + AppConstants.RECORDING_EXTENSION, second, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CanEdit_Matrix()
     {
         var service = NewService(() => null);

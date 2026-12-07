@@ -95,6 +95,10 @@ internal sealed class RecordingEditService(
     /// "<c>{name} (edited)</c>", then "<c>(edited 2)</c>", "<c>(edited 3)</c>"… the first no name in
     /// <paramref name="existingNames"/> has. A recording or MP4 extension on the original stays at the end.
     /// </summary>
+    /// <remarks>
+    /// A long original is shortened before the suffix goes on, never after: the stored name is cut to the title limit,
+    /// and cutting the suffix off would give every edit of a long-named recording the same name.
+    /// </remarks>
     internal static string EditedName(string originalDisplayName, IReadOnlyCollection<string> existingNames)
     {
         var trimmed = originalDisplayName.Trim();
@@ -105,14 +109,17 @@ internal sealed class RecordingEditService(
         var tail = keepsExtension ? extension : string.Empty;
 
         HashSet<string> taken = new(existingNames, StringComparer.Ordinal);
-        var candidate = $"{stem} ({EDITED_SUFFIX}){tail}";
+        var candidate = Fit(stem, $" ({EDITED_SUFFIX}){tail}");
         for (var number = 2; taken.Contains(candidate); number++)
         {
-            candidate = $"{stem} ({EDITED_SUFFIX} {number.ToString(CultureInfo.InvariantCulture)}){tail}";
+            candidate = Fit(stem, $" ({EDITED_SUFFIX} {number.ToString(CultureInfo.InvariantCulture)}){tail}");
         }
 
         return candidate;
     }
+
+    private static string Fit(string stem, string suffix) =>
+        stem[..Math.Min(stem.Length, Math.Max(0, AppConstants.MAX_TITLE_LENGTH - suffix.Length))].TrimEnd() + suffix;
 
     private static bool IsNxrec(Attachment attachment) => attachment.Kind == AttachmentKind.Recording;
 

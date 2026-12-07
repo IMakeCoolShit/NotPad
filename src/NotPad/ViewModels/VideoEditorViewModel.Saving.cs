@@ -17,6 +17,10 @@ internal sealed partial class VideoEditorViewModel
     private const string DISCARD_CONFIRM = "Discard";
     private const string DISCARD_CANCEL = "Keep editing";
 
+    // Names other editor windows are saving under right now: their tiles do not exist yet, so two editors saving at
+    // once would otherwise both pick the same "(edited)" name. Only touched on the UI thread.
+    private static readonly HashSet<string> _namesBeingSaved = new(StringComparer.Ordinal);
+
     private CancellationTokenSource? _saveCancellation;
 
     /// <summary>Writes the edit as a new attachment beside the original, then raises <see cref="Saved"/>.</summary>
@@ -40,9 +44,10 @@ internal sealed partial class VideoEditorViewModel
             StatusText = string.Empty;
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             _saveCancellation = cancellation;
+            var name = RecordingEditService.EditedName(_source.DisplayName, [.. _existingNames(), .. _namesBeingSaved]);
+            _namesBeingSaved.Add(name);
             try
             {
-                var name = RecordingEditService.EditedName(_source.DisplayName, _existingNames());
                 Progress<double> progress = new(value => SaveProgress = value);
                 var saved = await _edits.SaveAsync(_source, edits, _noteId, name, progress, cancellation.Token);
 
@@ -63,6 +68,7 @@ internal sealed partial class VideoEditorViewModel
             }
             finally
             {
+                _namesBeingSaved.Remove(name);
                 _saveCancellation = null;
                 IsSaving = false;
             }

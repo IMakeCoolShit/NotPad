@@ -172,6 +172,36 @@ public sealed class VideoEditorViewModelTests
         existingNames: [SOURCE_NAME, SOURCE_NAME + " (edited)"]);
 
     [Fact]
+    public Task Save_TwoEditorsAtOnce_GetDifferentNamesAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.HoldSave = new TaskCompletionSource();
+        Mark(editor, 0, 1000);
+        editor.CutSelectionCommand.Execute(null);
+        var firstSave = editor.SaveCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => service.Saves.Count == 1);
+
+        using VideoEditorViewModel other = new(
+            new Attachment { DisplayName = SOURCE_NAME, Kind = AttachmentKind.Recording, FileName = "source.nxrec" },
+            Guid.NewGuid(),
+            service,
+            new SkiaImageCodec(),
+            _ => Task.CompletedTask,
+            () => [SOURCE_NAME],
+            service.Dialogs,
+            NullLogSink.Instance);
+        await LoadAsync(other);
+        Mark(other, 0, 1000);
+        other.CutSelectionCommand.Execute(null);
+        var secondSave = other.SaveCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => service.Saves.Count == 2);
+        service.HoldSave.SetResult();
+        await Task.WhenAll(firstSave, secondSave);
+
+        Assert.Equal([SOURCE_NAME + " (edited)", SOURCE_NAME + " (edited 2)"], service.Saves.Select(call => call.Name));
+    });
+
+    [Fact]
     public Task Save_Refused_ShowsTheReasonAndKeepsTheEditAsync() => RunAsync(async (editor, service) =>
     {
         await LoadAsync(editor);
