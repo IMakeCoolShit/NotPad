@@ -1,0 +1,238 @@
+using System.Globalization;
+using NotPad.Core;
+using NotPad.Core.Recording;
+using NotPad.Core.Recording.Editing;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>Cutting an MP4 with ffmpeg: the filter graph it builds, and real cuts of synthetic clips.</summary>
+/// <remarks>
+/// The argument tests pin the graph shape (video and audio pads interleaved per range, invariant decimals) because a
+/// wrong graph fails only at run time, with an ffmpeg error the user cannot act on. The ffmpeg tests check the written
+/// file's length through its boxes, which is what the cutter itself trusts.
+/// </remarks>
+public sealed class Mp4CutterTests
+{
+    private const int CLIP_SECONDS = 6;
+    private const int CLIP_FPS = 30;
+    private const long DURATION_TOLERANCE_MS = 150;
+
+    private const string LISTING_WITH_AUDIO =
+        "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'rec.mp4':\n"
+        + "  Duration: 00:00:06.00, start: 0.000000, bitrate: 214 kb/s\n"
+        + "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 320x240 [SAR 1:1 DAR 4:3], 80 kb/s, 30 fps\n"
+        + "  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, mono, fltp, 129 kb/s\n"
+        + "At least one output file must be specified\n";
+
+    private const string LISTING_VIDEO_ONLY =
+        "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, progressive), 1920x1080, 30 fps\n";
+
+    [Fact]
+    public void BuildArguments_OneRange_UsesTrimAndConcatOne()
+    {
+        var edits = EditDecisionList.Whole(6_000).Trim(1_000, 4_500);
+
+        var arguments = Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: false, FfmpegArgumentsBuilder.LIBX264, "out.part");
+
+        var graph = GraphOf(arguments);
+        Assert.Equal("[0:v]trim=start=1:end=4.5,setpts=PTS-STARTPTS[v0];[v0]concat=n=1:v=1:a=0[vc];[vc]pad=ceil(iw/2)*2:ceil(ih/2)*2[v]", graph);
+        Assert.Equal("out.part", arguments[^1]);
+        Assert.Contains("mp4", arguments);
+    }
+
+    [Fact]
+    public void BuildArguments_TwoRanges_WithAudio_InterleavesVideoAndAudioPads()
+    {
+        var edits = EditDecisionList.Whole(6_000).Cut(2_000, 3_000);
+
+        var arguments = Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part");
+
+        var graph = GraphOf(arguments);
+        Assert.Contains("[0:a]atrim=start=0:end=2,asetpts=PTS-STARTPTS[a0];", graph, StringComparison.Ordinal);
+        Assert.Contains("[0:v]trim=start=3:end=6,setpts=PTS-STARTPTS[v1];", graph, StringComparison.Ordinal);
+        Assert.Contains("[v0][a0][v1][a1]concat=n=2:v=1:a=1[vc][a];", graph, StringComparison.Ordinal);
+        Assert.Contains("[a]", arguments);
+        Assert.Contains("aac", arguments);
+    }
+
+    [Fact]
+    public void BuildArguments_NoAudio_HasNoAtrimNorAudioMap()
+    {
+        var arguments = Mp4Cutter.BuildArguments("in.mp4", EditDecisionList.Whole(6_000).Cut(2_000, 3_000), false, FfmpegArgumentsBuilder.LIBX264, "out.part");
+
+        Assert.DoesNotContain("atrim", GraphOf(arguments), StringComparison.Ordinal);
+        Assert.DoesNotContain("[a]", arguments);
+        Assert.DoesNotContain("aac", arguments);
+    }
+
+    [Fact]
+    public void BuildArguments_InvariantCultureDecimals()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        // The tests run globalization-invariant, so a named culture is unavailable; a comma separator is what matters.
+        var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        comma.NumberFormat.NumberDecimalSeparator = ",";
+        CultureInfo.CurrentCulture = comma;
+        try
+        {
+            var arguments = Mp4Cutter.BuildArguments("in.mp4", EditDecisionList.Whole(6_000).Trim(1_250, 4_500), false, FfmpegArgumentsBuilder.LIBX264, "out.part");
+
+            Assert.StartsWith("[0:v]trim=start=1.25:end=4.5,", GraphOf(arguments), StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void Probe_HasAudioStream_ParsesTheListing()
+    {
+        Assert.True(Mp4Probe.HasAudioStream(LISTING_WITH_AUDIO));
+        Assert.False(Mp4Probe.HasAudioStream(LISTING_VIDEO_ONLY));
+    }
+
+    [Fact]
+    public void Probe_ParseVideoSize_SkipsTheCodecTag()
+    {
+        Assert.Equal((320, 240), Mp4Probe.ParseVideoSize(LISTING_WITH_AUDIO));
+        Assert.Equal((1920, 1080), Mp4Probe.ParseVideoSize(LISTING_VIDEO_ONLY));
+        Assert.Null(Mp4Probe.ParseVideoSize("no streams here"));
+    }
+
+    [Fact]
+    public Task Cut_TrimBothEnds_DurationMatchesAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
+        {
+            var edits = EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(1_000, 4_000);
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, destination, null, CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            Assert.InRange(Mp4BoxInspector.Inspect(destination).DurationMs, 3_000 - DURATION_TOLERANCE_MS, 3_000 + DURATION_TOLERANCE_MS);
+        });
+
+    [Fact]
+    public Task Cut_MiddleOut_DurationIsTheSum_AndHasAudioAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
+        {
+            var edits = EditDecisionList.Whole(CLIP_SECONDS * 1_000).Cut(1_000, 3_500);
+            var destination = Path.Combine(directory, "out.part");
+            List<double> reports = [];
+
+            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, destination, new SynchronousProgress(reports.Add), CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            Assert.InRange(result.DurationMs, 3_500 - DURATION_TOLERANCE_MS, 3_500 + DURATION_TOLERANCE_MS);
+            var probe = await Mp4Probe.ProbeAsync(TestFfmpeg.Path!, destination, NullLogSink.Instance, CancellationToken.None);
+            Assert.True(probe.HasAudio);
+            Assert.Equal(1, reports[^1]);
+        });
+
+    [Fact]
+    public Task Cut_AudiolessClip_WorksAsync() =>
+        WithClipAsync(320, 240, withAudio: false, fragmented: false, async (source, directory) =>
+        {
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Cut(0, 2_000), destination, null, CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            Assert.InRange(result.DurationMs, 4_000 - DURATION_TOLERANCE_MS, 4_000 + DURATION_TOLERANCE_MS);
+        });
+
+    [Fact]
+    public Task Cut_FragmentedSource_WorksAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: true, async (source, directory) =>
+        {
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(500, 2_500), destination, null, CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            Assert.False(Mp4BoxInspector.Inspect(destination).IsFragmented);
+        });
+
+    [Fact]
+    public Task Cut_OddDimensions_ComeOutEvenAsync() =>
+        WithClipAsync(321, 241, withAudio: false, fragmented: false, async (source, directory) =>
+        {
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 2_000), destination, null, CancellationToken.None);
+
+            // libx264 may already have evened the source, so compare against the source rounded up rather than 322x242.
+            Assert.True(result.Succeeded, result.Detail);
+            var input = await Mp4Probe.ProbeAsync(TestFfmpeg.Path!, source, NullLogSink.Instance, CancellationToken.None);
+            var output = await Mp4Probe.ProbeAsync(TestFfmpeg.Path!, destination, NullLogSink.Instance, CancellationToken.None);
+            Assert.Equal((input.Width + 1) / 2 * 2, output.Width);
+            Assert.Equal((input.Height + 1) / 2 * 2, output.Height);
+        });
+
+    [Fact]
+    public Task Cut_Cancelled_ReturnsCancelledAndDeletesOutputAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
+        {
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 2_000), destination, null, new CancellationToken(canceled: true));
+
+            Assert.Equal(Mp4CutFailure.Cancelled, result.Failure);
+            Assert.False(File.Exists(destination));
+        });
+
+    [Fact]
+    public async Task Cut_MissingFfmpeg_ReportsNoFfmpegAsync()
+    {
+        var directory = TestFfmpeg.CreateScratchDirectory();
+        try
+        {
+            var missing = Path.Combine(directory, "no-such-ffmpeg.exe");
+
+            var result = await NewCutter().CutAsync(
+                missing, "in.mp4", EditDecisionList.Whole(6_000), Path.Combine(directory, "out.part"), null, CancellationToken.None);
+
+            Assert.Equal(Mp4CutFailure.NoFfmpeg, result.Failure);
+        }
+        finally
+        {
+            TestFfmpeg.DeleteScratchDirectory(directory);
+        }
+    }
+
+    private static Mp4Cutter NewCutter() => new(new FfmpegCapabilities(NullLogSink.Instance, TimeProvider.System), NullLogSink.Instance);
+
+    private static string GraphOf(IReadOnlyList<string> arguments) => arguments[arguments.ToList().IndexOf("-filter_complex") + 1];
+
+    private static async Task WithClipAsync(int width, int height, bool withAudio, bool fragmented, Func<string, string, Task> body)
+    {
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var directory = TestFfmpeg.CreateScratchDirectory();
+        try
+        {
+            var source = Path.Combine(directory, "rec.mp4");
+            await TestFfmpeg.MakeClipAsync(source, CLIP_SECONDS, width, height, CLIP_FPS, withAudio, fragmented, CancellationToken.None);
+            await body(source, directory);
+        }
+        finally
+        {
+            TestFfmpeg.DeleteScratchDirectory(directory);
+        }
+    }
+
+    /// <summary>Reports on the calling thread, so the test can read the values as soon as the cut returns.</summary>
+    private sealed class SynchronousProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+}
