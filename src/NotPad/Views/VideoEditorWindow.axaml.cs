@@ -205,13 +205,15 @@ public partial class VideoEditorWindow : Window
 
             return;
         }
-
     }
 
     private static ICommand? MapKey(VideoEditorViewModel editor, Key key, KeyModifiers modifiers) =>
         (key, modifiers) switch
         {
             (Key.Space, KeyModifiers.None) => editor.TogglePlayCommand,
+            (Key.J, KeyModifiers.None) => editor.ShuttleBackCommand,
+            (Key.K, KeyModifiers.None) => editor.ShuttleStopCommand,
+            (Key.L, KeyModifiers.None) => editor.ShuttleForwardCommand,
             (Key.Home, KeyModifiers.None) => editor.GoToStartCommand,
             (Key.End, KeyModifiers.None) => editor.GoToEndCommand,
             (Key.M, KeyModifiers.None) => editor.ToggleMuteCommand,

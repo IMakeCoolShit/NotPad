@@ -25,8 +25,13 @@ internal sealed partial class VideoEditorViewModel
     internal const string SOUND_LOADING_TEXT = "Reading the sound…";
     internal const string NO_SOUND_TEXT = "No sound in this recording";
     internal const string SOUND_FAILED_TEXT = "The sound could not be read";
-    private const string MUTE_TIP = "Mute the sound while playing";
-    private const string UNMUTE_TIP = "Turn the sound back on";
+    private const string MUTE_TIP = "Mute the sound while playing (M)";
+    private const string UNMUTE_TIP = "Turn the sound back on (M)";
+    private const string NO_SOUND_TIP = "This recording has no sound, so there is nothing to mute";
+    private const string SOUND_LOADING_TIP = "The sound is still being read; mute and volume work once it is";
+    private const string VOLUME_TIP = "Playback volume (M mutes)";
+    private const string MUTE_NAME = "Mute";
+    private const string UNMUTE_NAME = "Unmute";
     private const string MUTED_TEXT = "Muted";
 
     private Mp4FrameSource? _streamSource;
@@ -34,6 +39,10 @@ internal sealed partial class VideoEditorViewModel
     private EditDecisionList? _streamEdits;
     private WriteableBitmap? _streamFront;
     private WriteableBitmap? _streamBack;
+
+    /// <summary>Bumped by every stop, so a start still opening the speaker knows it is no longer wanted.</summary>
+    private int _streamGeneration;
+    private bool _streamStarting;
     private AudioPeaksOutcome? _soundOutcome;
 
     /// <summary>The waveform, once read; null while reading, or with no sound.</summary>
@@ -45,7 +54,10 @@ internal sealed partial class VideoEditorViewModel
     public partial bool IsSoundLoading { get; set; }
 
     /// <summary>What the sound lane says in place of a waveform: reading, no sound, or a failure; empty with one.</summary>
+    /// <remarks>Set as the sound's outcome becomes known, so whether it can be muted is raised with it.</remarks>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanMute), nameof(MuteToolTip), nameof(VolumeToolTip), nameof(ShowSoundWaves))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleMuteCommand))]
     public partial string SoundStatusText { get; set; } = string.Empty;
 
     /// <summary>Playback volume, 0 to 1.</summary>
@@ -54,23 +66,50 @@ internal sealed partial class VideoEditorViewModel
     public partial double Volume { get; set; } = 1;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MuteToolTip), nameof(VolumeText))]
+    [NotifyPropertyChangedFor(nameof(MuteToolTip), nameof(MuteName), nameof(VolumeText), nameof(ShowSoundWaves))]
     public partial bool IsMuted { get; set; }
+
+    /// <summary>The speaker icon's waves: sound that plays; without sound, or muted, the speaker is drawn bare or crossed.</summary>
+    public bool ShowSoundWaves => CanMute && !IsMuted;
 
     public bool HasSound => SoundPeaks != null;
 
-    public string MuteToolTip => IsMuted ? UNMUTE_TIP : MUTE_TIP;
+    /// <summary>
+    /// True once the recording is known to have sound that plays: an MP4 whose sound was read, or could not be drawn but
+    /// still plays. Off for a .nxrec, a silent MP4, and while the sound is still being read.
+    /// </summary>
+    public bool CanMute => _soundOutcome is { } outcome && outcome != AudioPeaksOutcome.NoAudio;
+
+    /// <summary>The mute button's tooltip: what it does, or why it is off.</summary>
+    public string MuteToolTip =>
+        CanMute ? (IsMuted ? UNMUTE_TIP : MUTE_TIP)
+        : _soundOutcome == null && _streamSource != null ? SOUND_LOADING_TIP
+        : NO_SOUND_TIP;
+
+    /// <summary>The mute button's accessible name.</summary>
+    public string MuteName => IsMuted ? UNMUTE_NAME : MUTE_NAME;
+
+    /// <summary>The volume slider's tooltip, which says why it is off as the mute button's does.</summary>
+    public string VolumeToolTip => CanMute ? VOLUME_TIP : MuteToolTip;
 
     /// <summary>The volume beside its slider, as a percentage, or "Muted".</summary>
     public string VolumeText => IsMuted ? MUTED_TEXT : string.Create(CultureInfo.CurrentCulture, $"{Math.Round(Math.Clamp(Volume, 0, 1) * 100):0}%");
 
     /// <summary>True while an MP4 is playing through its own decoder rather than the still preview.</summary>
-    private bool IsStreaming => _stream != null;
+    /// <remarks>Also while the speaker is being opened for it, so the still preview does not start fetching meanwhile.</remarks>
+    private bool IsStreaming => _stream != null || _streamStarting;
 
     private float EffectiveVolume => IsMuted ? 0f : (float)Math.Clamp(Volume, 0, 1);
 
-    [RelayCommand]
-    private void ToggleMute() => IsMuted = !IsMuted;
+    /// <summary>M: mutes or unmutes; does nothing for a recording without sound.</summary>
+    [RelayCommand(CanExecute = nameof(CanMute))]
+    private void ToggleMute()
+    {
+        if (CanMute)
+        {
+            IsMuted = !IsMuted;
+        }
+    }
 
     partial void OnVolumeChanged(double value)
     {
@@ -152,22 +191,58 @@ internal sealed partial class VideoEditorViewModel
         }
 
         // Before the waveform is read the sound is assumed to be there; a file without it just plays silence.
-        var withAudio = _soundOutcome != AudioPeaksOutcome.NoAudio;
-        var audio = withAudio ? PcmOutputs.TryOpen(Log) : null;
-        Mp4PlaybackRequest request = new(mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), withAudio && audio != null, SelectedSpeed.Value);
+        Mp4PlaybackRequest request = new(
+            mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), _soundOutcome != AudioPeaksOutcome.NoAudio, SelectedSpeed.Value);
+        var edits = Edits;
+        if (!request.WithAudio)
+        {
+            BeginStream(request, null, edits);
+            return;
+        }
+
+        _streamStarting = true;
+        var generation = _streamGeneration;
+        _ = ExecuteGuardedAsync(() => OpenSpeakerThenStreamAsync(request, edits, generation), nameof(OpenSpeakerThenStreamAsync));
+    }
+
+    /// <summary>
+    /// Opens the speaker off the UI thread (it takes tens of milliseconds, every time play is pressed or the playhead
+    /// moves while playing), then starts the stream, unless it was stopped or restarted in the meantime.
+    /// </summary>
+    private async Task OpenSpeakerThenStreamAsync(Mp4PlaybackRequest request, EditDecisionList edits, int generation)
+    {
+        var audio = await Task.Run(() => PcmOutputs.TryOpen(Log));
+        if (_disposed || generation != _streamGeneration)
+        {
+            if (audio != null)
+            {
+                _ = Task.Run(audio.Dispose);
+            }
+
+            return;
+        }
+
+        _streamStarting = false;
+        BeginStream(request with { WithAudio = audio != null }, audio, edits);
+    }
+
+    private void BeginStream(Mp4PlaybackRequest request, IPcmOutput? audio, EditDecisionList edits)
+    {
         _stream = new Mp4Playback(request, audio, TimeProvider.System, Log)
         {
             Volume = EffectiveVolume
         };
-        _streamEdits = Edits;
+
+        // The edit it plays: a change since (made while the speaker was opening) restarts it on the next tick.
+        _streamEdits = edits;
         _stream.Start();
-        Log.Info($"VideoEditor - Streaming started. FromMs={segments[0].StartMs} Segments={segments.Count} Sound={_stream.HasSound} Speed={_stream.Speed}");
+        Log.Info($"VideoEditor - Streaming started. FromMs={request.Segments[0].StartMs} Segments={request.Segments.Count} Sound={_stream.HasSound} Speed={_stream.Speed}");
     }
 
     /// <summary>Stops streaming and puts the exact still frame of the playhead on screen.</summary>
     private void StopStream()
     {
-        if (_stream == null)
+        if (!IsStreaming)
         {
             return;
         }
@@ -185,12 +260,29 @@ internal sealed partial class VideoEditorViewModel
         StartStream();
     }
 
-    private void StopStreamCore()
+    /// <summary>
+    /// Stops the stream, or one still starting. Its decoders and speaker are let go off the UI thread, which a pause or
+    /// a seek while playing would otherwise wait on; closing the editor (<paramref name="atOnce"/>) waits, so no ffmpeg
+    /// outlives it.
+    /// </summary>
+    private void StopStreamCore(bool atOnce = false)
     {
+        _streamGeneration++;
+        _streamStarting = false;
         var stream = _stream;
         _stream = null;
         _streamEdits = null;
-        stream?.Dispose();
+        if (stream != null)
+        {
+            if (atOnce)
+            {
+                stream.Dispose();
+            }
+            else
+            {
+                _ = Task.Run(stream.Dispose);
+            }
+        }
 
         // The front bitmap stays on screen until the still preview replaces (and disposes) it; the back one is unseen.
         if (_streamBack != null && !ReferenceEquals(_streamBack, Preview))
@@ -261,7 +353,7 @@ internal sealed partial class VideoEditorViewModel
 
     private void DisposeSound()
     {
-        StopStreamCore();
+        StopStreamCore(atOnce: true);
         _streamSource = null;
     }
 }

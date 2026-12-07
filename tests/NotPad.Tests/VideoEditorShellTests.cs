@@ -310,8 +310,55 @@ public sealed class VideoEditorShellTests
             HeadlessShell.Press(window, PhysicalKey.Comma, RawInputModifiers.Shift);
             Assert.Equal(0.75, editor.SelectedSpeed.Value);
 
+            // A .nxrec has no sound: M does nothing, and the greyed button says why.
             HeadlessShell.Press(window, PhysicalKey.M, RawInputModifiers.None);
-            Assert.True(editor.IsMuted);
+            Assert.False(editor.IsMuted);
+            var mute = window.FindControl<Button>("MuteButton")!;
+            Assert.False(mute.IsEffectivelyEnabled);
+            Assert.True(ToolTip.GetShowOnDisabled(mute));
+            Assert.Contains("no sound", ToolTip.GetTip(mute) as string, StringComparison.Ordinal);
+
+            // J, K and L: the shuttle.
+            HeadlessShell.Press(window, PhysicalKey.L, RawInputModifiers.None);
+            Assert.True(editor.IsPlaying);
+            HeadlessShell.Press(window, PhysicalKey.K, RawInputModifiers.None);
+            Assert.False(editor.IsPlaying);
+            editor.SeekTo(1_500);
+            HeadlessShell.Press(window, PhysicalKey.J, RawInputModifiers.None);
+            Assert.Equal(500, editor.PositionMs);
+            window.Close();
+        });
+
+    [Fact]
+    public Task Unopenable_LeavesOnlyCloseInTheToolbarAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            if (TestFfmpeg.Path == null)
+            {
+                return;
+            }
+
+            var noteId = await ActiveNoteAsync(viewModel);
+            var storedName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.MP4_EXTENSION);
+            await File.WriteAllBytesAsync(services.FileStore.GetFullPath(storedName), new byte[4_096]);
+            var broken = await services.Attachments.AddRecordingAsync(noteId, "broken.mp4",
+                new RecordingResult(storedName, 4_096, WIDTH, HEIGHT, 0, DURATION_MS, false, RecordingOutcome.Committed));
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            VideoEditorWindow? opened = null;
+            void Capture(VideoEditorWindow window, RoutedEventArgs _) => opened = window;
+            using (Window.WindowOpenedEvent.AddClassHandler<VideoEditorWindow>(Capture))
+            {
+                Assert.Single(viewModel.Attachments.Items, item => item.Id == broken.Id).EditVideoCommand.Execute(null);
+                await HeadlessShell.SettleUntilAsync(() => opened?.DataContext is VideoEditorViewModel { IsLoading: false, LoadFailureText.Length: > 0 });
+            }
+
+            var window = opened!;
+            var visibleButtons = window.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.TemplatedParent == null && button.IsEffectivelyVisible)
+                .Select(button => button.Content as string)
+                .ToList();
+            Assert.Equal(["Close"], visibleButtons);
             window.Close();
         });
 

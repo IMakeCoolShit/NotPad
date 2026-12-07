@@ -623,6 +623,68 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Shuttle_LPlaysThenSpeedsUp_KPauses_JSlowsDownThenGoesBackAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.SeekTo(2_000);
+
+        editor.ShuttleForwardCommand.Execute(null);
+        Assert.True(editor.IsPlaying);
+        Assert.Equal(1, editor.SelectedSpeed.Value);
+
+        editor.ShuttleForwardCommand.Execute(null);
+        editor.ShuttleForwardCommand.Execute(null);
+        Assert.Equal(1.5, editor.SelectedSpeed.Value);
+
+        // Playing fast, J undoes an L; at normal speed it stops and goes back a second.
+        editor.ShuttleBackCommand.Execute(null);
+        Assert.Equal(1.25, editor.SelectedSpeed.Value);
+        Assert.True(editor.IsPlaying);
+        editor.ShuttleBackCommand.Execute(null);
+        editor.ShuttleBackCommand.Execute(null);
+        Assert.False(editor.IsPlaying);
+        Assert.Equal(1, editor.SelectedSpeed.Value);
+        Assert.Equal(1_000, editor.PositionMs);
+
+        editor.ShuttleBackCommand.Execute(null);
+        editor.ShuttleBackCommand.Execute(null);
+        Assert.Equal(0, editor.PositionMs);
+
+        editor.ShuttleForwardCommand.Execute(null);
+        Assert.True(editor.IsPlaying);
+        editor.ShuttleStopCommand.Execute(null);
+        Assert.False(editor.IsPlaying);
+        editor.ShuttleStopCommand.Execute(null);
+        Assert.False(editor.IsPlaying);
+    });
+
+    [Fact]
+    public Task Shuttle_LCannotPlayWhatCannotBePlayedAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+
+            Assert.False(editor.ShuttleForwardCommand.CanExecute(null));
+            Assert.True(editor.ShuttleBackCommand.CanExecute(null));
+        },
+        canPlay: false);
+
+    [Fact]
+    public Task Mute_ARecordingWithoutSound_IsOffAndSaysWhyAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        Assert.False(editor.CanMute);
+        Assert.False(editor.ToggleMuteCommand.CanExecute(null));
+        Assert.Contains("no sound", editor.MuteToolTip, StringComparison.Ordinal);
+        Assert.Equal(editor.MuteToolTip, editor.VolumeToolTip);
+
+        editor.ToggleMuteCommand.Execute(null);
+        Assert.False(editor.IsMuted);
+        Assert.Equal("Mute", editor.MuteName);
+    });
+
+    [Fact]
     public Task GoToStartAndEnd_MoveThePlayheadToEitherEndAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
@@ -678,7 +740,7 @@ public sealed class VideoEditorViewModelTests
         editor.Volume = 0.42;
         Assert.Equal("42%", editor.VolumeText);
 
-        editor.ToggleMuteCommand.Execute(null);
+        editor.IsMuted = true;
         Assert.Equal("Muted", editor.VolumeText);
         return Task.CompletedTask;
     });

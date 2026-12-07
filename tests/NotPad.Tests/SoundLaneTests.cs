@@ -56,6 +56,12 @@ public sealed class SoundLaneTests
 
             Assert.Equal(string.Empty, editor.SoundStatusText);
             Assert.True(editor.TogglePlayCommand.CanExecute(null));
+
+            // With sound, M mutes and the volume is there to set.
+            Assert.True(editor.CanMute);
+            HeadlessShell.Press(window, PhysicalKey.M, RawInputModifiers.None);
+            Assert.True(editor.IsMuted);
+            Assert.True(window.FindControl<Slider>("VolumeSlider")!.IsEffectivelyVisible);
             window.Close();
         });
 
@@ -83,6 +89,14 @@ public sealed class SoundLaneTests
             }
 
             Assert.False(editor.HasSound);
+
+            // Nothing to mute: M does nothing, the speaker is greyed and says why, and there is no volume to set.
+            HeadlessShell.Press(window, PhysicalKey.M, RawInputModifiers.None);
+            Assert.False(editor.IsMuted);
+            var mute = window.FindControl<Button>("MuteButton")!;
+            Assert.False(mute.IsEffectivelyEnabled);
+            Assert.Contains("no sound", ToolTip.GetTip(mute) as string, StringComparison.Ordinal);
+            Assert.False(window.FindControl<Slider>("VolumeSlider")!.IsEffectivelyVisible);
             window.Close();
         });
 

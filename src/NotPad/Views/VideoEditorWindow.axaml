@@ -338,7 +338,8 @@
       <!-- The editing tools, what to do next, and the way out: close, or save the result as a new recording. -->
       <Border Grid.Row="0" Classes="editorToolbar" Padding="10,7">
         <Grid ColumnDefinitions="Auto,*,Auto">
-          <StackPanel Grid.Column="0" Orientation="Horizontal">
+          <!-- A recording that cannot be opened has nothing to edit or save: only Close is left. -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" IsVisible="{Binding !HasLoadFailure}">
             <Border Classes="toolGroup">
               <StackPanel Orientation="Horizontal">
                 <Button Classes="ed"
@@ -416,6 +417,7 @@
                     ToolTip.Tip="Close the editor (Esc)" />
             <Button x:Name="SaveButton"
                     Classes="save"
+                    IsVisible="{Binding !HasLoadFailure}"
                     Command="{Binding SaveCommand}"
                     AutomationProperties.Name="Save as new"
                     ToolTip.Tip="{Binding SaveToolTip}"
@@ -522,7 +524,7 @@
             <Button Classes="ed square"
                     AutomationProperties.Name="Step back"
                     Command="{Binding StepBackCommand}"
-                    ToolTip.Tip="Step back (Left) · 1 s back (Shift+Left) · previous cut or mark (Ctrl+Left or ,)">
+                    ToolTip.Tip="Step back (Left) · 1 s back (Shift+Left, or hold J) · previous cut or mark (Ctrl+Left or ,)">
               <Path Classes="icon" StrokeThickness="2" Data="{StaticResource EditorStepBackIcon}" />
             </Button>
             <Button x:Name="PlayButton"
@@ -564,39 +566,42 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
+            <!-- Off, with its tooltip saying why, for a recording without sound. -->
             <Button x:Name="MuteButton"
                     Classes="ed square"
                     Margin="6,0,0,0"
                     Command="{Binding ToggleMuteCommand}"
-                    IsEnabled="{Binding HasSound}"
-                    AutomationProperties.Name="{Binding MuteToolTip}"
-                    ToolTip.Tip="{Binding MuteToolTip}">
+                    AutomationProperties.Name="{Binding MuteName}"
+                    AutomationProperties.HelpText="{Binding MuteToolTip}"
+                    ToolTip.Tip="{Binding MuteToolTip}"
+                    ToolTip.ShowOnDisabled="True">
               <Panel>
                 <Path Classes="icon solid" Data="{StaticResource EditorSpeakerIcon}" />
-                <Path Classes="icon" Data="{StaticResource EditorSoundWavesIcon}" IsVisible="{Binding !IsMuted}" />
+                <Path Classes="icon" Data="{StaticResource EditorSoundWavesIcon}" IsVisible="{Binding ShowSoundWaves}" />
                 <Path Classes="icon" Data="{StaticResource EditorMutedIcon}" IsVisible="{Binding IsMuted}" />
               </Panel>
             </Button>
-            <Slider x:Name="VolumeSlider"
-                    Classes="roomy"
-                    Width="96"
-                    Minimum="0"
-                    Maximum="1"
-                    VerticalAlignment="Center"
-                    IsEnabled="{Binding HasSound}"
-                    Value="{Binding Volume, Mode=TwoWay}"
-                    AutomationProperties.Name="Volume"
-                    ToolTip.Tip="Playback volume (M mutes)" />
-            <!-- Wide enough for "100%" and "Muted", so the slider does not shift as it changes. -->
-            <Panel Classes="roomy" VerticalAlignment="Center">
-              <TextBlock x:Name="VolumeLabel"
-                         Classes="clockTotal"
-                         FontSize="11.5"
-                         MinWidth="40"
-                         TextAlignment="Right"
-                         IsVisible="{Binding HasSound}"
-                         Text="{Binding VolumeText}" />
-            </Panel>
+            <!-- Without sound there is no volume to set: only the greyed speaker stays, its tooltip saying why. -->
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding CanMute}">
+              <Slider x:Name="VolumeSlider"
+                      Classes="roomy"
+                      Width="96"
+                      Minimum="0"
+                      Maximum="1"
+                      VerticalAlignment="Center"
+                      Value="{Binding Volume, Mode=TwoWay}"
+                      AutomationProperties.Name="Volume"
+                      ToolTip.Tip="{Binding VolumeToolTip}" />
+              <!-- Wide enough for "100%" and "Muted", so the slider does not shift as it changes. -->
+              <Panel Classes="roomy" VerticalAlignment="Center">
+                <TextBlock x:Name="VolumeLabel"
+                           Classes="clockTotal"
+                           FontSize="11.5"
+                           MinWidth="40"
+                           TextAlignment="Right"
+                           Text="{Binding VolumeText}" />
+              </Panel>
+            </StackPanel>
           </StackPanel>
         </Grid>
       </Border>

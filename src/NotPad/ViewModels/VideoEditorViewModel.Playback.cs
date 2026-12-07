@@ -15,7 +15,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>Shift+Left/Right: a second at a time, where stepping frames would take too long.</summary>
     private const long JUMP_MS = 1_000;
 
-    private const string SPEED_TIP = "Playback speed: Shift+, slower · Shift+. faster";
+    private const string SPEED_TIP = "Playback speed: Shift+, slower · Shift+. faster · L again while playing, faster";
 
     private long _shownFrameKey = NO_FRAME_SHOWN;
 
@@ -138,6 +138,45 @@ internal sealed partial class VideoEditorViewModel
 
         SetPosition(from.Value);
         Play();
+    }
+
+    /// <summary>
+    /// L, the shuttle's forward key: plays from the playhead; pressed again while playing, a step faster each time, up
+    /// to double speed.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanPlay))]
+    private void ShuttleForward()
+    {
+        if (!IsPlaying)
+        {
+            TogglePlay();
+            return;
+        }
+
+        if (CanGoFaster())
+        {
+            Faster();
+        }
+    }
+
+    /// <summary>K, the shuttle's stop: pauses where it is; does nothing when already paused.</summary>
+    [RelayCommand]
+    private void ShuttleStop() => Pause();
+
+    /// <summary>
+    /// J, the shuttle's back key. Pictures cannot be played backwards, so: playing faster than normal it slows down a
+    /// step (undoing L), otherwise it pauses and goes back a second, so holding it down rewinds.
+    /// </summary>
+    [RelayCommand]
+    private void ShuttleBack()
+    {
+        if (IsPlaying && SelectedSpeed.Value > PlaybackSpeedOption.Normal.Value)
+        {
+            Slower();
+            return;
+        }
+
+        JumpTo(PositionMs - JUMP_MS);
     }
 
     [RelayCommand]

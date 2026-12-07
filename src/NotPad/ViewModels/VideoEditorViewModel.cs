@@ -32,7 +32,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private const string TRIM_TIP = "Keep only the selection (T)";
     private const string CUT_TIP = "Remove the selection (Delete)";
     private const string NO_SELECTION_TIP = "Mark a part first: I and O, or Shift-drag on the timeline";
-    private const string PLAY_TIP = "Play the kept parts or pause (Space)";
+    private const string PLAY_TIP = "Play the kept parts or pause (Space) · L plays, again faster · K pauses · J goes back";
     private const string NO_PLAY_TIP = "MP4 videos can't be played here: drag along the timeline or use the arrow keys to move through one";
     private const string PLAY_TEXT = "Play";
     private const string PAUSE_TEXT = "Pause";
@@ -179,7 +179,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>True for a .nxrec, which decodes fast enough to play; an MP4 is stepped and scrubbed instead.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PlayToolTip))]
-    [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand), nameof(ShuttleForwardCommand))]
     public partial bool CanPlay { get; set; }
 
     public double DurationMs => Edits?.SourceDurationMs ?? 0;
