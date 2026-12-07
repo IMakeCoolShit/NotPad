@@ -136,7 +136,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     public bool CanRedo => _redo.Count > 0;
 
-    public bool CanSave => !IsSaving && Edits != null && !Edits.IsUnchanged && Edits.Validate() == null;
+    public bool CanSave => !IsSaving && !_saved && Edits != null && !Edits.IsUnchanged && Edits.Validate() == null;
 
     /// <summary>True when the playhead is on a part that has been cut, so the preview can say so.</summary>
     public bool IsInCut => Edits != null && PositionMs < Edits.SourceDurationMs && Edits.ToResultMs((long)PositionMs) == null;
@@ -304,6 +304,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));
     }
+
+    // Any change after a save is a new edit, which can be saved in its turn.
+    partial void OnEditsChanged(EditDecisionList? value) => _saved = false;
 
     partial void OnPositionMsChanged(double value)
     {

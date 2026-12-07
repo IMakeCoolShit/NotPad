@@ -51,8 +51,11 @@ internal sealed partial class VideoEditorViewModel
                 Progress<double> progress = new(value => SaveProgress = value);
                 var saved = await _edits.SaveAsync(_source, edits, _noteId, name, progress, cancellation.Token);
 
+                // Marked before the tile is added: if adding it fails, Save must not write the same edit a second time.
                 _saved = true;
                 OnPropertyChanged(nameof(HasUnsavedEdits));
+                OnPropertyChanged(nameof(CanSave));
+                SaveCommand.NotifyCanExecuteChanged();
                 SaveProgress = 1;
                 StatusText = string.Format(CultureInfo.CurrentCulture, SAVED_FORMAT, saved.DisplayName);
                 await _onSaved(saved);

@@ -172,6 +172,22 @@ public sealed class VideoEditorViewModelTests
         existingNames: [SOURCE_NAME, SOURCE_NAME + " (edited)"]);
 
     [Fact]
+    public Task Save_TileCouldNotBeAdded_DoesNotOfferToSaveAgainAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.FailAdding = true;
+        Mark(editor, 0, 1000);
+        editor.CutSelectionCommand.Execute(null);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.Single(service.Saves);
+        Assert.False(editor.CanSave);
+        Assert.False(editor.SaveCommand.CanExecute(null));
+        Assert.Single(service.Dialogs.Errors);
+    });
+
+    [Fact]
     public Task Save_TwoEditorsAtOnce_GetDifferentNamesAsync() => RunAsync(async (editor, service) =>
     {
         await LoadAsync(editor);
@@ -390,6 +406,11 @@ public sealed class VideoEditorViewModelTests
                     codec,
                     attachment =>
                     {
+                        if (service.FailAdding)
+                        {
+                            throw new IOException("The note could not be refreshed.");
+                        }
+
                         service.Added.Add(attachment);
                         return Task.CompletedTask;
                     },
@@ -482,6 +503,9 @@ public sealed class VideoEditorViewModelTests
         public string? SaveFailure { get; set; }
 
         public TaskCompletionSource? HoldSave { get; set; }
+
+        /// <summary>Makes adding the saved edit's tile fail, after the file itself was written.</summary>
+        public bool FailAdding { get; set; }
 
         public List<(EditDecisionList Edits, string Name)> Saves { get; } = [];
 
