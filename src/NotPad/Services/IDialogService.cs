@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 
 namespace NotPad.Services;
@@ -51,6 +52,12 @@ internal interface IDialogService
         string title,
         bool allowMultiple,
         IReadOnlyList<FilePickerFileType> filters);
+
+    /// <summary>
+    /// The same dialogs owned by <paramref name="window"/> while it is open, so a side window's
+    /// questions appear over it rather than over the shell; the usual owner once it has closed.
+    /// </summary>
+    public IDialogService OwnedBy(Func<Window?> window) => this;
 
     /// <summary>Shows the platform save-file picker. Returns null when cancelled.</summary>
     public Task<string?> SaveFileAsync(

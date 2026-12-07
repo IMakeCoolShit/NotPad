@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using NotPad.Models;
 
 namespace NotPad.ViewModels;
@@ -78,6 +79,9 @@ internal interface IMainWindowView
 
     /// <summary>Shows a new recording editor window, which owns and disposes <paramref name="editor"/>.</summary>
     public Task ShowVideoEditorAsync(VideoEditorViewModel editor);
+
+    /// <summary>The open window showing <paramref name="editor"/>, so its questions and errors appear over it; null once closed.</summary>
+    public Window? FindVideoEditorWindow(VideoEditorViewModel editor);
 
     /// <summary>Shows the modal settings dialog.</summary>
     public void ShowSettings(SettingsViewModel settings);

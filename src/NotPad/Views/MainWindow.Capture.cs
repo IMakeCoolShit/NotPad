@@ -108,6 +108,9 @@ public partial class MainWindow
         return Task.CompletedTask;
     }
 
+    Window? IMainWindowView.FindVideoEditorWindow(VideoEditorViewModel editor) =>
+        _videoEditors.Find(window => ReferenceEquals(window.DataContext, editor));
+
     private void OnVideoEditorClosed(object? sender, EventArgs e)
     {
         if (sender is VideoEditorWindow window)

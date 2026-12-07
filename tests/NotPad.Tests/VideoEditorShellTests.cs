@@ -9,6 +9,7 @@ using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.ViewModels;
 using NotPad.Views;
+using NotPad.Views.Dialogs;
 using Xunit;
 
 namespace NotPad.Tests;
@@ -126,6 +127,29 @@ public sealed class VideoEditorShellTests
             },
             dialogs);
     }
+
+    [Fact]
+    public Task Close_WithUnsavedCuts_AsksOverTheEditorNotTheShellAsync() =>
+        HeadlessShell.RunAsync(async (shell, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            Mark(window, editor, 400, 800);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+
+            window.Close();
+            await HeadlessShell.SettleUntilAsync(() => window.OwnedWindows.OfType<ConfirmDialog>().Any());
+
+            var question = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
+            Assert.Empty(shell.OwnedWindows.OfType<ConfirmDialog>());
+            question.Close(false);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(window.IsVisible);
+            window.CloseWithoutAsking();
+        });
 
     [Fact]
     public Task Close_WithNoEdits_ClosesWithoutAskingAsync()

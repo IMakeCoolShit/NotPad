@@ -24,6 +24,9 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
         return owner?.PlatformImpl == null ? null : owner;
     }
 
+    public IDialogService OwnedBy(Func<Window?> window) =>
+        new DialogService(() => window() is { PlatformImpl: not null } owner ? owner : OpenOwner(), log);
+
     public async Task<bool> ConfirmAsync(
         string title,
         string message,
