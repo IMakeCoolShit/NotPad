@@ -120,7 +120,11 @@ internal sealed partial class HugeEditor
                     }
                 }
 
-                DrawingContext.PushedState? rowClip = IsWrapping ? context.PushClip(new Rect(textLeft, rowTop, Math.Max(0, rowRight - textLeft), rowHeight)) : null;
+                // A row's text is clipped to the text area: scrolled sideways, it must never paint over the gutter.
+                var rowClipRect = IsWrapping
+                    ? new Rect(textLeft, rowTop, Math.Max(0, rowRight - textLeft), rowHeight)
+                    : new Rect(_gutterWidth, rowTop, Math.Max(0, Bounds.Width - _gutterWidth), rowHeight);
+                DrawingContext.PushedState? rowClip = context.PushClip(rowClipRect);
                 DrawingContext.PushedState? rowShift = IsWrapping ? context.PushTransform(Matrix.CreateTranslation(-shiftX, 0)) : null;
                 if (hasSelection && lineIndex >= selStartLine && lineIndex <= selEndLine)
                 {
@@ -166,7 +170,7 @@ internal sealed partial class HugeEditor
                     DrawFunctionCell(context, memory, lineIndex, rowTop, rowHeight, selectionBrush, placeholderPen, glyphs);
                 }
 
-                rowClip = IsWrapping ? context.PushClip(new Rect(textLeft, rowTop, Math.Max(0, rowRight - textLeft), rowHeight)) : null;
+                rowClip = context.PushClip(rowClipRect);
                 rowShift = IsWrapping ? context.PushTransform(Matrix.CreateTranslation(-shiftX, 0)) : null;
                 if (text.Length > 0)
                 {
@@ -213,7 +217,10 @@ internal sealed partial class HugeEditor
             docLine = NextVisibleDoc(docLine);
         }
 
-        DrawCaret(context, foreground, textLeft);
+        using (context.PushClip(new Rect(_gutterWidth, 0, Math.Max(0, Bounds.Width - _gutterWidth), Bounds.Height)))
+        {
+            DrawCaret(context, foreground, textLeft);
+        }
     }
 
     /// <summary>A colour (and maybe an underline) over part of a line, in document columns.</summary>

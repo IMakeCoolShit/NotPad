@@ -1015,6 +1015,44 @@ public sealed class HugeEditorFunctionColumnTests
 
     private static string? Encode(string[] lines, params LineFunction[] functions) => LineFunctionCodec.Encode(lines, functions);
 
+    [Fact]
+    public Task Render_ScrolledSideways_TextNeverPaintsOverTheGutterAsync() => RunAsync(
+        "short\n" + new string('W', 400),
+        Encode(["short", new string('W', 400)], LineFunction.ToDo, LineFunction.None),
+        (window, editor, _) =>
+        {
+            var gutterBefore = GutterPixels(window, editor);
+
+            // The caret at the far end of the long line scrolls the text a long way left, past the gutter.
+            editor.MoveCaretTo(1, 400);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(gutterBefore, GutterPixels(window, editor));
+            return Task.CompletedTask;
+        });
+
+    /// <summary>The gutter's pixels, below the first row so the caret's band and line never reach them.</summary>
+    private static byte[] GutterPixels(Window window, HugeEditor editor)
+    {
+        using var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        var origin = editor.TranslatePoint(new Point(0, 0), window)!.Value;
+        var right = (int)Math.Floor(origin.X + editor.GutterWidth);
+        var rowHeight = RowHeight(editor);
+        using var buffer = frame.Lock();
+        var pixels = new byte[buffer.RowBytes * buffer.Size.Height];
+        Marshal.Copy(buffer.Address, pixels, 0, pixels.Length);
+
+        var top = (int)origin.Y + rowHeight;
+        var gutter = new List<byte>();
+        for (var y = top; y < top + rowHeight; y++)
+        {
+            gutter.AddRange(pixels.AsSpan((y * buffer.RowBytes) + ((int)origin.X * 4), (right - (int)origin.X) * 4).ToArray());
+        }
+
+        return [.. gutter];
+    }
+
     private static Task RunAsync(string text, string? functions, Func<Window, HugeEditor, InMemoryDocument, Task> body) =>
         _session.Value.Dispatch(
             async () =>
