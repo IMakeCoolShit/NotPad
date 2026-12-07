@@ -59,6 +59,10 @@ internal static class FfmpegProcess
         }
 
         using var process = Process.Start(start) ?? throw new InvalidOperationException("ffmpeg could not be started.");
+
+        // Killed inside Cancel() itself, not in a continuation: a caller on the UI thread may be cancelling as the app
+        // exits, when a continuation queued on the dispatcher would never run and ffmpeg would outlive the app.
+        using var killOnCancel = cancellationToken.Register(() => TryKill(process));
         process.StandardInput.Close();
 
         var stderrTask = ReadTailAsync(process.StandardError, stderrTailChars);

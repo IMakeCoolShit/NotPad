@@ -97,4 +97,73 @@ public sealed class FfmpegProcessTests
         Assert.True(run.Cancelled);
         Assert.False(run.TimedOut);
     }
+
+    [Fact]
+    public async Task Cancel_FromAThreadWhoseContinuationsNeverRun_StillKillsFfmpegAsync()
+    {
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var directory = TestFfmpeg.CreateScratchDirectory();
+        var previous = SynchronizationContext.Current;
+        using CancellationTokenSource cancellation = new();
+        try
+        {
+            // The app exiting mid-save: the caller's context stops running continuations, so only a kill made inside
+            // Cancel() itself can stop ffmpeg. A live ffmpeg holds its output without delete sharing.
+            var output = Path.Combine(directory, "orphan.nut");
+            SynchronizationContext.SetSynchronizationContext(new NeverRunsContext());
+            _ = FfmpegProcess.RunAsync(
+                TestFfmpeg.Path,
+                ["-hide_banner", "-nostdin", "-re", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5", "-t", "6", "-f", "nut", output],
+                TimeSpan.FromSeconds(30),
+                null,
+                cancellation.Token);
+            SynchronizationContext.SetSynchronizationContext(previous);
+
+            await WaitUntilAsync(() => File.Exists(output));
+            await cancellation.CancelAsync();
+
+            await WaitUntilAsync(() => TryDelete(output));
+            Assert.False(File.Exists(output));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            TestFfmpeg.DeleteScratchDirectory(directory);
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(clock.ElapsedMilliseconds < 2_500, "ffmpeg was still running");
+            await Task.Delay(50);
+        }
+    }
+
+    private static bool TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A context that accepts continuations and never runs them, like a dispatcher that has shut down.</summary>
+    private sealed class NeverRunsContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+        }
+    }
 }
