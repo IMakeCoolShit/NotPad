@@ -19,6 +19,7 @@
               Classes="toolbar text"
               Command="{Binding ToggleMuteCommand}"
               IsEnabled="{Binding HasSound}"
+              AutomationProperties.Name="{Binding MuteToolTip}"
               ToolTip.Tip="{Binding MuteToolTip}">
         <Panel>
           <TextBlock Text="Mute" IsVisible="{Binding !IsMuted}" />
@@ -34,6 +35,7 @@
               VerticalAlignment="Center"
               IsEnabled="{Binding HasSound}"
               Value="{Binding Volume, Mode=TwoWay}"
+              AutomationProperties.Name="Volume"
               ToolTip.Tip="Playback volume" />
     </Grid>
     <controls:WaveformLane Grid.Row="1"

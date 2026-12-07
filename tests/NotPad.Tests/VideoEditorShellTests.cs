@@ -274,7 +274,8 @@ public sealed class VideoEditorShellTests
             await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
 
             var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
-            var buttons = window.GetVisualDescendants().OfType<Button>().ToList();
+            // A control's own template parts (the volume slider's track) are read as that control, not as buttons.
+            var buttons = window.GetVisualDescendants().OfType<Button>().Where(button => button.TemplatedParent == null).ToList();
             Assert.NotEmpty(buttons);
             foreach (var button in buttons)
             {
