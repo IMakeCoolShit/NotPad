@@ -14,6 +14,7 @@ public sealed class EditTimelineTests
 {
     private const double WIDTH = 416;   // a usable track of 400 between the paddings
     private const double DURATION_MS = 10_000;
+    private const double TRACK_Y = EditTimeline.TRACK_TOP + 20;   // inside the track, below the ruler
 
     private static readonly Lazy<HeadlessUnitTestSession> _session = TestHeadless.Session;
 
@@ -45,7 +46,7 @@ public sealed class EditTimelineTests
         timeline.SeekStarted += (_, _) => events.Add("start");
         timeline.SeekEnded += (_, _) => events.Add($"end@{timeline.PositionMs:0}");
 
-        var quarter = timeline.TranslatePoint(new Point(EditTimeline.XAtMs(2_500, timeline.Bounds.Width, DURATION_MS), 20), window)!.Value;
+        var quarter = timeline.TranslatePoint(new Point(EditTimeline.XAtMs(2_500, timeline.Bounds.Width, DURATION_MS), TRACK_Y), window)!.Value;
         window.MouseDown(quarter, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(quarter, MouseButton.Left, RawInputModifiers.None);
 
@@ -55,8 +56,8 @@ public sealed class EditTimelineTests
     [Fact]
     public Task Drag_FollowsThePointerAsync() => RunAsync((window, timeline) =>
     {
-        var start = timeline.TranslatePoint(new Point(EditTimeline.XAtMs(1_000, timeline.Bounds.Width, DURATION_MS), 20), window)!.Value;
-        var end = timeline.TranslatePoint(new Point(EditTimeline.XAtMs(7_500, timeline.Bounds.Width, DURATION_MS), 20), window)!.Value;
+        var start = timeline.TranslatePoint(new Point(EditTimeline.XAtMs(500, timeline.Bounds.Width, DURATION_MS), TRACK_Y), window)!.Value;
+        var end = timeline.TranslatePoint(new Point(EditTimeline.XAtMs(7_500, timeline.Bounds.Width, DURATION_MS), TRACK_Y), window)!.Value;
 
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
@@ -66,6 +67,117 @@ public sealed class EditTimelineTests
         Assert.Equal(7_500, timeline.PositionMs, 0);
     });
 
+    [Fact]
+    public void RulerStep_IsTheSmallestNiceStepWithRoomForALabel()
+    {
+        Assert.Equal(2_000, EditTimeline.RulerStepMs(WIDTH, DURATION_MS));
+        Assert.Equal(60_000, EditTimeline.RulerStepMs(WIDTH, 300_000));
+        Assert.Equal(200, EditTimeline.RulerStepMs(WIDTH, 1_000));
+    }
+
+    [Fact]
+    public Task DragStartHandle_RequestsOneTrimWhenLetGoAsync() => RunAsync((window, timeline) =>
+    {
+        List<string> events = [];
+        timeline.SeekStarted += (_, _) => events.Add("start");
+        timeline.SeekEnded += (_, _) => events.Add("end");
+        timeline.TrimRequested += (_, e) => events.Add($"trim {e.Range.StartMs}-{e.Range.EndMs}");
+
+        window.MouseDown(At(window, timeline, 0), MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(At(window, timeline, 250), RawInputModifiers.LeftMouseButton);
+        window.MouseMove(At(window, timeline, 500), RawInputModifiers.LeftMouseButton);
+        Assert.Equal(500, timeline.PositionMs, 0);
+        window.MouseUp(At(window, timeline, 500), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(["start", "trim 500-10000", "end"], events);
+    });
+
+    [Fact]
+    public Task DragEndHandle_ShowsTheLastKeptFrameAsync() => RunAsync((window, timeline) =>
+    {
+        TimeRange? trimmed = null;
+        timeline.TrimRequested += (_, e) => trimmed = e.Range;
+
+        window.MouseDown(At(window, timeline, 10_000), MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(At(window, timeline, 8_000), RawInputModifiers.LeftMouseButton);
+        Assert.Equal(7_999, timeline.PositionMs, 0);
+        window.MouseUp(At(window, timeline, 8_000), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(new TimeRange(0, 8_000), trimmed);
+    });
+
+    [Fact]
+    public Task HandleLetGoWhereItWas_RequestsNoTrimAsync() => RunAsync((window, timeline) =>
+    {
+        var trims = 0;
+        timeline.TrimRequested += (_, _) => trims++;
+
+        window.MouseDown(At(window, timeline, 0), MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(At(window, timeline, 0), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(0, trims);
+    });
+
+    [Fact]
+    public Task DragInFlag_MovesTheMarkAndThePlayheadAsync() => RunAsync((window, timeline) =>
+    {
+        window.MouseDown(At(window, timeline, 1_000), MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(At(window, timeline, 2_000), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(At(window, timeline, 2_000), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(2_000, timeline.InMs);
+        Assert.Equal(3_000, timeline.OutMs);
+        Assert.Equal(2_000, timeline.PositionMs, 0);
+    });
+
+    [Fact]
+    public Task DragInFlag_PastTheOutMark_StopsShortOfItAsync() => RunAsync((window, timeline) =>
+    {
+        window.MouseDown(At(window, timeline, 1_000), MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(At(window, timeline, 5_000), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(At(window, timeline, 5_000), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(2_999, timeline.InMs);
+    });
+
+    [Fact]
+    public Task ShiftDrag_SelectsTheDraggedSpanAsync() => RunAsync((window, timeline) =>
+    {
+        window.MouseDown(At(window, timeline, 8_000), MouseButton.Left, RawInputModifiers.Shift);
+        window.MouseMove(At(window, timeline, 6_500), RawInputModifiers.LeftMouseButton | RawInputModifiers.Shift);
+        window.MouseUp(At(window, timeline, 6_500), MouseButton.Left, RawInputModifiers.Shift);
+
+        Assert.Equal(6_500, timeline.InMs);
+        Assert.Equal(8_000, timeline.OutMs);
+    });
+
+    [Fact]
+    public Task Hover_DoesNotMoveThePlayheadAsync() => RunAsync((window, timeline) =>
+    {
+        timeline.PositionMs = 5_000;
+
+        window.MouseMove(At(window, timeline, 8_000), RawInputModifiers.None);
+
+        Assert.Equal(5_000, timeline.PositionMs, 0);
+    });
+
+    [Fact]
+    public Task DoubleClick_SelectsTheKeptPartUnderItAsync() => RunAsync((window, timeline) =>
+    {
+        var point = At(window, timeline, 8_000);
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(6_000, timeline.InMs);
+        Assert.Equal(10_000, timeline.OutMs);
+    });
+
+    /// <summary>The window point over <paramref name="ms"/>, halfway down the track.</summary>
+    private static Point At(Window window, EditTimeline timeline, double ms) =>
+        timeline.TranslatePoint(new Point(EditTimeline.XAtMs(ms, timeline.Bounds.Width, DURATION_MS), TRACK_Y), window)!.Value;
+
     private static Task RunAsync(Action<Window, EditTimeline> body) =>
         _session.Value.Dispatch(
             () =>
@@ -73,7 +185,7 @@ public sealed class EditTimelineTests
                 EditTimeline timeline = new()
                 {
                     Width = WIDTH,
-                    Height = 44,
+                    Height = 64,
                     DurationMs = DURATION_MS,
                     KeptRanges = [new TimeRange(0, 4_000), new TimeRange(6_000, 10_000)],
                     InMs = 1_000,

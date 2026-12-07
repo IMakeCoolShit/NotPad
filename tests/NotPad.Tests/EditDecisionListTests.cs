@@ -37,6 +37,38 @@ public sealed class EditDecisionListTests
     }
 
     [Fact]
+    public void Reframe_Inward_TrimsTheOuterEndsAndKeepsTheCutsBetween()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 6_000).Reframe(1_000, 9_000);
+
+        Assert.Equal([new TimeRange(1_000, 4_000), new TimeRange(6_000, 9_000)], edits.Kept);
+    }
+
+    [Fact]
+    public void Reframe_Outward_BringsBackWhatWasTrimmed()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Trim(2_000, 8_000).Cut(4_000, 5_000).Reframe(500, DURATION_MS);
+
+        Assert.Equal([new TimeRange(500, 4_000), new TimeRange(5_000, DURATION_MS)], edits.Kept);
+    }
+
+    [Fact]
+    public void Reframe_StartIntoACut_StopsAtTheNextKeptPart()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(3_000, 6_000).Reframe(4_000, DURATION_MS);
+
+        Assert.Equal([new TimeRange(6_000, DURATION_MS)], edits.Kept);
+    }
+
+    [Fact]
+    public void Reframe_PastEverythingKept_Throws()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Trim(0, 4_000);
+
+        Assert.Throws<RecordingEditException>(() => edits.Reframe(5_000, 9_000));
+    }
+
+    [Fact]
     public void Cut_Middle_SplitsIntoTwoRanges()
     {
         var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000);

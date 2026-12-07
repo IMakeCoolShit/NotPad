@@ -1,35 +1,83 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
+using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.Views.Controls;
 
 /// <summary>
-/// The recording editor's timeline: the whole source as a track, the kept parts filled, the cut parts hatched, the
-/// in/out marks, and a playhead that a click or drag moves.
+/// The recording editor's timeline: a time ruler, the whole source as a track with the kept parts filled and the cut
+/// parts hatched, handles at the outer ends of what is kept, the in/out flags, and a playhead.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Everything is in source time, as in the editor's ViewModel, so a cut part stays where it was and reads as removed
 /// rather than the track closing up under the pointer. Drawn by hand rather than built from a slider and rectangles:
 /// one control keeps the marks, the ranges and the playhead on one scale with no layout pass between them.
+/// </para>
+/// <para>
+/// Gestures: a press or drag scrubs; Shift-drag selects; the end handles trim (one <see cref="TrimRequested"/> when
+/// let go, so a drag is one undo step); the flags move the marks; a double-click selects the kept part under it. Every
+/// drag moves the playhead with it, between <see cref="SeekStarted"/> and <see cref="SeekEnded"/>, so the preview
+/// shows the frame being dragged to. Brushes, pens, shapes and ruler labels are built once per theme and size.
+/// </para>
 /// </remarks>
 internal sealed class EditTimeline : Control
 {
-    /// <summary>Space left and right of the track, so the playhead handle at either end is not clipped.</summary>
+    /// <summary>Space left and right of the track, so the handles at either end are not clipped.</summary>
     internal const double TRACK_PADDING = 8;
 
-    private const double MIN_HEIGHT = 44;
-    private const double TRACK_TOP = 12;
-    private const double TRACK_BOTTOM_GAP = 8;
+    /// <summary>How near a handle or flag, in pixels, a press grabs it.</summary>
+    internal const double HIT_SLOP = 6;
+
+    /// <summary>The top of the track, below the ruler.</summary>
+    internal const double TRACK_TOP = 20;
+
+    private const double MIN_HEIGHT = 56;
+    private const double RULER_HEIGHT = 16;
+    private const double TRACK_BOTTOM_GAP = 4;
     private const double TRACK_CORNER = 4;
     private const double HATCH_SPACING = 6;
-    private const double MARK_THICKNESS = 2;
+    private const double KEPT_EDGE_HEIGHT = 3;
     private const double PLAYHEAD_THICKNESS = 2;
-    private const double HANDLE_HALF_WIDTH = 5;
-    private const double HANDLE_HEIGHT = 7;
+    private const double PLAYHEAD_HALF_WIDTH = 5;
+    private const double PLAYHEAD_HEAD_HEIGHT = 7;
+    private const double MARK_THICKNESS = 2;
+    private const double FLAG_WIDTH = 7;
+    private const double FLAG_HEIGHT = 7;
+    private const double HANDLE_WIDTH = 8;
+    private const double HANDLE_CORNER = 3;
+    private const double GRIP_INSET = 6;
+    private const double SELECTION_OUTLINE = 1;
+    private const double MAJOR_TICK_HEIGHT = 5;
+    private const double MINOR_TICK_HEIGHT = 3;
+    private const int MINOR_TICKS_PER_MAJOR = 5;
+    private const double MIN_MAJOR_SPACING = 72;
+    private const double MIN_MINOR_SPACING = 8;
+    private const double LABEL_FONT_SIZE = 10;
+    private const double LABEL_GAP = 3;
+    private const double LABEL_PADDING = 4;
+    private const double CUT_LABEL_MIN_WIDTH = 40;
+    private const double DRAG_THRESHOLD = 3;
+    private const long WHOLE_SECOND_MS = 1000;
+    private const string CUT_LABEL = "cut";
+    private const string CUT_SUFFIX = " (cut)";
+
+    private const string TRACK_BRUSH_KEY = "TileMediaBackgroundBrush";
+    private const string FAINT_BRUSH_KEY = "FaintForegroundBrush";
+    private const string MUTED_BRUSH_KEY = "MutedForegroundBrush";
+    private const string KEPT_BRUSH_KEY = "AccentTintStrongBrush";
+    private const string ACCENT_BRUSH_KEY = "AccentForegroundBrush";
+    private const string SELECTION_BRUSH_KEY = "AccentGlowBrush";
+    private const string FOREGROUND_BRUSH_KEY = "ForegroundBrush";
+    private const string LABEL_BACKGROUND_KEY = "PanelBackgroundBrush";
+
+    /// <summary>Ruler steps, smallest first; the first one far enough apart to label is used.</summary>
+    private static readonly long[] _rulerSteps = [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000];
 
     public static readonly StyledProperty<double> DurationMsProperty =
         AvaloniaProperty.Register<EditTimeline, double>(nameof(DurationMs));
@@ -38,15 +86,28 @@ internal sealed class EditTimeline : Control
         AvaloniaProperty.Register<EditTimeline, double>(nameof(PositionMs), defaultBindingMode: BindingMode.TwoWay);
 
     public static readonly StyledProperty<long?> InMsProperty =
-        AvaloniaProperty.Register<EditTimeline, long?>(nameof(InMs));
+        AvaloniaProperty.Register<EditTimeline, long?>(nameof(InMs), defaultBindingMode: BindingMode.TwoWay);
 
     public static readonly StyledProperty<long?> OutMsProperty =
-        AvaloniaProperty.Register<EditTimeline, long?>(nameof(OutMs));
+        AvaloniaProperty.Register<EditTimeline, long?>(nameof(OutMs), defaultBindingMode: BindingMode.TwoWay);
 
     public static readonly StyledProperty<IReadOnlyList<TimeRange>?> KeptRangesProperty =
         AvaloniaProperty.Register<EditTimeline, IReadOnlyList<TimeRange>?>(nameof(KeptRanges));
 
-    private bool _dragging;
+    private readonly Cursor _scrubCursor = new(StandardCursorType.Hand);
+    private readonly Cursor _resizeCursor = new(StandardCursorType.SizeWestEast);
+    private readonly List<RulerTick> _ruler = [];
+
+    private Palette? _palette;
+    private Shapes? _shapes;
+    private (double Width, double DurationMs) _rulerFor;
+    private DragKind _drag;
+    private double _pressX;
+    private long _selectAnchorMs;
+    private long _trimDragMs;
+    private bool _selectMoved;
+    private double? _hoverX;
+    private (string Text, FormattedText Formatted)? _pointerLabel;
 
     static EditTimeline()
     {
@@ -54,12 +115,18 @@ internal sealed class EditTimeline : Control
         MinHeightProperty.OverrideDefaultValue<EditTimeline>(MIN_HEIGHT);
     }
 
-    /// <summary>Redraws in the new theme's colours, which are looked up at paint time.</summary>
-    /// <remarks>The cursor is made here, not in the static constructor, which can run before the platform exists.</remarks>
+    /// <summary>Redraws in the new theme's colours: everything cached from the old theme is dropped.</summary>
+    /// <remarks>The cursors are made here, not in the static constructor, which can run before the platform exists.</remarks>
     public EditTimeline()
     {
-        Cursor = new Cursor(StandardCursorType.Hand);
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        Cursor = _scrubCursor;
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _palette = null;
+            _ruler.Clear();
+            _pointerLabel = null;
+            InvalidateVisual();
+        };
     }
 
     /// <summary>A press on the track: the playhead is about to follow the pointer.</summary>
@@ -67,6 +134,20 @@ internal sealed class EditTimeline : Control
 
     /// <summary>The pointer was let go (or lost); the playhead has settled.</summary>
     public event EventHandler? SeekEnded;
+
+    /// <summary>An end handle was dragged and let go somewhere new. Raised before <see cref="SeekEnded"/>.</summary>
+    public event EventHandler<TrimRequestedEventArgs>? TrimRequested;
+
+    private enum DragKind
+    {
+        None,
+        Scrub,
+        Select,
+        MoveIn,
+        MoveOut,
+        TrimStart,
+        TrimEnd
+    }
 
     public double DurationMs
     {
@@ -122,39 +203,94 @@ internal sealed class EditTimeline : Control
         return TRACK_PADDING + (Math.Clamp(ms / durationMs, 0, 1) * usable);
     }
 
+    /// <summary>The ruler's step: the smallest "nice" interval whose labels are at least a label's width apart.</summary>
+    internal static long RulerStepMs(double width, double durationMs)
+    {
+        var usable = width - (2 * TRACK_PADDING);
+        if (usable <= 0 || durationMs <= 0)
+        {
+            return _rulerSteps[^1];
+        }
+
+        foreach (var step in _rulerSteps)
+        {
+            if (step / durationMs * usable >= MIN_MAJOR_SPACING)
+            {
+                return step;
+            }
+        }
+
+        return _rulerSteps[^1];
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || DurationMs <= 0)
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed || DurationMs <= 0 || _drag != DragKind.None)
         {
             return;
         }
 
-        _dragging = true;
+        var x = point.Position.X;
+        e.Handled = true;
+        if (e.ClickCount == 2 && KeptRangeAt((long)MsAtX(x, Bounds.Width, DurationMs)) is { } block)
+        {
+            InMs = block.StartMs;
+            OutMs = block.EndMs;
+            return;
+        }
+
+        _drag = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? DragKind.Select : HitTest(x);
+        _pressX = x;
+        _selectAnchorMs = (long)MsAtX(x, Bounds.Width, DurationMs);
+        _selectMoved = false;
         e.Pointer.Capture(this);
         SeekStarted?.Invoke(this, EventArgs.Empty);
-        PositionMs = MsAtX(e.GetPosition(this).X, Bounds.Width, DurationMs);
-        e.Handled = true;
+        DragTo(x);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_dragging)
+        var x = e.GetPosition(this).X;
+        if (_drag != DragKind.None)
         {
-            PositionMs = MsAtX(e.GetPosition(this).X, Bounds.Width, DurationMs);
+            DragTo(x);
+            return;
         }
+
+        _hoverX = x;
+        Cursor = HitTest(x) is DragKind.Scrub ? _scrubCursor : _resizeCursor;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _hoverX = null;
+        InvalidateVisual();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (!_dragging)
+        if (_drag == DragKind.None)
         {
             return;
         }
 
-        PositionMs = MsAtX(e.GetPosition(this).X, Bounds.Width, DurationMs);
+        var x = e.GetPosition(this).X;
+        DragTo(x);
+        if (_drag == DragKind.Select && !_selectMoved)
+        {
+            ExtendSelection(_selectAnchorMs);
+        }
+        else if (_drag is DragKind.TrimStart or DragKind.TrimEnd && DraggedFrame() is { } frame && frame != CurrentFrame())
+        {
+            TrimRequested?.Invoke(this, new TrimRequestedEventArgs(frame));
+        }
+
         e.Pointer.Capture(null);
         EndDrag();
         e.Handled = true;
@@ -163,6 +299,8 @@ internal sealed class EditTimeline : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+
+        // Lost before the release (another window, Alt+Tab): a trim in progress is dropped, not applied.
         EndDrag();
     }
 
@@ -179,77 +317,388 @@ internal sealed class EditTimeline : Control
             return;
         }
 
+        var palette = _palette ??= new Palette(this);
+        var shapes = _shapes ??= new Shapes();
+
         // The whole track is what was cut until a kept range is painted over it.
-        context.DrawRectangle(ResolveBrush("TileMediaBackgroundBrush", Color.FromRgb(0x15, 0x17, 0x1B)), null, trackRect, TRACK_CORNER, TRACK_CORNER);
-        DrawHatch(context, trackRect, new Pen(ResolveBrush("FaintForegroundBrush", Color.FromRgb(0x5C, 0x62, 0x70)), 1));
+        context.DrawRectangle(palette.Track, null, trackRect, TRACK_CORNER, TRACK_CORNER);
+        DrawHatch(context, trackRect, palette.HatchPen);
 
         if (duration <= 0)
         {
             return;
         }
 
-        var keptFill = ResolveBrush("AccentTintStrongBrush", Color.FromRgb(0x1D, 0x33, 0x54));
-        var accent = ResolveBrush("AccentForegroundBrush", Color.FromRgb(0x5E, 0xA0, 0xFF));
-        foreach (var range in KeptRanges ?? [])
+        var pointer = PointerTime(palette, width, duration);
+        DrawRuler(context, palette, width, duration, pointer?.Box);
+
+        var kept = DisplayedKept();
+        DrawCutLabels(context, palette, trackRect, kept, width, duration);
+        foreach (var range in kept)
         {
             var left = XAtMs(range.StartMs, width, duration);
             var right = XAtMs(range.EndMs, width, duration);
             var rect = new Rect(left, trackRect.Top, Math.Max(1, right - left), trackRect.Height);
-            context.DrawRectangle(keptFill, null, rect, TRACK_CORNER, TRACK_CORNER);
-            context.DrawRectangle(accent, null, new Rect(rect.Left, rect.Bottom - 3, rect.Width, 3));
+            context.DrawRectangle(palette.Kept, null, rect, TRACK_CORNER, TRACK_CORNER);
+            context.DrawRectangle(palette.Accent, null, new Rect(rect.Left, rect.Bottom - KEPT_EDGE_HEIGHT, rect.Width, KEPT_EDGE_HEIGHT));
         }
 
-        DrawSelection(context, trackRect, width, duration, accent);
-        DrawPlayhead(context, width, height, duration);
+        DrawSelection(context, palette, trackRect, width, duration);
+        DrawEndHandles(context, palette, trackRect, kept, width, duration);
+        DrawMarks(context, palette, shapes, trackRect, width, duration);
+        if (pointer is { } shown)
+        {
+            DrawPointerTime(context, palette, trackRect, shown);
+        }
+
+        DrawPlayhead(context, palette, shapes, width, height, duration);
     }
 
-    private void EndDrag()
+    /// <summary>What a press at <paramref name="x"/> grabs: the nearest flag or end handle in reach, else the playhead.</summary>
+    private DragKind HitTest(double x)
     {
-        if (!_dragging)
+        var width = Bounds.Width;
+        var duration = DurationMs;
+        if (duration <= 0)
         {
-            return;
+            return DragKind.Scrub;
         }
 
-        _dragging = false;
-        SeekEnded?.Invoke(this, EventArgs.Empty);
-    }
+        var best = DragKind.Scrub;
+        var bestDistance = HIT_SLOP;
 
-    private void DrawSelection(DrawingContext context, Rect trackRect, double width, double duration, IBrush accent)
-    {
-        var markPen = new Pen(accent, MARK_THICKNESS);
-        if (InMs is { } inMs && OutMs is { } outMs && outMs > inMs)
+        // Flags before handles: on a tie the mark, which can only be moved here, wins over the trim.
+        Consider(InMs, DragKind.MoveIn);
+        Consider(OutMs, DragKind.MoveOut);
+        if (KeptRanges is { Count: > 0 } kept)
         {
-            var left = XAtMs(inMs, width, duration);
-            var right = XAtMs(outMs, width, duration);
-            context.DrawRectangle(ResolveBrush("AccentGlowBrush", Color.FromArgb(0x59, 0x5E, 0xA0, 0xFF)), null, new Rect(left, trackRect.Top, right - left, trackRect.Height));
+            Consider(kept[0].StartMs, DragKind.TrimStart);
+            Consider(kept[^1].EndMs, DragKind.TrimEnd);
         }
 
-        foreach (var mark in new[] { InMs, OutMs })
+        return best;
+
+        void Consider(long? ms, DragKind kind)
         {
-            if (mark is { } ms)
+            if (ms is not { } at)
             {
-                var x = XAtMs(ms, width, duration);
-                context.DrawLine(markPen, new Point(x, trackRect.Top - 4), new Point(x, trackRect.Bottom + 4));
+                return;
+            }
+
+            var distance = Math.Abs(XAtMs(at, width, duration) - x);
+            if (distance < bestDistance || (distance <= HIT_SLOP && best == DragKind.Scrub))
+            {
+                best = kind;
+                bestDistance = distance;
             }
         }
     }
 
-    private void DrawPlayhead(DrawingContext context, double width, double height, double duration)
+    private void DragTo(double x)
     {
-        var brush = ResolveBrush("ForegroundBrush", Colors.White);
-        var x = XAtMs(PositionMs, width, duration);
-        context.DrawLine(new Pen(brush, PLAYHEAD_THICKNESS), new Point(x, 2), new Point(x, height - 2));
-
-        var handle = new StreamGeometry();
-        using (var geometry = handle.Open())
+        var duration = DurationMs;
+        var ms = (long)MsAtX(x, Bounds.Width, duration);
+        switch (_drag)
         {
-            geometry.BeginFigure(new Point(x - HANDLE_HALF_WIDTH, 0), true);
-            geometry.LineTo(new Point(x + HANDLE_HALF_WIDTH, 0));
-            geometry.LineTo(new Point(x, HANDLE_HEIGHT));
-            geometry.EndFigure(true);
+            case DragKind.Scrub:
+                PositionMs = MsAtX(x, Bounds.Width, duration);
+                break;
+
+            case DragKind.Select:
+                if (!_selectMoved && Math.Abs(x - _pressX) < DRAG_THRESHOLD)
+                {
+                    return;
+                }
+
+                _selectMoved = true;
+                InMs = Math.Min(_selectAnchorMs, ms);
+                OutMs = Math.Max(_selectAnchorMs, ms);
+                PositionMs = ms;
+                break;
+
+            case DragKind.MoveIn:
+                var inMs = OutMs is { } outLimit ? Math.Min(ms, outLimit - 1) : ms;
+                InMs = inMs;
+                PositionMs = inMs;
+                break;
+
+            case DragKind.MoveOut:
+                var outMs = InMs is { } inLimit ? Math.Max(ms, inLimit + 1) : ms;
+                OutMs = outMs;
+                PositionMs = outMs;
+                break;
+
+            case DragKind.TrimStart when CurrentFrame() is { } frame:
+                _trimDragMs = Math.Min(Math.Max(ms, 0), Math.Max(0, frame.EndMs - EditDecisionList.MIN_RESULT_MS));
+                PositionMs = _trimDragMs;
+                break;
+
+            case DragKind.TrimEnd when CurrentFrame() is { } frame:
+                _trimDragMs = Math.Max(Math.Min(ms, (long)duration), Math.Min((long)duration, frame.StartMs + EditDecisionList.MIN_RESULT_MS));
+
+                // The last frame kept, which is what the result ends on, not the first one cut after it.
+                PositionMs = Math.Max(frame.StartMs, _trimDragMs - 1);
+                break;
+
+            default:
+                break;
         }
 
-        context.DrawGeometry(brush, null, handle);
+        InvalidateVisual();
+    }
+
+    /// <summary>A Shift-click without a drag: moves whichever end of the selection makes it reach the click.</summary>
+    private void ExtendSelection(long ms)
+    {
+        if (InMs is { } inMs && ms > inMs)
+        {
+            OutMs = ms;
+            return;
+        }
+
+        InMs = ms;
+        if (OutMs <= ms)
+        {
+            OutMs = null;
+        }
+    }
+
+    private void EndDrag()
+    {
+        if (_drag == DragKind.None)
+        {
+            return;
+        }
+
+        _drag = DragKind.None;
+        SeekEnded?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    /// <summary>The outer ends of what is kept now, or null before anything is loaded.</summary>
+    private TimeRange? CurrentFrame() =>
+        KeptRanges is { Count: > 0 } kept ? new TimeRange(kept[0].StartMs, kept[^1].EndMs) : null;
+
+    /// <summary>The outer ends an end-handle drag would leave, or null when no end handle is being dragged.</summary>
+    private TimeRange? DraggedFrame() => (_drag, CurrentFrame()) switch
+    {
+        (DragKind.TrimStart, { } frame) => new TimeRange(_trimDragMs, frame.EndMs),
+        (DragKind.TrimEnd, { } frame) => new TimeRange(frame.StartMs, _trimDragMs),
+        _ => null
+    };
+
+    /// <summary>The kept ranges, or what they would be once the end handle being dragged is let go.</summary>
+    private IReadOnlyList<TimeRange> DisplayedKept()
+    {
+        var kept = KeptRanges ?? [];
+        return DraggedFrame() is { } frame ? EditDecisionList.Reframe(kept, frame.StartMs, frame.EndMs) : kept;
+    }
+
+    private TimeRange? KeptRangeAt(long ms)
+    {
+        foreach (var range in KeptRanges ?? [])
+        {
+            if (range.Contains(ms))
+            {
+                return range;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsCut(long ms)
+    {
+        var kept = KeptRanges;
+        return kept is { Count: > 0 } && KeptRangeAt(ms) == null && ms < DurationMs;
+    }
+
+    /// <summary>The ruler; a tick label the pointer's time label would sit on is left out rather than overprinted.</summary>
+    private void DrawRuler(DrawingContext context, Palette palette, double width, double duration, Rect? keepClear)
+    {
+        if (_ruler.Count == 0 || _rulerFor != (width, duration))
+        {
+            BuildRuler(palette, width, duration);
+        }
+
+        foreach (var tick in _ruler)
+        {
+            var tickHeight = tick.Label == null ? MINOR_TICK_HEIGHT : MAJOR_TICK_HEIGHT;
+            context.DrawLine(palette.TickPen, new Point(tick.X, RULER_HEIGHT - tickHeight), new Point(tick.X, RULER_HEIGHT));
+            var origin = new Point(tick.X + LABEL_GAP, 0);
+            if (tick.Label is { } label
+                && origin.X + label.Width <= width
+                && keepClear?.Intersects(new Rect(origin, new Size(label.Width, label.Height))) != true)
+            {
+                context.DrawText(label, origin);
+            }
+        }
+    }
+
+    private void BuildRuler(Palette palette, double width, double duration)
+    {
+        _ruler.Clear();
+        _rulerFor = (width, duration);
+
+        var step = RulerStepMs(width, duration);
+        var usable = width - (2 * TRACK_PADDING);
+        var minorStep = (double)step / MINOR_TICKS_PER_MAJOR;
+        var drawMinor = minorStep / duration * usable >= MIN_MINOR_SPACING;
+        for (var index = 0L; ; index++)
+        {
+            var ms = index * minorStep;
+            if (ms > duration)
+            {
+                break;
+            }
+
+            var major = index % MINOR_TICKS_PER_MAJOR == 0;
+            if (!major && !drawMinor)
+            {
+                continue;
+            }
+
+            var label = major ? MakeText(FormatRulerTime((long)ms, step), palette.Muted) : null;
+            _ruler.Add(new RulerTick(XAtMs(ms, width, duration), label));
+        }
+    }
+
+    private static string FormatRulerTime(long ms, long step) =>
+        step % WHOLE_SECOND_MS == 0 ? DurationConverter.Format(ms) : DurationConverter.FormatTenths(ms);
+
+    /// <summary>A faint "cut" over each cut part wide enough to hold it, so the hatch cannot read as "still loading".</summary>
+    private static void DrawCutLabels(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
+    {
+        var previousEnd = 0L;
+        for (var index = 0; index <= kept.Count; index++)
+        {
+            // The gap before each kept part, then the one after the last.
+            var nextStart = index < kept.Count ? kept[index].StartMs : (long)duration;
+            var left = XAtMs(previousEnd, width, duration);
+            var right = XAtMs(nextStart, width, duration);
+            if (right - left >= CUT_LABEL_MIN_WIDTH && palette.CutLabel.Width + (2 * LABEL_PADDING) <= right - left)
+            {
+                var origin = new Point(
+                    left + ((right - left - palette.CutLabel.Width) / 2),
+                    trackRect.Top + ((trackRect.Height - palette.CutLabel.Height) / 2));
+                context.DrawRectangle(palette.Track, null, new Rect(origin, new Size(palette.CutLabel.Width, palette.CutLabel.Height)).Inflate(new Thickness(LABEL_PADDING, 0)));
+                context.DrawText(palette.CutLabel, origin);
+            }
+
+            if (index < kept.Count)
+            {
+                previousEnd = kept[index].EndMs;
+            }
+        }
+    }
+
+    private void DrawSelection(DrawingContext context, Palette palette, Rect trackRect, double width, double duration)
+    {
+        if (InMs is { } inMs && OutMs is { } outMs && outMs > inMs)
+        {
+            var left = XAtMs(inMs, width, duration);
+            var right = XAtMs(outMs, width, duration);
+            var rect = new Rect(left, trackRect.Top, right - left, trackRect.Height);
+            context.DrawRectangle(palette.Selection, palette.SelectionPen, rect.Deflate(SELECTION_OUTLINE / 2));
+        }
+        else if (InMs is { } openIn && OutMs == null && PositionMs > openIn)
+        {
+            // Only In is set: tint up to the playhead, so the selection being made can be seen.
+            var left = XAtMs(openIn, width, duration);
+            var right = XAtMs(PositionMs, width, duration);
+            context.DrawRectangle(palette.Selection, null, new Rect(left, trackRect.Top, right - left, trackRect.Height));
+        }
+    }
+
+    private static void DrawEndHandles(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
+    {
+        if (kept.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var ms in (ReadOnlySpan<long>)[kept[0].StartMs, kept[^1].EndMs])
+        {
+            var x = XAtMs(ms, width, duration);
+            var handle = new Rect(x - (HANDLE_WIDTH / 2), trackRect.Top, HANDLE_WIDTH, trackRect.Height);
+            context.DrawRectangle(palette.Accent, null, handle, HANDLE_CORNER, HANDLE_CORNER);
+            context.DrawLine(palette.GripPen, new Point(x, handle.Top + GRIP_INSET), new Point(x, handle.Bottom - GRIP_INSET));
+        }
+    }
+
+    private void DrawMarks(DrawingContext context, Palette palette, Shapes shapes, Rect trackRect, double width, double duration)
+    {
+        DrawMark(InMs, shapes.InFlag);
+        DrawMark(OutMs, shapes.OutFlag);
+
+        void DrawMark(long? mark, Geometry flag)
+        {
+            if (mark is not { } ms)
+            {
+                return;
+            }
+
+            var x = XAtMs(ms, width, duration);
+            context.DrawLine(palette.MarkPen, new Point(x, trackRect.Top - FLAG_HEIGHT), new Point(x, trackRect.Bottom));
+            using (context.PushTransform(Matrix.CreateTranslation(x, trackRect.Top - FLAG_HEIGHT)))
+            {
+                context.DrawGeometry(palette.Accent, null, flag);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The time under the pointer, or of what is being dragged, with where its label goes over the ruler; null when the
+    /// pointer is elsewhere. A hover gets a line on the track too; a drag already has the playhead or a handle there.
+    /// </summary>
+    private PointerLabel? PointerTime(Palette palette, double width, double duration)
+    {
+        double ms;
+        double? hoverLineX = null;
+        if (_drag != DragKind.None)
+        {
+            ms = DraggedFrame() is { } frame ? (_drag == DragKind.TrimStart ? frame.StartMs : frame.EndMs) : PositionMs;
+        }
+        else if (_hoverX is { } hoverX && hoverX >= 0 && hoverX <= width)
+        {
+            ms = MsAtX(hoverX, width, duration);
+            hoverLineX = XAtMs(ms, width, duration);
+        }
+        else
+        {
+            return null;
+        }
+
+        var text = DurationConverter.FormatTenths((long)ms) + (_drag == DragKind.None && IsCut((long)ms) ? CUT_SUFFIX : string.Empty);
+        if (_pointerLabel is not { } cached || cached.Text != text)
+        {
+            _pointerLabel = cached = (text, MakeText(text, palette.Foreground));
+        }
+
+        var label = cached.Formatted;
+        var x = Math.Clamp(XAtMs(ms, width, duration) - (label.Width / 2), LABEL_PADDING, Math.Max(LABEL_PADDING, width - label.Width - LABEL_PADDING));
+        return new PointerLabel(label, new Point(x, (RULER_HEIGHT - label.Height) / 2), new Rect(x - LABEL_PADDING, 0, label.Width + (2 * LABEL_PADDING), RULER_HEIGHT), hoverLineX);
+    }
+
+    private static void DrawPointerTime(DrawingContext context, Palette palette, Rect trackRect, PointerLabel pointer)
+    {
+        if (pointer.HoverLineX is { } lineX)
+        {
+            context.DrawLine(palette.HoverPen, new Point(lineX, trackRect.Top), new Point(lineX, trackRect.Bottom));
+        }
+
+        context.DrawRectangle(palette.LabelBackground, null, pointer.Box, TRACK_CORNER, TRACK_CORNER);
+        context.DrawText(pointer.Label, pointer.Origin);
+    }
+
+    private void DrawPlayhead(DrawingContext context, Palette palette, Shapes shapes, double width, double height, double duration)
+    {
+        var x = XAtMs(PositionMs, width, duration);
+        context.DrawLine(palette.PlayheadPen, new Point(x, TRACK_TOP - PLAYHEAD_HEAD_HEIGHT), new Point(x, height - 1));
+        using (context.PushTransform(Matrix.CreateTranslation(x, TRACK_TOP - PLAYHEAD_HEAD_HEIGHT)))
+        {
+            context.DrawGeometry(palette.Foreground, null, shapes.PlayheadHead);
+        }
     }
 
     private static void DrawHatch(DrawingContext context, Rect rect, Pen pen)
@@ -263,14 +712,93 @@ internal sealed class EditTimeline : Control
         }
     }
 
-    private IBrush ResolveBrush(string key, Color fallback)
+    private static FormattedText MakeText(string text, IBrush brush) =>
+        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, LABEL_FONT_SIZE, brush);
+
+    /// <summary>One ruler tick: where it is drawn, and its label when it is a major tick.</summary>
+    private readonly record struct RulerTick(double X, FormattedText? Label);
+
+    /// <summary>The pointer's time label, where it is drawn, the box behind it, and the hover line's x when hovering.</summary>
+    private readonly record struct PointerLabel(FormattedText Label, Point Origin, Rect Box, double? HoverLineX);
+
+    /// <summary>The theme's brushes and pens, looked up once per theme rather than on every redraw.</summary>
+    private sealed class Palette
     {
-        // The plain TryFindResource(key) is not theme-aware and always returns the Dark entry.
-        if (this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush)
+        public Palette(EditTimeline owner)
         {
-            return brush;
+            Track = owner.ResolveBrush(TRACK_BRUSH_KEY, Color.FromRgb(0x15, 0x17, 0x1B));
+            Muted = owner.ResolveBrush(MUTED_BRUSH_KEY, Color.FromRgb(0x8A, 0x90, 0x9C));
+            Kept = owner.ResolveBrush(KEPT_BRUSH_KEY, Color.FromRgb(0x1D, 0x33, 0x54));
+            Accent = owner.ResolveBrush(ACCENT_BRUSH_KEY, Color.FromRgb(0x5E, 0xA0, 0xFF));
+            Selection = owner.ResolveBrush(SELECTION_BRUSH_KEY, Color.FromArgb(0x59, 0x5E, 0xA0, 0xFF));
+            Foreground = owner.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White);
+            LabelBackground = owner.ResolveBrush(LABEL_BACKGROUND_KEY, Color.FromRgb(0x25, 0x25, 0x25));
+
+            var faint = owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
+            HatchPen = new Pen(faint, 1);
+            TickPen = new Pen(faint, 1);
+            HoverPen = new Pen(Muted, 1);
+            MarkPen = new Pen(Accent, MARK_THICKNESS);
+            SelectionPen = new Pen(Accent, SELECTION_OUTLINE);
+            GripPen = new Pen(Kept, 1);
+            PlayheadPen = new Pen(Foreground, PLAYHEAD_THICKNESS);
+            CutLabel = MakeText(CUT_LABEL, Muted);
         }
 
-        return new SolidColorBrush(fallback);
+        public IBrush Track { get; }
+
+        public IBrush Muted { get; }
+
+        public IBrush Kept { get; }
+
+        public IBrush Accent { get; }
+
+        public IBrush Selection { get; }
+
+        public IBrush Foreground { get; }
+
+        public IBrush LabelBackground { get; }
+
+        public Pen HatchPen { get; }
+
+        public Pen TickPen { get; }
+
+        public Pen HoverPen { get; }
+
+        public Pen MarkPen { get; }
+
+        public Pen SelectionPen { get; }
+
+        public Pen GripPen { get; }
+
+        public Pen PlayheadPen { get; }
+
+        public FormattedText CutLabel { get; }
+    }
+
+    /// <summary>The playhead's head and the two flags, built once at the origin and moved into place when drawn.</summary>
+    private sealed class Shapes
+    {
+        public Geometry PlayheadHead { get; } = Triangle(new Point(-PLAYHEAD_HALF_WIDTH, 0), new Point(PLAYHEAD_HALF_WIDTH, 0), new Point(0, PLAYHEAD_HEAD_HEIGHT));
+
+        /// <summary>A flag off the right of the mark's line, like the top of "[": the selection starts here.</summary>
+        public Geometry InFlag { get; } = Triangle(new Point(0, 0), new Point(FLAG_WIDTH, 0), new Point(0, FLAG_HEIGHT));
+
+        /// <summary>The mirror of <see cref="InFlag"/>, like the top of "]": the selection ends here.</summary>
+        public Geometry OutFlag { get; } = Triangle(new Point(0, 0), new Point(-FLAG_WIDTH, 0), new Point(0, FLAG_HEIGHT));
+
+        private static StreamGeometry Triangle(Point a, Point b, Point c)
+        {
+            StreamGeometry triangle = new();
+            using (var geometry = triangle.Open())
+            {
+                geometry.BeginFigure(a, true);
+                geometry.LineTo(b);
+                geometry.LineTo(c);
+                geometry.EndFigure(true);
+            }
+
+            return triangle;
+        }
     }
 }

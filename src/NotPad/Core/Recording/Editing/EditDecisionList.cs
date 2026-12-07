@@ -68,6 +68,45 @@ internal sealed class EditDecisionList
         return WithKept(kept);
     }
 
+    /// <summary>
+    /// Moves the outer ends of what is kept to [startMs, endMs): inward trims, outward brings back what was trimmed.
+    /// The cuts in between stay as they are. This is what dragging the timeline's end handles does.
+    /// </summary>
+    /// <exception cref="RecordingEditException">Nothing kept lies inside the span.</exception>
+    public EditDecisionList Reframe(long startMs, long endMs)
+    {
+        var (start, end) = Order(startMs, endMs);
+        return start == end ? this : WithKept(Reframe(Kept, start, end));
+    }
+
+    /// <summary>The ranges <see cref="Reframe(long, long)"/> would keep, for drawing a drag before it is applied.</summary>
+    internal static List<TimeRange> Reframe(IReadOnlyList<TimeRange> kept, long startMs, long endMs)
+    {
+        List<TimeRange> reframed = [];
+        foreach (var range in kept)
+        {
+            var from = Math.Max(range.StartMs, startMs);
+            var to = Math.Min(range.EndMs, endMs);
+            if (to > from)
+            {
+                reframed.Add(new TimeRange(from, to));
+            }
+        }
+
+        // Only the outer ends grow: a start dragged into a cut further in stays trimmed to the next kept part.
+        if (reframed.Count > 0 && startMs < kept[0].StartMs)
+        {
+            reframed[0] = new TimeRange(startMs, reframed[0].EndMs);
+        }
+
+        if (reframed.Count > 0 && endMs > kept[^1].EndMs)
+        {
+            reframed[^1] = new TimeRange(reframed[^1].StartMs, endMs);
+        }
+
+        return reframed;
+    }
+
     /// <summary>Removes [startMs, endMs) from what is kept.</summary>
     /// <exception cref="RecordingEditException">The cut would remove everything that is left.</exception>
     public EditDecisionList Cut(long startMs, long endMs)
