@@ -119,6 +119,44 @@ public sealed class EditTimelineTests
     });
 
     [Fact]
+    public Task ClickNearAHandle_RequestsNoTrimAsync() => RunAsync((window, timeline) =>
+    {
+        var trims = 0;
+        timeline.TrimRequested += (_, _) => trims++;
+
+        // 4px right of the start handle: within reach of it, but a click, not a drag.
+        window.MouseDown(At(window, timeline, 100), MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(At(window, timeline, 100), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(0, trims);
+    });
+
+    [Theory]
+    [InlineData(2_000)]
+    [InlineData(2_200)]
+    public Task ClickOnAHandle_OfAFrameShorterThanTheShortestResult_RequestsNoTrimAsync(double handleMs) => RunAsync((window, timeline) =>
+    {
+        timeline.KeptRanges = [new TimeRange(2_000, 2_200)];
+        var trims = 0;
+        timeline.TrimRequested += (_, _) => trims++;
+
+        window.MouseDown(At(window, timeline, handleMs), MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(At(window, timeline, handleMs), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(0, trims);
+    });
+
+    [Fact]
+    public Task ClickNearAFlag_LeavesTheMarkWhereItWasAsync() => RunAsync((window, timeline) =>
+    {
+        window.MouseDown(At(window, timeline, 1_100), MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(At(window, timeline, 1_100), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(1_000, timeline.InMs);
+        Assert.Equal(1_000, timeline.PositionMs, 0);
+    });
+
+    [Fact]
     public Task DragInFlag_MovesTheMarkAndThePlayheadAsync() => RunAsync((window, timeline) =>
     {
         window.MouseDown(At(window, timeline, 1_000), MouseButton.Left, RawInputModifiers.None);

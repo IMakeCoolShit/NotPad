@@ -105,7 +105,7 @@ internal sealed class EditTimeline : Control
     private double _pressX;
     private long _selectAnchorMs;
     private long _trimDragMs;
-    private bool _selectMoved;
+    private bool _moved;
     private double? _hoverX;
     private (string Text, FormattedText Formatted)? _pointerLabel;
 
@@ -244,9 +244,10 @@ internal sealed class EditTimeline : Control
         _drag = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? DragKind.Select : HitTest(x);
         _pressX = x;
         _selectAnchorMs = (long)MsAtX(x, Bounds.Width, DurationMs);
-        _selectMoved = false;
+        _moved = false;
         e.Pointer.Capture(this);
         SeekStarted?.Invoke(this, EventArgs.Empty);
+        Grab();
         DragTo(x);
     }
 
@@ -282,7 +283,7 @@ internal sealed class EditTimeline : Control
 
         var x = e.GetPosition(this).X;
         DragTo(x);
-        if (_drag == DragKind.Select && !_selectMoved)
+        if (_drag == DragKind.Select && !_moved)
         {
             ExtendSelection(_selectAnchorMs);
         }
@@ -398,6 +399,18 @@ internal sealed class EditTimeline : Control
     {
         var duration = DurationMs;
         var ms = (long)MsAtX(x, Bounds.Width, duration);
+
+        // A grab moves nothing until the pointer does: a click on or near a handle or flag is not a drag.
+        if (_drag is not DragKind.Scrub and not DragKind.None)
+        {
+            if (!_moved && Math.Abs(x - _pressX) < DRAG_THRESHOLD)
+            {
+                return;
+            }
+
+            _moved = true;
+        }
+
         switch (_drag)
         {
             case DragKind.Scrub:
@@ -405,12 +418,6 @@ internal sealed class EditTimeline : Control
                 break;
 
             case DragKind.Select:
-                if (!_selectMoved && Math.Abs(x - _pressX) < DRAG_THRESHOLD)
-                {
-                    return;
-                }
-
-                _selectMoved = true;
                 InMs = Math.Min(_selectAnchorMs, ms);
                 OutMs = Math.Max(_selectAnchorMs, ms);
                 PositionMs = ms;
@@ -429,12 +436,14 @@ internal sealed class EditTimeline : Control
                 break;
 
             case DragKind.TrimStart when CurrentFrame() is { } frame:
-                _trimDragMs = Math.Min(Math.Max(ms, 0), Math.Max(0, frame.EndMs - EditDecisionList.MIN_RESULT_MS));
+                // Never past the shortest result, but a frame already shorter than that is not pushed outwards.
+                _trimDragMs = Math.Clamp(ms, 0, Math.Max(frame.StartMs, frame.EndMs - EditDecisionList.MIN_RESULT_MS));
                 PositionMs = _trimDragMs;
                 break;
 
             case DragKind.TrimEnd when CurrentFrame() is { } frame:
-                _trimDragMs = Math.Max(Math.Min(ms, (long)duration), Math.Min((long)duration, frame.StartMs + EditDecisionList.MIN_RESULT_MS));
+                var shortest = Math.Min(Math.Min(frame.EndMs, frame.StartMs + EditDecisionList.MIN_RESULT_MS), (long)duration);
+                _trimDragMs = Math.Clamp(ms, shortest, Math.Max(shortest, (long)duration));
 
                 // The last frame kept, which is what the result ends on, not the first one cut after it.
                 PositionMs = Math.Max(frame.StartMs, _trimDragMs - 1);
@@ -445,6 +454,37 @@ internal sealed class EditTimeline : Control
         }
 
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Starts a grab where the grabbed handle or flag is, not where the press landed, so a click within reach of one
+    /// changes nothing and a drag moves it from its own time.
+    /// </summary>
+    private void Grab()
+    {
+        switch (_drag)
+        {
+            case DragKind.MoveIn when InMs is { } inMs:
+                PositionMs = inMs;
+                break;
+
+            case DragKind.MoveOut when OutMs is { } outMs:
+                PositionMs = outMs;
+                break;
+
+            case DragKind.TrimStart when CurrentFrame() is { } frame:
+                _trimDragMs = frame.StartMs;
+                PositionMs = frame.StartMs;
+                break;
+
+            case DragKind.TrimEnd when CurrentFrame() is { } frame:
+                _trimDragMs = frame.EndMs;
+                PositionMs = Math.Max(frame.StartMs, frame.EndMs - 1);
+                break;
+
+            default:
+                break;
+        }
     }
 
     /// <summary>A Shift-click without a drag: moves whichever end of the selection makes it reach the click.</summary>
