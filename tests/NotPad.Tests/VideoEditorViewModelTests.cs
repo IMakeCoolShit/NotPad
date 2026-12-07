@@ -2,6 +2,7 @@ using Avalonia.Headless;
 using NotPad.Core;
 using NotPad.Core.Imaging;
 using NotPad.Core.Models;
+using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using NotPad.ViewModels;
 using Xunit;
@@ -210,6 +211,25 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task DamagedFrame_KeepsThePictureAndStillServesTheNextMomentAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.Frames.Gate = new TaskCompletionSource();
+        service.Frames.DamagedAt = 100;
+        service.Frames.Requests.Clear();
+        var shown = editor.Preview;
+
+        editor.SeekTo(100);   // a frame that fails its checksum, held at the gate
+        editor.SeekTo(400);
+        service.Frames.Gate.SetResult();
+        await WaitUntilAsync(() => service.Frames.Requests.Count >= 2 && !ReferenceEquals(shown, editor.Preview));
+
+        Assert.Equal([100, 400], service.Frames.Requests);
+        Assert.NotNull(editor.Preview);
+        Assert.NotSame(shown, editor.Preview);
+    });
+
+    [Fact]
     public Task Play_JumpsOverACutAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
@@ -325,6 +345,9 @@ public sealed class VideoEditorViewModelTests
 
         public TaskCompletionSource? Gate { get; set; }
 
+        /// <summary>A moment whose frame fails its checksum, as a damaged .nxrec frame does.</summary>
+        public long? DamagedAt { get; set; }
+
         public bool IsFetching { get; private set; }
 
         public bool Disposed { get; private set; }
@@ -348,6 +371,11 @@ public sealed class VideoEditorViewModelTests
                 if (Gate != null)
                 {
                     await Gate.Task.WaitAsync(cancellationToken);
+                }
+
+                if (positionMs == DamagedAt)
+                {
+                    throw new RecordingFormatException("Frame checksum mismatch.", 0);
                 }
 
                 return _jpeg;
