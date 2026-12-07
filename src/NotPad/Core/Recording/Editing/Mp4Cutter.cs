@@ -13,7 +13,8 @@ internal enum Mp4CutFailure
     TimedOut = 3,
     FfmpegFailed = 4,
     OutputInvalid = 5,
-    FileError = 6
+    FileError = 6,
+    NothingToSave = 7
 }
 
 /// <summary>How an MP4 cut ended. <see cref="DurationMs"/> is the written file's length when it succeeded.</summary>
@@ -70,7 +71,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         var reason = edits.Validate();
         if (reason != null)
         {
-            return Mp4CutResult.Failed(Mp4CutFailure.OutputInvalid, reason);
+            return Mp4CutResult.Failed(Mp4CutFailure.NothingToSave, reason);
         }
 
         var clock = Stopwatch.StartNew();
@@ -84,8 +85,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             if (result.Failure == Mp4CutFailure.FfmpegFailed && encoder != FfmpegArgumentsBuilder.LIBX264)
             {
                 log.Warn($"Mp4Cutter - hardware encode failed, retrying in software. Encoder={encoder}");
-                result = await RunAsync(
-                    ffmpegPath, sourcePath, edits, info.HasAudio, FfmpegArgumentsBuilder.LIBX264, destinationPath, progress, cancellationToken);
+                encoder = FfmpegArgumentsBuilder.LIBX264;
+                result = await RunAsync(ffmpegPath, sourcePath, edits, info.HasAudio, encoder, destinationPath, progress, cancellationToken);
             }
 
             log.Info(

@@ -219,6 +219,7 @@ internal sealed class RecordingEditService(
     private static string MessageFor(Mp4CutResult result) => result.Failure switch
     {
         Mp4CutFailure.NoFfmpeg => NO_FFMPEG_MESSAGE,
+        Mp4CutFailure.NothingToSave => result.Detail ?? EditDecisionList.NOTHING_TO_SAVE_MESSAGE,
         Mp4CutFailure.TimedOut => "Cutting the video took too long and was stopped.",
         Mp4CutFailure.OutputInvalid => "ffmpeg wrote a video that does not match the cut, so it was not saved.",
         Mp4CutFailure.FileError => "The cut video could not be written: " + result.Detail,

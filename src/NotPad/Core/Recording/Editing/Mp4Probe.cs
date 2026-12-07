@@ -26,6 +26,7 @@ internal static partial class Mp4Probe
         {
             run = await FfmpegProcess.RunAsync(
                 ffmpegPath,
+                // Not FfmpegProcess.Quiet: "-loglevel error" would hide the stream listing this reads from stderr.
                 ["-hide_banner", "-nostdin", "-i", sourcePath],
                 TimeSpan.FromMilliseconds(PROBE_TIMEOUT_MS),
                 null,
@@ -40,6 +41,12 @@ internal static partial class Mp4Probe
 
         cancellationToken.ThrowIfCancellationRequested();
         var size = ParseVideoSize(run.StderrTail);
+        if (run.TimedOut || size == null)
+        {
+            // Answering "no audio" here drops the cut's sound track, so say why in the log rather than guessing quietly.
+            log.Warn($"Mp4Probe - stream listing not read; treating the file as silent. TimedOut={run.TimedOut} ExitCode={run.ExitCode} File={Path.GetFileName(sourcePath)}");
+        }
+
         return new Mp4StreamInfo(HasAudioStream(run.StderrTail), size?.Width, size?.Height);
     }
 
