@@ -6,6 +6,7 @@ using NotPad.Core.Data.Ef;
 using NotPad.Core.Hotkeys;
 using NotPad.Core.Imaging;
 using NotPad.Core.Recording;
+using NotPad.Core.Recording.Editing;
 using NotPad.Core.Services;
 using NotPad.Core.Spelling;
 using NotPad.Core.Storage;
@@ -87,6 +88,7 @@ internal sealed class AppServices : IDisposable
         _folderSync = new FolderSyncService(noteRepository, Notes, SyncState, AppMeta, Paths, TimeProvider.System, Log, folderRepository);
         Attachments = new AttachmentService(attachmentRepository, noteRepository, fileStore, Paths, Log);
         Capabilities = new FfmpegCapabilities(Log, TimeProvider.System);
+        RecordingEdits = new RecordingEditService(fileStore, Attachments, new Mp4Cutter(Capabilities, Log), Mp4Exporter.FindFfmpeg, Log);
         Capture = new CaptureService(captureFactory, codec, fileStore, Paths, Capabilities, Log);
 
         Dialogs = new DialogService(() => DialogOwner?.Invoke() ?? MainWindow, Log);
@@ -172,6 +174,9 @@ internal sealed class AppServices : IDisposable
 
     /// <summary>The recorder's ffmpeg probes, shared by every recording and pre-warmed at startup.</summary>
     public FfmpegCapabilities Capabilities { get; }
+
+    /// <summary>Cuts a recording or MP4 into a new attachment beside the original.</summary>
+    public IRecordingEditService RecordingEdits { get; }
 
     public IDialogService Dialogs { get; }
 
