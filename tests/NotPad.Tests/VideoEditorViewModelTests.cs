@@ -358,6 +358,32 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Play_ToATrimmedEnd_StopsOnTheLastKeptFrameAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        editor.TrimEnds(0, 2_000);
+
+        editor.SeekTo(1_500);
+        await PlayToTheEndAsync(editor, service);
+
+        Assert.Equal(1_999, editor.PositionMs);
+        Assert.False(editor.IsInCut);
+    });
+
+    [Fact]
+    public Task NextEditPoint_ToATrimmedEnd_LandsOnTheLastKeptFrameAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.TrimEnds(0, 2_000);
+        editor.SeekTo(1_500);
+
+        editor.NextEditPointCommand.Execute(null);
+
+        Assert.Equal(1_999, editor.PositionMs);
+        Assert.False(editor.IsInCut);
+    });
+
+    [Fact]
     public Task Mp4Preview_CannotPlayButStepsAsync() => RunAsync(
         async (editor, _) =>
         {
@@ -425,15 +451,17 @@ public sealed class VideoEditorViewModelTests
         editor.CutSelectionCommand.Execute(null);
         editor.SeekTo(0);
 
+        // A kept part ends on its last kept frame, not the first cut one.
         editor.NextEditPointCommand.Execute(null);
-        Assert.Equal(1_000, editor.PositionMs);
+        Assert.Equal(999, editor.PositionMs);
+        Assert.False(editor.IsInCut);
         editor.NextEditPointCommand.Execute(null);
         Assert.Equal(2_000, editor.PositionMs);
         editor.PreviousEditPointCommand.Execute(null);
-        Assert.Equal(1_000, editor.PositionMs);
+        Assert.Equal(999, editor.PositionMs);
 
         editor.JumpForwardCommand.Execute(null);
-        Assert.Equal(2_000, editor.PositionMs);
+        Assert.Equal(1_999, editor.PositionMs);
         editor.JumpBackCommand.Execute(null);
         editor.JumpBackCommand.Execute(null);
         Assert.Equal(0, editor.PositionMs);

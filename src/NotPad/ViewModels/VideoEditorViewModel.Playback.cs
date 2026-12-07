@@ -55,7 +55,7 @@ internal sealed partial class VideoEditorViewModel
 
         // From a cut, or the very end, start at the next kept moment, or back at the start of the result.
         var from = Edits.NextKeptMs((long)PositionMs);
-        if (from == null || from >= Edits.Kept[^1].EndMs)
+        if (from == null || from >= LastShownMs(Edits.Kept[^1], Edits.SourceDurationMs))
         {
             from = Edits.Kept[0].StartMs;
         }
@@ -90,7 +90,7 @@ internal sealed partial class VideoEditorViewModel
         foreach (var range in KeptRanges)
         {
             yield return range.StartMs;
-            yield return range.EndMs;
+            yield return LastShownMs(range, (long)DurationMs);
         }
 
         if (InMs is { } inMs)
@@ -103,6 +103,13 @@ internal sealed partial class VideoEditorViewModel
             yield return outMs;
         }
     }
+
+    /// <summary>
+    /// Where a kept part is shown ending: its last kept frame, since a range excludes its end and the moment after it
+    /// is cut; a part running to the end of the recording ends on the end itself.
+    /// </summary>
+    private static long LastShownMs(TimeRange range, long sourceDurationMs) =>
+        range.EndMs < sourceDurationMs ? Math.Max(range.StartMs, range.EndMs - 1) : range.EndMs;
 
     private void JumpTo(double positionMs)
     {
@@ -169,7 +176,7 @@ internal sealed partial class VideoEditorViewModel
         {
             // Past the last kept part: stop on its final moment, as the saved result ends there.
             Pause();
-            SetPosition(Edits.Kept[^1].EndMs);
+            SetPosition(LastShownMs(Edits.Kept[^1], Edits.SourceDurationMs));
             return;
         }
 
