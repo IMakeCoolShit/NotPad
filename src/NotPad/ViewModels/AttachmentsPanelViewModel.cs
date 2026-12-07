@@ -31,6 +31,8 @@ namespace NotPad.ViewModels;
 internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttachmentCommands, IDisposable
 {
     private const int RECORDING_POLL_MS = 250;
+    internal const string EDIT_SAVED_FORMAT = "Saved \"{0}\" beside the original recording.";
+    internal const string EDIT_SAVED_ELSEWHERE_FORMAT = "Saved \"{0}\" beside the original recording, in its own note.";
 
     private readonly IAttachmentService _attachments;
     private readonly ICaptureService _capture;
@@ -83,6 +85,9 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
 
     /// <summary>Fires after a rename so the editor can rewrite <c>[old name]</c> links.</summary>
     public event EventHandler<AttachmentRenamedEventArgs>? AttachmentRenamed;
+
+    /// <summary>A tile was just added to the note on screen; the view scrolls it into sight.</summary>
+    public event EventHandler<AttachmentItemViewModel>? FreshTileAdded;
 
     /// <summary>Set by the shell once it exists. Null only during construction.</summary>
     public IShellHost? Host { get; set; }
@@ -369,7 +374,18 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             return;
         }
 
-        await host.OpenVideoEditorAsync(model, noteId, saved => AppendAndPreviewAsync(saved, noteId), existingNames);
+        await host.OpenVideoEditorAsync(model, noteId, saved => OnEditSavedAsync(saved, noteId), existingNames);
+    }
+
+    /// <summary>
+    /// The editor closes the moment it has saved, so the shell says what was made: a second file, not the original,
+    /// which may be on a note that is not on screen.
+    /// </summary>
+    private async Task OnEditSavedAsync(Attachment saved, Guid noteId)
+    {
+        await AppendAndPreviewAsync(saved, noteId);
+        var format = NoteId == noteId ? EDIT_SAVED_FORMAT : EDIT_SAVED_ELSEWHERE_FORMAT;
+        _statusBar.ShowTransientMessage(string.Format(CultureInfo.CurrentCulture, format, saved.DisplayName));
     }
 
     /// <summary>
@@ -550,6 +566,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             if (item != null)
             {
                 item.MarkFresh();
+                FreshTileAdded?.Invoke(this, item);
                 item.Thumbnail = await _thumbnails.GetThumbnailAsync(attachment, CancellationToken.None);
             }
         }

@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NotPad.ViewModels;
 
 namespace NotPad.Views;
@@ -14,7 +16,10 @@ namespace NotPad.Views;
 /// </remarks>
 public partial class AttachmentsPanelView : UserControl
 {
+    private const string THUMB_TILE_CLASS = "thumbTile";
+
     private readonly PendingDrag _tileDrag = new();
+    private AttachmentsPanelViewModel? _panel;
 
     public AttachmentsPanelView()
     {
@@ -26,6 +31,31 @@ public partial class AttachmentsPanelView : UserControl
         DropRoot.AddHandler(DragDrop.DragOverEvent, OnPanelDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         DropRoot.AddHandler(DragDrop.DropEvent, OnPanelDropAsync, RoutingStrategies.Bubble, handledEventsToo: true);
     }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+
+        if (_panel != null)
+        {
+            _panel.FreshTileAdded -= OnFreshTileAdded;
+        }
+
+        _panel = DataContext as AttachmentsPanelViewModel;
+        if (_panel != null)
+        {
+            _panel.FreshTileAdded += OnFreshTileAdded;
+        }
+    }
+
+    /// <summary>Scrolls a just-added tile into sight once it has been laid out, so a save or import is seen to land.</summary>
+    private void OnFreshTileAdded(object? sender, AttachmentItemViewModel item) =>
+        Dispatcher.UIThread.Post(
+            () => this.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(tile => ReferenceEquals(tile.DataContext, item) && tile.Classes.Contains(THUMB_TILE_CLASS))
+                ?.BringIntoView(),
+            DispatcherPriority.Loaded);
 
     private static List<string> GetDroppedPaths(DragEventArgs e)
     {

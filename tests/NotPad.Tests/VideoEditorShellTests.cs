@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -58,6 +59,11 @@ public sealed class VideoEditorShellTests
             var saved = Assert.Single(attachments, attachment => attachment.Id != original.Id);
             Assert.Equal(AttachmentKind.Recording, saved.Kind);
             Assert.Equal(1_200, saved.DurationMs);
+
+            // The editor has closed, so the shell is what says the save landed, and as a new file.
+            Assert.Equal(
+                string.Format(CultureInfo.CurrentCulture, AttachmentsPanelViewModel.EDIT_SAVED_FORMAT, saved.DisplayName),
+                viewModel.StatusBar.WarningText);
             using (var reader = RecordingReader.OpenFile(services.FileStore.GetFullPath(saved.FileName)))
             {
                 Assert.Equal(1_200, reader.DurationMs);
