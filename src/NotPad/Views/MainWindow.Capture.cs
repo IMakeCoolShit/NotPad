@@ -98,6 +98,48 @@ public partial class MainWindow
         return Task.CompletedTask;
     }
 
+    Task IMainWindowView.ShowVideoEditorAsync(VideoEditorViewModel editor)
+    {
+        // One window per recording being edited, unowned like the viewer so it can sit on another monitor.
+        VideoEditorWindow window = new() { DataContext = editor, Topmost = Topmost };
+        window.Closed += OnVideoEditorClosed;
+        _videoEditors.Add(window);
+        window.Show();
+        return Task.CompletedTask;
+    }
+
+    private void OnVideoEditorClosed(object? sender, EventArgs e)
+    {
+        if (sender is VideoEditorWindow window)
+        {
+            window.Closed -= OnVideoEditorClosed;
+            _videoEditors.Remove(window);
+        }
+    }
+
+    /// <summary>The app is going: open editors close without asking, and an unfinished save is abandoned.</summary>
+    private void CloseVideoEditors()
+    {
+        foreach (var window in _videoEditors.ToArray())
+        {
+            window.CloseWithoutAsking();
+        }
+    }
+
+    /// <summary>An unowned window cannot rise above a topmost shell, so the side windows share the shell's setting.</summary>
+    private void ApplyTopmostToSideWindows(bool topmost)
+    {
+        if (_viewerWindow != null)
+        {
+            _viewerWindow.Topmost = topmost;
+        }
+
+        foreach (var window in _videoEditors)
+        {
+            window.Topmost = topmost;
+        }
+    }
+
     Task IMainWindowView.NotifyViewerAttachmentRemovedAsync(Guid attachmentId) =>
         _viewerWindow?.DataContext is ViewerWindowViewModel viewer
             ? viewer.RemoveAttachmentAsync(attachmentId)

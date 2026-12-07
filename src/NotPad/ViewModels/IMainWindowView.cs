@@ -76,6 +76,9 @@ internal interface IMainWindowView
     /// <summary>Shows the single reused viewer window, bringing it forward if it is already open.</summary>
     public Task ShowViewerAsync(ViewerWindowViewModel viewer);
 
+    /// <summary>Shows a new recording editor window, which owns and disposes <paramref name="editor"/>.</summary>
+    public Task ShowVideoEditorAsync(VideoEditorViewModel editor);
+
     /// <summary>Shows the modal settings dialog.</summary>
     public void ShowSettings(SettingsViewModel settings);
 

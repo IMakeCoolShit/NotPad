@@ -117,15 +117,24 @@ internal sealed partial class MainWindowViewModel
         Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames) =>
         new(source, noteId, _recordingEdits, _codec, onSaved, existingNames, Dialogs, Log);
 
-    /// <summary>Puts the editor on screen.</summary>
-    /// <remarks>
-    /// Nothing offers "Edit video…" until the editor window exists, so for now this only releases the editor; the
-    /// window replaces this body.
-    /// </remarks>
-    private Task ShowVideoEditorAsync(VideoEditorViewModel editor)
+    /// <summary>Puts the editor on screen; its window disposes it from then on.</summary>
+    private async Task ShowVideoEditorAsync(VideoEditorViewModel editor)
     {
-        Log.Info("MainWindow - Video editor requested before its window exists; released.");
-        editor.Dispose();
-        return Task.CompletedTask;
+        var view = View;
+        if (view == null)
+        {
+            editor.Dispose();
+            return;
+        }
+
+        try
+        {
+            await view.ShowVideoEditorAsync(editor);
+        }
+        catch
+        {
+            editor.Dispose();
+            throw;
+        }
     }
 }

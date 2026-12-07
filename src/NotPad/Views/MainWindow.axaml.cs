@@ -31,6 +31,7 @@ public partial class MainWindow : Window, IMainWindowView
     private RecordingIndicatorWindow? _recordingIndicator;
     private QuickCaptureWindow? _quickCapture;
     private ViewerWindow? _viewerWindow;
+    private readonly List<VideoEditorWindow> _videoEditors = [];
     private WindowBounds? _viewerBounds;
     private bool _closeConfirmed;
     private bool _shuttingDown;
@@ -311,6 +312,7 @@ public partial class MainWindow : Window, IMainWindowView
 
         ClearEditorHooks();
         _viewerWindow?.Close();
+        CloseVideoEditors();
     }
 
     /// <summary>The editor's callbacks into the shell, dropped so a closed window holds no ViewModel alive.</summary>
@@ -474,8 +476,8 @@ public partial class MainWindow : Window, IMainWindowView
                 EditorHost.SpellingEnabled = _viewModel.IsSpellingEnabled;
                 break;
 
-            case nameof(MainWindowViewModel.IsWindowTopmost) when _viewerWindow != null:
-                _viewerWindow.Topmost = _viewModel.IsWindowTopmost;
+            case nameof(MainWindowViewModel.IsWindowTopmost):
+                ApplyTopmostToSideWindows(_viewModel.IsWindowTopmost);
                 break;
 
             default:
