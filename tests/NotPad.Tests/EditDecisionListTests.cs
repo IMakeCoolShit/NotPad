@@ -1,0 +1,169 @@
+using NotPad.Core.Recording.Editing;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>The recording editor's edit as data: which source ranges are kept, and how source and result time map.</summary>
+/// <remarks>
+/// Saving and playback are pure functions of this list, so an off-by-one here becomes a frame too many or a jump in
+/// the saved recording. Every operation is checked by the exact ranges it leaves, not just the total length.
+/// </remarks>
+public sealed class EditDecisionListTests
+{
+    private const long DURATION_MS = 10_000;
+
+    [Fact]
+    public void Whole_IsUnchangedAndFullLength()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS);
+
+        Assert.True(edits.IsUnchanged);
+        Assert.Equal(DURATION_MS, edits.ResultDurationMs);
+        Assert.Equal([new TimeRange(0, DURATION_MS)], edits.Kept);
+    }
+
+    [Fact]
+    public void Whole_NonPositiveDuration_Throws() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => EditDecisionList.Whole(0));
+
+    [Fact]
+    public void Trim_KeepsOnlyTheSpan()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Trim(1_000, 4_000);
+
+        Assert.Equal([new TimeRange(1_000, 4_000)], edits.Kept);
+        Assert.Equal(3_000, edits.ResultDurationMs);
+        Assert.False(edits.IsUnchanged);
+    }
+
+    [Fact]
+    public void Cut_Middle_SplitsIntoTwoRanges()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000);
+
+        Assert.Equal([new TimeRange(0, 2_000), new TimeRange(5_000, DURATION_MS)], edits.Kept);
+        Assert.Equal(7_000, edits.ResultDurationMs);
+    }
+
+    [Fact]
+    public void Cut_AcrossTwoRanges_ShrinksBoth()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000).Cut(1_000, 6_000);
+
+        Assert.Equal([new TimeRange(0, 1_000), new TimeRange(6_000, DURATION_MS)], edits.Kept);
+    }
+
+    [Fact]
+    public void Cut_TouchingEdges_RemovesWholeRange()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000).Cut(5_000, 7_000).Cut(0, 2_000);
+
+        Assert.Equal([new TimeRange(7_000, DURATION_MS)], edits.Kept);
+    }
+
+    [Fact]
+    public void Cut_Everything_Throws()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(0, 4_000);
+
+        var error = Assert.Throws<InvalidOperationException>(() => edits.Cut(3_000, DURATION_MS));
+        Assert.Equal(EditDecisionList.NOTHING_LEFT_MESSAGE, error.Message);
+    }
+
+    [Fact]
+    public void Trim_InsideACut_Throws()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000);
+
+        Assert.Throws<InvalidOperationException>(() => edits.Trim(3_000, 4_000));
+    }
+
+    [Fact]
+    public void Trim_ThenCut_ResultDurationIsTheSum()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Trim(1_000, 9_000).Cut(4_000, 6_000);
+
+        Assert.Equal([new TimeRange(1_000, 4_000), new TimeRange(6_000, 9_000)], edits.Kept);
+        Assert.Equal(6_000, edits.ResultDurationMs);
+    }
+
+    [Fact]
+    public void Trim_AcrossACut_KeepsBothSides()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 6_000).Trim(3_000, 8_000);
+
+        Assert.Equal([new TimeRange(3_000, 4_000), new TimeRange(6_000, 8_000)], edits.Kept);
+    }
+
+    [Fact]
+    public void ZeroLengthRequest_ReturnsTheSameList()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS);
+
+        Assert.Same(edits, edits.Cut(3_000, 3_000));
+        Assert.Same(edits, edits.Trim(3_000, 3_000));
+    }
+
+    [Fact]
+    public void ReversedArguments_AreSwapped() =>
+        Assert.Equal(
+            EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000).Kept,
+            EditDecisionList.Whole(DURATION_MS).Cut(5_000, 2_000).Kept);
+
+    [Fact]
+    public void OutOfRange_IsClamped()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(-500, 1_000).Cut(9_000, 20_000);
+
+        Assert.Equal([new TimeRange(1_000, 9_000)], edits.Kept);
+    }
+
+    [Fact]
+    public void ToResultMs_InsideCut_IsNull() =>
+        Assert.Null(EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000).ToResultMs(3_000));
+
+    [Fact]
+    public void ToResultMs_AfterCut_SubtractsRemovedLength()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000);
+
+        Assert.Equal(1_500, edits.ToResultMs(1_500));
+        Assert.Equal(2_000, edits.ToResultMs(5_000));
+        Assert.Equal(3_000, edits.ToResultMs(6_000));
+        Assert.Null(edits.ToResultMs(DURATION_MS));
+    }
+
+    [Fact]
+    public void ToSourceMs_RoundTrips()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Trim(500, 9_500).Cut(2_000, 5_000);
+
+        foreach (var source in new long[] { 500, 1_999, 5_000, 7_250, 9_499 })
+        {
+            Assert.Equal(source, edits.ToSourceMs(edits.ToResultMs(source)!.Value));
+        }
+
+        Assert.Equal(500, edits.ToSourceMs(-100));
+        Assert.Equal(9_500, edits.ToSourceMs(edits.ResultDurationMs + 1_000));
+    }
+
+    [Fact]
+    public void NextKeptMs_InCut_JumpsToNextRange()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 5_000).Trim(0, 8_000);
+
+        Assert.Equal(1_000, edits.NextKeptMs(1_000));
+        Assert.Equal(5_000, edits.NextKeptMs(2_000));
+        Assert.Equal(5_000, edits.NextKeptMs(4_999));
+        Assert.Null(edits.NextKeptMs(8_000));
+    }
+
+    [Fact]
+    public void Validate_TooShort_ReturnsReason()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Trim(1_000, 1_100);
+
+        Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, edits.Validate());
+        Assert.Null(EditDecisionList.Whole(DURATION_MS).Validate());
+    }
+}
