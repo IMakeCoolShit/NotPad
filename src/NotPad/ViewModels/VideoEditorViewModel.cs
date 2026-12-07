@@ -1,4 +1,3 @@
-using System.Globalization;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -38,7 +37,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private readonly Stack<EditDecisionList> _redo = [];
 
     private IVideoFrameSource? _frames;
-    private bool _saved;
     private bool _disposed;
 
     public VideoEditorViewModel(
@@ -98,6 +96,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     public partial bool IsSaving { get; set; }
 
+    /// <summary>True once the current edit has been written; any further change makes it a new, unsaved edit.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave), nameof(HasUnsavedEdits))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    public partial bool IsSaved { get; private set; }
+
     /// <summary>Save progress, 0 to 1.</summary>
     [ObservableProperty]
     public partial double SaveProgress { get; set; }
@@ -108,7 +112,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>What is kept; null until the recording has been opened.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits), nameof(IsInCut))]
+    [NotifyPropertyChangedFor(
+        nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits), nameof(IsInCut))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     public partial EditDecisionList? Edits { get; set; }
 
@@ -121,13 +126,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<TimeRange> KeptRanges => Edits?.Kept ?? [];
 
-    public string PositionText => FormatPrecise((long)PositionMs);
+    public string PositionText => DurationConverter.FormatTenths((long)PositionMs);
 
-    public string DurationText => FormatPrecise((long)DurationMs);
+    public string DurationText => DurationConverter.FormatTenths((long)DurationMs);
 
     public string ResultDurationText => Edits == null
         ? string.Empty
-        : $"Result {FormatPrecise(Edits.ResultDurationMs)} of {FormatPrecise(Edits.SourceDurationMs)}";
+        : $"Result {DurationConverter.FormatTenths(Edits.ResultDurationMs)} of {DurationConverter.FormatTenths(Edits.SourceDurationMs)}";
 
     public bool HasSelection => InMs.HasValue && OutMs.HasValue && OutMs.Value > InMs.Value;
 
@@ -135,13 +140,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     public bool CanRedo => _redo.Count > 0;
 
-    public bool CanSave => !IsSaving && !_saved && Edits != null && !Edits.IsUnchanged && Edits.IsSavable;
+    public bool CanSave => !IsSaving && !IsSaved && Edits != null && !Edits.IsUnchanged && Edits.IsSavable;
 
     /// <summary>True when the playhead is on a part that has been cut, so the preview can say so.</summary>
     public bool IsInCut => Edits != null && PositionMs < Edits.SourceDurationMs && Edits.ToResultMs((long)PositionMs) == null;
 
     /// <summary>True when closing now would lose an edit the user made.</summary>
-    public bool HasUnsavedEdits => Edits != null && !Edits.IsUnchanged && !_saved;
+    public bool HasUnsavedEdits => Edits != null && !Edits.IsUnchanged && !IsSaved;
 
     /// <summary>Opens the recording for preview and shows its first frame. Called once, when the window opens.</summary>
     [RelayCommand]
@@ -172,8 +177,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
                 Edits = EditDecisionList.Whole(frames.DurationMs);
                 CanPlay = frames.CanPlay;
-                OnPropertyChanged(nameof(DurationMs));
-                OnPropertyChanged(nameof(DurationText));
                 SetPosition(0);
             }
             catch (RecordingEditException exception)
@@ -234,30 +237,22 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         }
     }
 
-    [RelayCommand]
-    private void Undo()
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private void Undo() => Step(_undo, _redo);
+
+    [RelayCommand(CanExecute = nameof(CanRedo))]
+    private void Redo() => Step(_redo, _undo);
+
+    /// <summary>Moves one edit from <paramref name="from"/> into place, keeping the current one on <paramref name="to"/>.</summary>
+    private void Step(Stack<EditDecisionList> from, Stack<EditDecisionList> to)
     {
-        if (Edits == null || _undo.Count == 0)
+        if (Edits == null || from.Count == 0)
         {
             return;
         }
 
-        _redo.Push(Edits);
-        Edits = _undo.Pop();
-        ExplainWhyNotSavable();
-        RaiseHistoryChanged();
-    }
-
-    [RelayCommand]
-    private void Redo()
-    {
-        if (Edits == null || _redo.Count == 0)
-        {
-            return;
-        }
-
-        _undo.Push(Edits);
-        Edits = _redo.Pop();
+        to.Push(Edits);
+        Edits = from.Pop();
         ExplainWhyNotSavable();
         RaiseHistoryChanged();
     }
@@ -302,10 +297,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
     }
 
     // Any change after a save is a new edit, which can be saved in its turn.
-    partial void OnEditsChanged(EditDecisionList? value) => _saved = false;
+    partial void OnEditsChanged(EditDecisionList? value) => IsSaved = false;
 
     partial void OnPositionMsChanged(double value)
     {
@@ -333,13 +330,5 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _frames?.Dispose();
         _frames = null;
         _lifetime.Dispose();
-    }
-
-    /// <summary>A time to the tenth of a second, as <c>m:ss.t</c>.</summary>
-    /// <remarks>Whole seconds are too coarse to edit by: a 1.2 s result would read as "0:01".</remarks>
-    private static string FormatPrecise(long milliseconds)
-    {
-        var clamped = Math.Max(0, milliseconds);
-        return string.Create(CultureInfo.InvariantCulture, $"{DurationConverter.Format(clamped)}.{clamped % 1000 / 100}");
     }
 }

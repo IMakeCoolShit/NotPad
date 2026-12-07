@@ -31,6 +31,14 @@ internal sealed class DurationConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException("Durations are display-only and are never edited.");
 
+    /// <summary>A time to the tenth of a second, as <c>m:ss.t</c>.</summary>
+    /// <remarks>Whole seconds are too coarse to edit by: a 1.2 s result would read as "0:01".</remarks>
+    internal static string FormatTenths(long milliseconds)
+    {
+        var clamped = Math.Max(0, milliseconds);
+        return string.Create(CultureInfo.InvariantCulture, $"{Format(clamped)}.{clamped % 1000 / 100}");
+    }
+
     internal static string Format(long milliseconds)
     {
         var elapsed = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));
