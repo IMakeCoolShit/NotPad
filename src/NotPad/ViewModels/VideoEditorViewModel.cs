@@ -174,7 +174,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 _frames = frames;
                 if (frames.DurationMs <= 0)
                 {
-                    StatusText = EditDecisionList.NOTHING_TO_SAVE_MESSAGE;
+                    StatusText = RecordingEditService.NO_FRAMES_MESSAGE;
                     return;
                 }
 

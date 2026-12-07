@@ -311,13 +311,12 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         {
             var item = FindItem(attachmentId);
             var model = FindModel(attachmentId);
-            var host = Host;
             if (item == null || model == null || NoteId is not { } noteId || !item.CanEditVideo)
             {
                 return;
             }
 
-            await OpenVideoEditorCoreAsync(model, noteId, () => [.. Items.Select(tile => tile.DisplayName)]);
+            await OpenVideoEditorCoreAsync(model, noteId, TileNames);
         },
         nameof(EditVideoAttachmentAsync));
 
@@ -330,9 +329,13 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
     public Task EditViewedVideoAsync(Attachment attachment) => ExecuteGuardedAsync(
         async () =>
         {
-            if (NoteId == attachment.NoteId && FindItem(attachment.Id) != null)
+            if (NoteId == attachment.NoteId && FindItem(attachment.Id) is { } item)
             {
-                await EditVideoAttachmentAsync(attachment.Id);
+                if (item.CanEditVideo && FindModel(attachment.Id) is { } model)
+                {
+                    await OpenVideoEditorCoreAsync(model, attachment.NoteId, TileNames);
+                }
+
                 return;
             }
 
@@ -342,6 +345,8 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             await OpenVideoEditorCoreAsync(attachment, attachment.NoteId, () => names);
         },
         nameof(EditViewedVideoAsync));
+
+    private IReadOnlyCollection<string> TileNames() => [.. Items.Select(tile => tile.DisplayName)];
 
     /// <summary>Opens the editor once the attachment and the note it is saved to are known.</summary>
     /// <remarks>An MP4 is cut by ffmpeg, so without it the user is told here rather than after setting up an edit.</remarks>

@@ -25,8 +25,8 @@ internal sealed class NxrecFrameSource(RecordingReader reader) : IVideoFrameSour
             return 0;
         }
 
-        var clamped = (int)Math.Clamp(fromMs, 0, DurationMs);
-        var index = reader.FindFrameIndexAt(clamped);
+        var clamped = Math.Clamp(fromMs, 0, DurationMs);
+        var index = IndexAt(clamped);
         if (direction > 0)
         {
             return index + 1 < reader.FrameCount ? reader.Frames[index + 1].TimestampMs : clamped;
@@ -42,21 +42,20 @@ internal sealed class NxrecFrameSource(RecordingReader reader) : IVideoFrameSour
         return index > 0 ? reader.Frames[index - 1].TimestampMs : 0;
     }
 
-    public long FrameKeyAt(long positionMs) =>
-        reader.FrameCount == 0 ? 0 : reader.FindFrameIndexAt((int)Math.Clamp(positionMs, 0, int.MaxValue));
+    public long FrameKeyAt(long positionMs) => reader.FrameCount == 0 ? 0 : IndexAt(positionMs);
 
     public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (reader.FrameCount == 0)
         {
-            throw new RecordingEditException(EditDecisionList.NOTHING_TO_SAVE_MESSAGE);
+            throw new RecordingEditException(RecordingEditService.NO_FRAMES_MESSAGE);
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var index = reader.FindFrameIndexAt((int)Math.Clamp(positionMs, 0, int.MaxValue));
+            var index = IndexAt(positionMs);
             return await Task.Run(() => reader.ReadFramePayload(index), cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -64,6 +63,9 @@ internal sealed class NxrecFrameSource(RecordingReader reader) : IVideoFrameSour
             _gate.Release();
         }
     }
+
+    /// <summary>The frame on screen at <paramref name="positionMs"/>: the last one starting at or before it.</summary>
+    private int IndexAt(long positionMs) => reader.FindFrameIndexAt((int)Math.Clamp(positionMs, 0, int.MaxValue));
 
     public void Dispose()
     {

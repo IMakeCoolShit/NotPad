@@ -93,7 +93,6 @@ public sealed class VideoFrameSourceTests
             var second = await source.GetFrameAsync(1_000, CancellationToken.None);
 
             Assert.Same(first, second);
-            Assert.Equal(1, source.GrabCount);
         });
 
     [Fact]

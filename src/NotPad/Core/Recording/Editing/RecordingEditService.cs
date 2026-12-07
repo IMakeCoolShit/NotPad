@@ -21,6 +21,7 @@ internal sealed class RecordingEditService(
     internal const string SOURCE_MISSING_MESSAGE = "The original recording's file is gone, so there is nothing to cut.";
     internal const string NO_FFMPEG_MESSAGE = "Cutting a video needs ffmpeg, which was not found.";
     internal const string NOT_EDITABLE_MESSAGE = "Only recordings and MP4 videos can be cut.";
+    internal const string NO_FRAMES_MESSAGE = "This recording has no pictures to show or cut.";
     private const string EDITED_SUFFIX = "edited";
 
     private readonly EditedNameReservations _names = new();

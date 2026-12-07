@@ -18,7 +18,6 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
     private readonly Dictionary<long, LinkedListNode<(long Key, byte[] Image)>> _cache = [];
     private readonly LinkedList<(long Key, byte[] Image)> _recent = new();
     private readonly Lock _cacheLock = new();
-    private int _grabCount;
 
     public long DurationMs => durationMs;
 
@@ -28,14 +27,12 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
 
     public bool CanPlay => false;
 
-    /// <summary>How many times ffmpeg was started for a picture; the cache test reads it.</summary>
-    internal int GrabCount => Volatile.Read(ref _grabCount);
-
     /// <summary>Opens <paramref name="sourcePath"/>: its length from the file's boxes, its size from ffmpeg's listing.</summary>
     /// <exception cref="RecordingEditException">The file has no readable length.</exception>
     public static async Task<Mp4FrameSource> OpenAsync(string ffmpegPath, string sourcePath, ILogSink log, CancellationToken cancellationToken)
     {
-        var layout = Mp4BoxInspector.Inspect(sourcePath);
+        // Reading the boxes walks the file, which for a long recording on a slow disk is not instant.
+        var layout = await Task.Run(() => Mp4BoxInspector.Inspect(sourcePath), cancellationToken).ConfigureAwait(false);
         if (layout.DurationMs <= 0)
         {
             throw new RecordingEditException(NO_LENGTH_MESSAGE);
@@ -93,7 +90,6 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
     {
         var seconds = FfmpegProcess.Seconds(positionMs);
         using MemoryStream output = new();
-        Interlocked.Increment(ref _grabCount);
 
         FfmpegRunResult run;
         try
