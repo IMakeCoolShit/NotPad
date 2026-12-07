@@ -11,6 +11,9 @@ internal sealed partial class VideoEditorViewModel
 {
     private const long NO_FRAME_SHOWN = long.MinValue;
 
+    /// <summary>Shift+Left/Right: a second at a time, where stepping frames would take too long.</summary>
+    private const long JUMP_MS = 1_000;
+
     private long _shownFrameKey = NO_FRAME_SHOWN;
 
     /// <summary>Moves the playhead, as the timeline asks. Plays on if playing.</summary>
@@ -66,6 +69,51 @@ internal sealed partial class VideoEditorViewModel
 
     [RelayCommand]
     private void StepBack() => StepBy(-1);
+
+    [RelayCommand]
+    private void JumpForward() => JumpTo(PositionMs + JUMP_MS);
+
+    [RelayCommand]
+    private void JumpBack() => JumpTo(PositionMs - JUMP_MS);
+
+    /// <summary>To the next mark or edge of a kept part after the playhead, or the end.</summary>
+    [RelayCommand]
+    private void NextEditPoint() => JumpTo(EditPoints().Where(point => point > (long)PositionMs).DefaultIfEmpty((long)DurationMs).Min());
+
+    /// <summary>To the previous mark or edge of a kept part before the playhead, or the start.</summary>
+    [RelayCommand]
+    private void PreviousEditPoint() => JumpTo(EditPoints().Where(point => point < (long)PositionMs).DefaultIfEmpty(0).Max());
+
+    /// <summary>Where something changes: the marks and both ends of every kept part.</summary>
+    private IEnumerable<long> EditPoints()
+    {
+        foreach (var range in KeptRanges)
+        {
+            yield return range.StartMs;
+            yield return range.EndMs;
+        }
+
+        if (InMs is { } inMs)
+        {
+            yield return inMs;
+        }
+
+        if (OutMs is { } outMs)
+        {
+            yield return outMs;
+        }
+    }
+
+    private void JumpTo(double positionMs)
+    {
+        if (_frames == null)
+        {
+            return;
+        }
+
+        Pause();
+        SetPosition(positionMs);
+    }
 
     private void StepBy(int direction)
     {

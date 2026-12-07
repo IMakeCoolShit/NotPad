@@ -7,7 +7,8 @@ namespace NotPad.ViewModels;
 internal sealed partial class VideoEditorViewModel
 {
     internal const string CANCELLED_MESSAGE = "Cancelled — nothing was saved.";
-    private const string SAVED_FORMAT = "Saved as {0}";
+    private const string SAVE_PROGRESS_FORMAT = "Saving the edited recording… {0:P0}";
+    private const string SAVE_STARTING_TEXT = "Saving the edited recording…";
     private const string STOP_SAVING_TITLE = "Stop saving?";
     private const string STOP_SAVING_MESSAGE = "The edited recording is still being written. Stop now and nothing is saved.";
     private const string STOP_SAVING_CONFIRM = "Stop";
@@ -19,10 +20,18 @@ internal sealed partial class VideoEditorViewModel
 
     private CancellationTokenSource? _saveCancellation;
 
+    /// <summary>True until the save reports progress: ffmpeg can take a moment to start, and 0% looks stuck.</summary>
+    public bool IsSaveProgressUnknown => SaveProgress <= 0;
+
+    public string SaveProgressText => IsSaveProgressUnknown
+        ? SAVE_STARTING_TEXT
+        : string.Format(CultureInfo.CurrentCulture, SAVE_PROGRESS_FORMAT, SaveProgress);
+
     /// <summary>Writes the edit as a new attachment beside the original, then raises <see cref="Saved"/>.</summary>
     /// <remarks>
-    /// Refusals the user can act on (too short, ffmpeg missing or failing, the file gone) go to <see cref="StatusText"/>
-    /// and keep the edit, so nothing has to be redone; only an unexpected failure reaches the guarded error dialog.
+    /// Refusals the user can act on (too short, ffmpeg missing or failing, the file gone) go to <see cref="ErrorText"/>
+    /// and keep the edit, so nothing has to be redone; only an unexpected failure reaches the guarded error dialog. The
+    /// confirmation is the shell's: this window closes as soon as the new tile is added.
     /// </remarks>
     [RelayCommand(CanExecute = nameof(CanSave))]
     private Task SaveAsync() => ExecuteGuardedAsync(
@@ -37,7 +46,8 @@ internal sealed partial class VideoEditorViewModel
             Pause();
             IsSaving = true;
             SaveProgress = 0;
-            StatusText = string.Empty;
+            ErrorText = string.Empty;
+            Notice = string.Empty;
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             _saveCancellation = cancellation;
             using var name = _edits.ReserveEditedName(_source.DisplayName, _existingNames());
@@ -49,17 +59,16 @@ internal sealed partial class VideoEditorViewModel
                 // Marked before the tile is added: if adding it fails, Save must not write the same edit a second time.
                 IsSaved = true;
                 SaveProgress = 1;
-                StatusText = string.Format(CultureInfo.CurrentCulture, SAVED_FORMAT, saved.DisplayName);
                 await _onSaved(saved);
                 Saved?.Invoke(this, EventArgs.Empty);
             }
             catch (OperationCanceledException)
             {
-                StatusText = CANCELLED_MESSAGE;
+                Notice = CANCELLED_MESSAGE;
             }
             catch (RecordingEditException exception)
             {
-                StatusText = exception.Message;
+                ErrorText = exception.Message;
             }
             finally
             {

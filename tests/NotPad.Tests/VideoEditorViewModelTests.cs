@@ -43,7 +43,8 @@ public sealed class VideoEditorViewModelTests
 
         await editor.LoadCommand.ExecuteAsync(null);
 
-        Assert.Equal(RecordingEditService.SOURCE_MISSING_MESSAGE, editor.StatusText);
+        Assert.Equal(RecordingEditService.SOURCE_MISSING_MESSAGE, editor.LoadFailureText);
+        Assert.False(editor.MarkInCommand.CanExecute(null));
         Assert.Null(editor.Edits);
     });
 
@@ -101,7 +102,7 @@ public sealed class VideoEditorViewModelTests
         Mark(editor, 0, DURATION_MS);
         editor.CutSelectionCommand.Execute(null);
 
-        Assert.Equal(EditDecisionList.NOTHING_LEFT_MESSAGE, editor.StatusText);
+        Assert.Equal(EditDecisionList.NOTHING_LEFT_MESSAGE, editor.ErrorText);
         Assert.True(editor.Edits!.IsUnchanged);
         Assert.False(editor.CanUndo);
     });
@@ -130,10 +131,10 @@ public sealed class VideoEditorViewModelTests
         editor.TrimToSelectionCommand.Execute(null);
 
         Assert.False(editor.CanSave);
-        Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, editor.StatusText);
+        Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, editor.HintText);
 
         editor.UndoCommand.Execute(null);
-        Assert.Equal(string.Empty, editor.StatusText);
+        Assert.NotEqual(EditDecisionList.TOO_SHORT_MESSAGE, editor.HintText);
     });
 
     [Fact]
@@ -241,7 +242,7 @@ public sealed class VideoEditorViewModelTests
 
         await editor.SaveCommand.ExecuteAsync(null);
 
-        Assert.Equal(RecordingEditService.NO_FFMPEG_MESSAGE, editor.StatusText);
+        Assert.Equal(RecordingEditService.NO_FFMPEG_MESSAGE, editor.ErrorText);
         Assert.Empty(service.Added);
         Assert.True(editor.HasUnsavedEdits);
         Assert.True(editor.CanSave);
@@ -262,7 +263,7 @@ public sealed class VideoEditorViewModelTests
         editor.CancelSaveCommand.Execute(null);
         await save;
 
-        Assert.Equal(VideoEditorViewModel.CANCELLED_MESSAGE, editor.StatusText);
+        Assert.Equal(VideoEditorViewModel.CANCELLED_MESSAGE, editor.HintText);
         Assert.Empty(service.Added);
         Assert.False(editor.IsSaving);
         Assert.True(editor.HasUnsavedEdits);
@@ -380,6 +381,85 @@ public sealed class VideoEditorViewModelTests
         Assert.True(service.Frames.Disposed);
         Assert.Null(editor.Preview);
     });
+
+    [Fact]
+    public Task TrimEnds_InThenOut_EachIsOneUndoStepAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        editor.TrimEnds(1_000, DURATION_MS);
+        editor.TrimEnds(500, DURATION_MS);
+
+        Assert.Equal([new TimeRange(500, DURATION_MS)], editor.KeptRanges);
+        editor.UndoCommand.Execute(null);
+        Assert.Equal([new TimeRange(1_000, DURATION_MS)], editor.KeptRanges);
+        editor.UndoCommand.Execute(null);
+        Assert.True(editor.Edits!.IsUnchanged);
+    });
+
+    [Fact]
+    public Task Hint_FollowsTheMarksAndTheEditAsync() => RunAsync(async (editor, _) =>
+    {
+        Assert.Equal(string.Empty, editor.HintText);
+        await LoadAsync(editor);
+        var firstUse = editor.HintText;
+
+        editor.SeekTo(1_000);
+        editor.MarkInCommand.Execute(null);
+        var markOut = editor.HintText;
+        editor.SeekTo(2_000);
+        editor.MarkOutCommand.Execute(null);
+        var selected = editor.HintText;
+        editor.CutSelectionCommand.Execute(null);
+
+        Assert.Equal(4, new[] { firstUse, markOut, selected, editor.HintText }.Distinct().Count());
+        Assert.Equal("Selection 0:01.0", SelectionAfter(editor, 1_000, 2_000));
+        Assert.Equal(string.Empty, editor.ErrorText);
+    });
+
+    [Fact]
+    public Task EditPoints_JumpBetweenMarksAndKeptEdgesAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 1_000, 2_000);
+        editor.CutSelectionCommand.Execute(null);
+        editor.SeekTo(0);
+
+        editor.NextEditPointCommand.Execute(null);
+        Assert.Equal(1_000, editor.PositionMs);
+        editor.NextEditPointCommand.Execute(null);
+        Assert.Equal(2_000, editor.PositionMs);
+        editor.PreviousEditPointCommand.Execute(null);
+        Assert.Equal(1_000, editor.PositionMs);
+
+        editor.JumpForwardCommand.Execute(null);
+        Assert.Equal(2_000, editor.PositionMs);
+        editor.JumpBackCommand.Execute(null);
+        editor.JumpBackCommand.Execute(null);
+        Assert.Equal(0, editor.PositionMs);
+    });
+
+    [Fact]
+    public Task Dismiss_ClearsTheMarksFirstThenAsksToCloseAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        var closeRequests = 0;
+        editor.CloseRequested += (_, _) => closeRequests++;
+        Mark(editor, 1_000, 2_000);
+
+        editor.DismissCommand.Execute(null);
+        Assert.Null(editor.InMs);
+        Assert.Equal(0, closeRequests);
+
+        editor.DismissCommand.Execute(null);
+        Assert.Equal(1, closeRequests);
+    });
+
+    private static string SelectionAfter(VideoEditorViewModel editor, long inMs, long outMs)
+    {
+        Mark(editor, inMs, outMs);
+        return editor.SelectionText;
+    }
 
     private static void Mark(VideoEditorViewModel editor, long inMs, long outMs)
     {

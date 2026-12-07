@@ -8,15 +8,24 @@
         Title="{Binding Title}"
         Width="960"
         Height="680"
-        MinWidth="520"
-        MinHeight="400"
+        MinWidth="600"
+        MinHeight="420"
         ShowInTaskbar="True"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="Manual">
+
+  <!-- The keys that work wherever focus is; the single-letter ones are routed in code, ahead of the buttons. -->
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+    <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding DismissCommand}" />
+  </Window.KeyBindings>
 
   <Window.Styles>
-    <!-- Undo and redo arrows read as specks at the toolbar's text size. -->
+    <!-- Undo and redo use the note editor's glyphs, at a size where they read as arrows. -->
     <Style Selector="Button.toolbar.glyph.history">
-      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontSize" Value="16" />
     </Style>
     <!-- A step that is not available fades out instead of taking the default grey fill, which made it look
          more pressable than the one that is. -->
@@ -26,23 +35,31 @@
     <Style Selector="Button.toolbar:disabled">
       <Setter Property="Opacity" Value="0.35" />
     </Style>
-    <!-- The shared banner style is dark amber; this one follows the light and dark themes. -->
-    <Style Selector="Border.banner.cutNotice">
+    <!-- The shared banner style is dark amber; the editor's follow the light and dark themes. -->
+    <Style Selector="Border.banner.themed">
       <Setter Property="Background" Value="{DynamicResource BannerBackgroundBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BannerBorderBrush}" />
     </Style>
-    <Style Selector="Border.banner.cutNotice TextBlock">
+    <Style Selector="Border.banner.themed TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.banner.cutNotice">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+    <!-- On a cut part the picture fades: it is not in the result. -->
+    <Style Selector="Image.preview.inCut">
+      <Setter Property="Opacity" Value="0.35" />
     </Style>
   </Window.Styles>
 
   <Panel>
 
-    <Grid RowDefinitions="Auto,*,Auto,Auto">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
 
       <Border Grid.Row="0" Classes="editorToolbar">
         <Grid ColumnDefinitions="Auto,*,Auto">
-          <WrapPanel Grid.Column="0" Orientation="Horizontal">
+          <StackPanel Grid.Column="0" Orientation="Horizontal">
             <Border Classes="toolbarGroup">
               <StackPanel Orientation="Horizontal">
                 <Button Classes="toolbar text" Content="Mark in" Command="{Binding MarkInCommand}" ToolTip.Tip="Start the selection at the playhead (I)" />
@@ -51,81 +68,116 @@
             </Border>
             <Border Classes="toolbarGroup">
               <StackPanel Orientation="Horizontal">
-                <Button Classes="toolbar text" Content="Trim to selection" Command="{Binding TrimToSelectionCommand}" ToolTip.Tip="Keep only the selection (T)" />
-                <Button Classes="toolbar text" Content="Cut selection" Command="{Binding CutSelectionCommand}" ToolTip.Tip="Remove the selection (Delete)" />
+                <Button Classes="toolbar text"
+                        Content="Trim"
+                        Command="{Binding TrimToSelectionCommand}"
+                        ToolTip.Tip="{Binding TrimToolTip}"
+                        ToolTip.ShowOnDisabled="True" />
+                <Button Classes="toolbar text"
+                        Content="Cut"
+                        Command="{Binding CutSelectionCommand}"
+                        ToolTip.Tip="{Binding CutToolTip}"
+                        ToolTip.ShowOnDisabled="True" />
               </StackPanel>
             </Border>
             <Border Classes="toolbarGroup">
               <StackPanel Orientation="Horizontal">
-                <Button Classes="toolbar glyph history" Content="&#8630;" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="Undo (Ctrl+Z)" />
-                <Button Classes="toolbar glyph history" Content="&#8631;" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="Redo (Ctrl+Y)" />
+                <Button Classes="toolbar glyph history" Content="&#10226;" Command="{Binding UndoCommand}" ToolTip.Tip="Undo (Ctrl+Z)" />
+                <Button Classes="toolbar glyph history" Content="&#10227;" Command="{Binding RedoCommand}" ToolTip.Tip="Redo (Ctrl+Y)" />
               </StackPanel>
             </Border>
-          </WrapPanel>
+          </StackPanel>
           <TextBlock Grid.Column="1"
                      Classes="muted"
                      VerticalAlignment="Center"
                      Margin="12,0"
                      TextTrimming="CharacterEllipsis"
-                     Text="{Binding StatusText}" />
+                     Text="{Binding HintText}"
+                     ToolTip.Tip="{Binding HintText}" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <!-- "Cancel" only when there is an edit to drop; otherwise the button just closes. -->
             <Button Classes="panelAction"
-                    Content="Cancel"
-                    Click="OnCancelClick"
-                    ToolTip.Tip="Close the editor (Esc)" />
+                    Click="OnCloseClick"
+                    ToolTip.Tip="Close the editor (Esc)">
+              <Panel>
+                <TextBlock Text="Cancel" IsVisible="{Binding HasUnsavedEdits}" />
+                <TextBlock Text="Close" IsVisible="{Binding !HasUnsavedEdits}" />
+              </Panel>
+            </Button>
             <Button Classes="panelAction primary"
                     Content="Save as new"
                     Command="{Binding SaveCommand}"
-                    ToolTip.Tip="Save the result as a new recording beside the original (Ctrl+S)" />
+                    ToolTip.Tip="Save the result as a new recording beside the original (Ctrl+S)"
+                    ToolTip.ShowOnDisabled="True" />
           </StackPanel>
         </Grid>
       </Border>
 
-      <Border Grid.Row="1" Background="{DynamicResource ViewerCanvasBrush}" ClipToBounds="True">
+      <Border Grid.Row="1"
+              Classes="banner themed"
+              Margin="8,8,8,0"
+              IsVisible="{Binding HasError}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding ErrorText}" />
+          <Button Grid.Column="1"
+                  Classes="toolbar glyph"
+                  Padding="6,0"
+                  Margin="8,0,0,0"
+                  Content="&#215;"
+                  Command="{Binding DismissErrorCommand}"
+                  ToolTip.Tip="Dismiss" />
+        </Grid>
+      </Border>
+
+      <Border Grid.Row="2" Background="{DynamicResource ViewerCanvasBrush}" ClipToBounds="True">
         <Panel>
-          <Image Source="{Binding Preview}"
+          <!-- DownOnly, as in the player: a small capture stays sharp at 1:1 instead of being blurred up. -->
+          <Image Classes="preview"
+                 Classes.inCut="{Binding IsInCut}"
+                 Source="{Binding Preview}"
                  Margin="16"
                  Stretch="Uniform"
-                 StretchDirection="Both"
+                 StretchDirection="DownOnly"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <Border Classes="banner cutNotice"
-                  HorizontalAlignment="Center"
-                  VerticalAlignment="Top"
-                  Margin="0,12,0,0"
-                  IsVisible="{Binding IsInCut}">
-            <TextBlock Text="This part is cut" />
-          </Border>
           <TextBlock Classes="muted"
                      HorizontalAlignment="Center"
                      VerticalAlignment="Center"
                      IsVisible="{Binding IsLoading}"
                      Text="Opening the recording…" />
+          <TextBlock HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     MaxWidth="420"
+                     TextWrapping="Wrap"
+                     TextAlignment="Center"
+                     IsVisible="{Binding HasLoadFailure}"
+                     Text="{Binding LoadFailureText}" />
         </Panel>
       </Border>
 
-      <Border Grid.Row="2"
+      <Border Grid.Row="3"
               Background="{DynamicResource PanelBackgroundBrush}"
               Padding="8,6,8,0">
         <controls:EditTimeline x:Name="Timeline"
-                               Height="48"
+                               Height="64"
                                DurationMs="{Binding DurationMs}"
                                PositionMs="{Binding PositionMs, Mode=TwoWay}"
-                               InMs="{Binding InMs}"
-                               OutMs="{Binding OutMs}"
+                               InMs="{Binding InMs, Mode=TwoWay}"
+                               OutMs="{Binding OutMs, Mode=TwoWay}"
                                KeptRanges="{Binding KeptRanges}" />
       </Border>
 
-      <Border Grid.Row="3" Classes="transportBar">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
+      <Border Grid.Row="4" Classes="transportBar">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
           <Button Grid.Column="0"
                   Classes="transport"
                   Content="|&lt;"
                   Command="{Binding StepBackCommand}"
-                  ToolTip.Tip="Previous frame (Left)" />
+                  ToolTip.Tip="Step back a frame (Left) · 1 s back (Shift+Left) · previous edit point (Ctrl+Left) · start (Home)" />
           <Button Grid.Column="1"
                   Classes="transport"
                   Command="{Binding TogglePlayCommand}"
-                  ToolTip.Tip="Play the kept parts or pause (Space)">
+                  ToolTip.Tip="{Binding PlayToolTip}"
+                  ToolTip.ShowOnDisabled="True">
             <Panel>
               <TextBlock Text="Play" IsVisible="{Binding !IsPlaying}" />
               <TextBlock Text="Pause" IsVisible="{Binding IsPlaying}" />
@@ -135,7 +187,7 @@
                   Classes="transport"
                   Content="&gt;|"
                   Command="{Binding StepForwardCommand}"
-                  ToolTip.Tip="Next frame (Right)" />
+                  ToolTip.Tip="Step forward a frame (Right) · 1 s on (Shift+Right) · next edit point (Ctrl+Right) · end (End)" />
           <TextBlock Grid.Column="3"
                      Classes="muted"
                      VerticalAlignment="Center"
@@ -149,7 +201,19 @@
                      Classes="muted"
                      VerticalAlignment="Center"
                      Text="{Binding DurationText}" />
+          <Border Grid.Column="6"
+                  Classes="banner themed cutNotice"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding ShowCutNotice}">
+            <TextBlock Text="In a cut part (not in the result)" />
+          </Border>
           <TextBlock Grid.Column="7"
+                     Classes="muted"
+                     VerticalAlignment="Center"
+                     Margin="0,0,10,0"
+                     Text="{Binding SelectionText}" />
+          <TextBlock Grid.Column="8"
                      Classes="muted"
                      VerticalAlignment="Center"
                      Text="{Binding ResultDurationText}" />
@@ -169,8 +233,11 @@
               VerticalAlignment="Center"
               BoxShadow="0 8 28 0 #60000000">
         <StackPanel Spacing="12">
-          <TextBlock Text="Saving the edited recording…" />
-          <ProgressBar Minimum="0" Maximum="1" Value="{Binding SaveProgress}" />
+          <TextBlock Text="{Binding SaveProgressText}" />
+          <ProgressBar Minimum="0"
+                       Maximum="1"
+                       Value="{Binding SaveProgress}"
+                       IsIndeterminate="{Binding IsSaveProgressUnknown}" />
           <Button Classes="panelAction"
                   HorizontalAlignment="Right"
                   Content="Cancel"

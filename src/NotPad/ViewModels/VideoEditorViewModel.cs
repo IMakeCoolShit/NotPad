@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,12 +18,22 @@ namespace NotPad.ViewModels;
 /// <remarks>
 /// Positions are always in source time, so the marks and the playhead mean the same moment however much has been cut;
 /// the result's length is derived from the edit list rather than tracked alongside it. The editor window has no status
-/// bar, so expected failures (nothing left, ffmpeg missing, a file gone) are shown in <see cref="StatusText"/> rather
-/// than as a dialog.
+/// bar: what to do next is <see cref="HintText"/>, worked out from the state; expected failures (nothing left, ffmpeg
+/// missing, a file gone) are <see cref="ErrorText"/>, shown in a banner rather than as a dialog.
 /// </remarks>
 internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 {
-    private const string TITLE_PREFIX = "Edit — ";
+    private const string TITLE_PREFIX = "Edit recording — ";
+    private const string FIRST_USE_HINT = "Drag either end of the timeline to trim, or mark a part with I and O.";
+    private const string MARK_OUT_HINT = "Now set the end of the part: move the playhead and press O.";
+    private const string SELECTION_HINT = "T keeps only the selection; Delete cuts it out.";
+    private const string EDITED_HINT = "Save as new writes a copy beside the original, which stays as it is.";
+    private const string SELECTION_FORMAT = "Selection {0}";
+    private const string TRIM_TIP = "Keep only the selection (T)";
+    private const string CUT_TIP = "Remove the selection (Delete)";
+    private const string NO_SELECTION_TIP = "Mark a part first: I and O, or Shift-drag on the timeline";
+    private const string PLAY_TIP = "Play the kept parts or pause (Space)";
+    private const string NO_PLAY_TIP = "An MP4 is stepped and scrubbed, not played: drag the timeline or use the arrow keys";
 
     private readonly Attachment _source;
     private readonly Guid _noteId;
@@ -69,6 +80,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Raised once the edit has been saved and its tile added; the window closes on it.</summary>
     public event EventHandler? Saved;
 
+    /// <summary>Escape with nothing left to clear: the window closes, asking first if anything would be lost.</summary>
+    public event EventHandler? CloseRequested;
+
     public string Title { get; }
 
     [ObservableProperty]
@@ -79,12 +93,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public partial double PositionMs { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectionText), nameof(TrimToolTip), nameof(CutToolTip), nameof(HintText))]
     [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand))]
     public partial long? InMs { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectionText), nameof(TrimToolTip), nameof(CutToolTip), nameof(HintText))]
     [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand))]
     public partial long? OutMs { get; set; }
 
@@ -95,33 +109,47 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave))]
+    [NotifyPropertyChangedFor(nameof(CanSave), nameof(NeedsCloseConfirmation), nameof(ShowCutNotice))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     public partial bool IsSaving { get; set; }
 
     /// <summary>True once the current edit has been written; any further change makes it a new, unsaved edit.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave), nameof(HasUnsavedEdits))]
+    [NotifyPropertyChangedFor(nameof(CanSave), nameof(HasUnsavedEdits), nameof(NeedsCloseConfirmation))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     public partial bool IsSaved { get; private set; }
 
     /// <summary>Save progress, 0 to 1.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SaveProgressText), nameof(IsSaveProgressUnknown))]
     public partial double SaveProgress { get; set; }
 
-    /// <summary>The one line the editor says about the last thing that happened, or empty.</summary>
+    /// <summary>A refusal or failure the user has to see (nothing left, ffmpeg missing, the file gone), or empty.</summary>
     [ObservableProperty]
-    public partial string StatusText { get; set; } = string.Empty;
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string ErrorText { get; set; } = string.Empty;
+
+    /// <summary>Why the recording could not be opened, shown in place of the picture, or empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLoadFailure))]
+    public partial string LoadFailureText { get; set; } = string.Empty;
+
+    /// <summary>A passing word on the last thing that happened (a save stopped), shown until the next change.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HintText))]
+    public partial string Notice { get; set; } = string.Empty;
 
     /// <summary>What is kept; null until the recording has been opened.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(
-        nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits), nameof(IsInCut))]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+        nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits),
+        nameof(NeedsCloseConfirmation), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand))]
     public partial EditDecisionList? Edits { get; set; }
 
     /// <summary>True for a .nxrec, which decodes fast enough to play; an MP4 is stepped and scrubbed instead.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlayToolTip))]
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
     public partial bool CanPlay { get; set; }
 
@@ -139,9 +167,40 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     public bool HasSelection => InMs.HasValue && OutMs.HasValue && OutMs.Value > InMs.Value;
 
-    public bool CanUndo => _undo.Count > 0;
+    /// <summary>The marked part's length, or empty when nothing is marked.</summary>
+    public string SelectionText => HasSelection
+        ? string.Format(CultureInfo.CurrentCulture, SELECTION_FORMAT, DurationConverter.FormatTenths(OutMs!.Value - InMs!.Value))
+        : string.Empty;
 
-    public bool CanRedo => _redo.Count > 0;
+    public bool HasRecording => Edits != null;
+
+    public bool HasError => ErrorText.Length > 0;
+
+    public bool HasLoadFailure => LoadFailureText.Length > 0;
+
+    /// <summary>What to do next, worked out from where the edit is; a refusal is <see cref="ErrorText"/> instead.</summary>
+    public string HintText =>
+        Notice.Length > 0 ? Notice
+        : Edits == null ? string.Empty
+        : !Edits.IsUnchanged && Edits.WhyNotSavable is { } whyNot ? whyNot
+        : HasSelection ? SELECTION_HINT
+        : InMs.HasValue ? MARK_OUT_HINT
+        : Edits.IsUnchanged ? FIRST_USE_HINT
+        : EDITED_HINT;
+
+    /// <summary>Trim's tooltip, which says why it is off when nothing is marked.</summary>
+    public string TrimToolTip => HasSelection ? TRIM_TIP : NO_SELECTION_TIP;
+
+    /// <summary>Cut's tooltip, which says why it is off when nothing is marked.</summary>
+    public string CutToolTip => HasSelection ? CUT_TIP : NO_SELECTION_TIP;
+
+    /// <summary>Play's tooltip, which says why an MP4 cannot be played.</summary>
+    public string PlayToolTip => CanPlay ? PLAY_TIP : NO_PLAY_TIP;
+
+    /// <summary>Off while saving: the edit being written must not change under the save.</summary>
+    public bool CanUndo => _undo.Count > 0 && !IsSaving;
+
+    public bool CanRedo => _redo.Count > 0 && !IsSaving;
 
     public bool CanSave => !IsSaving && !IsSaved && Edits != null && !Edits.IsUnchanged && Edits.IsSavable;
 
@@ -150,6 +209,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>True when closing now would lose an edit the user made.</summary>
     public bool HasUnsavedEdits => Edits != null && !Edits.IsUnchanged && !IsSaved;
+
+    /// <summary>True when closing must ask first: a save would be stopped, or an edit lost.</summary>
+    public bool NeedsCloseConfirmation => IsSaving || HasUnsavedEdits;
+
+    /// <summary>The cut notice, which the save overlay would only clutter.</summary>
+    public bool ShowCutNotice => IsInCut && !IsSaving;
 
     /// <summary>Opens the recording for preview and shows its first frame. Called once, when the window opens.</summary>
     [RelayCommand]
@@ -174,7 +239,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 _frames = frames;
                 if (frames.DurationMs <= 0)
                 {
-                    StatusText = RecordingEditService.NO_FRAMES_MESSAGE;
+                    LoadFailureText = RecordingEditService.NO_FRAMES_MESSAGE;
                     return;
                 }
 
@@ -184,7 +249,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
             }
             catch (RecordingEditException exception)
             {
-                StatusText = exception.Message;
+                LoadFailureText = exception.Message;
             }
             finally
             {
@@ -193,7 +258,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         },
         nameof(LoadAsync));
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasRecording))]
     private void MarkIn()
     {
         InMs = (long)PositionMs;
@@ -203,7 +268,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasRecording))]
     private void MarkOut()
     {
         OutMs = (long)PositionMs;
@@ -219,6 +284,25 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         InMs = null;
         OutMs = null;
     }
+
+    /// <summary>Escape: drops the marks if there are any, otherwise asks to close (which stops a save, after asking).</summary>
+    [RelayCommand]
+    private void Dismiss()
+    {
+        if (!IsSaving && (InMs.HasValue || OutMs.HasValue))
+        {
+            ClearMarks();
+            return;
+        }
+
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void DismissError() => ErrorText = string.Empty;
+
+    /// <summary>Moves the outer ends of what is kept, as dragging the timeline's end handles does: one undo step.</summary>
+    public void TrimEnds(long startMs, long endMs) => Apply(edits => edits.Reframe(startMs, endMs));
 
     /// <summary>Keeps only the marked part: both ends trimmed in one step.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -256,11 +340,11 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
         to.Push(Edits);
         Edits = from.Pop();
-        ExplainWhyNotSavable();
+        ErrorText = string.Empty;
         RaiseHistoryChanged();
     }
 
-    /// <summary>Runs one edit as an undoable step; false when it was refused (its reason is in <see cref="StatusText"/>).</summary>
+    /// <summary>Runs one edit as an undoable step; false when it was refused (its reason is in <see cref="ErrorText"/>).</summary>
     private bool Apply(Func<EditDecisionList, EditDecisionList> operation)
     {
         if (Edits == null)
@@ -275,7 +359,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         }
         catch (RecordingEditException exception)
         {
-            StatusText = exception.Message;
+            ErrorText = exception.Message;
             return false;
         }
 
@@ -288,13 +372,10 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _undo.Push(Edits);
         _redo.Clear();
         Edits = next;
-        ExplainWhyNotSavable();
+        ErrorText = string.Empty;
         RaiseHistoryChanged();
         return true;
     }
-
-    /// <summary>Says why Save is off when the edit is too short to save, or clears the line when it can be saved.</summary>
-    private void ExplainWhyNotSavable() => StatusText = Edits?.WhyNotSavable ?? string.Empty;
 
     private void RaiseHistoryChanged()
     {
@@ -304,13 +385,24 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         RedoCommand.NotifyCanExecuteChanged();
     }
 
-    // Any change after a save is a new edit, which can be saved in its turn.
-    partial void OnEditsChanged(EditDecisionList? value) => IsSaved = false;
+    // Any change after a save is a new edit, which can be saved in its turn; a passing notice was about the old one.
+    partial void OnEditsChanged(EditDecisionList? value)
+    {
+        IsSaved = false;
+        Notice = string.Empty;
+    }
+
+    partial void OnIsSavingChanged(bool value) => RaiseHistoryChanged();
+
+    partial void OnInMsChanged(long? value) => Notice = string.Empty;
+
+    partial void OnOutMsChanged(long? value) => Notice = string.Empty;
 
     partial void OnPositionMsChanged(double value)
     {
         OnPropertyChanged(nameof(PositionText));
         OnPropertyChanged(nameof(IsInCut));
+        OnPropertyChanged(nameof(ShowCutNotice));
     }
 
     public void Dispose()

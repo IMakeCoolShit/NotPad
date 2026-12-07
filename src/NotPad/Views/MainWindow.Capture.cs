@@ -102,6 +102,9 @@ public partial class MainWindow
     {
         // One window per recording being edited, unowned like the viewer so it can sit on another monitor.
         VideoEditorWindow window = new() { DataContext = editor, Topmost = Topmost };
+
+        // Opened from the viewer on another monitor, it belongs on that monitor, not the shell's.
+        window.PlaceOnScreenOf(_viewerWindow is { IsActive: true } viewer ? viewer : this);
         window.Closed += OnVideoEditorClosed;
         _videoEditors.Add(window);
         window.Show();
