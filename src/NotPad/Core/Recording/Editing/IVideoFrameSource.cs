@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace NotPad.Core.Recording.Editing;
 
 /// <summary>Pictures of a recording at a moment, for the editor's preview. Encoded bytes; the UI decodes them.</summary>
@@ -36,4 +38,21 @@ internal interface IVideoFrameSource : IDisposable
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     public Task<byte[]> GetThumbnailAsync(long positionMs, int maxHeight, CancellationToken cancellationToken) =>
         GetFrameAsync(positionMs, cancellationToken);
+
+    /// <summary>
+    /// The filmstrip's pictures of <paramref name="count"/> moments: <paramref name="firstMs"/> and every
+    /// <paramref name="stepMs"/> after it, in order, each handed over as soon as it is ready. May end early when the
+    /// rest cannot be read that way; the caller asks for those one at a time.
+    /// </summary>
+    /// <remarks>By default one <see cref="GetThumbnailAsync"/> after another; an MP4 reads them all in one pass.</remarks>
+    /// <exception cref="RecordingEditException">The next moment's picture could not be produced.</exception>
+    /// <exception cref="OperationCanceledException">Cancelled.</exception>
+    public async IAsyncEnumerable<byte[]> GetThumbnailsAsync(
+        long firstMs, long stepMs, int count, int maxHeight, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        for (var index = 0; index < count; index++)
+        {
+            yield return await GetThumbnailAsync(firstMs + (index * stepMs), maxHeight, cancellationToken).ConfigureAwait(false);
+        }
+    }
 }

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using NotPad.Core.Recording.Editing.Playback;
 
 namespace NotPad.Core.Recording.Editing;
 
@@ -8,6 +10,11 @@ namespace NotPad.Core.Recording.Editing;
 /// start. Each grab is at the exact moment asked for, never rounded: the cutter keeps frames from a mark onward, so a
 /// rounded grab could show a frame the saved video will not start with. The last few pictures are kept, so stepping
 /// back and forth over the same moments does not start ffmpeg again.
+/// <para>
+/// The filmstrip's pictures come from one ffmpeg per run of evenly spaced moments (<see cref="GetThumbnailsAsync"/>):
+/// starting a process costs more than decoding the frames between two thumbnails close together, and far apart only
+/// the keyframes are decoded. Very far apart, a seek per picture reads least, so those are grabbed one at a time.
+/// </para>
 /// </remarks>
 internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long durationMs, int width, int height, ILogSink log)
     : IVideoFrameSource
@@ -19,6 +26,15 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
     private const string FULL_QUALITY = "3";
     private const string THUMBNAIL_QUALITY = "5";
     private const string NO_LENGTH_MESSAGE = "This video's length could not be read.";
+
+    /// <summary>From this far apart, a run of thumbnails decodes only keyframes: near enough, at a fraction of the work.</summary>
+    internal const long KEYFRAME_STEP_MS = 2_000;
+
+    /// <summary>Beyond this far apart, decoding even the keyframes between thumbnails costs more than seeking to each.</summary>
+    internal const long MAX_RUN_STEP_MS = 30_000;
+
+    /// <summary>A run is background work: two decoder threads leave the rest of the machine to playback and the preview.</summary>
+    private const string RUN_DECODER_THREADS = "2";
 
     private readonly Dictionary<long, LinkedListNode<(long Key, byte[] Image)>> _cache = [];
     private readonly LinkedList<(long Key, byte[] Image)> _recent = new();
@@ -93,6 +109,112 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
     /// </summary>
     public Task<byte[]> GetThumbnailAsync(long positionMs, int maxHeight, CancellationToken cancellationToken) =>
         GrabAsync(FrameKeyAt(positionMs), Math.Max(MIN_THUMBNAIL_HEIGHT, maxHeight), cancellationToken);
+
+    /// <summary>
+    /// A run of thumbnails from one ffmpeg, which writes them as it decodes: each is handed over as it arrives. Ends early,
+    /// without an error, when ffmpeg stops short (the end of the file, a damaged stretch); the rest are grabbed singly.
+    /// </summary>
+    public async IAsyncEnumerable<byte[]> GetThumbnailsAsync(
+        long firstMs, long stepMs, int count, int maxHeight, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (count <= 0)
+        {
+            yield break;
+        }
+
+        if (count == 1 || stepMs <= 0 || stepMs > MAX_RUN_STEP_MS)
+        {
+            for (var index = 0; index < count; index++)
+            {
+                yield return await GetThumbnailAsync(firstMs + (index * stepMs), maxHeight, cancellationToken).ConfigureAwait(false);
+            }
+
+            yield break;
+        }
+
+        var arguments = RunArguments(sourcePath, FrameKeyAt(firstMs), stepMs, count, Math.Max(MIN_THUMBNAIL_HEIGHT, maxHeight));
+        FfmpegPipe pipe;
+        try
+        {
+            pipe = FfmpegPipe.Start(ffmpegPath, arguments, inBackground: true);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
+        {
+            log.Warn($"Mp4FrameSource - ffmpeg could not start. Reason={exception.Message}");
+            throw new RecordingEditException("ffmpeg could not be started to show this video.", exception);
+        }
+
+        // Cancelling kills ffmpeg at once, which also ends the read waiting on it.
+        using (pipe)
+        using (cancellationToken.Register(pipe.Dispose))
+        {
+            JpegStreamReader reader = new(pipe.Output);
+            var produced = 0;
+            while (produced < count && await ReadThumbnailAsync(reader, pipe, cancellationToken).ConfigureAwait(false) is { } image)
+            {
+                produced++;
+                yield return image;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (produced < count)
+            {
+                log.Info($"Mp4FrameSource - Thumbnail run ended early. FirstMs={firstMs} StepMs={stepMs} Count={count} Produced={produced} Reason={pipe.StderrTail.Trim()}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The ffmpeg arguments for a run of <paramref name="count"/> thumbnails from <paramref name="firstMs"/>, one every
+    /// <paramref name="stepMs"/>: the <c>fps</c> filter picks the picture on screen at each, padding from the start so
+    /// the n-th image out is always the n-th moment.
+    /// </summary>
+    internal static IReadOnlyList<string> RunArguments(string sourcePath, long firstMs, long stepMs, int count, int maxHeight)
+    {
+        List<string> arguments = ["-threads", RUN_DECODER_THREADS];
+        if (stepMs >= KEYFRAME_STEP_MS)
+        {
+            // From the keyframe before the first moment, so each moment shows the last keyframe at or before it.
+            arguments.AddRange(["-skip_frame", "nokey", "-noaccurate_seek"]);
+        }
+
+        // Rounding up gives each moment the last frame at or before it: the picture on screen then, as a single grab shows.
+        arguments.AddRange(
+        [
+            "-ss", FfmpegProcess.Seconds(firstMs),
+            "-t", FfmpegProcess.Seconds(stepMs * count),
+            "-i", sourcePath,
+            "-an", "-sn",
+            "-vf", string.Create(CultureInfo.InvariantCulture, $"fps=fps=1000/{stepMs}:start_time=0:round=up,scale=-2:'min({maxHeight},ih)'"),
+            "-frames:v", count.ToString(CultureInfo.InvariantCulture),
+            "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", THUMBNAIL_QUALITY, "pipe:1"
+        ]);
+        return FfmpegProcess.Quiet([.. arguments]);
+    }
+
+    /// <summary>The run's next picture, or null when ffmpeg has stopped writing them (or was stopped).</summary>
+    private async Task<byte[]?> ReadThumbnailAsync(JpegStreamReader reader, FfmpegPipe pipe, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await reader.ReadNextAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Killed by a cancel (the caller then sees it as one), or the pipe broke.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                log.Warn($"Mp4FrameSource - Thumbnail run could not be read. Reason={exception.Message} Stderr={pipe.StderrTail.Trim()}");
+            }
+
+            return null;
+        }
+        catch (InvalidDataException exception)
+        {
+            log.Warn($"Mp4FrameSource - Thumbnail run was not a run of pictures. Reason={exception.Message}");
+            return null;
+        }
+    }
 
     /// <summary>The ffmpeg arguments for one grab: the whole frame, or one scaled down to <paramref name="maxHeight"/> pixels tall.</summary>
     internal static IReadOnlyList<string> GrabArguments(string sourcePath, long positionMs, int? maxHeight)

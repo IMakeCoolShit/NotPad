@@ -17,9 +17,12 @@ namespace NotPad.ViewModels;
 /// yet fetched is drawn from the coarser grid (<see cref="Find"/>) rather than left blank.
 /// </para>
 /// <para>
-/// Only the thumbnails last asked for (<see cref="Want"/>, the part on screen) are fetched, nearest the middle first;
-/// nothing is fetched while <see cref="IsPaused"/> (playing), so playback never competes with it. A moment that cannot
-/// be shown is not asked for again. Each picture is decoded off the UI thread at <see cref="THUMBNAIL_HEIGHT"/>.
+/// Only the thumbnails last asked for (<see cref="Want"/>, the part on screen) are fetched, as runs: the most wanted
+/// cell and its missing neighbours on the same grid, in one <see cref="IVideoFrameSource.GetThumbnailsAsync"/> (one
+/// ffmpeg for an MP4, not one per picture), drawn as each arrives. A run is stopped as soon as it is not wanted: on
+/// <see cref="IsPaused"/> (playing), so playback never competes with it; when the view moves away from it; and on
+/// closing. What a run could not deliver is then fetched one at a time; a moment that cannot be shown at all is not
+/// asked for again. Each picture is decoded off the UI thread at <see cref="THUMBNAIL_HEIGHT"/>.
 /// </para>
 /// </remarks>
 internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : IDisposable
@@ -36,6 +39,9 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
     /// <summary>How many coarser grids a missing thumbnail may borrow from.</summary>
     private const int FALLBACK_LEVELS = 6;
 
+    /// <summary>The most thumbnails one run fetches: more than a wide screen shows.</summary>
+    internal const int MAX_RUN = 32;
+
     private const double DEFAULT_ASPECT = 16d / 9d;
 
     private readonly CancellationTokenSource _lifetime = new();
@@ -45,7 +51,16 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
 
     /// <summary>What has been fetched since the last <see cref="Want"/>: more wanted than fit is fetched once, not round and round.</summary>
     private readonly HashSet<long> _fetched = [];
+
+    /// <summary>Moments a run ended short of: fetched one at a time from then on.</summary>
+    private readonly HashSet<long> _singly = [];
+
+    /// <summary>The running run's moments not delivered yet.</summary>
+    private readonly HashSet<long> _running = [];
+    private readonly HashSet<long> _wantedSet = [];
     private long[] _wanted = [];
+    private long _wantedStep = BASE_STEP_MS;
+    private CancellationTokenSource? _run;
     private bool _pumping;
     private bool _paused;
     private bool _disposed;
@@ -62,14 +77,18 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
     /// <summary>True while the filmstrip has thumbnails asked for that it has not fetched yet.</summary>
     internal bool IsBusy => _pumping;
 
-    /// <summary>While true nothing is fetched; set while playing. Fetching resumes when it is cleared.</summary>
+    /// <summary>While true nothing is fetched, and a run under way stops; set while playing. Fetching resumes when cleared.</summary>
     public bool IsPaused
     {
         get => _paused;
         set
         {
             _paused = value;
-            if (!value)
+            if (value)
+            {
+                _run?.Cancel();
+            }
+            else
             {
                 Pump();
             }
@@ -107,8 +126,8 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
     }
 
     /// <summary>
-    /// The thumbnails to fetch now, most wanted first; replaces any asked for before. Ones already held, or that failed,
-    /// are skipped.
+    /// The thumbnails to fetch now, most wanted first, all on one grid; replaces any asked for before. Ones already held,
+    /// or that failed, are skipped. A run under way is stopped when none of what it has left is wanted any more.
     /// </summary>
     public void Want(IReadOnlyList<long> keys)
     {
@@ -118,7 +137,15 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
         }
 
         _wanted = [.. keys];
+        _wantedSet.Clear();
+        _wantedSet.UnionWith(_wanted);
+        _wantedStep = GridStep(_wanted);
         _fetched.Clear();
+        _fetched.UnionWith(_running);
+        if (_run != null && !_running.Overlaps(_wantedSet))
+        {
+            _run.Cancel();
+        }
 
         // What is on screen is what was used last: it is the last to be dropped.
         for (var index = _wanted.Length - 1; index >= 0; index--)
@@ -169,10 +196,101 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
         {
             // Asked for from a redraw: the first fetch starts after it, not inside it.
             await Task.Yield();
-            while (!_disposed && !_paused && NextWanted() is { } key)
+            while (!_disposed && !_paused && NextRun() is { } run)
             {
-                _fetched.Add(key);
-                var picture = await FetchAsync(key);
+                await FetchRunAsync(run.FirstMs, run.StepMs, run.Count);
+            }
+        }
+        finally
+        {
+            _pumping = false;
+        }
+    }
+
+    /// <summary>The grid the wanted moments are on: the smallest gap between two of them.</summary>
+    private static long GridStep(long[] keys)
+    {
+        var step = long.MaxValue;
+        for (var index = 1; index < keys.Length; index++)
+        {
+            var gap = Math.Abs(keys[index] - keys[index - 1]);
+            if (gap > 0 && gap < step)
+            {
+                step = gap;
+            }
+        }
+
+        // Sorted nearest-the-middle first, neighbours in the list are a cell or two apart; the smallest gap is one cell.
+        return step == long.MaxValue ? BASE_STEP_MS : step;
+    }
+
+    private bool IsMissing(long key) => !_cache.ContainsKey(key) && !_failed.Contains(key) && !_fetched.Contains(key);
+
+    /// <summary>
+    /// The next run to fetch: the most wanted missing moment and the missing ones either side of it on the grid, or that
+    /// moment alone when a run has already ended short of it.
+    /// </summary>
+    private (long FirstMs, long StepMs, int Count)? NextRun()
+    {
+        foreach (var key in _wanted)
+        {
+            if (!IsMissing(key))
+            {
+                continue;
+            }
+
+            if (_singly.Contains(key))
+            {
+                return (key, _wantedStep, 1);
+            }
+
+            var step = _wantedStep;
+            var first = key;
+            var last = key;
+            var count = 1;
+            while (count < MAX_RUN && IsRunnable(first - step))
+            {
+                first -= step;
+                count++;
+            }
+
+            while (count < MAX_RUN && IsRunnable(last + step))
+            {
+                last += step;
+                count++;
+            }
+
+            return (first, step, count);
+        }
+
+        return null;
+    }
+
+    private bool IsRunnable(long key) => key >= 0 && _wantedSet.Contains(key) && IsMissing(key) && !_singly.Contains(key);
+
+    /// <summary>
+    /// Fetches a run, keeping each picture as it arrives. Stopped (playing, scrolled away, closing), what it had not
+    /// reached is wanted again; ended short, the rest is fetched singly; failed, the moment it failed on is dropped.
+    /// </summary>
+    private async Task FetchRunAsync(long firstMs, long stepMs, int count)
+    {
+        for (var index = 0; index < count; index++)
+        {
+            _running.Add(firstMs + (index * stepMs));
+        }
+
+        _fetched.UnionWith(_running);
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _run = run;
+        var next = firstMs;
+        try
+        {
+            await foreach (var encoded in frames.GetThumbnailsAsync(firstMs, stepMs, count, THUMBNAIL_HEIGHT, run.Token))
+            {
+                var key = next;
+                next += stepMs;
+                _running.Remove(key);
+                var picture = await DecodeAsync(key, encoded, run.Token);
                 if (_disposed)
                 {
                     picture?.Dispose();
@@ -188,33 +306,39 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
                 Keep(key, picture);
                 Changed?.Invoke(this, EventArgs.Empty);
             }
+
+            _singly.UnionWith(_running);
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped: what it had not reached is fetched when it is wanted again.
+        }
+        catch (Exception exception) when (exception is RecordingEditException or RecordingFormatException or ObjectDisposedException
+            or InvalidOperationException)
+        {
+            log.Warn($"VideoEditor - Filmstrip thumbnail could not be shown. PositionMs={next} Reason={exception.Message}");
+            _failed.Add(next);
+            _running.Remove(next);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"VideoEditor - Filmstrip thumbnail could not be read. PositionMs={next} Reason={exception.Message}");
+            _failed.Add(next);
+            _running.Remove(next);
         }
         finally
         {
-            _pumping = false;
+            _fetched.ExceptWith(_running);
+            _running.Clear();
+            _run = null;
         }
     }
 
-    private long? NextWanted()
+    /// <summary>One thumbnail decoded off the UI thread; null when it cannot be shown.</summary>
+    private async Task<Bitmap?> DecodeAsync(long key, byte[] encoded, CancellationToken token)
     {
-        foreach (var key in _wanted)
-        {
-            if (!_cache.ContainsKey(key) && !_failed.Contains(key) && !_fetched.Contains(key))
-            {
-                return key;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>One thumbnail, decoded off the UI thread; null when that moment cannot be shown.</summary>
-    private async Task<Bitmap?> FetchAsync(long key)
-    {
-        var token = _lifetime.Token;
         try
         {
-            var encoded = await frames.GetThumbnailAsync(key, THUMBNAIL_HEIGHT, token);
             return await Task.Run(
                 () =>
                 {
@@ -223,20 +347,9 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
                 },
                 token);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (exception is ImageDecodeException or ArgumentException or InvalidOperationException)
         {
-            // The editor closed while a thumbnail was being fetched.
-            return null;
-        }
-        catch (Exception exception) when (exception is RecordingEditException or RecordingFormatException or ImageDecodeException
-            or ObjectDisposedException or ArgumentException or InvalidOperationException)
-        {
-            log.Warn($"VideoEditor - Filmstrip thumbnail could not be shown. PositionMs={key} Reason={exception.Message}");
-            return null;
-        }
-        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
-        {
-            log.Warn($"VideoEditor - Filmstrip thumbnail could not be read. PositionMs={key} Reason={exception.Message}");
+            log.Warn($"VideoEditor - Filmstrip thumbnail could not be decoded. PositionMs={key} Reason={exception.Message}");
             return null;
         }
     }

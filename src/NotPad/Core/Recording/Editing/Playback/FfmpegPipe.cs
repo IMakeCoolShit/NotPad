@@ -41,8 +41,13 @@ internal sealed class FfmpegPipe : IDisposable
         }
     }
 
+    /// <param name="ffmpegPath">The ffmpeg to run.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <param name="inBackground">
+    /// Run below normal priority, for work nobody is waiting on (the filmstrip), so playback and the preview come first.
+    /// </param>
     /// <exception cref="System.ComponentModel.Win32Exception">ffmpeg could not be started.</exception>
-    public static FfmpegPipe Start(string ffmpegPath, IReadOnlyList<string> arguments)
+    public static FfmpegPipe Start(string ffmpegPath, IReadOnlyList<string> arguments, bool inBackground = false)
     {
         ProcessStartInfo start = new(ffmpegPath)
         {
@@ -72,7 +77,29 @@ internal sealed class FfmpegPipe : IDisposable
 
         process.StandardInput.Close();
         process.BeginErrorReadLine();
+        if (inBackground)
+        {
+            pipe.Lower();
+        }
+
         return pipe;
+    }
+
+    private void Lower()
+    {
+        try
+        {
+            _process.PriorityClass = ProcessPriorityClass.BelowNormal;
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+        {
+            // It has already exited, or the platform keeps priorities to itself: it runs at normal priority, and the
+            // reason is kept with what it wrote, for whoever logs that.
+            lock (_stderrLock)
+            {
+                _stderr.Append("Priority not lowered: ").AppendLine(exception.Message);
+            }
+        }
     }
 
     public void Dispose()

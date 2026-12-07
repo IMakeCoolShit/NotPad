@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia.Headless;
 using NotPad.Core;
 using NotPad.Core.Imaging;
@@ -8,7 +9,7 @@ using Xunit;
 namespace NotPad.Tests;
 
 /// <summary>
-/// The thumbnails along the editor's timeline: a grid that halves as it zooms, fetched in the background nearest-first,
+/// The thumbnails along the editor's timeline: a grid that halves as it zooms, fetched in the background in runs around the middle,
 /// never while playing, a failed moment not asked for twice, and a missing cell drawn from a coarser one.
 /// </summary>
 public sealed class EditorFilmstripTests
@@ -29,7 +30,7 @@ public sealed class EditorFilmstripTests
         Assert.Equal(expected, EditorFilmstrip.StepFor(msPerThumbnail));
 
     [Fact]
-    public Task Want_FetchesWhatIsAskedForInOrderAndDrawsAsItArrivesAsync() => RunAsync(async (strip, frames) =>
+    public Task Want_FetchesTheCellsAsOneRunAndDrawsEachAsItArrivesAsync() => RunAsync(async (strip, frames) =>
     {
         var changes = 0;
         strip.Changed += (_, _) => changes++;
@@ -37,11 +38,75 @@ public sealed class EditorFilmstripTests
         strip.Want([800, 0, 1_600]);
         await TestWait.UntilAsync(() => strip.Count == 3);
 
-        Assert.Equal([800, 0, 1_600], frames.Requests);
+        Assert.Equal([(0L, 800L, 3)], frames.Runs);
+        Assert.Equal([0, 800, 1_600], frames.Requests);
         Assert.Equal(3, changes);
         Assert.NotNull(strip.Find(800, 800));
         Assert.Equal(16d / 9d, strip.AspectRatio, 6);
         Assert.All(frames.Heights, height => Assert.Equal(EditorFilmstrip.THUMBNAIL_HEIGHT, height));
+    });
+
+    [Fact]
+    public Task Want_OnlyTheMissingNeighboursOfTheMostWantedJoinItsRunAsync() => RunAsync(async (strip, frames) =>
+    {
+        strip.Want([300]);
+        await TestWait.UntilAsync(() => strip.Count == 1 && !strip.IsBusy);
+
+        // 300 is held, so the middle's run is 400 and 500; 100 and 200 are a run of their own.
+        strip.Want([400, 300, 500, 200, 100]);
+        await TestWait.UntilAsync(() => strip.Count == 5 && !strip.IsBusy);
+
+        Assert.Equal([(300L, 100L, 1), (400L, 100L, 2), (100L, 100L, 2)], frames.Runs);
+    });
+
+    [Fact]
+    public Task ARunEndingShort_FetchesTheRestOneAtATimeAsync() => RunAsync(async (strip, frames) =>
+    {
+        frames.RunLimit = 1;
+
+        strip.Want([100, 0, 200]);
+        await TestWait.UntilAsync(() => strip.Count == 3 && !strip.IsBusy);
+
+        Assert.Equal((0L, 100L, 3), frames.Runs[0]);
+        Assert.Equal(3, frames.Runs.Count);
+        Assert.All(frames.Runs.Skip(1), run => Assert.Equal(1, run.Count));
+    });
+
+    [Fact]
+    public Task Playing_StopsARunUnderWay_ThenFetchesItAgainAsync() => RunAsync(async (strip, frames) =>
+    {
+        frames.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        strip.Want([0, 100, 200]);
+        await TestWait.UntilAsync(() => frames.Runs.Count == 1);
+
+        strip.IsPaused = true;
+        await TestWait.UntilAsync(() => frames.Cancelled == 1 && !strip.IsBusy, "the run to stop");
+        Assert.Equal(0, strip.Count);
+
+        frames.Hold.SetResult();
+        strip.IsPaused = false;
+        await TestWait.UntilAsync(() => strip.Count == 3);
+        Assert.Equal(2, frames.Runs.Count);
+    });
+
+    [Fact]
+    public Task MovingAway_StopsARunNoLongerWanted_ButNotOneStillOnScreenAsync() => RunAsync(async (strip, frames) =>
+    {
+        frames.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        strip.Want([0, 100]);
+        await TestWait.UntilAsync(() => frames.Runs.Count == 1);
+
+        strip.Want([100, 200]);
+        await Task.Delay(50);
+        Assert.Equal(0, frames.Cancelled);
+
+        strip.Want([5_000, 5_100]);
+        await TestWait.UntilAsync(() => frames.Cancelled == 1, "the run to stop");
+
+        frames.Hold.SetResult();
+        await TestWait.UntilAsync(() => strip.Count == 2 && !strip.IsBusy);
+        Assert.NotNull(strip.Find(5_000, 100));
+        Assert.NotNull(strip.Find(5_100, 100));
     });
 
     [Fact]
@@ -128,6 +193,41 @@ public sealed class EditorFilmstripTests
         public long FrameKeyAt(long positionMs) => positionMs;
 
         public Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken) => Task.FromResult(_jpeg);
+
+        /// <summary>Each run asked for: its first moment, its step and how many.</summary>
+        public List<(long First, long Step, int Count)> Runs { get; } = [];
+
+        /// <summary>When set, a run ends after this many pictures, as an MP4's does at a damaged stretch.</summary>
+        public int? RunLimit { get; set; }
+
+        /// <summary>When set, a run waits on it before each picture.</summary>
+        public TaskCompletionSource? Hold { get; set; }
+
+        /// <summary>How many runs were stopped while waiting.</summary>
+        public int Cancelled { get; private set; }
+
+        public async IAsyncEnumerable<byte[]> GetThumbnailsAsync(
+            long firstMs, long stepMs, int count, int maxHeight, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Runs.Add((firstMs, stepMs, count));
+            for (var index = 0; index < Math.Min(count, RunLimit ?? count); index++)
+            {
+                if (Hold != null)
+                {
+                    try
+                    {
+                        await Hold.Task.WaitAsync(cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Cancelled++;
+                        throw;
+                    }
+                }
+
+                yield return await GetThumbnailAsync(firstMs + (index * stepMs), maxHeight, cancellationToken);
+            }
+        }
 
         public Task<byte[]> GetThumbnailAsync(long positionMs, int maxHeight, CancellationToken cancellationToken)
         {

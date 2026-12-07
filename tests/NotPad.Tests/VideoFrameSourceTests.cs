@@ -144,10 +144,100 @@ public sealed class VideoFrameSourceTests
         });
 
     [Fact]
+    public Task Mp4Source_ThumbnailRun_IsOnePicturePerMomentInOrderAsync() =>
+        WithSourceAsync(async source =>
+        {
+            var codec = new SkiaImageCodec();
+            List<byte[]> run = [];
+            await foreach (var image in source.GetThumbnailsAsync(500, 500, 4, 60, CancellationToken.None))
+            {
+                run.Add(image);
+            }
+
+            Assert.Equal(4, run.Count);
+            List<byte[]> single = [];
+            for (var index = 0; index < run.Count; index++)
+            {
+                single.Add(await source.GetThumbnailAsync(500 + (index * 500), 60, CancellationToken.None));
+            }
+
+            // The n-th picture of the run is the n-th moment: closer to that moment's own grab than to any other's.
+            for (var index = 0; index < run.Count; index++)
+            {
+                using var decoded = codec.Decode(run[index]);
+                Assert.Equal((80, 60), (decoded.Width, decoded.Height));
+                var distances = single.Select(grab => Distance(codec, run[index], grab)).ToList();
+                Assert.Equal(index, distances.IndexOf(distances.Min()));
+            }
+        });
+
+    [Fact]
+    public Task Mp4Source_ThumbnailRunPastTheEnd_EndsEarlyWithoutAnErrorAsync() =>
+        WithSourceAsync(async source =>
+        {
+            var count = 0;
+            await foreach (var _ in source.GetThumbnailsAsync(2_000, 400, 10, 60, CancellationToken.None))
+            {
+                count++;
+            }
+
+            Assert.InRange(count, 1, 9);
+        });
+
+    [Fact]
+    public Task Mp4Source_ThumbnailRun_CancelledStopsAtOnceAsync() =>
+        WithSourceAsync(async source =>
+        {
+            using CancellationTokenSource cancel = new();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var _ in source.GetThumbnailsAsync(0, 100, 29, 60, cancel.Token))
+                {
+                    await cancel.CancelAsync();
+                }
+            });
+
+            Assert.True(clock.ElapsedMilliseconds < 5_000);
+        });
+
+    [Fact]
+    public void Mp4Source_RunArguments_DecodeOnlyKeyframesForFarApartThumbnails()
+    {
+        var near = Mp4FrameSource.RunArguments("in.mp4", 1_500, 500, 8, 120).ToList();
+        var far = Mp4FrameSource.RunArguments("in.mp4", 1_500, Mp4FrameSource.KEYFRAME_STEP_MS, 8, 120).ToList();
+
+        Assert.DoesNotContain("-skip_frame", near);
+        Assert.Equal("nokey", far[far.IndexOf("-skip_frame") + 1]);
+        Assert.Equal("1.5", near[near.IndexOf("-ss") + 1]);
+        Assert.Equal("4", near[near.IndexOf("-t") + 1]);
+        Assert.Equal("8", near[near.IndexOf("-frames:v") + 1]);
+        Assert.Equal("fps=fps=1000/500:start_time=0:round=up,scale=-2:'min(120,ih)'", near[near.IndexOf("-vf") + 1]);
+        Assert.True(near.IndexOf("-ss") < near.IndexOf("-i"));
+    }
+
+    [Fact]
     public Task Mp4Source_Cancelled_ThrowsAsync() =>
         WithSourceAsync(async source =>
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
                 () => source.GetFrameAsync(500, new CancellationToken(canceled: true))));
+
+    /// <summary>How different two pictures of one size look: the mean difference of their pixels' channels.</summary>
+    private static double Distance(SkiaImageCodec codec, byte[] first, byte[] second)
+    {
+        using var a = codec.Decode(first);
+        using var b = codec.Decode(second);
+        var pixelsA = a.Bgra;
+        var pixelsB = b.Bgra;
+        long total = 0;
+        var length = Math.Min(a.PixelByteLength, b.PixelByteLength);
+        for (var index = 0; index < length; index++)
+        {
+            total += Math.Abs(pixelsA[index] - pixelsB[index]);
+        }
+
+        return (double)total / length;
+    }
 
     private static byte[] PayloadFor(int index) => [.. Enumerable.Range(0, 8 + index).Select(offset => (byte)(index * 7 + offset))];
 
