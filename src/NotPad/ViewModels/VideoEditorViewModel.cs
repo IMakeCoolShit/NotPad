@@ -245,7 +245,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
         _redo.Push(Edits);
         Edits = _undo.Pop();
-        StatusText = string.Empty;
+        ExplainWhyNotSavable();
         RaiseHistoryChanged();
     }
 
@@ -259,7 +259,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
         _undo.Push(Edits);
         Edits = _redo.Pop();
-        StatusText = string.Empty;
+        ExplainWhyNotSavable();
         RaiseHistoryChanged();
     }
 
@@ -282,7 +282,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        if (ReferenceEquals(next, Edits))
+        // A cut or trim inside a part already cut changes nothing, and must not leave an undo step that does nothing.
+        if (ReferenceEquals(next, Edits) || next.Kept.SequenceEqual(Edits.Kept))
         {
             return false;
         }
@@ -290,10 +291,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _undo.Push(Edits);
         _redo.Clear();
         Edits = next;
-        StatusText = string.Empty;
+        ExplainWhyNotSavable();
         RaiseHistoryChanged();
         return true;
     }
+
+    /// <summary>Says why Save is off when the edit is too short to save, or clears the line when it can be saved.</summary>
+    private void ExplainWhyNotSavable() => StatusText = Edits?.Validate() ?? string.Empty;
 
     private void RaiseHistoryChanged()
     {

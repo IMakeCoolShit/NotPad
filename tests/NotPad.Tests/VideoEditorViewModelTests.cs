@@ -93,6 +93,36 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Cut_InsideAPartAlreadyCut_AddsNoUndoStepAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 1000, 2000);
+        editor.CutSelectionCommand.Execute(null);
+
+        Mark(editor, 1200, 1800);
+        editor.CutSelectionCommand.Execute(null);
+        editor.UndoCommand.Execute(null);
+
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.False(editor.CanUndo);
+    });
+
+    [Fact]
+    public Task Trim_TooShortToSave_SaysWhySaveIsOffAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        Mark(editor, 1000, 1100);
+        editor.TrimToSelectionCommand.Execute(null);
+
+        Assert.False(editor.CanSave);
+        Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, editor.StatusText);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(string.Empty, editor.StatusText);
+    });
+
+    [Fact]
     public Task MarkIn_AfterTheOutMark_DropsTheOutMarkAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
