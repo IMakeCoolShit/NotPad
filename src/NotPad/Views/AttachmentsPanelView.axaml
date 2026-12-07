@@ -127,6 +127,11 @@
                                       Command="{Binding MarkUpCommand}"
                                       IsVisible="{Binding CanMarkUp}"
                                       ToolTip.Tip="Arrows, boxes, text and blur, drawn onto the picture" />
+                            <MenuItem Header="Edit video..."
+                                      InputGesture="E"
+                                      Command="{Binding EditVideoCommand}"
+                                      IsVisible="{Binding CanEditVideo}"
+                                      ToolTip.Tip="Trim the ends or cut parts out; saved as a new recording" />
                             <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
                             <Separator />
                             <MenuItem Header="Open externally"

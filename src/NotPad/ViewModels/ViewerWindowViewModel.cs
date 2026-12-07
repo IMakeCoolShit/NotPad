@@ -79,6 +79,11 @@ internal sealed partial class ViewerWindowViewModel(
 
     public bool IsRecording => Player != null;
 
+    /// <summary>Opens the recording editor on an attachment. Set by the shell; left null, Edit is not offered.</summary>
+    public Func<Guid, Task>? EditRecording { get; set; }
+
+    public bool CanEditRecording => IsRecording && EditRecording != null;
+
     public bool HasFailure => FailureText != null;
 
     /// <summary>Points the viewer at one attachment out of a note's set. Safe to call repeatedly.</summary>
@@ -176,9 +181,32 @@ internal sealed partial class ViewerWindowViewModel(
         OnPropertyChanged(nameof(IsAnnotating));
     }
 
-    partial void OnPlayerChanged(RecordingPlayerViewModel? value) => OnPropertyChanged(nameof(IsRecording));
+    partial void OnPlayerChanged(RecordingPlayerViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsRecording));
+        OnPropertyChanged(nameof(CanEditRecording));
+    }
 
     partial void OnFailureTextChanged(string? value) => OnPropertyChanged(nameof(HasFailure));
+
+    /// <summary>Opens the shown recording in the editor; the viewer stays as it is.</summary>
+    [RelayCommand]
+    private Task EditCurrentRecordingAsync() => ExecuteGuardedAsync(
+        async () =>
+        {
+            if (EditRecording is not { } edit || !IsRecording || _index < 0 || _index >= _attachments.Count)
+            {
+                return;
+            }
+
+            if (Player is { IsPlaying: true } player)
+            {
+                player.TogglePlayCommand.Execute(null);
+            }
+
+            await edit(_attachments[_index].Id);
+        },
+        nameof(EditCurrentRecordingAsync));
 
     [RelayCommand]
     private Task NextAsync() => ExecuteGuardedAsync(

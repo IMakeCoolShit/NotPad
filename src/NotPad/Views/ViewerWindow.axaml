@@ -20,7 +20,7 @@
             BorderBrush="{DynamicResource ChromeBorderBrush}"
             BorderThickness="0,0,0,1"
             Padding="8,5">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
         <Button Grid.Column="0"
                 Classes="transport"
                 Content="&lt;"
@@ -44,6 +44,13 @@
                    Classes="muted"
                    VerticalAlignment="Center"
                    Text="{Binding PositionText}" />
+        <Button Grid.Column="4"
+                Classes="transport"
+                Content="Edit"
+                Margin="10,0,0,0"
+                Command="{Binding EditCurrentRecordingCommand}"
+                IsVisible="{Binding CanEditRecording}"
+                ToolTip.Tip="Trim the ends or cut parts out; saved as a new recording" />
       </Grid>
     </Border>
 

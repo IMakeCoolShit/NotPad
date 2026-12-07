@@ -73,6 +73,7 @@ internal sealed partial class MainWindowViewModel
         }
 
         var viewer = CreateViewer();
+        viewer.EditRecording = Attachments.EditVideoAttachmentAsync;
 
         try
         {

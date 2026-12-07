@@ -206,6 +206,11 @@ public partial class AttachmentsPanelView : UserControl
                 Invoke(sender, item => item.MarkUpCommand);
                 break;
 
+            case Key.E when e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                Invoke(sender, item => item.EditVideoCommand);
+                break;
+
             case Key.Delete:
                 e.Handled = true;
                 Invoke(sender, item => item.DeleteCommand);
