@@ -41,6 +41,11 @@
     <Style Selector="Button.toolbar:disabled, Button.transport:disabled">
       <Setter Property="Opacity" Value="0.35" />
     </Style>
+    <!-- The zoom buttons are single glyphs too, sized to read as minus and plus. -->
+    <Style Selector="Button.toolbar.glyph.zoom">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="MinWidth" Value="28" />
+    </Style>
     <!-- The step arrows are single glyphs: at the transport's text size they are specks. -->
     <Style Selector="Button.transport.step">
       <Setter Property="FontSize" Value="18" />
@@ -139,13 +144,16 @@
 
       <Border Grid.Row="2" Background="{DynamicResource ViewerCanvasBrush}" ClipToBounds="True">
         <Panel>
-          <!-- DownOnly, as in the player: a small capture stays sharp at 1:1 instead of being blurred up. -->
-          <Image Classes="preview"
+          <!-- Never larger than the recording itself, so a small capture stays sharp at 1:1; bounded by the recording's
+               size rather than the bitmap's, the smaller frames shown while playing fill the same box as the still ones. -->
+          <Image x:Name="PreviewImage"
+                 Classes="preview"
                  Classes.inCut="{Binding IsInCut}"
                  Source="{Binding Preview}"
                  Margin="16"
+                 MaxWidth="{Binding PreviewMaxWidth}"
+                 MaxHeight="{Binding PreviewMaxHeight}"
                  Stretch="Uniform"
-                 StretchDirection="DownOnly"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
           <TextBlock Classes="muted"
                      HorizontalAlignment="Center"
@@ -164,18 +172,66 @@
 
       <Border Grid.Row="3"
               Background="{DynamicResource PanelBackgroundBrush}"
-              Padding="8,6,8,0">
+              Padding="8,4,8,6">
         <StackPanel>
-        <controls:EditTimeline x:Name="Timeline"
-                               Height="64"
-                               AutomationProperties.Name="Timeline"
-                               DurationMs="{Binding DurationMs}"
-                               PositionMs="{Binding PositionMs, Mode=TwoWay}"
-                               InMs="{Binding InMs, Mode=TwoWay}"
-                               OutMs="{Binding OutMs, Mode=TwoWay}"
-                               KeptRanges="{Binding KeptRanges}" />
-        <!-- The sound lane, the same width as the timeline so the two share one time scale. -->
-        <views:SoundLaneView x:Name="SoundLane" />
+          <!-- The lanes' header: what the timeline is, and how much of the recording it shows. -->
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0,8,2">
+            <TextBlock Grid.Column="0"
+                       Classes="muted"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       Text="Timeline" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <TextBlock x:Name="ZoomLabel"
+                         Classes="muted"
+                         VerticalAlignment="Center"
+                         Margin="0,0,6,0"
+                         Text="{Binding ZoomText}"
+                         ToolTip.Tip="The part of the recording the timeline and the sound show" />
+              <Button x:Name="ZoomOutButton"
+                      Classes="toolbar glyph zoom"
+                      Content="&#8722;"
+                      AutomationProperties.Name="Zoom out"
+                      Command="{Binding ZoomOutCommand}"
+                      ToolTip.Tip="Zoom out (-, or Ctrl+wheel)" />
+              <Button x:Name="ZoomInButton"
+                      Classes="toolbar glyph zoom"
+                      Content="+"
+                      AutomationProperties.Name="Zoom in"
+                      Command="{Binding ZoomInCommand}"
+                      ToolTip.Tip="Zoom in around the playhead (+, or Ctrl+wheel)" />
+              <Button x:Name="ZoomFitButton"
+                      Classes="toolbar text"
+                      Content="Fit"
+                      AutomationProperties.Name="Show the whole recording"
+                      Command="{Binding ZoomToFitCommand}"
+                      ToolTip.Tip="Show the whole recording (0)" />
+            </StackPanel>
+          </Grid>
+          <controls:EditTimeline x:Name="Timeline"
+                                 Height="64"
+                                 AutomationProperties.Name="Timeline"
+                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue ends to trim · Shift-drag to select · Ctrl+wheel to zoom"
+                                 ToolTip.ShowDelay="1200"
+                                 Viewport="{Binding Viewport}"
+                                 DurationMs="{Binding DurationMs}"
+                                 PositionMs="{Binding PositionMs, Mode=TwoWay}"
+                                 InMs="{Binding InMs, Mode=TwoWay}"
+                                 OutMs="{Binding OutMs, Mode=TwoWay}"
+                                 KeptRanges="{Binding KeptRanges}" />
+          <!-- The sound lane, the same width as the timeline so the two share one time scale. -->
+          <views:SoundLaneView x:Name="SoundLane" />
+          <!-- Zoomed in, the rest of the recording is a scroll away; the wheel over either lane scrolls too. -->
+          <ScrollBar x:Name="TimelineScroll"
+                     Orientation="Horizontal"
+                     Margin="8,4,8,0"
+                     AllowAutoHide="False"
+                     Minimum="0"
+                     Maximum="{Binding Viewport.MaxStartMs}"
+                     ViewportSize="{Binding Viewport.LengthMs}"
+                     Value="{Binding Viewport.StartMs, Mode=TwoWay}"
+                     IsVisible="{Binding Viewport.IsZoomed}"
+                     AutomationProperties.Name="Scroll the timeline" />
         </StackPanel>
       </Border>
 

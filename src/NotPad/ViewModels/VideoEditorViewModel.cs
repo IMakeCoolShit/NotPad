@@ -79,6 +79,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
         _clock = new PlaybackClock(time ?? TimeProvider.System, OnTick);
         _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
+        WatchViewport();
     }
 
     /// <summary>Raised once the edit has been saved and its tile added; the window closes on it.</summary>
@@ -91,6 +92,17 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     public partial Bitmap? Preview { get; set; }
+
+    /// <summary>
+    /// The largest the picture is drawn: the recording's own size, so a small capture stays sharp at 1:1 and the
+    /// smaller frames shown while playing are drawn as large as the still ones. Unbounded until it is open.
+    /// </summary>
+    [ObservableProperty]
+    public partial double PreviewMaxWidth { get; private set; } = double.PositiveInfinity;
+
+    /// <summary>See <see cref="PreviewMaxWidth"/>.</summary>
+    [ObservableProperty]
+    public partial double PreviewMaxHeight { get; private set; } = double.PositiveInfinity;
 
     /// <summary>The playhead, in source milliseconds.</summary>
     [ObservableProperty]
@@ -254,7 +266,14 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                     return;
                 }
 
+                if (frames.Width > 0 && frames.Height > 0)
+                {
+                    PreviewMaxWidth = frames.Width;
+                    PreviewMaxHeight = frames.Height;
+                }
+
                 Edits = EditDecisionList.Whole(frames.DurationMs);
+                Viewport.Reset(frames.DurationMs);
                 CanPlay = frames.CanPlay || CanStream(frames);
                 SetPosition(0);
                 OpenSound(frames);
@@ -415,6 +434,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(PositionText));
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
+        Viewport.Reveal(value, IsPlaying);
     }
 
     public void Dispose()
@@ -425,6 +445,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         }
 
         _disposed = true;
+        Viewport.Changed -= OnViewportChanged;
         _clock.Dispose();
         _lifetime.Cancel();
         _saveCancellation?.Cancel();

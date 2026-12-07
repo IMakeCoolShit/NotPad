@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -152,6 +154,59 @@ public sealed class SoundLaneTests
             Assert.False(sawInCut);
             Assert.True(sawAfterCut);
             Assert.Equal(editor.DurationMs, editor.PositionMs, 1);
+            window.Close();
+        });
+
+    [Fact]
+    public Task Waveform_SeeksTheEditorAndZoomsWithTheTimelineAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            if (TestFfmpeg.Path == null)
+            {
+                return;
+            }
+
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddMp4Async(services, noteId, withAudio: true);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasSound);
+            var lane = LaneOf(window);
+            var timeline = Assert.Single(window.GetVisualDescendants().OfType<EditTimeline>());
+            var scroll = window.GetVisualDescendants().OfType<ScrollBar>().Single(bar => bar.Name == "TimelineScroll");
+            Assert.Same(editor.Viewport, lane.Viewport);
+            Assert.Same(editor.Viewport, timeline.Viewport);
+            Assert.False(scroll.IsVisible);
+
+            // A click two thirds of the way along the waveform puts the editor's playhead there.
+            var x = EditTimeline.XAtMs(2_000, lane.Bounds.Width, editor.DurationMs);
+            var point = lane.TranslatePoint(new Point(x, lane.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+            await HeadlessShell.SettleUntilAsync(() => Math.Abs(editor.PositionMs - 2_000) < 1);
+
+            // Ctrl+wheel over the waveform zooms both lanes; the scroll bar appears for the rest.
+            window.MouseWheel(point, new Vector(0, 1), RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.Viewport.IsZoomed);
+            Assert.True(scroll.IsVisible);
+            Assert.Equal(editor.Viewport.MaxStartMs, scroll.Maximum);
+            Assert.NotEqual("Whole recording", editor.ZoomText);
+
+            // 0 shows the whole recording again; + and - zoom from the keyboard.
+            HeadlessShell.Press(window, PhysicalKey.Digit0, RawInputModifiers.None);
+            Assert.False(editor.Viewport.IsZoomed);
+            Assert.False(scroll.IsVisible);
+            HeadlessShell.Press(window, PhysicalKey.Equal, RawInputModifiers.None);
+            Assert.True(editor.Viewport.IsZoomed);
+            HeadlessShell.Press(window, PhysicalKey.Minus, RawInputModifiers.None);
+            Assert.False(editor.Viewport.IsZoomed);
+
+            // The picture is bounded by the recording's own size, not by whichever bitmap is showing.
+            var image = window.GetVisualDescendants().OfType<Image>().Single(item => item.Name == "PreviewImage");
+            Assert.Equal(MP4_WIDTH, image.MaxWidth);
+            Assert.Equal(MP4_HEIGHT, image.MaxHeight);
             window.Close();
         });
 

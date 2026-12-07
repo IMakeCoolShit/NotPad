@@ -209,6 +209,9 @@ public partial class VideoEditorWindow : Window
             (Key.Right, KeyModifiers.Shift) => editor.JumpForwardCommand,
             (Key.Left, KeyModifiers.Control) or (Key.OemComma, KeyModifiers.None) => editor.PreviousEditPointCommand,
             (Key.Right, KeyModifiers.Control) or (Key.OemPeriod, KeyModifiers.None) => editor.NextEditPointCommand,
+            (Key.OemPlus, KeyModifiers.None or KeyModifiers.Shift) or (Key.Add, KeyModifiers.None) => editor.ZoomInCommand,
+            (Key.OemMinus, KeyModifiers.None) or (Key.Subtract, KeyModifiers.None) => editor.ZoomOutCommand,
+            (Key.D0, KeyModifiers.None) or (Key.NumPad0, KeyModifiers.None) => editor.ZoomToFitCommand,
             _ => null
         };
 }

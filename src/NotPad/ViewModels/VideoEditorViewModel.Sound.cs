@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -26,6 +27,7 @@ internal sealed partial class VideoEditorViewModel
     internal const string SOUND_FAILED_TEXT = "The sound could not be read";
     private const string MUTE_TIP = "Mute the sound while playing";
     private const string UNMUTE_TIP = "Turn the sound back on";
+    private const string MUTED_TEXT = "Muted";
 
     private Mp4FrameSource? _streamSource;
     private Mp4Playback? _stream;
@@ -48,15 +50,19 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Playback volume, 0 to 1.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VolumeText))]
     public partial double Volume { get; set; } = 1;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MuteToolTip))]
+    [NotifyPropertyChangedFor(nameof(MuteToolTip), nameof(VolumeText))]
     public partial bool IsMuted { get; set; }
 
     public bool HasSound => SoundPeaks != null;
 
     public string MuteToolTip => IsMuted ? UNMUTE_TIP : MUTE_TIP;
+
+    /// <summary>The volume beside its slider, as a percentage, or "Muted".</summary>
+    public string VolumeText => IsMuted ? MUTED_TEXT : string.Create(CultureInfo.CurrentCulture, $"{Math.Round(Math.Clamp(Volume, 0, 1) * 100):0}%");
 
     /// <summary>True while an MP4 is playing through its own decoder rather than the still preview.</summary>
     private bool IsStreaming => _stream != null;

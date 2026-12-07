@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using NotPad.Core.Recording.Editing;
+using NotPad.ViewModels;
 using NotPad.Views.Controls;
 using Xunit;
 
@@ -211,6 +212,69 @@ public sealed class EditTimelineTests
         Assert.Equal(6_000, timeline.InMs);
         Assert.Equal(10_000, timeline.OutMs);
     });
+
+    [Fact]
+    public Task Zoomed_AClickMeansTheMomentShownThereAsync() => RunAsync((window, timeline) =>
+    {
+        var viewport = ZoomTo(timeline, 4_000, 2_000);
+        var x = EditTimeline.XAtMs(4_500, timeline.Bounds.Width, viewport.StartMs, viewport.LengthMs);
+        var point = timeline.TranslatePoint(new Point(x, TRACK_Y), window)!.Value;
+
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(4_500, timeline.PositionMs, 0);
+    });
+
+    [Fact]
+    public Task Zoomed_TheRulerStepShrinksSoLabelsStayReadableAsync() => RunAsync((_, timeline) =>
+    {
+        Assert.Equal(2_000, timeline.ShownRulerStepMs);
+
+        ZoomTo(timeline, 0, 2_000);
+
+        Assert.Equal(500, timeline.ShownRulerStepMs);
+    });
+
+    [Fact]
+    public Task Zoomed_AMarkOutOfSightCannotBeGrabbedAtTheEdgeAsync() => RunAsync((window, timeline) =>
+    {
+        // The in mark (1 s) is left of the part shown; a press at the left edge scrubs instead of moving it.
+        var viewport = ZoomTo(timeline, 5_000, 5_000);
+        var edge = timeline.TranslatePoint(new Point(EditTimeline.TRACK_PADDING, TRACK_Y), window)!.Value;
+
+        window.MouseDown(edge, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(edge + new Point(20, 0), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(edge + new Point(20, 0), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(1_000, timeline.InMs);
+        Assert.InRange(timeline.PositionMs, viewport.StartMs, viewport.EndMs);
+    });
+
+    [Fact]
+    public Task CtrlWheel_ZoomsAboutThePointerAsync() => RunAsync((window, timeline) =>
+    {
+        TimelineViewport viewport = new();
+        viewport.Reset(DURATION_MS);
+        timeline.Viewport = viewport;
+
+        window.MouseWheel(At(window, timeline, 2_500), new Vector(0, 1), RawInputModifiers.Control);
+
+        Assert.Equal(DURATION_MS / TimelineViewport.ZOOM_STEP, viewport.LengthMs);
+        Assert.Equal(0.25, (2_500 - viewport.StartMs) / viewport.LengthMs, 2);
+    });
+
+    /// <summary>Gives <paramref name="timeline"/> a viewport showing <paramref name="lengthMs"/> from <paramref name="startMs"/>.</summary>
+    private static TimelineViewport ZoomTo(EditTimeline timeline, double startMs, double lengthMs)
+    {
+        TimelineViewport viewport = new();
+        viewport.Reset(DURATION_MS);
+        viewport.ZoomBy(DURATION_MS / lengthMs, 0);
+        viewport.StartMs = startMs;
+        timeline.Viewport = viewport;
+        Dispatcher.UIThread.RunJobs();
+        return viewport;
+    }
 
     /// <summary>The window point over <paramref name="ms"/>, halfway down the track.</summary>
     private static Point At(Window window, EditTimeline timeline, double ms) =>

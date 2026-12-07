@@ -499,6 +499,98 @@ public sealed class VideoEditorViewModelTests
         Assert.Equal(1, closeRequests);
     });
 
+    [Fact]
+    public Task Zoom_ButtonsZoomAboutThePlayheadAndFitShowsItAllAgainAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.Equal(DURATION_MS, editor.Viewport.LengthMs);
+        Assert.Equal("Whole recording", editor.ZoomText);
+        Assert.True(editor.ZoomInCommand.CanExecute(null));
+        Assert.False(editor.ZoomOutCommand.CanExecute(null));
+        Assert.False(editor.ZoomToFitCommand.CanExecute(null));
+
+        editor.SeekTo(1_500);
+        editor.ZoomInCommand.Execute(null);
+
+        Assert.Equal(DURATION_MS / 2, editor.Viewport.LengthMs);
+        Assert.Equal(750, editor.Viewport.StartMs);
+        Assert.Equal("0:00.7 – 0:02.2", editor.ZoomText);
+        Assert.True(editor.ZoomOutCommand.CanExecute(null));
+
+        // A second in, the shortest it goes for a three-second clip.
+        editor.ZoomInCommand.Execute(null);
+        Assert.Equal(TimelineViewport.MIN_VISIBLE_MS, editor.Viewport.LengthMs);
+        Assert.False(editor.ZoomInCommand.CanExecute(null));
+
+        editor.ZoomToFitCommand.Execute(null);
+        Assert.False(editor.Viewport.IsZoomed);
+        Assert.False(editor.ZoomToFitCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public Task Zoomed_PlayingKeepsThePlayheadInSightToTheEndAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        editor.ZoomInCommand.Execute(null);
+        editor.ZoomInCommand.Execute(null);
+        Assert.Equal(0, editor.Viewport.StartMs);
+
+        var outOfSight = 0;
+        void Watch(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(VideoEditorViewModel.PositionMs)
+                && (editor.PositionMs < editor.Viewport.StartMs || editor.PositionMs > editor.Viewport.EndMs))
+            {
+                outOfSight++;
+            }
+        }
+
+        editor.PropertyChanged += Watch;
+        await PlayToTheEndAsync(editor, service);
+        editor.PropertyChanged -= Watch;
+
+        Assert.Equal(0, outOfSight);
+        Assert.Equal(DURATION_MS, editor.Viewport.EndMs);
+    });
+
+    [Fact]
+    public Task Zoomed_StepsAndEndBringThePlayheadBackIntoSightAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.ZoomInCommand.Execute(null);
+        editor.ZoomInCommand.Execute(null);
+
+        editor.SeekTo(DURATION_MS);
+        Assert.Equal(DURATION_MS, editor.Viewport.EndMs);
+
+        editor.SeekTo(0);
+        Assert.Equal(0, editor.Viewport.StartMs);
+    });
+
+    [Fact]
+    public Task Preview_IsBoundedByTheRecordingsOwnSizeAsync() => RunAsync(async (editor, _) =>
+    {
+        Assert.Equal(double.PositiveInfinity, editor.PreviewMaxWidth);
+
+        await LoadAsync(editor);
+
+        Assert.Equal(EDGE, editor.PreviewMaxWidth);
+        Assert.Equal(EDGE, editor.PreviewMaxHeight);
+    });
+
+    [Fact]
+    public Task Volume_ReadsAsAPercentageOrMutedAsync() => RunAsync((editor, _) =>
+    {
+        Assert.Equal("100%", editor.VolumeText);
+
+        editor.Volume = 0.42;
+        Assert.Equal("42%", editor.VolumeText);
+
+        editor.ToggleMuteCommand.Execute(null);
+        Assert.Equal("Muted", editor.VolumeText);
+        return Task.CompletedTask;
+    });
+
     private static string SelectionAfter(VideoEditorViewModel editor, long inMs, long outMs)
     {
         Mark(editor, inMs, outMs);

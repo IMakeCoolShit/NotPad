@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
+using NotPad.ViewModels;
 
 namespace NotPad.Views.Controls;
 
@@ -24,6 +25,10 @@ namespace NotPad.Views.Controls;
 /// let go, so a drag is one undo step); the flags move the marks; a double-click selects the kept part under it. Every
 /// drag moves the playhead with it, between <see cref="SeekStarted"/> and <see cref="SeekEnded"/>, so the preview
 /// shows the frame being dragged to. Brushes, pens, shapes and ruler labels are built once per theme and size.
+/// </para>
+/// <para>
+/// It shows the part of the recording its <see cref="Viewport"/> shows (all of it without one), shared with the sound
+/// lane: Ctrl+wheel zooms about the pointer, the wheel scrolls a zoomed view, and anything outside it is not drawn.
 /// </para>
 /// </remarks>
 internal sealed class EditTimeline : Control
@@ -94,13 +99,16 @@ internal sealed class EditTimeline : Control
     public static readonly StyledProperty<IReadOnlyList<TimeRange>?> KeptRangesProperty =
         AvaloniaProperty.Register<EditTimeline, IReadOnlyList<TimeRange>?>(nameof(KeptRanges));
 
+    public static readonly StyledProperty<TimelineViewport?> ViewportProperty =
+        AvaloniaProperty.Register<EditTimeline, TimelineViewport?>(nameof(Viewport));
+
     private readonly Cursor _scrubCursor = new(StandardCursorType.Hand);
     private readonly Cursor _resizeCursor = new(StandardCursorType.SizeWestEast);
     private readonly List<RulerTick> _ruler = [];
 
     private Palette? _palette;
     private Shapes? _shapes;
-    private (double Width, double DurationMs) _rulerFor;
+    private (double Width, double StartMs, double LengthMs) _rulerFor;
     private DragKind _drag;
     private double _pressX;
     private long _selectAnchorMs;
@@ -179,29 +187,49 @@ internal sealed class EditTimeline : Control
         set => SetValue(KeptRangesProperty, value);
     }
 
-    /// <summary>The source moment under <paramref name="x"/>, clamped to the recording.</summary>
-    internal static double MsAtX(double x, double width, double durationMs)
+    /// <summary>The part of the recording shown, shared with the sound lane; null shows all of it.</summary>
+    public TimelineViewport? Viewport
     {
-        var usable = width - (2 * TRACK_PADDING);
-        if (usable <= 0 || durationMs <= 0)
-        {
-            return 0;
-        }
-
-        return Math.Clamp((x - TRACK_PADDING) / usable, 0, 1) * durationMs;
+        get => GetValue(ViewportProperty);
+        set => SetValue(ViewportProperty, value);
     }
 
-    /// <summary>Where <paramref name="ms"/> is drawn, clamped to the track.</summary>
-    internal static double XAtMs(double ms, double width, double durationMs)
+    /// <summary>The source moment under <paramref name="x"/> with the whole recording shown, clamped to it.</summary>
+    internal static double MsAtX(double x, double width, double durationMs) => MsAtX(x, width, 0, durationMs);
+
+    /// <summary>The source moment under <paramref name="x"/> with <paramref name="lengthMs"/> from <paramref name="startMs"/> shown, clamped to that.</summary>
+    internal static double MsAtX(double x, double width, double startMs, double lengthMs)
+    {
+        var usable = width - (2 * TRACK_PADDING);
+        if (usable <= 0 || lengthMs <= 0)
+        {
+            return startMs;
+        }
+
+        return startMs + (Math.Clamp((x - TRACK_PADDING) / usable, 0, 1) * lengthMs);
+    }
+
+    /// <summary>Where <paramref name="ms"/> is drawn with the whole recording shown, clamped to the track.</summary>
+    internal static double XAtMs(double ms, double width, double durationMs) => XAtMs(ms, width, 0, durationMs);
+
+    /// <summary>Where <paramref name="ms"/> is drawn with <paramref name="lengthMs"/> from <paramref name="startMs"/> shown, clamped to the track.</summary>
+    internal static double XAtMs(double ms, double width, double startMs, double lengthMs)
     {
         var usable = Math.Max(0, width - (2 * TRACK_PADDING));
-        if (durationMs <= 0)
+        if (lengthMs <= 0)
         {
             return TRACK_PADDING;
         }
 
-        return TRACK_PADDING + (Math.Clamp(ms / durationMs, 0, 1) * usable);
+        return TRACK_PADDING + (Math.Clamp((ms - startMs) / lengthMs, 0, 1) * usable);
     }
+
+    /// <summary>The part shown: the viewport's, or the whole recording without one.</summary>
+    internal static (double StartMs, double LengthMs) ShownPart(TimelineViewport? viewport, double durationMs) =>
+        viewport is { LengthMs: > 0 } shown && durationMs > 0 ? (shown.StartMs, Math.Min(shown.LengthMs, durationMs)) : (0, durationMs);
+
+    /// <summary>The ruler's step for the part shown now; for tests.</summary>
+    internal long ShownRulerStepMs => RulerStepMs(Bounds.Width, ShownPart(Viewport, DurationMs).LengthMs);
 
     /// <summary>The ruler's step: the smallest "nice" interval whose labels are at least a label's width apart.</summary>
     internal static long RulerStepMs(double width, double durationMs)
@@ -223,6 +251,54 @@ internal sealed class EditTimeline : Control
         return _rulerSteps[^1];
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ViewportProperty)
+        {
+            if (change.OldValue is TimelineViewport old)
+            {
+                old.Changed -= OnViewportChanged;
+            }
+
+            if (change.NewValue is TimelineViewport viewport && VisualRoot != null)
+            {
+                viewport.Changed += OnViewportChanged;
+            }
+
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Viewport is { } viewport)
+        {
+            viewport.Changed -= OnViewportChanged;
+            viewport.Changed += OnViewportChanged;
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (Viewport is { } viewport)
+        {
+            viewport.Changed -= OnViewportChanged;
+        }
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (Viewport is { } viewport
+            && viewport.Wheel(e.Delta.X, e.Delta.Y, e.KeyModifiers.HasFlag(KeyModifiers.Control), MsAt(e.GetPosition(this).X, Bounds.Width)))
+        {
+            e.Handled = true;
+        }
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -234,7 +310,7 @@ internal sealed class EditTimeline : Control
 
         var x = point.Position.X;
         e.Handled = true;
-        if (e.ClickCount == 2 && KeptRangeAt((long)MsAtX(x, Bounds.Width, DurationMs)) is { } block)
+        if (e.ClickCount == 2 && KeptRangeAt((long)MsAt(x, Bounds.Width)) is { } block)
         {
             InMs = block.StartMs;
             OutMs = block.EndMs;
@@ -243,7 +319,7 @@ internal sealed class EditTimeline : Control
 
         _drag = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? DragKind.Select : HitTest(x);
         _pressX = x;
-        _selectAnchorMs = (long)MsAtX(x, Bounds.Width, DurationMs);
+        _selectAnchorMs = (long)MsAt(x, Bounds.Width);
         _moved = false;
         e.Pointer.Capture(this);
         SeekStarted?.Invoke(this, EventArgs.Empty);
@@ -330,30 +406,53 @@ internal sealed class EditTimeline : Control
             return;
         }
 
-        var pointer = PointerTime(palette, width, duration);
+        var pointer = PointerTime(palette, width);
         DrawRuler(context, palette, width, duration, pointer?.Box);
 
         var kept = DisplayedKept();
         DrawCutLabels(context, palette, trackRect, kept, width, duration);
         foreach (var range in kept)
         {
-            var left = XAtMs(range.StartMs, width, duration);
-            var right = XAtMs(range.EndMs, width, duration);
+            var left = XAt(range.StartMs, width);
+            var right = XAt(range.EndMs, width);
             var rect = new Rect(left, trackRect.Top, Math.Max(1, right - left), trackRect.Height);
             context.DrawRectangle(palette.Kept, null, rect, TRACK_CORNER, TRACK_CORNER);
             context.DrawRectangle(palette.Accent, null, new Rect(rect.Left, rect.Bottom - KEPT_EDGE_HEIGHT, rect.Width, KEPT_EDGE_HEIGHT));
         }
 
-        DrawSelection(context, palette, trackRect, width, duration);
-        DrawEndHandles(context, palette, trackRect, kept, width, duration);
-        DrawMarks(context, palette, shapes, trackRect, width, duration);
+        DrawSelection(context, palette, trackRect, width);
+        DrawEndHandles(context, palette, trackRect, kept, width);
+        DrawMarks(context, palette, shapes, trackRect, width);
         if (pointer is { } shown)
         {
             DrawPointerTime(context, palette, trackRect, shown);
         }
 
-        DrawPlayhead(context, palette, shapes, width, height, duration);
+        DrawPlayhead(context, palette, shapes, width, height);
     }
+
+    /// <summary>The source moment under <paramref name="x"/>, within the part shown.</summary>
+    private double MsAt(double x, double width)
+    {
+        var (startMs, lengthMs) = ShownPart(Viewport, DurationMs);
+        return MsAtX(x, width, startMs, lengthMs);
+    }
+
+    /// <summary>Where <paramref name="ms"/> is drawn, clamped to the track.</summary>
+    private double XAt(double ms, double width)
+    {
+        var (startMs, lengthMs) = ShownPart(Viewport, DurationMs);
+        return XAtMs(ms, width, startMs, lengthMs);
+    }
+
+    /// <summary>True when <paramref name="ms"/> is within the part shown, so a mark there is drawn and can be grabbed.</summary>
+    private bool InView(double ms)
+    {
+        var (startMs, lengthMs) = ShownPart(Viewport, DurationMs);
+        return ms >= startMs && ms <= startMs + lengthMs;
+    }
+
+    private void OnViewportChanged(object? sender, EventArgs e) => InvalidateVisual();
 
     /// <summary>What a press at <paramref name="x"/> grabs: the nearest flag or end handle in reach, else the playhead.</summary>
     private DragKind HitTest(double x)
@@ -381,12 +480,12 @@ internal sealed class EditTimeline : Control
 
         void Consider(long? ms, DragKind kind)
         {
-            if (ms is not { } at)
+            if (ms is not { } at || !InView(at))
             {
                 return;
             }
 
-            var distance = Math.Abs(XAtMs(at, width, duration) - x);
+            var distance = Math.Abs(XAt(at, width) - x);
             if (distance < bestDistance || (distance <= HIT_SLOP && best == DragKind.Scrub))
             {
                 best = kind;
@@ -398,7 +497,7 @@ internal sealed class EditTimeline : Control
     private void DragTo(double x)
     {
         var duration = DurationMs;
-        var ms = (long)MsAtX(x, Bounds.Width, duration);
+        var ms = (long)MsAt(x, Bounds.Width);
 
         // A grab moves nothing until the pointer does: a click on or near a handle or flag is not a drag.
         if (_drag is not DragKind.Scrub and not DragKind.None)
@@ -414,7 +513,7 @@ internal sealed class EditTimeline : Control
         switch (_drag)
         {
             case DragKind.Scrub:
-                PositionMs = MsAtX(x, Bounds.Width, duration);
+                PositionMs = MsAt(x, Bounds.Width);
                 break;
 
             case DragKind.Select:
@@ -556,9 +655,10 @@ internal sealed class EditTimeline : Control
     /// <summary>The ruler; a tick label the pointer's time label would sit on is left out rather than overprinted.</summary>
     private void DrawRuler(DrawingContext context, Palette palette, double width, double duration, Rect? keepClear)
     {
-        if (_ruler.Count == 0 || _rulerFor != (width, duration))
+        var (startMs, lengthMs) = ShownPart(Viewport, duration);
+        if (_ruler.Count == 0 || _rulerFor != (width, startMs, lengthMs))
         {
-            BuildRuler(palette, width, duration);
+            BuildRuler(palette, width, duration, startMs, lengthMs);
         }
 
         foreach (var tick in _ruler)
@@ -575,19 +675,21 @@ internal sealed class EditTimeline : Control
         }
     }
 
-    private void BuildRuler(Palette palette, double width, double duration)
+    /// <summary>The ticks over the part shown; zoomed in, the step shrinks so the labels stay about as far apart.</summary>
+    private void BuildRuler(Palette palette, double width, double duration, double startMs, double lengthMs)
     {
         _ruler.Clear();
-        _rulerFor = (width, duration);
+        _rulerFor = (width, startMs, lengthMs);
 
-        var step = RulerStepMs(width, duration);
+        var step = RulerStepMs(width, lengthMs);
         var usable = width - (2 * TRACK_PADDING);
         var minorStep = (double)step / MINOR_TICKS_PER_MAJOR;
-        var drawMinor = minorStep / duration * usable >= MIN_MINOR_SPACING;
-        for (var index = 0L; ; index++)
+        var drawMinor = minorStep / lengthMs * usable >= MIN_MINOR_SPACING;
+        var last = Math.Min(duration, startMs + lengthMs);
+        for (var index = (long)Math.Ceiling(startMs / minorStep); ; index++)
         {
             var ms = index * minorStep;
-            if (ms > duration)
+            if (ms > last)
             {
                 break;
             }
@@ -599,7 +701,7 @@ internal sealed class EditTimeline : Control
             }
 
             var label = major ? MakeText(FormatRulerTime((long)ms, step), palette.Muted) : null;
-            _ruler.Add(new RulerTick(XAtMs(ms, width, duration), label));
+            _ruler.Add(new RulerTick(XAt(ms, width), label));
         }
     }
 
@@ -607,15 +709,15 @@ internal sealed class EditTimeline : Control
         step % WHOLE_SECOND_MS == 0 ? DurationConverter.Format(ms) : DurationConverter.FormatTenths(ms);
 
     /// <summary>A faint "cut" over each cut part wide enough to hold it, so the hatch cannot read as "still loading".</summary>
-    private static void DrawCutLabels(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
+    private void DrawCutLabels(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
     {
         var previousEnd = 0L;
         for (var index = 0; index <= kept.Count; index++)
         {
             // The gap before each kept part, then the one after the last.
             var nextStart = index < kept.Count ? kept[index].StartMs : (long)duration;
-            var left = XAtMs(previousEnd, width, duration);
-            var right = XAtMs(nextStart, width, duration);
+            var left = XAt(previousEnd, width);
+            var right = XAt(nextStart, width);
             if (right - left >= CUT_LABEL_MIN_WIDTH && palette.CutLabel.Width + (2 * LABEL_PADDING) <= right - left)
             {
                 var origin = new Point(
@@ -632,25 +734,25 @@ internal sealed class EditTimeline : Control
         }
     }
 
-    private void DrawSelection(DrawingContext context, Palette palette, Rect trackRect, double width, double duration)
+    private void DrawSelection(DrawingContext context, Palette palette, Rect trackRect, double width)
     {
         if (InMs is { } inMs && OutMs is { } outMs && outMs > inMs)
         {
-            var left = XAtMs(inMs, width, duration);
-            var right = XAtMs(outMs, width, duration);
+            var left = XAt(inMs, width);
+            var right = XAt(outMs, width);
             var rect = new Rect(left, trackRect.Top, right - left, trackRect.Height);
             context.DrawRectangle(palette.Selection, palette.SelectionPen, rect.Deflate(SELECTION_OUTLINE / 2));
         }
         else if (InMs is { } openIn && OutMs == null && PositionMs > openIn)
         {
             // Only In is set: tint up to the playhead, so the selection being made can be seen.
-            var left = XAtMs(openIn, width, duration);
-            var right = XAtMs(PositionMs, width, duration);
+            var left = XAt(openIn, width);
+            var right = XAt(PositionMs, width);
             context.DrawRectangle(palette.Selection, null, new Rect(left, trackRect.Top, right - left, trackRect.Height));
         }
     }
 
-    private static void DrawEndHandles(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
+    private void DrawEndHandles(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width)
     {
         if (kept.Count == 0)
         {
@@ -659,26 +761,31 @@ internal sealed class EditTimeline : Control
 
         foreach (var ms in (ReadOnlySpan<long>)[kept[0].StartMs, kept[^1].EndMs])
         {
-            var x = XAtMs(ms, width, duration);
+            if (!InView(ms))
+            {
+                continue;
+            }
+
+            var x = XAt(ms, width);
             var handle = new Rect(x - (HANDLE_WIDTH / 2), trackRect.Top, HANDLE_WIDTH, trackRect.Height);
             context.DrawRectangle(palette.Accent, null, handle, HANDLE_CORNER, HANDLE_CORNER);
             context.DrawLine(palette.GripPen, new Point(x, handle.Top + GRIP_INSET), new Point(x, handle.Bottom - GRIP_INSET));
         }
     }
 
-    private void DrawMarks(DrawingContext context, Palette palette, Shapes shapes, Rect trackRect, double width, double duration)
+    private void DrawMarks(DrawingContext context, Palette palette, Shapes shapes, Rect trackRect, double width)
     {
         DrawMark(InMs, shapes.InFlag);
         DrawMark(OutMs, shapes.OutFlag);
 
         void DrawMark(long? mark, Geometry flag)
         {
-            if (mark is not { } ms)
+            if (mark is not { } ms || !InView(ms))
             {
                 return;
             }
 
-            var x = XAtMs(ms, width, duration);
+            var x = XAt(ms, width);
             context.DrawLine(palette.MarkPen, new Point(x, trackRect.Top - FLAG_HEIGHT), new Point(x, trackRect.Bottom));
             using (context.PushTransform(Matrix.CreateTranslation(x, trackRect.Top - FLAG_HEIGHT)))
             {
@@ -691,7 +798,7 @@ internal sealed class EditTimeline : Control
     /// The time under the pointer, or of what is being dragged, with where its label goes over the ruler; null when the
     /// pointer is elsewhere. A hover gets a line on the track too; a drag already has the playhead or a handle there.
     /// </summary>
-    private PointerLabel? PointerTime(Palette palette, double width, double duration)
+    private PointerLabel? PointerTime(Palette palette, double width)
     {
         double ms;
         double? hoverLineX = null;
@@ -701,8 +808,8 @@ internal sealed class EditTimeline : Control
         }
         else if (_hoverX is { } hoverX && hoverX >= 0 && hoverX <= width)
         {
-            ms = MsAtX(hoverX, width, duration);
-            hoverLineX = XAtMs(ms, width, duration);
+            ms = MsAt(hoverX, width);
+            hoverLineX = XAt(ms, width);
         }
         else
         {
@@ -716,7 +823,7 @@ internal sealed class EditTimeline : Control
         }
 
         var label = cached.Formatted;
-        var x = Math.Clamp(XAtMs(ms, width, duration) - (label.Width / 2), LABEL_PADDING, Math.Max(LABEL_PADDING, width - label.Width - LABEL_PADDING));
+        var x = Math.Clamp(XAt(ms, width) - (label.Width / 2), LABEL_PADDING, Math.Max(LABEL_PADDING, width - label.Width - LABEL_PADDING));
         return new PointerLabel(label, new Point(x, (RULER_HEIGHT - label.Height) / 2), new Rect(x - LABEL_PADDING, 0, label.Width + (2 * LABEL_PADDING), RULER_HEIGHT), hoverLineX);
     }
 
@@ -731,9 +838,14 @@ internal sealed class EditTimeline : Control
         context.DrawText(pointer.Label, pointer.Origin);
     }
 
-    private void DrawPlayhead(DrawingContext context, Palette palette, Shapes shapes, double width, double height, double duration)
+    private void DrawPlayhead(DrawingContext context, Palette palette, Shapes shapes, double width, double height)
     {
-        var x = XAtMs(PositionMs, width, duration);
+        if (!InView(PositionMs))
+        {
+            return;
+        }
+
+        var x = XAt(PositionMs, width);
         context.DrawLine(palette.PlayheadPen, new Point(x, TRACK_TOP - PLAYHEAD_HEAD_HEIGHT), new Point(x, height - 1));
         using (context.PushTransform(Matrix.CreateTranslation(x, TRACK_TOP - PLAYHEAD_HEAD_HEIGHT)))
         {
@@ -741,7 +853,8 @@ internal sealed class EditTimeline : Control
         }
     }
 
-    private static void DrawHatch(DrawingContext context, Rect rect, Pen pen)
+    /// <summary>The diagonal hatch that marks what is cut; the sound lane draws its cut parts with it too.</summary>
+    internal static void DrawHatch(DrawingContext context, Rect rect, Pen pen)
     {
         using (context.PushClip(rect))
         {
