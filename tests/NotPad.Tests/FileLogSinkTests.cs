@@ -27,7 +27,7 @@ public sealed class FileLogSinkTests : IDisposable
     public void Dispose() => _environment.Dispose();
 
     [Fact]
-    public async Task Write_TransientSharingViolation_RetriesAndKeepsTheLineAsync()
+    public void Write_TransientSharingViolation_RetriesAndKeepsTheLine()
     {
         FileLogSink sink = new(_environment.Paths);
 
@@ -37,15 +37,18 @@ public sealed class FileLogSinkTests : IDisposable
             _environment.Paths.LogFilePath, FileMode.Open, FileAccess.Write, FileShare.None);
 
         // Released well inside the first backoff, which is what a scanner or a second instance
-        // actually looks like. The sink's first attempt fails and its second succeeds.
-        var release = Task.Run(async () =>
+        // actually looks like. The sink's first attempt fails and its second succeeds. The release
+        // runs on its own thread: on a busy machine a thread-pool task can start only after every
+        // retry has already been spent, and the line is then lost for a reason the sink isn't to blame for.
+        Thread release = new(() =>
         {
-            await Task.Delay(10);
-            await holder.DisposeAsync();
-        });
+            Thread.Sleep(10);
+            holder.Dispose();
+        }) { IsBackground = true };
+        release.Start();
 
         sink.Warn("contested line");
-        await release;
+        release.Join();
 
         sink.Info("third line");
 
