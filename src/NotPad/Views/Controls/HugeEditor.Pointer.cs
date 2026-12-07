@@ -105,11 +105,12 @@ internal sealed partial class HugeEditor
             return;
         }
 
-        // Remember a link pressed here; a plain click (no drag) that releases on it opens it.
-        _pressedLink = LinkAt(line, column);
+        // Remember a link pressed here; a plain click (no drag) that releases on it opens it. Shift+click extends a
+        // selection, so it never opens one.
+        var extend = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        _pressedLink = extend ? null : LinkAtPoint(e.GetPosition(this));
         _linkPressPoint = e.GetPosition(this);
 
-        var extend = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         _caretLine = line;
         _caretColumn = column;
         if (!extend)
@@ -174,7 +175,7 @@ internal sealed partial class HugeEditor
 
             SetFunctionTip(null);
             var (hoverLine, hoverColumn) = PointToPosition(point);
-            var overLink = LinkAt(hoverLine, hoverColumn) != null
+            var overLink = LinkAtPoint(point) != null
                 || (IsCtrlOnly(e.KeyModifiers) && WebLinkAt(hoverLine, hoverColumn) != null);
             Cursor = overLink ? _handCursor : _ibeamCursor;
             return;
@@ -255,8 +256,7 @@ internal sealed partial class HugeEditor
             return;
         }
 
-        var (line, column) = PointToPosition(e.GetPosition(this));
-        if (LinkAt(line, column) is not { } link || link.Line != pressed.Value.Line || link.Start != pressed.Value.Start)
+        if (LinkAtPoint(e.GetPosition(this)) is not { } link || link.Line != pressed.Value.Line || link.Start != pressed.Value.Start)
         {
             return;
         }
@@ -279,6 +279,43 @@ internal sealed partial class HugeEditor
 
         var url = WebLink.At(_document.GetLine(line), column);
         return url == null ? null : WebLink.ToUri(url);
+    }
+
+    /// <summary>The live attachment link whose text is under <paramref name="point"/>, or null.</summary>
+    /// <remarks>
+    /// The character actually under the pointer, not the nearest caret position: space below the last line or past
+    /// the end of a row would otherwise snap onto a link there and make the whole area open it.
+    /// </remarks>
+    private (long Line, int Start, int Length, string Name)? LinkAtPoint(Point point)
+    {
+        if (_document == null || _document.LineCount == 0 || point.Y < 0)
+        {
+            return null;
+        }
+
+        var display = DisplayAtY(point.Y);
+        if (display < 0 || display >= VisibleLineCount)
+        {
+            return null;
+        }
+
+        var line = DisplayToDoc(display);
+        var view = View(line);
+        var row = RowWithinLine(display, line);
+        var rawCell = (point.X - _gutterWidth - TEXT_PADDING + _horizontalOffset) / _charWidth;
+        if (rawCell < 0)
+        {
+            return null;
+        }
+
+        var column = ColumnInRow(view, row, rawCell, floor: true);
+        var rowStartCell = IsWrapping ? CellOf(view, RowStarts(view)[Math.Clamp(row, 0, RowStarts(view).Length - 1)]) : 0;
+        if (column >= view.Text.Length || rawCell + rowStartCell >= CellOf(view, column + 1))
+        {
+            return null;   // past the end of the row's text
+        }
+
+        return LinkAt(line, column);
     }
 
     /// <summary>The live attachment link at a (line, column), or null.</summary>
