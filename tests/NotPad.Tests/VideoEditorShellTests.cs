@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NotPad.Core;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
@@ -235,6 +236,31 @@ public sealed class VideoEditorShellTests
             Assert.Equal(1_000, saved.DurationMs);
             Assert.DoesNotContain(viewModel.Attachments.Items, tile => tile.Id == saved.Id);
             viewer.Close();
+        });
+
+    [Fact]
+    public Task NarrowestWindow_CutNotice_KeepsTheTransportBarOneLineTallAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            Mark(window, editor, 400, 1_600);
+            await HeadlessShell.PumpAsync(50);
+            var transport = window.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("transportBar"));
+            var heightOutsideCut = transport.Bounds.Height;
+
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            editor.SeekTo(1_000);
+            await HeadlessShell.PumpAsync(50);
+
+            Assert.True(editor.ShowCutNotice);
+            Assert.Equal(heightOutsideCut, transport.Bounds.Height);
+            window.CloseWithoutAsking();
         });
 
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>

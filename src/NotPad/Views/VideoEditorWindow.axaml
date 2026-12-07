@@ -206,7 +206,11 @@
                   HorizontalAlignment="Left"
                   VerticalAlignment="Center"
                   IsVisible="{Binding ShowCutNotice}">
-            <TextBlock Text="In a cut part (not in the result)" />
+            <!-- One line, however narrow the window: wrapped, it made the transport bar several lines tall. -->
+            <TextBlock Text="Cut — not in the result"
+                       TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="The playhead is on a part that has been cut, so the saved recording skips it" />
           </Border>
           <TextBlock Grid.Column="7"
                      Classes="muted"
