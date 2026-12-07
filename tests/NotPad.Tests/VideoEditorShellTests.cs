@@ -1,0 +1,256 @@
+using System.Security.Cryptography;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using NotPad.Core;
+using NotPad.Core.Models;
+using NotPad.Core.Recording;
+using NotPad.ViewModels;
+using NotPad.Views;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>
+/// The recording editor through the real shell: opened from a tile or the viewer, edited with its keys, saved as a
+/// new attachment beside an untouched original, and asking before unsaved cuts are dropped.
+/// </summary>
+public sealed class VideoEditorShellTests
+{
+    private const int WIDTH = 64;
+    private const int HEIGHT = 48;
+    private const int FRAME_COUNT = 20;
+    private const int FRAME_SPACING_MS = 100;
+    private const int DURATION_MS = FRAME_COUNT * FRAME_SPACING_MS;
+    private const int MP4_SECONDS = 3;
+
+    [Fact]
+    public Task Nxrec_TrimAndCutWithKeys_SavesANewRecordingAndLeavesTheOriginalAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+            var hashBefore = Hash(services, original);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+
+            // Trim to [200, 1800), then cut [600, 1000): 1200 ms of the 2000 kept.
+            Mark(window, editor, 200, 1_800);
+            HeadlessShell.Press(window, PhysicalKey.T, RawInputModifiers.None);
+            Mark(window, editor, 600, 1_000);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            Assert.Equal(2, editor.KeptRanges.Count);
+
+            // Undo puts the cut back and redo takes it out again.
+            HeadlessShell.Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+            Assert.Single(editor.KeptRanges);
+            HeadlessShell.Press(window, PhysicalKey.Y, RawInputModifiers.Control);
+            Assert.Equal(2, editor.KeptRanges.Count);
+
+            PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
+            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+
+            var attachments = await services.Attachments.ListAsync(noteId);
+            var saved = Assert.Single(attachments, attachment => attachment.Id != original.Id);
+            Assert.Equal(AttachmentKind.Recording, saved.Kind);
+            Assert.Equal(1_200, saved.DurationMs);
+            using (var reader = RecordingReader.OpenFile(services.FileStore.GetFullPath(saved.FileName)))
+            {
+                Assert.Equal(1_200, reader.DurationMs);
+            }
+
+            Assert.Equal(hashBefore, Hash(services, original));
+        });
+
+    [Fact]
+    public Task Mp4_TrimAndCut_SavesANewVideoOfTheKeptLengthAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            if (TestFfmpeg.Path == null)
+            {
+                return;
+            }
+
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddMp4Async(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+            var hashBefore = Hash(services, original);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+
+            // Trim to [500, 2500), then cut [1000, 1500): 1500 ms kept.
+            Mark(window, editor, 500, 2_500);
+            HeadlessShell.Press(window, PhysicalKey.T, RawInputModifiers.None);
+            Mark(window, editor, 1_000, 1_500);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+
+            editor.SaveCommand.Execute(null);
+            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+
+            var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
+            Assert.Equal(AppConstants.MP4_CONTENT_TYPE, saved.ContentType);
+            Assert.InRange(saved.DurationMs ?? 0, 1_300, 1_700);
+            Assert.True(services.FileStore.Exists(saved.FileName));
+            Assert.Equal(hashBefore, Hash(services, original));
+        });
+
+    [Fact]
+    public Task Close_WithUnsavedCuts_AsksAndStaysOpenWhenDeclinedAsync()
+    {
+        ScriptedDialogs dialogs = new() { ConfirmAnswer = false };
+        return HeadlessShell.RunAsync(
+            async (_, viewModel, services) =>
+            {
+                var noteId = await ActiveNoteAsync(viewModel);
+                var original = await AddNxrecAsync(services, noteId);
+                await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+                var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+                Mark(window, editor, 400, 800);
+                HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+                Assert.True(editor.HasUnsavedEdits);
+
+                window.Close();
+                await HeadlessShell.PumpAsync(50);
+                Assert.Single(dialogs.Confirms);
+                Assert.True(window.IsVisible);
+
+                dialogs.ConfirmAnswer = true;
+                window.Close();
+                await HeadlessShell.SettleUntilAsync(() => !window.IsVisible);
+                Assert.Equal(2, dialogs.Confirms.Count);
+                Assert.Single(await services.Attachments.ListAsync(noteId));
+            },
+            dialogs);
+    }
+
+    [Fact]
+    public Task Close_WithNoEdits_ClosesWithoutAskingAsync()
+    {
+        ScriptedDialogs dialogs = new();
+        return HeadlessShell.RunAsync(
+            async (_, viewModel, services) =>
+            {
+                var noteId = await ActiveNoteAsync(viewModel);
+                var original = await AddNxrecAsync(services, noteId);
+                await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+                var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
+                PressClosingKey(window, PhysicalKey.Escape, RawInputModifiers.None);
+                await HeadlessShell.SettleUntilAsync(() => !window.IsVisible);
+                Assert.Empty(dialogs.Confirms);
+            },
+            dialogs);
+    }
+
+    [Fact]
+    public Task Viewer_EditButton_OpensTheShownRecordingInTheEditorAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            ViewerWindow? viewer = null;
+            void CaptureViewer(ViewerWindow window, RoutedEventArgs _) => viewer = window;
+            using var viewerSubscription = Window.WindowOpenedEvent.AddClassHandler<ViewerWindow>(CaptureViewer);
+            await viewModel.OpenViewerAsync([original], original.Id);
+            await HeadlessShell.SettleUntilAsync(() => viewer?.DataContext is ViewerWindowViewModel { CanEditRecording: true });
+
+            VideoEditorWindow? opened = null;
+            void CaptureEditor(VideoEditorWindow window, RoutedEventArgs _) => opened = window;
+            using var editorSubscription = Window.WindowOpenedEvent.AddClassHandler<VideoEditorWindow>(CaptureEditor);
+            ((ViewerWindowViewModel)viewer!.DataContext!).EditCurrentRecordingCommand.Execute(null);
+            await HeadlessShell.SettleUntilAsync(() => opened?.DataContext is VideoEditorViewModel { DurationMs: > 0 });
+
+            Assert.Contains(original.DisplayName, ((VideoEditorViewModel)opened!.DataContext!).Title, StringComparison.Ordinal);
+            opened.Close();
+            viewer.Close();
+        });
+
+    /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>
+    private static void PressClosingKey(Window window, PhysicalKey key, RawInputModifiers modifiers)
+    {
+        window.KeyPressQwerty(key, modifiers);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>Puts the marks at <paramref name="inMs"/> and <paramref name="outMs"/> with the I and O keys.</summary>
+    private static void Mark(Window window, VideoEditorViewModel editor, long inMs, long outMs)
+    {
+        editor.SeekTo(inMs);
+        HeadlessShell.Press(window, PhysicalKey.I, RawInputModifiers.None);
+        editor.SeekTo(outMs);
+        HeadlessShell.Press(window, PhysicalKey.O, RawInputModifiers.None);
+        Assert.Equal((inMs, outMs), (editor.InMs, editor.OutMs));
+    }
+
+    private static async Task<(VideoEditorWindow Window, VideoEditorViewModel Editor)> OpenFromTileAsync(MainWindowViewModel viewModel, Guid attachmentId)
+    {
+        VideoEditorWindow? opened = null;
+        void Capture(VideoEditorWindow window, RoutedEventArgs _) => opened = window;
+        using var subscription = Window.WindowOpenedEvent.AddClassHandler<VideoEditorWindow>(Capture);
+
+        var tile = Assert.Single(viewModel.Attachments.Items, item => item.Id == attachmentId);
+        Assert.True(tile.CanEditVideo);
+        tile.EditVideoCommand.Execute(null);
+        await HeadlessShell.SettleUntilAsync(() => opened?.DataContext is VideoEditorViewModel { DurationMs: > 0, IsLoading: false });
+
+        return (opened!, (VideoEditorViewModel)opened!.DataContext!);
+    }
+
+    private static async Task<Guid> ActiveNoteAsync(MainWindowViewModel viewModel)
+    {
+        if (viewModel.Attachments.NoteId is { } noteId)
+        {
+            return noteId;
+        }
+
+        IShellHost host = viewModel;
+        await host.OpenNoteForCaptureAsync(CancellationToken.None);
+        return viewModel.Attachments.NoteId ?? throw new InvalidOperationException("No note to attach to.");
+    }
+
+    private static async Task<Attachment> AddNxrecAsync(AppServices services, Guid noteId)
+    {
+        var storedName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.RECORDING_EXTENSION);
+        var frame = services.Codec.EncodeJpeg(new byte[WIDTH * HEIGHT * 4], WIDTH, HEIGHT, WIDTH * 4, 80, 0);
+        long size;
+        await using (var staging = services.FileStore.BeginWrite(storedName))
+        {
+            using (var writer = RecordingWriter.Create(staging.Stream, WIDTH, HEIGHT, RecordingCodec.Jpeg, DateTime.UtcNow, leaveOpen: true))
+            {
+                for (var index = 0; index < FRAME_COUNT; index++)
+                {
+                    writer.WriteFrame(index * FRAME_SPACING_MS, frame);
+                }
+
+                writer.Complete(DURATION_MS);
+            }
+
+            size = await staging.CommitAsync();
+        }
+
+        return await services.Attachments.AddRecordingAsync(
+            noteId,
+            "clip",
+            new RecordingResult(storedName, size, WIDTH, HEIGHT, FRAME_COUNT, DURATION_MS, false, RecordingOutcome.Committed));
+    }
+
+    private static async Task<Attachment> AddMp4Async(AppServices services, Guid noteId)
+    {
+        var storedName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.MP4_EXTENSION);
+        await TestFfmpeg.MakeClipAsync(
+            services.FileStore.GetFullPath(storedName), MP4_SECONDS, 320, 240, 30, withAudio: true, fragmented: false, CancellationToken.None);
+        return await services.Attachments.AddRecordingAsync(
+            noteId,
+            "demo.mp4",
+            new RecordingResult(storedName, services.FileStore.GetSize(storedName), 320, 240, 0, MP4_SECONDS * 1_000, false, RecordingOutcome.Committed));
+    }
+
+    private static byte[] Hash(AppServices services, Attachment attachment) =>
+        SHA256.HashData(File.ReadAllBytes(services.FileStore.GetFullPath(attachment.FileName)));
+}
