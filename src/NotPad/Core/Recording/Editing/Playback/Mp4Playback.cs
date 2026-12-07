@@ -25,6 +25,11 @@ internal readonly record struct PlaybackFrame(double PlayedMs, double SourceMs, 
 /// With no speaker (not Windows, no device) or no sound in the file, a wall clock started at the first picture
 /// stands in. Disposing stops everything at once and kills both ffmpeg processes.
 /// </para>
+/// <para>
+/// A speaker lost mid-play (unplugged, reset, or simply no longer playing what it has been given for
+/// <see cref="STALL_MS"/>) must not freeze the picture: the clock carries on from what was last heard on the wall
+/// clock, the sound decoder stops, and one warning is logged. Nothing is shown to the user.
+/// </para>
 /// </remarks>
 internal sealed class Mp4Playback : IDisposable
 {
@@ -40,14 +45,22 @@ internal sealed class Mp4Playback : IDisposable
     private const double MILLISECONDS_PER_SECOND = 1_000;
     private const long NOT_STARTED = long.MinValue;
 
+    /// <summary>How long a speaker may hold sound without playing any of it before it is given up on.</summary>
+    internal const double STALL_MS = 750;
+
     private readonly Mp4PlaybackRequest _request;
     private readonly IPcmOutput? _audio;
     private readonly TimeProvider _time;
     private readonly ILogSink _log;
     private readonly Channel<PlaybackFrame> _frames;
     private readonly CancellationTokenSource _stop = new();
+    private readonly Lock _speakerGate = new();
     private long _wallStartedAt = NOT_STARTED;
-    private bool _audioPlaying;
+    private volatile bool _audioPlaying;
+    private long _speakerLostAt = NOT_STARTED;
+    private double _speakerLostAtMs;
+    private double _lastHeardMs = -1;
+    private long _lastHeardAt;
     private int _disposed;
 
     /// <param name="audio">The speaker, owned from here on; null plays silently on a wall clock.</param>
@@ -78,8 +91,8 @@ internal sealed class Mp4Playback : IDisposable
     /// <summary>The length of everything this plays.</summary>
     public long TotalMs { get; }
 
-    /// <summary>True when the sound is heard and drives the clock.</summary>
-    public bool HasSound => _audio != null;
+    /// <summary>True when the sound is heard and drives the clock; false once the speaker has been lost.</summary>
+    public bool HasSound => _audio != null && !SpeakerLost();
 
     /// <summary>How far into <see cref="Segments"/> playback has got, in milliseconds.</summary>
     public double PlayedMs
@@ -88,7 +101,7 @@ internal sealed class Mp4Playback : IDisposable
         {
             if (_audio != null)
             {
-                return _audio.PlayedMs;
+                return SpeakerPlayedMs(_audio);
             }
 
             var startedAt = Interlocked.Read(ref _wallStartedAt);
@@ -293,7 +306,11 @@ internal sealed class Mp4Playback : IDisposable
                 // Short (the sound ended early, or there is none): silence keeps the clock running the span's length.
                 while (written < expected)
                 {
-                    await WaitForRoomAsync(audio, token);
+                    if (!await WaitForRoomAsync(audio, token))
+                    {
+                        return;
+                    }
+
                     var count = (int)Math.Min(silence.Length, expected - written);
                     Feed(audio, silence, count);
                     written += count;
@@ -320,7 +337,11 @@ internal sealed class Mp4Playback : IDisposable
             using var stopping = token.Register(pipe.Dispose);
             while (written < expected)
             {
-                await WaitForRoomAsync(audio, token);
+                if (!await WaitForRoomAsync(audio, token))
+                {
+                    return written;
+                }
+
                 var read = await pipe.Output.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, expected - written)), token);
                 if (read == 0)
                 {
@@ -359,12 +380,15 @@ internal sealed class Mp4Playback : IDisposable
         return written;
     }
 
-    private static async Task WaitForRoomAsync(IPcmOutput audio, CancellationToken token)
+    /// <summary>Waits until the speaker has room for more; false when it has been lost and nothing more should go in.</summary>
+    private async Task<bool> WaitForRoomAsync(IPcmOutput audio, CancellationToken token)
     {
-        while (audio.BufferedMs > AUDIO_AHEAD_MS)
+        while (!SpeakerLost() && audio.BufferedMs > AUDIO_AHEAD_MS)
         {
             await Task.Delay(WAIT_MS, token);
         }
+
+        return !SpeakerLost();
     }
 
     private void Feed(IPcmOutput audio, byte[] pcm, int count)
@@ -385,6 +409,61 @@ internal sealed class Mp4Playback : IDisposable
 
         _audioPlaying = true;
         audio.Play();
+    }
+
+    /// <summary>The speaker's clock, or once it is lost, the wall clock carrying on from the last moment heard.</summary>
+    private double SpeakerPlayedMs(IPcmOutput audio)
+    {
+        lock (_speakerGate)
+        {
+            if (_speakerLostAt == NOT_STARTED)
+            {
+                var played = audio.PlayedMs;
+                var reason = audio.IsFaulted ? "the device failed" : IsStalled(audio, played) ? "the device stopped playing" : null;
+                if (reason == null)
+                {
+                    return played;
+                }
+
+                _speakerLostAtMs = played;
+                _speakerLostAt = _time.GetTimestamp();
+                _log.Warn($"Mp4Playback - Speaker lost; carrying on without sound. PlayedMs={(long)played} Reason={reason}");
+            }
+
+            return _speakerLostAtMs + _time.GetElapsedTime(_speakerLostAt).TotalMilliseconds;
+        }
+    }
+
+    /// <summary>
+    /// True when the speaker has had sound to play for <see cref="STALL_MS"/> and played none of it. A speaker waiting
+    /// on the decoder (nothing buffered) or not yet started is not stalled.
+    /// </summary>
+    private bool IsStalled(IPcmOutput audio, double played)
+    {
+        var now = _time.GetTimestamp();
+        if (!_audioPlaying || played != _lastHeardMs || audio.BufferedMs <= 0)
+        {
+            _lastHeardMs = played;
+            _lastHeardAt = now;
+            return false;
+        }
+
+        return _time.GetElapsedTime(_lastHeardAt, now).TotalMilliseconds >= STALL_MS;
+    }
+
+    /// <summary>True once the speaker has been given up on; checks it first, so the sound decoder stops even unwatched.</summary>
+    private bool SpeakerLost()
+    {
+        if (_audio is not { } audio)
+        {
+            return false;
+        }
+
+        _ = SpeakerPlayedMs(audio);
+        lock (_speakerGate)
+        {
+            return _speakerLostAt != NOT_STARTED;
+        }
     }
 
     private void MarkWallClockStarted() => Interlocked.CompareExchange(ref _wallStartedAt, _time.GetTimestamp(), NOT_STARTED);

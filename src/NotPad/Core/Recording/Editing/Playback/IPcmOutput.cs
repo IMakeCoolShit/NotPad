@@ -20,6 +20,9 @@ internal interface IPcmOutput : IDisposable
     /// </summary>
     public double PlayedMs { get; }
 
+    /// <summary>True once the device has failed (unplugged, reset, taken away): it will play nothing more.</summary>
+    public bool IsFaulted { get; }
+
     /// <summary>0 (silent) to 1 (as recorded); applies at once.</summary>
     public float Volume { get; set; }
 

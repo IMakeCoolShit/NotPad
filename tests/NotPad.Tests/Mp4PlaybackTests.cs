@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using NotPad.Core;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Playback;
@@ -153,6 +154,56 @@ public sealed class Mp4PlaybackTests
             Assert.False(playback.TryTakeFrame(out _));
         });
 
+    [Fact]
+    public void SpeakerFailingMidPlay_ClockCarriesOnFromWhatWasHeardOnTheWallClock()
+    {
+        ManualTimeProvider time = new();
+        WarningLog log = new();
+        StuckOutput speaker = new() { Played = 400 };
+        using Mp4Playback playback = new(
+            new Mp4PlaybackRequest("ffmpeg", "missing.mp4", [new TimeRange(0, 3_000)], PreviewSize.Fit(160, 120), WithAudio: true), speaker, time, log);
+        Assert.Equal(400, playback.PlayedMs, 1);
+        Assert.True(playback.HasSound);
+
+        speaker.IsFaulted = true;
+        Assert.Equal(400, playback.PlayedMs, 1);
+        time.Advance(TimeSpan.FromMilliseconds(300));
+        Assert.Equal(700, playback.PlayedMs, 1);
+        time.Advance(TimeSpan.FromMilliseconds(2_400));
+
+        Assert.True(playback.IsEnded);
+        Assert.False(playback.HasSound);
+        Assert.Single(log.Warnings, warning => warning.Contains("Speaker lost", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public Task Stream_SpeakerThatStopsPlaying_DoesNotStallThePictureAsync() =>
+        WithClipAsync(withAudio: true, async path =>
+        {
+            ManualTimeProvider time = new();
+            WarningLog log = new();
+            StuckOutput speaker = new() { Buffered = 2_000 };
+            using Mp4Playback playback = new(
+                new Mp4PlaybackRequest(TestFfmpeg.Path!, path, [new TimeRange(0, 3_000)], PreviewSize.Fit(160, 120), WithAudio: true), speaker, time, log);
+            playback.Start();
+            await WaitUntilAsync(() => speaker.IsPlaying);
+
+            // The device holds two seconds of sound and plays none of it.
+            Assert.Equal(0, playback.PlayedMs, 1);
+            time.Advance(TimeSpan.FromMilliseconds(Mp4Playback.STALL_MS / 2));
+            Assert.Equal(0, playback.PlayedMs, 1);
+            Assert.Empty(log.Warnings);
+            time.Advance(TimeSpan.FromMilliseconds(Mp4Playback.STALL_MS));
+            Assert.Equal(0, playback.PlayedMs, 1);
+
+            // Lost: from here time runs on the wall clock, and the pictures with it.
+            time.Advance(TimeSpan.FromMilliseconds(500));
+            Assert.Equal(500, playback.PlayedMs, 1);
+            Assert.Equal(500, playback.SourcePositionMs!.Value, 1);
+            Assert.False(playback.HasSound);
+            Assert.Single(log.Warnings);
+        });
+
     private static async Task<PlaybackFrame?> NextFrameAsync(Mp4Playback playback)
     {
         for (var waited = 0; waited < MISSING_FRAME_WAIT_MS; waited += 5)
@@ -203,6 +254,56 @@ public sealed class Mp4PlaybackTests
         }
     }
 
+    /// <summary>A speaker whose clock and buffer the test sets: it plays nothing unless told to.</summary>
+    private sealed class StuckOutput : IPcmOutput
+    {
+        private bool _written;
+
+        public int SampleRate => 8_000;
+
+        public int Channels => 1;
+
+        public double Buffered { get; set; }
+
+        /// <summary>Empty until something is written, then <see cref="Buffered"/>: a device that takes sound in and keeps it.</summary>
+        public double BufferedMs => Volatile.Read(ref _written) ? Buffered : 0;
+
+        public double Played { get; set; }
+
+        public double PlayedMs => Played;
+
+        public bool IsFaulted { get; set; }
+
+        public float Volume { get; set; } = 1;
+
+        public bool IsPlaying { get; private set; }
+
+        public void Write(byte[] pcm, int offset, int count) => Volatile.Write(ref _written, true);
+
+        public void Play() => IsPlaying = true;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class WarningLog : ILogSink
+    {
+        private readonly ConcurrentQueue<string> _warnings = new();
+
+        public IReadOnlyCollection<string> Warnings => _warnings;
+
+        public void Info(string message)
+        {
+        }
+
+        public void Warn(string message) => _warnings.Enqueue(message);
+
+        public void Error(string message, Exception? exception = null)
+        {
+        }
+    }
+
     /// <summary>A speaker that plays everything at once: written is heard, so the clock is how much went in.</summary>
     private sealed class CollectingOutput : IPcmOutput
     {
@@ -216,6 +317,8 @@ public sealed class Mp4PlaybackTests
         public double BufferedMs => 0;
 
         public double PlayedMs => IsPlaying ? Written / BYTES_PER_MS : 0;
+
+        public bool IsFaulted => false;
 
         public float Volume { get; set; } = 1;
 
