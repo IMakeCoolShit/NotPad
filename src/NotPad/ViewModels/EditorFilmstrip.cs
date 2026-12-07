@@ -24,6 +24,12 @@ namespace NotPad.ViewModels;
 /// closing. What a run could not deliver is then fetched one at a time; a moment that cannot be shown at all is not
 /// asked for again. Each picture is decoded off the UI thread at <see cref="THUMBNAIL_HEIGHT"/>.
 /// </para>
+/// <para>
+/// A run far apart shows the keyframe at or before each moment, which is near enough for a recording with keyframes
+/// every second or two. A video with keyframes far apart (an imported one) would show the same picture several times
+/// over: a picture that repeats the one before it is kept for now and fetched again on its own, at its exact moment.
+/// When a few of those come back the same anyway the recording really is that still, and the rest are left as they are.
+/// </para>
 /// </remarks>
 internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : IDisposable
 {
@@ -44,6 +50,9 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
 
     private const double DEFAULT_ASPECT = 16d / 9d;
 
+    /// <summary>How many exact re-fetches may come back unchanged before repeats are taken to be a still recording.</summary>
+    internal const int MAX_USELESS_REFINES = 3;
+
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<long, LinkedListNode<(long Key, Bitmap Picture)>> _cache = [];
     private readonly LinkedList<(long Key, Bitmap Picture)> _recent = new();
@@ -58,12 +67,16 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
     /// <summary>The running run's moments not delivered yet.</summary>
     private readonly HashSet<long> _running = [];
     private readonly HashSet<long> _wantedSet = [];
+
+    /// <summary>Pictures that repeated the one before them in a keyframe run, with their bytes: fetched again exactly.</summary>
+    private readonly Dictionary<long, byte[]> _refine = [];
     private long[] _wanted = [];
     private long _wantedStep = BASE_STEP_MS;
     private CancellationTokenSource? _run;
     private bool _pumping;
     private bool _paused;
     private bool _disposed;
+    private int _uselessRefines;
 
     /// <summary>Raised on the UI thread each time a thumbnail arrives; the timeline redraws on it.</summary>
     public event EventHandler? Changed;
@@ -224,7 +237,8 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
         return step == long.MaxValue ? BASE_STEP_MS : step;
     }
 
-    private bool IsMissing(long key) => !_cache.ContainsKey(key) && !_failed.Contains(key) && !_fetched.Contains(key);
+    private bool IsMissing(long key) =>
+        (!_cache.ContainsKey(key) || _refine.ContainsKey(key)) && !_failed.Contains(key) && !_fetched.Contains(key);
 
     /// <summary>
     /// The next run to fetch: the most wanted missing moment and the missing ones either side of it on the grid, or that
@@ -234,7 +248,7 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
     {
         foreach (var key in _wanted)
         {
-            if (!IsMissing(key))
+            if (!IsMissing(key) || _refine.ContainsKey(key))
             {
                 continue;
             }
@@ -263,10 +277,20 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
             return (first, step, count);
         }
 
+        // Only once nothing is blank: the repeated pictures, each at its exact moment.
+        foreach (var key in _wanted)
+        {
+            if (_refine.ContainsKey(key) && IsMissing(key))
+            {
+                return (key, _wantedStep, 1);
+            }
+        }
+
         return null;
     }
 
-    private bool IsRunnable(long key) => key >= 0 && _wantedSet.Contains(key) && IsMissing(key) && !_singly.Contains(key);
+    private bool IsRunnable(long key) =>
+        key >= 0 && _wantedSet.Contains(key) && IsMissing(key) && !_singly.Contains(key) && !_refine.ContainsKey(key);
 
     /// <summary>
     /// Fetches a run, keeping each picture as it arrives. Stopped (playing, scrolled away, closing), what it had not
@@ -283,6 +307,8 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _run = run;
         var next = firstMs;
+        var keyframesOnly = count > 1 && stepMs >= Mp4FrameSource.KEYFRAME_STEP_MS;
+        byte[]? previous = null;
         try
         {
             await foreach (var encoded in frames.GetThumbnailsAsync(firstMs, stepMs, count, THUMBNAIL_HEIGHT, run.Token))
@@ -290,6 +316,9 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
                 var key = next;
                 next += stepMs;
                 _running.Remove(key);
+                var repeated = keyframesOnly && previous != null && encoded.AsSpan().SequenceEqual(previous);
+                previous = encoded;
+                NoteRefined(key, encoded);
                 var picture = await DecodeAsync(key, encoded, run.Token);
                 if (_disposed)
                 {
@@ -304,6 +333,13 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
                 }
 
                 Keep(key, picture);
+                if (repeated && _uselessRefines < MAX_USELESS_REFINES)
+                {
+                    // Shown for now, and wanted again at its exact moment.
+                    _refine[key] = encoded;
+                    _fetched.Remove(key);
+                }
+
                 Changed?.Invoke(this, EventArgs.Empty);
             }
 
@@ -331,6 +367,24 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
             _fetched.ExceptWith(_running);
             _running.Clear();
             _run = null;
+        }
+    }
+
+    /// <summary>
+    /// An exact re-fetch of a repeated picture has arrived: done with. Several in a row unchanged mean the recording is
+    /// still there, not short of keyframes, so the rest are not fetched again.
+    /// </summary>
+    private void NoteRefined(long key, byte[] encoded)
+    {
+        if (!_refine.Remove(key, out var repeated))
+        {
+            return;
+        }
+
+        _uselessRefines = encoded.AsSpan().SequenceEqual(repeated) ? _uselessRefines + 1 : 0;
+        if (_uselessRefines >= MAX_USELESS_REFINES)
+        {
+            _refine.Clear();
         }
     }
 
@@ -368,6 +422,7 @@ internal sealed class EditorFilmstrip(IVideoFrameSource frames, ILogSink log) : 
             var oldest = _recent.Last!.Value;
             _recent.RemoveLast();
             _cache.Remove(oldest.Key);
+            _refine.Remove(oldest.Key);
             oldest.Picture.Dispose();
         }
     }

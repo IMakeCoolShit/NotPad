@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -73,6 +74,39 @@ public sealed class VideoEditorShellTests
             }
 
             Assert.Equal(hashBefore, Hash(services, original));
+        });
+
+    [Fact]
+    public Task Nxrec_SplitTwice_ClickTheMiddlePart_Delete_SavesWithoutItAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            editor.SeekTo(600);
+            HeadlessShell.Press(window, PhysicalKey.S, RawInputModifiers.None);
+            editor.SeekTo(1_000);
+            HeadlessShell.Press(window, PhysicalKey.S, RawInputModifiers.None);
+            Assert.Equal(3, editor.Segments.Count);
+
+            var timeline = window.FindControl<EditTimeline>("Timeline")!;
+            var middle = timeline.TranslatePoint(
+                new Point(EditTimeline.XAtMs(800, timeline.Bounds.Width, editor.DurationMs), EditTimeline.TRACK_TOP + 20), window)!.Value;
+            window.MouseDown(middle, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(middle, MouseButton.Left, RawInputModifiers.None);
+            Assert.Equal((600L, 1_000L), (editor.InMs!.Value, editor.OutMs!.Value));
+
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            Assert.Equal(2, editor.KeptRanges.Count);
+            Assert.Single(editor.Cuts);
+
+            PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
+            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+
+            var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
+            Assert.Equal(DURATION_MS - 400, saved.DurationMs);
         });
 
     [Fact]

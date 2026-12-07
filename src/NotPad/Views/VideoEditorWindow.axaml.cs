@@ -41,6 +41,7 @@ public partial class VideoEditorWindow : Window
         Timeline.SeekStarted += OnSeekStarted;
         Timeline.SeekEnded += OnSeekEnded;
         Timeline.TrimRequested += OnTrimRequested;
+        Timeline.PartClicked += OnPartClicked;
     }
 
     /// <summary>
@@ -140,6 +141,7 @@ public partial class VideoEditorWindow : Window
         Timeline.SeekStarted -= OnSeekStarted;
         Timeline.SeekEnded -= OnSeekEnded;
         Timeline.TrimRequested -= OnTrimRequested;
+        Timeline.PartClicked -= OnPartClicked;
         var editor = _editor;
         DataContext = null;
         editor?.Dispose();
@@ -177,6 +179,8 @@ public partial class VideoEditorWindow : Window
     private void OnSeekEnded(object? sender, EventArgs e) => _editor?.EndSeek();
 
     private void OnTrimRequested(object? sender, TrimRequestedEventArgs e) => _editor?.TrimEnds(e.Range.StartMs, e.Range.EndMs);
+
+    private void OnPartClicked(object? sender, PartClickedEventArgs e) => _editor?.SelectPartAt(e.SourceMs);
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
@@ -222,6 +226,7 @@ public partial class VideoEditorWindow : Window
             (Key.I, KeyModifiers.None) => editor.MarkInCommand,
             (Key.O, KeyModifiers.None) => editor.MarkOutCommand,
             (Key.T, KeyModifiers.None) => editor.TrimToSelectionCommand,
+            (Key.S, KeyModifiers.None) => editor.SplitAtPlayheadCommand,
             (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) => editor.CutSelectionCommand,
             (Key.Left, KeyModifiers.None) => editor.StepBackCommand,
             (Key.Right, KeyModifiers.None) => editor.StepForwardCommand,

@@ -37,6 +37,8 @@
     <StreamGeometry x:Key="EditorMarkOutIcon">M9.5,2.5 H12.5 V13.5 H9.5 M7.5,5.2 L4.7,8 L7.5,10.8 M4.7,8 H9.5</StreamGeometry>
     <StreamGeometry x:Key="EditorTrimIcon">M5,2.5 H2.5 V13.5 H5 M11,2.5 H13.5 V13.5 H11 M6.5,5.5 H9.5 V10.5 H6.5 Z</StreamGeometry>
     <StreamGeometry x:Key="EditorCutIcon">M2.5,11.5 A2,2 0 1 0 6.5,11.5 A2,2 0 1 0 2.5,11.5 Z M9.5,11.5 A2,2 0 1 0 13.5,11.5 A2,2 0 1 0 9.5,11.5 Z M5.8,10 L12,2.5 M10.2,10 L4,2.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorSplitIcon">M8,2.5 V13.5 M5,5.5 L2.5,8 L5,10.5 M11,5.5 L13.5,8 L11,10.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorChevronUpIcon">M4.5,9.5 L8,6 L11.5,9.5</StreamGeometry>
     <StreamGeometry x:Key="EditorZoomInIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9 M7,5 V9</StreamGeometry>
     <StreamGeometry x:Key="EditorZoomOutIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9</StreamGeometry>
     <StreamGeometry x:Key="EditorFitIcon">M2.5,6 V2.5 H6 M10,2.5 H13.5 V6 M13.5,10 V13.5 H10 M6,13.5 H2.5 V10</StreamGeometry>
@@ -329,6 +331,57 @@
     <Style Selector="Border.pill.selection TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
     </Style>
+
+    <!-- What to do next: one quiet line under the picture, wide enough at any window size. -->
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="Margin" Value="14,0,14,7" />
+    </Style>
+
+    <!-- The cuts list: a pill in the lanes' header that opens the list of removed parts. -->
+    <Style Selector="Button.ed.cuts">
+      <Setter Property="Height" Value="22" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="Padding" Value="8,0,6,0" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Button.ed.cuts /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BannerBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.ed.cuts:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BannerBorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.ed.cuts Path.icon">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="StrokeThickness" Value="1.4" />
+    </Style>
+    <Style Selector="Button.ed.cutRow">
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="TextBlock.cutDetail">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+
+    <!-- Words that change with the width: the long form on a roomy window, the short one on a narrow window. -->
+    <Style Selector="TextBlock.compactText">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Panel.compact TextBlock.compactText">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
   </Window.Styles>
 
   <Panel x:Name="Root">
@@ -388,6 +441,16 @@
                     <Border Classes="keycap"><TextBlock Text="Del" /></Border>
                   </StackPanel>
                 </Button>
+                <Button Classes="ed"
+                        Command="{Binding SplitAtPlayheadCommand}"
+                        AutomationProperties.Name="Split"
+                        ToolTip.Tip="{Binding SplitToolTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorSplitIcon}" />
+                    <TextBlock Classes="label toolLabel" Text="Split" />
+                    <Border Classes="keycap"><TextBlock Text="S" /></Border>
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </Border>
             <Border Classes="toolGroup">
@@ -401,14 +464,6 @@
               </StackPanel>
             </Border>
           </StackPanel>
-          <TextBlock Grid.Column="1"
-                     Classes="muted"
-                     FontSize="12"
-                     VerticalAlignment="Center"
-                     Margin="8,0,12,0"
-                     TextTrimming="CharacterEllipsis"
-                     Text="{Binding HintText}"
-                     ToolTip.Tip="{Binding HintText}" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <!-- "Cancel" only when there is an edit to drop; otherwise the button just closes. -->
             <Button Classes="close"
@@ -463,7 +518,7 @@
                  Classes="preview"
                  Classes.inCut="{Binding IsInCut}"
                  Source="{Binding Preview}"
-                 Margin="20"
+                 Margin="20,16,20,28"
                  MaxWidth="{Binding PreviewMaxWidth}"
                  MaxHeight="{Binding PreviewMaxHeight}"
                  Stretch="Uniform"
@@ -475,6 +530,10 @@
                        TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="The playhead is on a part that has been cut, so the saved recording skips it" />
           </Border>
+          <TextBlock x:Name="HintLine"
+                     Classes="hint"
+                     Text="{Binding HintText}"
+                     ToolTip.Tip="{Binding HintText}" />
           <StackPanel HorizontalAlignment="Center"
                       VerticalAlignment="Center"
                       Spacing="12"
@@ -612,15 +671,69 @@
               IsVisible="{Binding !HasLoadFailure}">
         <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
           <!-- The lanes' header: the selection and the result's length, and how much of the recording is shown. -->
-          <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="8,0,0,2">
-            <TextBlock Grid.Column="0" Classes="laneCaption" Text="TIMELINE" />
-            <Border Grid.Column="1" Classes="pill" ToolTip.Tip="How long the saved recording will be">
+          <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="8,0,0,2">
+            <TextBlock Grid.Column="0" Classes="laneCaption roomy" Margin="0,0,8,0" Text="TIMELINE" />
+            <Border Grid.Column="1" Classes="pill" Margin="0" ToolTip.Tip="How long the saved recording will be">
               <TextBlock Text="{Binding ResultDurationText}" />
             </Border>
-            <Border Grid.Column="2" Classes="pill selection" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
+            <Button x:Name="CutsButton"
+                    Grid.Column="2"
+                    Classes="ed cuts"
+                    IsVisible="{Binding HasCuts}"
+                    AutomationProperties.Name="Cuts"
+                    AutomationProperties.HelpText="{Binding CutsSummaryText}"
+                    ToolTip.Tip="What has been removed: jump to a cut, or bring it back">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Classes="toolLabel" VerticalAlignment="Center" FontFeatures="+tnum" Text="{Binding CutsSummaryText}" />
+                <TextBlock Classes="compactText" VerticalAlignment="Center" Text="{Binding CutsCountText}" />
+                <Path Classes="icon" Data="{StaticResource EditorChevronUpIcon}" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="TopEdgeAlignedLeft">
+                  <StackPanel Width="300" Spacing="2">
+                    <TextBlock Classes="laneCaption" Margin="8,2,8,6" Text="REMOVED PARTS" />
+                    <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
+                      <ItemsControl x:Name="CutsList" ItemsSource="{Binding Cuts}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:EditorCut">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <Button Grid.Column="0"
+                                      Classes="ed cutRow"
+                                      Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).JumpToCutCommand}"
+                                      CommandParameter="{Binding}"
+                                      AutomationProperties.Name="{Binding KindText}"
+                                      AutomationProperties.HelpText="{Binding RangeText}"
+                                      ToolTip.Tip="Move the playhead here">
+                                <StackPanel Spacing="1">
+                                  <TextBlock FontSize="12" FontWeight="Medium" Text="{Binding KindText}" />
+                                  <TextBlock Classes="cutDetail">
+                                    <Run Text="{Binding RangeText}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding LengthText}" />
+                                  </TextBlock>
+                                </StackPanel>
+                              </Button>
+                              <Button Grid.Column="1"
+                                      Classes="ed muted"
+                                      Height="26"
+                                      Margin="4,0,0,0"
+                                      Content="Restore"
+                                      Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).RestoreCutCommand}"
+                                      CommandParameter="{Binding}"
+                                      ToolTip.Tip="Bring this part back (Ctrl+Z undoes it)" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Border Grid.Column="3" Classes="pill selection" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
               <TextBlock Text="{Binding SelectionText}" />
             </Border>
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <TextBlock x:Name="ZoomLabel"
                          Classes="muted"
                          FontSize="11.5"
@@ -673,7 +786,7 @@
                                  Grid.Column="1"
                                  Height="76"
                                  AutomationProperties.Name="Timeline"
-                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue ends to trim · Shift-drag to select · double-click a part to select it · Ctrl+wheel to zoom"
+                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue ends to trim · S splits at the playhead · click a part to select it · Shift-drag to select · Ctrl+wheel to zoom"
                                  ToolTip.ShowDelay="1200"
                                  Viewport="{Binding Viewport}"
                                  Filmstrip="{Binding Filmstrip}"
@@ -681,7 +794,8 @@
                                  PositionMs="{Binding PositionMs, Mode=TwoWay}"
                                  InMs="{Binding InMs, Mode=TwoWay}"
                                  OutMs="{Binding OutMs, Mode=TwoWay}"
-                                 KeptRanges="{Binding KeptRanges}" />
+                                 KeptRanges="{Binding KeptRanges}"
+                                 Segments="{Binding Segments}" />
           <Panel Grid.Row="2" Grid.Column="0" Margin="0,6,0,0">
             <Path Classes="laneIcon solid" Data="{StaticResource EditorSpeakerIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip.Tip="Sound" />
             <Path Classes="laneIcon" Data="{StaticResource EditorSoundWavesIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" />
@@ -712,7 +826,7 @@
               BorderThickness="1"
               CornerRadius="10"
               Padding="22,18"
-              Width="380"
+              Width="400"
               HorizontalAlignment="Center"
               VerticalAlignment="Center"
               BoxShadow="0 10 32 0 #60000000">

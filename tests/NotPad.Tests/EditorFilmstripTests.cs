@@ -158,6 +158,36 @@ public sealed class EditorFilmstripTests
         Assert.NotNull(strip.Find(keys[^1], 10));
     });
 
+    [Fact]
+    public Task KeyframeRun_APictureRepeatingTheOneBefore_IsFetchedAgainAtItsMomentAsync() => RunAsync(async (strip, frames) =>
+    {
+        frames.ExactJpeg = frames.OtherJpeg;
+
+        strip.Want([0, 2_000, 4_000, 6_000]);
+        await TestWait.UntilAsync(() => strip.Count == 4 && !strip.IsBusy);
+
+        // The run's pictures all repeat the first; each after it is fetched again on its own.
+        Assert.Equal([(0L, 2_000L, 4), (2_000L, 2_000L, 1), (4_000L, 2_000L, 1), (6_000L, 2_000L, 1)], frames.Runs);
+    });
+
+    [Fact]
+    public Task KeyframeRun_RepeatsThatComeBackTheSame_StopBeingFetchedAgainAsync() => RunAsync(async (strip, frames) =>
+    {
+        strip.Want([0, 2_000, 4_000, 6_000, 8_000]);
+        await TestWait.UntilAsync(() => strip.Count == 5 && !strip.IsBusy);
+
+        Assert.Equal(EditorFilmstrip.MAX_USELESS_REFINES, frames.Runs.Count(run => run.Count == 1));
+    });
+
+    [Fact]
+    public Task CloseRun_RepeatsAreNotFetchedAgainAsync() => RunAsync(async (strip, frames) =>
+    {
+        strip.Want([0, 100, 200]);
+        await TestWait.UntilAsync(() => strip.Count == 3 && !strip.IsBusy);
+
+        Assert.Equal([(0L, 100L, 3)], frames.Runs);
+    });
+
     private static Task RunAsync(Func<EditorFilmstrip, FakeFrames, Task> body) =>
         _session.Value.Dispatch(
             async () =>
@@ -173,6 +203,12 @@ public sealed class EditorFilmstripTests
     private sealed class FakeFrames(SkiaImageCodec codec) : IVideoFrameSource
     {
         private readonly byte[] _jpeg = codec.EncodeJpeg(new byte[WIDTH * HEIGHT * 4], WIDTH, HEIGHT, WIDTH * 4, quality: 80, maxLongEdge: 0);
+
+        /// <summary>A second picture, unlike the first.</summary>
+        public byte[] OtherJpeg { get; } = codec.EncodeJpeg([.. Enumerable.Repeat((byte)0xC0, WIDTH * HEIGHT * 4)], WIDTH, HEIGHT, WIDTH * 4, quality: 80, maxLongEdge: 0);
+
+        /// <summary>When set, what a run of one (an exact seek, as an MP4 grabs it) gives.</summary>
+        public byte[]? ExactJpeg { get; set; }
 
         public List<long> Requests { get; } = [];
 
@@ -225,17 +261,21 @@ public sealed class EditorFilmstripTests
                     }
                 }
 
-                yield return await GetThumbnailAsync(firstMs + (index * stepMs), maxHeight, cancellationToken);
+                // A run of one is an exact seek, as an MP4's is; a longer run shows the keyframes'.
+                yield return await Grab(firstMs + (index * stepMs), maxHeight, count == 1 ? ExactJpeg ?? _jpeg : _jpeg);
             }
         }
 
-        public Task<byte[]> GetThumbnailAsync(long positionMs, int maxHeight, CancellationToken cancellationToken)
+        public Task<byte[]> GetThumbnailAsync(long positionMs, int maxHeight, CancellationToken cancellationToken) =>
+            Grab(positionMs, maxHeight, _jpeg);
+
+        private Task<byte[]> Grab(long positionMs, int maxHeight, byte[] picture)
         {
             Requests.Add(positionMs);
             Heights.Add(maxHeight);
             return positionMs == FailAt
                 ? Task.FromException<byte[]>(new RecordingEditException("No picture here."))
-                : Task.FromResult(_jpeg);
+                : Task.FromResult(picture);
         }
 
         public void Dispose()

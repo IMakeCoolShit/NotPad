@@ -304,8 +304,14 @@ internal sealed partial class VideoEditorViewModel
 
         if (!ReferenceEquals(_streamEdits, Edits))
         {
-            RestartStream();
-            return;
+            // A split changes the parts, not what plays: only a change to what is kept starts the stream again.
+            if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept))
+            {
+                RestartStream();
+                return;
+            }
+
+            _streamEdits = Edits;
         }
 
         if (stream.TryTakeFrame(out var frame))

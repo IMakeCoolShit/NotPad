@@ -24,16 +24,17 @@ namespace NotPad.ViewModels;
 internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 {
     private const string TITLE_PREFIX = "Edit recording — ";
-    private const string FIRST_USE_HINT = "Drag either end of the timeline to trim, or mark a part with I and O.";
+    private const string FIRST_USE_HINT = "Drag the blue ends to trim · S splits at the playhead · I and O mark a part to cut";
     private const string MARK_OUT_HINT = "Now set the end of the part: move the playhead and press O.";
-    private const string SELECTION_HINT = "T keeps only the selection; Delete cuts it out.";
+    private const string SELECTION_HINT = "Delete removes the selection · T keeps only it · Esc lets go";
+    private const string PARTS_HINT = "Click a part to select it, then Delete removes it · S splits again";
     private const string EDITED_HINT = "Save as new writes a copy beside the original, which stays as it is.";
     private const string SELECTION_FORMAT = "Selection {0}";
     private const string TRIM_TIP = "Keep only the selection (T)";
     private const string CUT_TIP = "Remove the selection (Delete)";
     private const string NO_SELECTION_TIP = "Mark a part first: I and O, or Shift-drag on the timeline";
     private const string PLAY_TIP = "Play the kept parts or pause (Space) · L plays, again faster · K pauses · J goes back";
-    private const string NO_PLAY_TIP = "MP4 videos can't be played here: drag along the timeline or use the arrow keys to move through one";
+    private const string NO_PLAY_TIP = "Play works once the recording has opened";
     private const string PLAY_TEXT = "Play";
     private const string PAUSE_TEXT = "Pause";
     private const string CLOSE_TEXT = "Close";
@@ -172,11 +173,11 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(
         nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits),
         nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText),
-        nameof(SaveToolTip), nameof(ResultText))]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand))]
+        nameof(SaveToolTip), nameof(ResultText), nameof(Segments), nameof(Cuts), nameof(HasCuts), nameof(CutsSummaryText), nameof(CutsCountText))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand))]
     public partial EditDecisionList? Edits { get; set; }
 
-    /// <summary>True for a .nxrec, which decodes fast enough to play; an MP4 is stepped and scrubbed instead.</summary>
+    /// <summary>True once the recording is open: a .nxrec plays from its frames, an MP4 streams with its sound.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PlayToolTip))]
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand), nameof(ShuttleForwardCommand))]
@@ -223,6 +224,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : !Edits.IsUnchanged && Edits.WhyNotSavable is { } whyNot ? whyNot
         : HasSelection ? SELECTION_HINT
         : InMs.HasValue ? MARK_OUT_HINT
+        : Edits.Segments.Count > Edits.Kept.Count ? PARTS_HINT
         : Edits.IsUnchanged ? FIRST_USE_HINT
         : EDITED_HINT;
 
@@ -238,7 +240,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>"Cancel" when closing would drop an edit, otherwise "Close": the button's label and accessible name.</summary>
     public string CloseText => HasUnsavedEdits ? CANCEL_TEXT : CLOSE_TEXT;
 
-    /// <summary>Play's tooltip, which says why an MP4 cannot be played.</summary>
+    /// <summary>Play's tooltip, which says why it is off before the recording has opened.</summary>
     public string PlayToolTip => CanPlay ? PLAY_TIP : NO_PLAY_TIP;
 
     /// <summary>Off while saving: the edit being written must not change under the save.</summary>
@@ -417,7 +419,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         }
 
         // A cut or trim inside a part already cut changes nothing, and must not leave an undo step that does nothing.
-        if (ReferenceEquals(next, Edits) || next.Kept.SequenceEqual(Edits.Kept))
+        if (next.IsSameEdit(Edits))
         {
             return false;
         }

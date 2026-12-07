@@ -23,7 +23,9 @@ namespace NotPad.Views.Controls;
 /// </para>
 /// <para>
 /// Gestures: a press or drag scrubs; Shift-drag selects; the end handles trim (one <see cref="TrimRequested"/> when
-/// let go, so a drag is one undo step); the flags move the marks; a double-click selects the kept part under it. Every
+/// let go, so a drag is one undo step); the flags move the marks; a click that does not drag is a
+/// <see cref="PartClicked"/>, which selects the part under it once there are several; a double-click selects the part
+/// under it whatever there is. Split points (where <see cref="Segments"/> touch) are drawn as gaps in the strip. Every
 /// drag moves the playhead with it, between <see cref="SeekStarted"/> and <see cref="SeekEnded"/>, so the preview
 /// shows the frame being dragged to. Brushes, pens, shapes and ruler labels are built once per theme and size.
 /// </para>
@@ -67,8 +69,10 @@ internal sealed class EditTimeline : Control
     private const double HANDLE_CORNER = 3;
     private const double GRIP_INSET = 8;
     private const double GRIP_GAP = 1.5;
-    private const double SELECTION_OUTLINE = 2;
+    private const double SELECTION_OUTLINE = 2.5;
     private const double TILE_SEPARATOR = 1;
+    private const double SPLIT_GAP = 3;
+    private const double SPLIT_NOTCH = 4;
     private const byte CUT_VEIL_ALPHA = 0xD0;
     private const byte HALO_ALPHA = 0x99;
     private const byte TILE_SEPARATOR_ALPHA = 0x80;
@@ -114,6 +118,9 @@ internal sealed class EditTimeline : Control
     public static readonly StyledProperty<IReadOnlyList<TimeRange>?> KeptRangesProperty =
         AvaloniaProperty.Register<EditTimeline, IReadOnlyList<TimeRange>?>(nameof(KeptRanges));
 
+    public static readonly StyledProperty<IReadOnlyList<TimeRange>?> SegmentsProperty =
+        AvaloniaProperty.Register<EditTimeline, IReadOnlyList<TimeRange>?>(nameof(Segments));
+
     public static readonly StyledProperty<TimelineViewport?> ViewportProperty =
         AvaloniaProperty.Register<EditTimeline, TimelineViewport?>(nameof(Viewport));
 
@@ -140,7 +147,7 @@ internal sealed class EditTimeline : Control
 
     static EditTimeline()
     {
-        AffectsRender<EditTimeline>(DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty);
+        AffectsRender<EditTimeline>(DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty);
         MinHeightProperty.OverrideDefaultValue<EditTimeline>(MIN_HEIGHT);
     }
 
@@ -167,6 +174,9 @@ internal sealed class EditTimeline : Control
 
     /// <summary>An end handle was dragged and let go somewhere new. Raised before <see cref="SeekEnded"/>.</summary>
     public event EventHandler<TrimRequestedEventArgs>? TrimRequested;
+
+    /// <summary>A click that did not drag, at the source moment given. Raised before <see cref="SeekEnded"/>.</summary>
+    public event EventHandler<PartClickedEventArgs>? PartClicked;
 
     private enum DragKind
     {
@@ -207,6 +217,13 @@ internal sealed class EditTimeline : Control
     {
         get => GetValue(KeptRangesProperty);
         set => SetValue(KeptRangesProperty, value);
+    }
+
+    /// <summary>The kept ranges divided at their split points; null or the same as <see cref="KeptRanges"/> without any.</summary>
+    public IReadOnlyList<TimeRange>? Segments
+    {
+        get => GetValue(SegmentsProperty);
+        set => SetValue(SegmentsProperty, value);
     }
 
     /// <summary>The part of the recording shown, shared with the sound lane; null shows all of it.</summary>
@@ -372,7 +389,7 @@ internal sealed class EditTimeline : Control
 
         var x = point.Position.X;
         e.Handled = true;
-        if (e.ClickCount == 2 && KeptRangeAt((long)MsAt(x, Bounds.Width)) is { } block)
+        if (e.ClickCount == 2 && SegmentAt((long)MsAt(x, Bounds.Width)) is { } block)
         {
             InMs = block.StartMs;
             OutMs = block.EndMs;
@@ -427,6 +444,10 @@ internal sealed class EditTimeline : Control
         if (_drag == DragKind.Select && !_moved)
         {
             ExtendSelection(_selectAnchorMs);
+        }
+        else if (_drag == DragKind.Scrub && !_moved)
+        {
+            PartClicked?.Invoke(this, new PartClickedEventArgs((long)MsAt(x, Bounds.Width)));
         }
         else if (_drag is DragKind.TrimStart or DragKind.TrimEnd && DraggedFrame() is { } frame && frame != CurrentFrame())
         {
@@ -484,10 +505,7 @@ internal sealed class EditTimeline : Control
 
             DrawFilmstrip(context, palette, trackRect, width, duration);
             DrawCuts(context, palette, trackRect, kept, width, duration);
-            foreach (var range in kept)
-            {
-                context.DrawRectangle(null, palette.KeptPen, KeptRect(range, trackRect, width).Deflate(KEPT_OUTLINE / 2), TRACK_CORNER, TRACK_CORNER);
-            }
+            DrawParts(context, palette, shapes, trackRect, kept, width);
         }
 
         DrawSelection(context, palette, trackRect, width);
@@ -583,6 +601,8 @@ internal sealed class EditTimeline : Control
         switch (_drag)
         {
             case DragKind.Scrub:
+                // A press that wanders is a scrub, not a click on a part.
+                _moved |= Math.Abs(x - _pressX) >= DRAG_THRESHOLD;
                 PositionMs = MsAt(x, Bounds.Width);
                 break;
 
@@ -702,6 +722,83 @@ internal sealed class EditTimeline : Control
     {
         var kept = KeptRanges ?? [];
         return DraggedFrame() is { } frame ? EditDecisionList.Reframe(kept, frame.StartMs, frame.EndMs) : kept;
+    }
+
+    /// <summary>The part under <paramref name="ms"/>: a segment when the kept ranges are divided, else the kept range.</summary>
+    private TimeRange? SegmentAt(long ms)
+    {
+        foreach (var range in Segments ?? [])
+        {
+            if (range.Contains(ms))
+            {
+                return range;
+            }
+        }
+
+        return KeptRangeAt(ms);
+    }
+
+    /// <summary>The kept ranges <paramref name="kept"/> divided where the segments touch, the split points.</summary>
+    private List<TimeRange> PartsOf(IReadOnlyList<TimeRange> kept)
+    {
+        var segments = Segments ?? [];
+        List<TimeRange> parts = [];
+        foreach (var range in kept)
+        {
+            var start = range.StartMs;
+            for (var index = 1; index < segments.Count; index++)
+            {
+                var split = segments[index].StartMs;
+                if (segments[index - 1].EndMs == split && split > start && split < range.EndMs)
+                {
+                    parts.Add(new TimeRange(start, split));
+                    start = split;
+                }
+            }
+
+            parts.Add(new TimeRange(start, range.EndMs));
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Each part outlined in the accent; where two parts touch (a split point) a gap is cut through the strip with a
+    /// notch at either edge, so the parts read as separate pieces to click.
+    /// </summary>
+    private void DrawParts(DrawingContext context, Palette palette, Shapes shapes, Rect trackRect, IReadOnlyList<TimeRange> kept, double width)
+    {
+        var parts = PartsOf(kept);
+        for (var index = 0; index < parts.Count; index++)
+        {
+            var rect = KeptRect(parts[index], trackRect, width);
+            var splitBefore = index > 0 && parts[index - 1].EndMs == parts[index].StartMs;
+            var splitAfter = index < parts.Count - 1 && parts[index + 1].StartMs == parts[index].EndMs;
+            var left = rect.Left + (splitBefore ? SPLIT_GAP / 2 : 0);
+            var right = rect.Right - (splitAfter ? SPLIT_GAP / 2 : 0);
+            if (splitBefore)
+            {
+                context.DrawRectangle(palette.Track, null, new Rect(rect.Left - (SPLIT_GAP / 2), rect.Top, SPLIT_GAP, rect.Height));
+            }
+
+            if (right > left)
+            {
+                context.DrawRectangle(null, palette.KeptPen, new Rect(left, rect.Top, right - left, rect.Height).Deflate(KEPT_OUTLINE / 2), TRACK_CORNER, TRACK_CORNER);
+            }
+
+            if (splitBefore && InView(parts[index].StartMs))
+            {
+                using (context.PushTransform(Matrix.CreateTranslation(rect.Left, rect.Top)))
+                {
+                    context.DrawGeometry(palette.Accent, null, shapes.NotchDown);
+                }
+
+                using (context.PushTransform(Matrix.CreateTranslation(rect.Left, rect.Bottom)))
+                {
+                    context.DrawGeometry(palette.Accent, null, shapes.NotchUp);
+                }
+            }
+        }
     }
 
     private TimeRange? KeptRangeAt(long ms)
@@ -1068,7 +1165,8 @@ internal sealed class EditTimeline : Control
             TickPen = new Pen(faint, 1);
             HoverPen = new Pen(Muted, 1);
             MarkPen = new Pen(Accent, MARK_THICKNESS);
-            SelectionPen = new Pen(Accent, SELECTION_OUTLINE);
+            // In the text colour, not the accent the kept parts are outlined in, so a selected part stands out from the rest.
+            SelectionPen = new Pen(Foreground, SELECTION_OUTLINE);
             KeptPen = new Pen(Accent, KEPT_OUTLINE);
             GripPen = new Pen(owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20)), 1);
             PlayheadPen = new Pen(Foreground, PLAYHEAD_THICKNESS);
@@ -1129,6 +1227,12 @@ internal sealed class EditTimeline : Control
 
         /// <summary>The mirror of <see cref="InFlag"/>, like the top of "]": the selection ends here.</summary>
         public Geometry OutFlag { get; } = Triangle(new Point(0, 0), new Point(-FLAG_WIDTH, 0), new Point(0, FLAG_HEIGHT));
+
+        /// <summary>A split point's notch at the top of the track, pointing down into it.</summary>
+        public Geometry NotchDown { get; } = Triangle(new Point(-SPLIT_NOTCH, 0), new Point(SPLIT_NOTCH, 0), new Point(0, SPLIT_NOTCH));
+
+        /// <summary>The same notch at the bottom of the track, pointing up.</summary>
+        public Geometry NotchUp { get; } = Triangle(new Point(-SPLIT_NOTCH, 0), new Point(SPLIT_NOTCH, 0), new Point(0, -SPLIT_NOTCH));
 
         private static StreamGeometry Triangle(Point a, Point b, Point c)
         {

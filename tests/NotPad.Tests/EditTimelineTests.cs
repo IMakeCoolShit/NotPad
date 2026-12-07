@@ -216,6 +216,36 @@ public sealed class EditTimelineTests
     });
 
     [Fact]
+    public Task DoubleClick_WithSplitPoints_SelectsTheSegmentUnderItAsync() => RunAsync((window, timeline) =>
+    {
+        timeline.Segments = [new TimeRange(0, 4_000), new TimeRange(6_000, 8_000), new TimeRange(8_000, 10_000)];
+        var point = At(window, timeline, 7_000);
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(6_000, timeline.InMs);
+        Assert.Equal(8_000, timeline.OutMs);
+    });
+
+    [Fact]
+    public Task Click_RaisesPartClickedBeforeSeekEnded_ButADragDoesNotAsync() => RunAsync((window, timeline) =>
+    {
+        List<string> events = [];
+        timeline.PartClicked += (_, e) => events.Add($"part@{e.SourceMs}");
+        timeline.SeekEnded += (_, _) => events.Add("end");
+
+        window.MouseDown(At(window, timeline, 2_500), MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(At(window, timeline, 2_500), MouseButton.Left, RawInputModifiers.None);
+        window.MouseDown(At(window, timeline, 7_000), MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(At(window, timeline, 8_000), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(At(window, timeline, 8_000), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(["part@2500", "end", "end"], events);
+    });
+
+    [Fact]
     public Task Zoomed_AClickMeansTheMomentShownThereAsync() => RunAsync((window, timeline) =>
     {
         var viewport = ZoomTo(timeline, 4_000, 2_000);

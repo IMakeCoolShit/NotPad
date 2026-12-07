@@ -198,4 +198,71 @@ public sealed class EditDecisionListTests
         Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, edits.WhyNotSavable);
         Assert.Null(EditDecisionList.Whole(DURATION_MS).WhyNotSavable);
     }
+
+    [Fact]
+    public void Split_DividesTheKeptPartIntoSegmentsWithoutChangingWhatIsKept()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Split(3_000).Split(7_000);
+
+        Assert.Equal([new TimeRange(0, DURATION_MS)], edits.Kept);
+        Assert.Equal([new TimeRange(0, 3_000), new TimeRange(3_000, 7_000), new TimeRange(7_000, DURATION_MS)], edits.Segments);
+        Assert.True(edits.IsUnchanged);
+        Assert.False(edits.IsSameEdit(EditDecisionList.Whole(DURATION_MS)));
+    }
+
+    [Fact]
+    public void Split_OnAnEdgeOrAnExistingPoint_ChangesNothing()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 6_000).Split(2_000);
+
+        Assert.Same(edits, edits.Split(0));
+        Assert.Same(edits, edits.Split(6_000));
+        Assert.Same(edits, edits.Split(2_000));
+        Assert.Same(edits, edits.Split(DURATION_MS));
+    }
+
+    [Fact]
+    public void Split_InACut_SaysWhy()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 6_000);
+
+        var refused = Assert.Throws<RecordingEditException>(() => edits.Split(5_000));
+        Assert.Equal(EditDecisionList.SPLIT_IN_CUT_MESSAGE, refused.Message);
+    }
+
+    [Fact]
+    public void CutOfASegment_DropsTheSplitPointsAtItsEdges()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Split(3_000).Split(7_000).Cut(3_000, 7_000);
+
+        Assert.Equal([new TimeRange(0, 3_000), new TimeRange(7_000, DURATION_MS)], edits.Kept);
+        Assert.Empty(edits.SplitPoints);
+        Assert.Equal(edits.Kept, edits.Segments);
+    }
+
+    [Fact]
+    public void Trim_KeepsTheSplitPointsStillInside()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Split(2_000).Split(5_000).Trim(3_000, 8_000);
+
+        Assert.Equal([5_000L], edits.SplitPoints);
+        Assert.Equal([new TimeRange(3_000, 5_000), new TimeRange(5_000, 8_000)], edits.Segments);
+    }
+
+    [Fact]
+    public void Removed_IsEveryGapIncludingTheTrimmedEnds()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Trim(1_000, 9_000).Cut(4_000, 5_000);
+
+        Assert.Equal([new TimeRange(0, 1_000), new TimeRange(4_000, 5_000), new TimeRange(9_000, DURATION_MS)], edits.Removed);
+        Assert.Empty(EditDecisionList.Whole(DURATION_MS).Removed);
+    }
+
+    [Fact]
+    public void Restore_BringsBackOneCutAndLeavesTheOthers()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000).Cut(6_000, 7_000).Restore(1_000, 2_000);
+
+        Assert.Equal([new TimeRange(0, 6_000), new TimeRange(7_000, DURATION_MS)], edits.Kept);
+    }
 }

@@ -350,7 +350,9 @@ internal sealed partial class VideoEditorViewModel
         var frameKey = frames.FrameKeyAt((long)positionMs);
         try
         {
-            var encoded = await frames.GetFrameAsync((long)positionMs, _lifetime.Token);
+            // Off the UI thread from the start: an MP4 grab starts ffmpeg, and starting a process takes tens of
+            // milliseconds that a pause or a seek would otherwise freeze the window for.
+            var encoded = await Task.Run(() => frames.GetFrameAsync((long)positionMs, _lifetime.Token), _lifetime.Token);
             using var decoded = await Task.Run(() => _codec.Decode(encoded), _lifetime.Token);
             if (_disposed || IsStreaming)
             {

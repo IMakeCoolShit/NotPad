@@ -1,4 +1,5 @@
 using Avalonia.Headless;
+using Avalonia.Threading;
 using NotPad.Core;
 using NotPad.Core.Imaging;
 using NotPad.Core.Models;
@@ -745,6 +746,141 @@ public sealed class VideoEditorViewModelTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task Split_MakesTwoPartsAsOneUndoStepWithNothingToSaveAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        editor.SeekTo(1_200);
+        editor.SplitAtPlayheadCommand.Execute(null);
+
+        Assert.Equal([new TimeRange(0, 1_200), new TimeRange(1_200, DURATION_MS)], editor.Segments);
+        Assert.True(editor.CanUndo);
+        Assert.False(editor.CanSave);
+        Assert.False(editor.HasUnsavedEdits);
+        Assert.Contains("Click a part", editor.HintText, StringComparison.Ordinal);
+
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.UndoCommand.Execute(null);
+        Assert.Equal([new TimeRange(0, DURATION_MS)], editor.Segments);
+        Assert.False(editor.CanUndo);
+    });
+
+    [Fact]
+    public Task Split_InACut_SaysWhyAndAddsNoStepAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 1_000, 2_000);
+        editor.CutSelectionCommand.Execute(null);
+
+        editor.SeekTo(1_500);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.UndoCommand.Execute(null);
+
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.False(editor.CanUndo);
+    });
+
+    [Fact]
+    public Task ClickOnAPart_SelectsIt_AndDeleteRemovesItAsOneStepAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.SeekTo(1_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.SeekTo(2_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+
+        editor.SelectPartAt(1_500);
+        Assert.Equal((1_000L, 2_000L), (editor.InMs!.Value, editor.OutMs!.Value));
+
+        editor.CutSelectionCommand.Execute(null);
+        Assert.Equal([new TimeRange(0, 1_000), new TimeRange(2_000, DURATION_MS)], editor.KeptRanges);
+        Assert.Equal("1 cut · 1.0 s removed", editor.CutsSummaryText);
+
+        editor.UndoCommand.Execute(null);
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.Equal(3, editor.Segments.Count);
+    });
+
+    [Fact]
+    public Task ClickOnAPart_WithOnlyInMarked_LeavesTheMarkForOAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.SeekTo(1_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.SeekTo(500);
+        editor.MarkInCommand.Execute(null);
+
+        editor.SelectPartAt(2_000);
+
+        Assert.Equal(500, editor.InMs);
+        Assert.Null(editor.OutMs);
+    });
+
+    [Fact]
+    public Task ClickOnACut_DropsTheSelection_AndOneWholePartIsNotSelectedAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.SelectPartAt(1_500);
+        Assert.False(editor.HasSelection);
+
+        Mark(editor, 1_000, 2_000);
+        editor.CutSelectionCommand.Execute(null);
+        editor.SelectPartAt(2_500);
+        Assert.Equal((2_000L, DURATION_MS), (editor.InMs!.Value, editor.OutMs!.Value));
+
+        editor.SelectPartAt(1_500);
+        Assert.False(editor.HasSelection);
+    });
+
+    [Fact]
+    public Task Cuts_ListWhatWasRemoved_JumpToOne_AndRestoreItAsOneStepAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 0, 500);
+        editor.CutSelectionCommand.Execute(null);
+        Mark(editor, 1_000, 1_800);
+        editor.CutSelectionCommand.Execute(null);
+
+        Assert.Equal("2 cuts · 1.3 s removed", editor.CutsSummaryText);
+        Assert.Equal("2 cuts", editor.CutsCountText);
+        var cuts = editor.Cuts;
+        Assert.Equal(["Trimmed from the start", "Cut"], cuts.Select(cut => cut.KindText));
+        Assert.Equal("0:01.0 – 0:01.8", cuts[1].RangeText);
+        Assert.Equal("0.8 s", cuts[1].LengthText);
+
+        editor.JumpToCutCommand.Execute(cuts[1]);
+        Assert.Equal(1_000, editor.PositionMs);
+        Assert.True(editor.IsInCut);
+
+        editor.RestoreCutCommand.Execute(cuts[1]);
+        Assert.Equal([new TimeRange(500, DURATION_MS)], editor.KeptRanges);
+        Assert.Single(editor.Cuts);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(2, editor.Cuts.Count);
+    });
+
+    [Fact]
+    public Task StillPictures_AreFetchedOffTheUiThreadAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        var shown = editor.Preview;
+
+        editor.SeekTo(1_700);
+        await TestWait.UntilAsync(() => !ReferenceEquals(shown, editor.Preview), "the new picture");
+
+        Assert.False(service.Frames.FetchedOnUiThread);
+    });
+
+    [Fact]
+    public Task PlayToolTip_BeforeOpening_DoesNotBlameMp4sAsync() => RunAsync((editor, _) =>
+    {
+        Assert.False(editor.CanPlay);
+        Assert.DoesNotContain("MP4", editor.PlayToolTip, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
     private static string SelectionAfter(VideoEditorViewModel editor, long inMs, long outMs)
     {
         Mark(editor, inMs, outMs);
@@ -850,8 +986,12 @@ public sealed class VideoEditorViewModelTests
 
         public long FrameKeyAt(long positionMs) => FrameSpanMs is { } span ? positionMs / span : positionMs;
 
+        /// <summary>True once a picture was asked for on the UI thread, where an MP4 grab would freeze the window.</summary>
+        public bool FetchedOnUiThread { get; private set; }
+
         public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
         {
+            FetchedOnUiThread |= Dispatcher.UIThread.CheckAccess();
             Requests.Add(positionMs);
             IsFetching = true;
             try
