@@ -22,7 +22,7 @@ public sealed class ViewerBoundsShellTests
             IMainWindowView view = window;
             using ViewerWindowViewModel viewer = new(
                 services.FileStore, services.Codec, services.Attachments, services.Thumbnails,
-                _ => Task.CompletedTask, new ScriptedDialogs(), NullLogSink.Instance);
+                _ => Task.CompletedTask, null, new ScriptedDialogs(), NullLogSink.Instance);
             await view.ShowViewerAsync(viewer);
             await HeadlessShell.SettleUntilAsync(() => opened != null);
 

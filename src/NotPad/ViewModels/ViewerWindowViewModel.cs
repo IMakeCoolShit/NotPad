@@ -34,6 +34,7 @@ internal sealed partial class ViewerWindowViewModel(
     IAttachmentService attachmentService,
     IThumbnailService thumbnails,
     Func<Attachment, Task> onAttachmentEdited,
+    Func<Attachment, Task>? editRecording,
     IDialogService dialogs,
     ILogSink log) : ViewModelBase(dialogs, log), IDisposable
 {
@@ -79,10 +80,8 @@ internal sealed partial class ViewerWindowViewModel(
 
     public bool IsRecording => Player != null;
 
-    /// <summary>Opens the recording editor on an attachment. Set by the shell; left null, Edit is not offered.</summary>
-    public Func<Attachment, Task>? EditRecording { get; set; }
-
-    public bool CanEditRecording => IsRecording && EditRecording != null;
+    /// <summary>True when a recording is shown and the shell gave this viewer a way to open the editor.</summary>
+    public bool CanEditRecording => IsRecording && editRecording != null;
 
     public bool HasFailure => FailureText != null;
 
@@ -194,15 +193,12 @@ internal sealed partial class ViewerWindowViewModel(
     private Task EditCurrentRecordingAsync() => ExecuteGuardedAsync(
         async () =>
         {
-            if (EditRecording is not { } edit || !IsRecording || _index < 0 || _index >= _attachments.Count)
+            if (editRecording is not { } edit || !IsRecording || _index < 0 || _index >= _attachments.Count)
             {
                 return;
             }
 
-            if (Player is { IsPlaying: true } player)
-            {
-                player.TogglePlayCommand.Execute(null);
-            }
+            Player?.Pause();
 
             await edit(_attachments[_index]);
         },

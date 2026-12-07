@@ -73,7 +73,6 @@ internal sealed partial class MainWindowViewModel
         }
 
         var viewer = CreateViewer();
-        viewer.EditRecording = Attachments.EditViewedVideoAsync;
 
         try
         {
@@ -111,7 +110,7 @@ internal sealed partial class MainWindowViewModel
     /// <summary>A fresh viewer ViewModel. The window disposes whichever one it is showing.</summary>
     /// <remarks>One per open: a viewer holds a recording reader and a frame cache, too much to keep after it closes.</remarks>
     private ViewerWindowViewModel CreateViewer() =>
-        new(_fileStore, _codec, _attachmentService, _thumbnails, Attachments.RefreshItemAsync, Dialogs, Log);
+        new(_fileStore, _codec, _attachmentService, _thumbnails, Attachments.RefreshItemAsync, Attachments.EditViewedVideoAsync, Dialogs, Log);
 
     /// <summary>A fresh editor ViewModel for one recording. The window disposes it.</summary>
     /// <remarks>Its questions and errors are owned by its own window, so they never open behind it over the shell.</remarks>

@@ -226,7 +226,8 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
         _decoder.Pump();
     }
 
-    private void Pause()
+    /// <summary>Stops playback where it is; does nothing when already paused.</summary>
+    public void Pause()
     {
         if (!IsPlaying)
         {
