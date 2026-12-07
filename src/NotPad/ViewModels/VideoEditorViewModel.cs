@@ -33,7 +33,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private const string CUT_TIP = "Remove the selection (Delete)";
     private const string NO_SELECTION_TIP = "Mark a part first: I and O, or Shift-drag on the timeline";
     private const string PLAY_TIP = "Play the kept parts or pause (Space)";
-    private const string NO_PLAY_TIP = "An MP4 is stepped and scrubbed, not played: drag the timeline or use the arrow keys";
+    private const string NO_PLAY_TIP = "MP4 videos can't be played here: drag along the timeline or use the arrow keys to move through one";
     private const string PLAY_TEXT = "Play";
     private const string PAUSE_TEXT = "Pause";
     private const string CLOSE_TEXT = "Close";

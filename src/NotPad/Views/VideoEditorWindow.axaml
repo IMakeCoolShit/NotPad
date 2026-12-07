@@ -34,11 +34,16 @@
     </Style>
     <!-- A step that is not available fades out instead of taking the default grey fill, which made it look
          more pressable than the one that is. -->
-    <Style Selector="Button.toolbar:disabled /template/ ContentPresenter">
+    <Style Selector="Button.toolbar:disabled /template/ ContentPresenter, Button.transport:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Button.toolbar:disabled">
+    <Style Selector="Button.toolbar:disabled, Button.transport:disabled">
       <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <!-- The step arrows are single glyphs: at the transport's text size they are specks. -->
+    <Style Selector="Button.transport.step">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="Padding" Value="8,0,8,2" />
     </Style>
     <!-- The shared banner style is dark amber; the editor's follow the light and dark themes. -->
     <Style Selector="Border.banner.themed">
@@ -172,11 +177,11 @@
       <Border Grid.Row="4" Classes="transportBar">
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
           <Button Grid.Column="0"
-                  Classes="transport"
-                  Content="|&lt;"
+                  Classes="transport step"
+                  Content="&#8249;"
                   AutomationProperties.Name="Step back"
                   Command="{Binding StepBackCommand}"
-                  ToolTip.Tip="Step back a frame (Left) · 1 s back (Shift+Left) · previous edit point (Ctrl+Left) · start (Home)" />
+                  ToolTip.Tip="Step back (Left) · 1 s back (Shift+Left) · previous cut or mark (Ctrl+Left) · start (Home)" />
           <Button Grid.Column="1"
                   Classes="transport"
                   Content="{Binding PlayText}"
@@ -184,11 +189,11 @@
                   ToolTip.Tip="{Binding PlayToolTip}"
                   ToolTip.ShowOnDisabled="True" />
           <Button Grid.Column="2"
-                  Classes="transport"
-                  Content="&gt;|"
+                  Classes="transport step"
+                  Content="&#8250;"
                   AutomationProperties.Name="Step forward"
                   Command="{Binding StepForwardCommand}"
-                  ToolTip.Tip="Step forward a frame (Right) · 1 s on (Shift+Right) · next edit point (Ctrl+Right) · end (End)" />
+                  ToolTip.Tip="Step forward (Right) · 1 s on (Shift+Right) · next cut or mark (Ctrl+Right) · end (End)" />
           <TextBlock Grid.Column="3"
                      Classes="muted"
                      VerticalAlignment="Center"

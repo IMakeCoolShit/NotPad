@@ -14,7 +14,7 @@ internal sealed partial class VideoEditorViewModel
     private const string STOP_SAVING_CONFIRM = "Stop";
     private const string STOP_SAVING_CANCEL = "Keep saving";
     private const string DISCARD_TITLE = "Discard this edit?";
-    private const string DISCARD_MESSAGE = "The cuts you made have not been saved. The original recording is unchanged either way.";
+    private const string DISCARD_MESSAGE = "Your changes have not been saved. The original recording stays as it is either way.";
     private const string DISCARD_CONFIRM = "Discard";
     private const string DISCARD_CANCEL = "Keep editing";
 
