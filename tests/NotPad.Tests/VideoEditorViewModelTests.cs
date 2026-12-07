@@ -1,0 +1,419 @@
+using Avalonia.Headless;
+using NotPad.Core;
+using NotPad.Core.Imaging;
+using NotPad.Core.Models;
+using NotPad.Core.Recording.Editing;
+using NotPad.ViewModels;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>
+/// The recording editor's view model against fakes: marks, trim and cut as undoable steps, the preview showing only the
+/// latest moment asked for, playback skipping cuts, and saving (name, progress, failure, cancel) leaving the edit intact.
+/// </summary>
+public sealed class VideoEditorViewModelTests
+{
+    private const int EDGE = 16;
+    private const long DURATION_MS = 3000;
+    private const int WAIT_ATTEMPTS = 300;
+    private const int WAIT_STEP_MS = 10;
+    private const string SOURCE_NAME = "Recording 1";
+
+    private static readonly Lazy<HeadlessUnitTestSession> _session = TestHeadless.Session;
+
+    [Fact]
+    public Task Load_ShowsTheFirstFrameAndTheWholeRecordingAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        Assert.NotNull(editor.Preview);
+        Assert.Equal(DURATION_MS, editor.DurationMs);
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.False(editor.CanSave);
+        Assert.False(editor.HasUnsavedEdits);
+    });
+
+    [Fact]
+    public Task Load_SourceGone_SaysSoInsteadOfADialogAsync() => RunAsync(async (editor, service) =>
+    {
+        service.OpenFailure = RecordingEditService.SOURCE_MISSING_MESSAGE;
+
+        await editor.LoadCommand.ExecuteAsync(null);
+
+        Assert.Equal(RecordingEditService.SOURCE_MISSING_MESSAGE, editor.StatusText);
+        Assert.Null(editor.Edits);
+    });
+
+    [Fact]
+    public Task MarkInAndOut_ThenCut_ShrinksTheResultAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        Mark(editor, 1000, 2000);
+        editor.CutSelectionCommand.Execute(null);
+
+        Assert.Equal(2000, editor.Edits!.ResultDurationMs);
+        Assert.Equal([new TimeRange(0, 1000), new TimeRange(2000, DURATION_MS)], editor.KeptRanges);
+        Assert.False(editor.HasSelection);
+        Assert.True(editor.CanSave);
+        Assert.True(editor.HasUnsavedEdits);
+    });
+
+    [Fact]
+    public Task Trim_ThenUndo_Restores_ThenRedo_ReappliesAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        Mark(editor, 500, 1500);
+        editor.TrimToSelectionCommand.Execute(null);
+        Assert.Equal([new TimeRange(500, 1500)], editor.KeptRanges);
+
+        editor.UndoCommand.Execute(null);
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.True(editor.CanRedo);
+
+        editor.RedoCommand.Execute(null);
+        Assert.Equal([new TimeRange(500, 1500)], editor.KeptRanges);
+        Assert.False(editor.CanRedo);
+    });
+
+    [Fact]
+    public Task Cut_Everything_SaysWhyAndKeepsTheEditAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        Mark(editor, 0, DURATION_MS);
+        editor.CutSelectionCommand.Execute(null);
+
+        Assert.Equal(EditDecisionList.NOTHING_LEFT_MESSAGE, editor.StatusText);
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.False(editor.CanUndo);
+    });
+
+    [Fact]
+    public Task MarkIn_AfterTheOutMark_DropsTheOutMarkAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        editor.SeekTo(1000);
+        editor.MarkOutCommand.Execute(null);
+        editor.SeekTo(2000);
+        editor.MarkInCommand.Execute(null);
+
+        Assert.Equal(2000, editor.InMs);
+        Assert.Null(editor.OutMs);
+        Assert.False(editor.CutSelectionCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public Task Save_PassesTheEditAndAnEditedName_ThenReportsItAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        var savedRaised = false;
+        editor.Saved += (_, _) => savedRaised = true;
+
+        Mark(editor, 1000, 2000);
+        editor.CutSelectionCommand.Execute(null);
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        var call = Assert.Single(service.Saves);
+        Assert.Equal(SOURCE_NAME + " (edited)", call.Name);
+        Assert.Equal(editor.Edits, call.Edits);
+        Assert.True(savedRaised);
+        Assert.Equal(call.Name, Assert.Single(service.Added).DisplayName);
+        Assert.False(editor.HasUnsavedEdits);
+        Assert.False(editor.IsSaving);
+    });
+
+    [Fact]
+    public Task Save_NameAlreadyTaken_UsesTheNextNumberAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            await LoadAsync(editor);
+            Mark(editor, 0, 1000);
+            editor.CutSelectionCommand.Execute(null);
+
+            await editor.SaveCommand.ExecuteAsync(null);
+
+            Assert.Equal(SOURCE_NAME + " (edited 2)", Assert.Single(service.Saves).Name);
+        },
+        existingNames: [SOURCE_NAME, SOURCE_NAME + " (edited)"]);
+
+    [Fact]
+    public Task Save_Refused_ShowsTheReasonAndKeepsTheEditAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.SaveFailure = RecordingEditService.NO_FFMPEG_MESSAGE;
+        Mark(editor, 0, 1000);
+        editor.CutSelectionCommand.Execute(null);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(RecordingEditService.NO_FFMPEG_MESSAGE, editor.StatusText);
+        Assert.Empty(service.Added);
+        Assert.True(editor.HasUnsavedEdits);
+        Assert.True(editor.CanSave);
+    });
+
+    [Fact]
+    public Task Save_Cancelled_SaysNothingWasSavedAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.HoldSave = new TaskCompletionSource();
+        Mark(editor, 0, 1000);
+        editor.CutSelectionCommand.Execute(null);
+
+        var save = editor.SaveCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => service.Saves.Count == 1);
+        Assert.True(editor.IsSaving);
+
+        editor.CancelSaveCommand.Execute(null);
+        await save;
+
+        Assert.Equal(VideoEditorViewModel.CANCELLED_MESSAGE, editor.StatusText);
+        Assert.Empty(service.Added);
+        Assert.False(editor.IsSaving);
+        Assert.True(editor.HasUnsavedEdits);
+    });
+
+    [Fact]
+    public Task ConfirmClose_WithUnsavedCuts_AsksAndHonoursKeepEditingAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Assert.True(await editor.ConfirmCloseAsync());   // nothing to lose yet: no question
+
+        Mark(editor, 0, 1000);
+        editor.CutSelectionCommand.Execute(null);
+
+        Assert.False(await editor.ConfirmCloseAsync());
+        Assert.Single(service.Dialogs.Confirms);
+    });
+
+    [Fact]
+    public Task SeekBurst_ShowsOnlyTheLastMomentAskedForAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.Frames.Gate = new TaskCompletionSource();
+        service.Frames.Requests.Clear();
+
+        editor.SeekTo(100);   // starts a fetch, held at the gate
+        editor.SeekTo(200);
+        editor.SeekTo(300);
+        editor.SeekTo(400);
+        service.Frames.Gate.SetResult();
+        await WaitUntilAsync(() => service.Frames.Requests.Count >= 2 && !service.Frames.IsFetching);
+
+        // The ones in between were never fetched: one ran, then only the latest.
+        Assert.Equal([100, 400], service.Frames.Requests);
+        Assert.Equal(400, editor.PositionMs);
+    });
+
+    [Fact]
+    public Task Play_JumpsOverACutAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 300, 2700);
+        editor.CutSelectionCommand.Execute(null);
+        List<double> positions = [];
+        editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(VideoEditorViewModel.PositionMs))
+            {
+                positions.Add(editor.PositionMs);
+            }
+        };
+
+        editor.SeekTo(150);
+        editor.TogglePlayCommand.Execute(null);
+        await WaitUntilAsync(() => !editor.IsPlaying);
+
+        Assert.Contains(positions, position => position >= 2700);
+        Assert.DoesNotContain(positions, position => position > 400 && position < 2700);
+        Assert.Equal(DURATION_MS, editor.PositionMs);
+    });
+
+    [Fact]
+    public Task Mp4Preview_CannotPlayButStepsAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+
+            Assert.False(editor.CanPlay);
+            Assert.False(editor.TogglePlayCommand.CanExecute(null));
+
+            editor.StepForwardCommand.Execute(null);
+            Assert.Equal(FakeFrameSource.STEP_MS, editor.PositionMs);
+        },
+        canPlay: false);
+
+    [Fact]
+    public Task Dispose_DisposesThePreviewSourceAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+
+        editor.Dispose();
+
+        Assert.True(service.Frames.Disposed);
+        Assert.Null(editor.Preview);
+    });
+
+    private static void Mark(VideoEditorViewModel editor, long inMs, long outMs)
+    {
+        editor.SeekTo(inMs);
+        editor.MarkInCommand.Execute(null);
+        editor.SeekTo(outMs);
+        editor.MarkOutCommand.Execute(null);
+    }
+
+    private static async Task LoadAsync(VideoEditorViewModel editor)
+    {
+        await editor.LoadCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => editor.Preview != null);
+    }
+
+    private static Task RunAsync(
+        Func<VideoEditorViewModel, FakeEditService, Task> body,
+        bool canPlay = true,
+        IReadOnlyCollection<string>? existingNames = null) =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                SkiaImageCodec codec = new();
+                FakeEditService service = new(new FakeFrameSource(codec, canPlay));
+                Attachment source = new()
+                {
+                    DisplayName = SOURCE_NAME,
+                    Kind = AttachmentKind.Recording,
+                    FileName = "source.nxrec",
+                    ContentType = AppConstants.RECORDING_CONTENT_TYPE
+                };
+                using VideoEditorViewModel editor = new(
+                    source,
+                    Guid.NewGuid(),
+                    service,
+                    codec,
+                    attachment =>
+                    {
+                        service.Added.Add(attachment);
+                        return Task.CompletedTask;
+                    },
+                    () => existingNames ?? [SOURCE_NAME],
+                    service.Dialogs,
+                    NullLogSink.Instance);
+                await body(editor, service);
+                return true;
+            },
+            CancellationToken.None);
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < WAIT_ATTEMPTS && !condition(); attempt++)
+        {
+            await Task.Delay(WAIT_STEP_MS);
+        }
+    }
+
+    /// <summary>Serves the same tiny JPEG at every moment and records which moments were asked for.</summary>
+    private sealed class FakeFrameSource(SkiaImageCodec codec, bool canPlay) : IVideoFrameSource
+    {
+        public const long STEP_MS = 100;
+
+        private readonly byte[] _jpeg = codec.EncodeJpeg(new byte[EDGE * EDGE * 4], EDGE, EDGE, EDGE * 4, quality: 80, maxLongEdge: 0);
+
+        public List<long> Requests { get; } = [];
+
+        public TaskCompletionSource? Gate { get; set; }
+
+        public bool IsFetching { get; private set; }
+
+        public bool Disposed { get; private set; }
+
+        public long DurationMs => DURATION_MS;
+
+        public int Width => EDGE;
+
+        public int Height => EDGE;
+
+        public bool CanPlay => canPlay;
+
+        public long StepMs(long fromMs, int direction) => Math.Clamp(fromMs + (direction * STEP_MS), 0, DURATION_MS);
+
+        public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
+        {
+            Requests.Add(positionMs);
+            IsFetching = true;
+            try
+            {
+                if (Gate != null)
+                {
+                    await Gate.Task.WaitAsync(cancellationToken);
+                }
+
+                return _jpeg;
+            }
+            finally
+            {
+                IsFetching = false;
+            }
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>Opens the fake source and records saves; can refuse, fail or hold a save until cancelled.</summary>
+    private sealed class FakeEditService(FakeFrameSource frames) : IRecordingEditService
+    {
+        public FakeFrameSource Frames => frames;
+
+        /// <summary>The editor's dialogs; every question is answered "keep editing".</summary>
+        public ScriptedDialogs Dialogs { get; } = new() { ConfirmAnswer = false };
+
+        public string? OpenFailure { get; set; }
+
+        public string? SaveFailure { get; set; }
+
+        public TaskCompletionSource? HoldSave { get; set; }
+
+        public List<(EditDecisionList Edits, string Name)> Saves { get; } = [];
+
+        public List<Attachment> Added { get; } = [];
+
+        public bool CanEdit(Attachment attachment, bool ffmpegAvailable) => true;
+
+        public Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken) =>
+            OpenFailure == null
+                ? Task.FromResult<IVideoFrameSource>(frames)
+                : throw new InvalidOperationException(OpenFailure);
+
+        public async Task<Attachment> SaveAsync(
+            Attachment source,
+            EditDecisionList edits,
+            Guid noteId,
+            string displayName,
+            IProgress<double>? progress,
+            CancellationToken cancellationToken)
+        {
+            Saves.Add((edits, displayName));
+            if (SaveFailure != null)
+            {
+                throw new InvalidOperationException(SaveFailure);
+            }
+
+            if (HoldSave != null)
+            {
+                await HoldSave.Task.WaitAsync(cancellationToken);
+            }
+
+            progress?.Report(1);
+            return new Attachment
+            {
+                NoteId = noteId,
+                DisplayName = displayName,
+                Kind = source.Kind,
+                FileName = "edited.nxrec",
+                ContentType = source.ContentType
+            };
+        }
+    }
+}
