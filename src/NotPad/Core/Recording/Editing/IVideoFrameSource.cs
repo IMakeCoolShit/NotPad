@@ -26,4 +26,14 @@ internal interface IVideoFrameSource : IDisposable
     /// <exception cref="RecordingEditException">No picture could be produced at that moment.</exception>
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     public Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A small picture of <paramref name="positionMs"/> for the editor's filmstrip, about <paramref name="maxHeight"/>
+    /// pixels tall or larger; the caller scales it to fit. Need not be frame-exact.
+    /// </summary>
+    /// <remarks>By default the full picture, which a .nxrec reads as cheaply as any; an MP4 grabs a small one.</remarks>
+    /// <exception cref="RecordingEditException">No picture could be produced at that moment.</exception>
+    /// <exception cref="OperationCanceledException">Cancelled.</exception>
+    public Task<byte[]> GetThumbnailAsync(long positionMs, int maxHeight, CancellationToken cancellationToken) =>
+        GetFrameAsync(positionMs, cancellationToken);
 }

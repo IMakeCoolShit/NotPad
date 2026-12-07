@@ -23,34 +23,227 @@
     <KeyBinding Gesture="Escape" Command="{Binding DismissCommand}" />
   </Window.KeyBindings>
 
+  <!-- The editor's icons, drawn on a 16 by 16 grid: outlines stroked, solid shapes filled. -->
+  <Window.Resources>
+    <StreamGeometry x:Key="EditorPlayIcon">M5,3.1 C5,2.4 5.7,2 6.3,2.4 L13.1,7.2 C13.7,7.6 13.7,8.4 13.1,8.8 L6.3,13.6 C5.7,14 5,13.6 5,12.9 Z</StreamGeometry>
+    <StreamGeometry x:Key="EditorPauseIcon">M3.8,3.2 C3.8,2.8 4.1,2.5 4.5,2.5 H6.3 C6.7,2.5 7,2.8 7,3.2 V12.8 C7,13.2 6.7,13.5 6.3,13.5 H4.5 C4.1,13.5 3.8,13.2 3.8,12.8 Z M9,3.2 C9,2.8 9.3,2.5 9.7,2.5 H11.5 C11.9,2.5 12.2,2.8 12.2,3.2 V12.8 C12.2,13.2 11.9,13.5 11.5,13.5 H9.7 C9.3,13.5 9,13.2 9,12.8 Z</StreamGeometry>
+    <StreamGeometry x:Key="EditorToStartIcon">M3.5,3 H5.3 V13 H3.5 Z M12.8,3.4 V12.6 C12.8,13.1 12.3,13.3 11.9,13 L6.4,8.5 C6.1,8.2 6.1,7.8 6.4,7.5 L11.9,3 C12.3,2.7 12.8,2.9 12.8,3.4 Z</StreamGeometry>
+    <StreamGeometry x:Key="EditorToEndIcon">M10.7,3 H12.5 V13 H10.7 Z M3.2,3.4 V12.6 C3.2,13.1 3.7,13.3 4.1,13 L9.6,8.5 C9.9,8.2 9.9,7.8 9.6,7.5 L4.1,3 C3.7,2.7 3.2,2.9 3.2,3.4 Z</StreamGeometry>
+    <StreamGeometry x:Key="EditorStepBackIcon">M10,3.5 L5.5,8 L10,12.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorStepForwardIcon">M6,3.5 L10.5,8 L6,12.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorUndoIcon">M5.5,3.5 L2.5,6.5 L5.5,9.5 M2.5,6.5 H10 C12,6.5 13.5,8 13.5,10 C13.5,12 12,13.5 10,13.5 H7</StreamGeometry>
+    <StreamGeometry x:Key="EditorRedoIcon">M10.5,3.5 L13.5,6.5 L10.5,9.5 M13.5,6.5 H6 C4,6.5 2.5,8 2.5,10 C2.5,12 4,13.5 6,13.5 H9</StreamGeometry>
+    <StreamGeometry x:Key="EditorMarkInIcon">M6.5,2.5 H3.5 V13.5 H6.5 M8.5,5.2 L11.3,8 L8.5,10.8 M11.3,8 H6.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorMarkOutIcon">M9.5,2.5 H12.5 V13.5 H9.5 M7.5,5.2 L4.7,8 L7.5,10.8 M4.7,8 H9.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorTrimIcon">M5,2.5 H2.5 V13.5 H5 M11,2.5 H13.5 V13.5 H11 M6.5,5.5 H9.5 V10.5 H6.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="EditorCutIcon">M2.5,11.5 A2,2 0 1 0 6.5,11.5 A2,2 0 1 0 2.5,11.5 Z M9.5,11.5 A2,2 0 1 0 13.5,11.5 A2,2 0 1 0 9.5,11.5 Z M5.8,10 L12,2.5 M10.2,10 L4,2.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorZoomInIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9 M7,5 V9</StreamGeometry>
+    <StreamGeometry x:Key="EditorZoomOutIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9</StreamGeometry>
+    <StreamGeometry x:Key="EditorFitIcon">M2.5,6 V2.5 H6 M10,2.5 H13.5 V6 M13.5,10 V13.5 H10 M6,13.5 H2.5 V10</StreamGeometry>
+    <StreamGeometry x:Key="EditorSpeakerIcon">M2,6 C2,5.6 2.3,5.3 2.7,5.3 H4.8 L8,2.8 C8.3,2.6 8.7,2.8 8.7,3.2 V12.8 C8.7,13.2 8.3,13.4 8,13.2 L4.8,10.7 H2.7 C2.3,10.7 2,10.4 2,10 Z</StreamGeometry>
+    <StreamGeometry x:Key="EditorSoundWavesIcon">M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
+    <StreamGeometry x:Key="EditorMutedIcon">M10.8,6 L14.3,9.5 M14.3,6 L10.8,9.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorSaveIcon">M8,2.5 V10 M4.8,7 L8,10.2 L11.2,7 M3,13.5 H13</StreamGeometry>
+    <StreamGeometry x:Key="EditorFilmIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z M5.5,3.5 V12.5 M10.5,3.5 V12.5 M2.5,8 H5.5 M10.5,8 H13.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorSpeedIcon">M2.6,11.8 A5.6,5.6 0 1 1 13.4,11.8 M8,11 L10.8,7.2</StreamGeometry>
+    <StreamGeometry x:Key="EditorWarningIcon">M8,2 L14.5,13.5 H1.5 Z M8,6.5 V9.3 M8,11.4 V11.5</StreamGeometry>
+  </Window.Resources>
+
   <Window.Styles>
-    <!-- The shared toolbar style keeps focus in the note's text; here there is no text, and Tab must reach every
-         button. The editor's own keys are routed by the window, so a focused button never swallows them. -->
-    <Style Selector="Button.toolbar">
-      <Setter Property="Focusable" Value="True" />
+    <!-- Everything here is the editor's own: the rest of the app keeps its shared styles. -->
+
+    <!-- Icons take the colour of the button they are on, so hover and disabled states carry through. -->
+    <Style Selector="Path.icon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stretch" Value="None" />
+      <Setter Property="StrokeThickness" Value="1.6" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Stroke" Value="{Binding $self.(TextElement.Foreground)}" />
     </Style>
-    <!-- Undo and redo use the note editor's glyphs, at a size where they read as arrows. -->
-    <Style Selector="Button.toolbar.glyph.history">
-      <Setter Property="FontSize" Value="16" />
+    <Style Selector="Path.icon.solid">
+      <Setter Property="Stroke" Value="{x:Null}" />
+      <Setter Property="Fill" Value="{Binding $self.(TextElement.Foreground)}" />
     </Style>
-    <!-- A step that is not available fades out instead of taking the default grey fill, which made it look
-         more pressable than the one that is. -->
-    <Style Selector="Button.toolbar:disabled /template/ ContentPresenter, Button.transport:disabled /template/ ContentPresenter">
+    <Style Selector="Path.laneIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stretch" Value="None" />
+      <Setter Property="StrokeThickness" Value="1.4" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Stroke" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+    <Style Selector="Path.laneIcon.solid">
+      <Setter Property="Stroke" Value="{x:Null}" />
+      <Setter Property="Fill" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+
+    <!-- The editor's flat buttons: quiet until the pointer reaches them, filled while pressed. Tab reaches them all;
+         the editor's own keys are routed by the window, so a focused button never swallows them. -->
+    <Style Selector="Button.ed">
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinWidth" Value="30" />
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.1" />
+        </Transitions>
+      </Setter>
     </Style>
-    <Style Selector="Button.toolbar:disabled, Button.transport:disabled">
+    <Style Selector="Button.ed /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.ed:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.ed:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.ed:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.ed:disabled">
       <Setter Property="Opacity" Value="0.35" />
     </Style>
-    <!-- The zoom buttons are single glyphs too, sized to read as minus and plus. -->
-    <Style Selector="Button.toolbar.glyph.zoom">
-      <Setter Property="FontSize" Value="16" />
-      <Setter Property="MinWidth" Value="28" />
+    <Style Selector="Button.ed.square">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Padding" Value="0" />
     </Style>
-    <!-- The step arrows are single glyphs: at the transport's text size they are specks. -->
-    <Style Selector="Button.transport.step">
-      <Setter Property="FontSize" Value="18" />
-      <Setter Property="Padding" Value="8,0,8,2" />
+    <Style Selector="Button.ed.muted /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
     </Style>
+    <Style Selector="Button.ed.muted:pointerover /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.ed TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- A key's name beside its button's label, so the shortcuts are learnt by looking. -->
+    <Style Selector="Border.keycap">
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="MinWidth" Value="17" />
+      <Setter Property="Height" Value="17" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.keycap TextBlock">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- On a narrow window the tools keep their icons and lose their words, and the volume keeps only its mute button;
+         the tooltips still name them all. -->
+    <Style Selector="Panel.compact Border.keycap, Panel.compact TextBlock.toolLabel, Panel.compact :is(Control).roomy">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <!-- The one big button: play and pause, round and in the accent, in the middle of the transport. -->
+    <Style Selector="Button.play">
+      <Setter Property="Width" Value="42" />
+      <Setter Property="Height" Value="42" />
+      <Setter Property="CornerRadius" Value="21" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="6,0" />
+      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.08" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.play /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.play:pointerover">
+      <Setter Property="RenderTransform" Value="scale(1.06)" />
+    </Style>
+    <Style Selector="Button.play:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.play:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.94)" />
+    </Style>
+    <Style Selector="Button.play:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource FaintForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.play Path.icon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+    </Style>
+
+    <!-- Save: the filled call to action. Greyed, it says in its tooltip what is missing. -->
+    <Style Selector="Button.save">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="12,0,14,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.save /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.save:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Opacity" Value="0.88" />
+    </Style>
+    <Style Selector="Button.save:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource FaintForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.close">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- The toolbar's groups: one rounded surface each. -->
+    <Style Selector="Border.toolGroup">
+      <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- The shared banner style is dark amber; the editor's follow the light and dark themes. -->
     <Style Selector="Border.banner.themed">
       <Setter Property="Background" Value="{DynamicResource BannerBackgroundBrush}" />
@@ -59,172 +252,443 @@
     <Style Selector="Border.banner.themed TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
     </Style>
-    <Style Selector="Border.banner.cutNotice">
-      <Setter Property="Padding" Value="8,2" />
-      <Setter Property="Margin" Value="8,0,0,0" />
-    </Style>
-    <!-- On a cut part the picture fades: it is not in the result. -->
+
+    <!-- On a cut part the picture fades and a badge on it says why: it is not in the result. -->
     <Style Selector="Image.preview.inCut">
       <Setter Property="Opacity" Value="0.35" />
     </Style>
+    <Style Selector="Border.cutBadge">
+      <Setter Property="Background" Value="{DynamicResource BannerBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BannerBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="Margin" Value="16" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <Style Selector="Border.cutBadge TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+
+    <!-- The transport: the time on the left, play in the middle, speed and sound on the right. -->
+    <Style Selector="Border.editorTransport">
+      <Setter Property="Background" Value="{DynamicResource ChromeBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,1" />
+      <Setter Property="Padding" Value="14,6" />
+    </Style>
+    <Style Selector="TextBlock.clock">
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.clockTotal">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox.speed">
+      <Setter Property="MinWidth" Value="76" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="8,0,4,0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- The lanes' panel and its little captions. -->
+    <Style Selector="TextBlock.laneCaption">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="1.2" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.pill">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.pill TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.pill.selection">
+      <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+    </Style>
+    <Style Selector="Border.pill.selection TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+    </Style>
   </Window.Styles>
 
-  <Panel>
+  <Panel x:Name="Root">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
 
-      <Border Grid.Row="0" Classes="editorToolbar">
+      <!-- The editing tools, what to do next, and the way out: close, or save the result as a new recording. -->
+      <Border Grid.Row="0" Classes="editorToolbar" Padding="10,7">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <StackPanel Grid.Column="0" Orientation="Horizontal">
-            <Border Classes="toolbarGroup">
+            <Border Classes="toolGroup">
               <StackPanel Orientation="Horizontal">
-                <Button Classes="toolbar text" Content="Mark in" Command="{Binding MarkInCommand}" ToolTip.Tip="Start the selection at the playhead (I)" />
-                <Button Classes="toolbar text" Content="Mark out" Command="{Binding MarkOutCommand}" ToolTip.Tip="End the selection at the playhead (O)" />
+                <Button Classes="ed"
+                        Command="{Binding MarkInCommand}"
+                        AutomationProperties.Name="Mark in"
+                        ToolTip.Tip="Start the selection at the playhead (I)">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorMarkInIcon}" />
+                    <TextBlock Classes="label toolLabel" Text="Mark in" />
+                    <Border Classes="keycap"><TextBlock Text="I" /></Border>
+                  </StackPanel>
+                </Button>
+                <Button Classes="ed"
+                        Command="{Binding MarkOutCommand}"
+                        AutomationProperties.Name="Mark out"
+                        ToolTip.Tip="End the selection at the playhead (O)">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorMarkOutIcon}" />
+                    <TextBlock Classes="label toolLabel" Text="Mark out" />
+                    <Border Classes="keycap"><TextBlock Text="O" /></Border>
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </Border>
-            <Border Classes="toolbarGroup">
+            <Border Classes="toolGroup">
               <StackPanel Orientation="Horizontal">
-                <Button Classes="toolbar text"
-                        Content="Trim"
+                <Button Classes="ed"
                         Command="{Binding TrimToSelectionCommand}"
+                        AutomationProperties.Name="Trim"
                         ToolTip.Tip="{Binding TrimToolTip}"
-                        ToolTip.ShowOnDisabled="True" />
-                <Button Classes="toolbar text"
-                        Content="Cut"
+                        ToolTip.ShowOnDisabled="True">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorTrimIcon}" />
+                    <TextBlock Classes="label toolLabel" Text="Trim" />
+                    <Border Classes="keycap"><TextBlock Text="T" /></Border>
+                  </StackPanel>
+                </Button>
+                <Button Classes="ed"
                         Command="{Binding CutSelectionCommand}"
+                        AutomationProperties.Name="Cut"
                         ToolTip.Tip="{Binding CutToolTip}"
-                        ToolTip.ShowOnDisabled="True" />
+                        ToolTip.ShowOnDisabled="True">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorCutIcon}" />
+                    <TextBlock Classes="label toolLabel" Text="Cut" />
+                    <Border Classes="keycap"><TextBlock Text="Del" /></Border>
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </Border>
-            <Border Classes="toolbarGroup">
+            <Border Classes="toolGroup">
               <StackPanel Orientation="Horizontal">
-                <Button Classes="toolbar glyph history" Content="&#10226;" AutomationProperties.Name="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Undo (Ctrl+Z)" />
-                <Button Classes="toolbar glyph history" Content="&#10227;" AutomationProperties.Name="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Redo (Ctrl+Y)" />
+                <Button Classes="ed square" AutomationProperties.Name="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Undo (Ctrl+Z)">
+                  <Path Classes="icon" Data="{StaticResource EditorUndoIcon}" />
+                </Button>
+                <Button Classes="ed square" AutomationProperties.Name="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Redo (Ctrl+Y)">
+                  <Path Classes="icon" Data="{StaticResource EditorRedoIcon}" />
+                </Button>
               </StackPanel>
             </Border>
           </StackPanel>
           <TextBlock Grid.Column="1"
                      Classes="muted"
+                     FontSize="12"
                      VerticalAlignment="Center"
-                     Margin="12,0"
+                     Margin="8,0,12,0"
                      TextTrimming="CharacterEllipsis"
                      Text="{Binding HintText}"
                      ToolTip.Tip="{Binding HintText}" />
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <!-- "Cancel" only when there is an edit to drop; otherwise the button just closes. -->
-            <Button Classes="panelAction"
+            <Button Classes="close"
                     Content="{Binding CloseText}"
                     Click="OnCloseClick"
                     ToolTip.Tip="Close the editor (Esc)" />
-            <Button Classes="panelAction primary"
-                    Content="Save as new"
+            <Button x:Name="SaveButton"
+                    Classes="save"
                     Command="{Binding SaveCommand}"
-                    ToolTip.Tip="Save the result as a new recording beside the original (Ctrl+S)"
-                    ToolTip.ShowOnDisabled="True" />
+                    AutomationProperties.Name="Save as new"
+                    ToolTip.Tip="{Binding SaveToolTip}"
+                    ToolTip.ShowOnDisabled="True">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Classes="icon" Data="{StaticResource EditorSaveIcon}" StrokeThickness="1.8" />
+                <TextBlock Text="Save as new" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </StackPanel>
         </Grid>
       </Border>
 
       <Border Grid.Row="1"
               Classes="banner themed"
-              Margin="8,8,8,0"
+              Margin="10,8,10,0"
               IsVisible="{Binding HasError}">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding ErrorText}" />
-          <Button Grid.Column="1"
-                  Classes="toolbar glyph"
-                  Padding="6,0"
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Path Grid.Column="0"
+                Classes="icon"
+                Margin="0,0,8,0"
+                Stroke="{DynamicResource BannerForegroundBrush}"
+                Data="{StaticResource EditorWarningIcon}" />
+          <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding ErrorText}" />
+          <Button Grid.Column="2"
+                  Classes="ed square"
+                  Height="24"
+                  Width="24"
+                  MinWidth="24"
                   Margin="8,0,0,0"
                   Content="&#215;"
+                  FontSize="15"
                   AutomationProperties.Name="Dismiss"
                   Command="{Binding DismissErrorCommand}"
                   ToolTip.Tip="Dismiss" />
         </Grid>
       </Border>
 
+      <!-- The picture: as large as the window allows, up to twice the recording's own size, smoothly scaled. -->
       <Border Grid.Row="2" Background="{DynamicResource ViewerCanvasBrush}" ClipToBounds="True">
         <Panel>
-          <!-- Never larger than the recording itself, so a small capture stays sharp at 1:1; bounded by the recording's
-               size rather than the bitmap's, the smaller frames shown while playing fill the same box as the still ones. -->
           <Image x:Name="PreviewImage"
                  Classes="preview"
                  Classes.inCut="{Binding IsInCut}"
                  Source="{Binding Preview}"
-                 Margin="16"
+                 Margin="20"
                  MaxWidth="{Binding PreviewMaxWidth}"
                  MaxHeight="{Binding PreviewMaxHeight}"
                  Stretch="Uniform"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <TextBlock Classes="muted"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center"
-                     IsVisible="{Binding IsLoading}"
-                     Text="Opening the recording…" />
-          <TextBlock HorizontalAlignment="Center"
-                     VerticalAlignment="Center"
-                     MaxWidth="420"
-                     TextWrapping="Wrap"
-                     TextAlignment="Center"
-                     IsVisible="{Binding HasLoadFailure}"
-                     Text="{Binding LoadFailureText}" />
+          <Border Classes="cutBadge" IsVisible="{Binding ShowCutNotice}">
+            <!-- One line, however narrow the window. -->
+            <TextBlock Text="Cut — not in the result"
+                       TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="The playhead is on a part that has been cut, so the saved recording skips it" />
+          </Border>
+          <StackPanel HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Spacing="12"
+                      IsVisible="{Binding IsLoading}">
+            <ProgressBar Width="180" IsIndeterminate="True" />
+            <TextBlock Classes="muted" HorizontalAlignment="Center" Text="Opening the recording…" />
+          </StackPanel>
+          <StackPanel HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      MaxWidth="420"
+                      Spacing="10"
+                      IsVisible="{Binding HasLoadFailure}">
+            <Path Classes="laneIcon"
+                  Width="40"
+                  Height="40"
+                  Stretch="Uniform"
+                  StrokeThickness="1.6"
+                  HorizontalAlignment="Center"
+                  Data="{StaticResource EditorWarningIcon}" />
+            <TextBlock HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="This recording can't be opened" />
+            <TextBlock Classes="muted"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       Text="{Binding LoadFailureText}" />
+          </StackPanel>
         </Panel>
       </Border>
 
-      <Border Grid.Row="3"
+      <Border Grid.Row="3" Classes="transportBar editorTransport" IsVisible="{Binding !HasLoadFailure}">
+        <Grid ColumnDefinitions="*,Auto,*">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock x:Name="PositionClock"
+                       Classes="clock"
+                       Text="{Binding PositionText}"
+                       ToolTip.Tip="Where the playhead is" />
+            <TextBlock Classes="clockTotal" Text="/" />
+            <TextBlock Classes="clockTotal" Text="{Binding DurationText}" ToolTip.Tip="The whole recording's length" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <Button Classes="ed square muted"
+                    AutomationProperties.Name="Go to start"
+                    Command="{Binding GoToStartCommand}"
+                    ToolTip.Tip="Go to the start (Home)">
+              <Path Classes="icon solid" Data="{StaticResource EditorToStartIcon}" />
+            </Button>
+            <Button Classes="ed square"
+                    AutomationProperties.Name="Step back"
+                    Command="{Binding StepBackCommand}"
+                    ToolTip.Tip="Step back (Left) · 1 s back (Shift+Left) · previous cut or mark (Ctrl+Left or ,)">
+              <Path Classes="icon" StrokeThickness="2" Data="{StaticResource EditorStepBackIcon}" />
+            </Button>
+            <Button x:Name="PlayButton"
+                    Classes="play"
+                    Command="{Binding TogglePlayCommand}"
+                    AutomationProperties.Name="{Binding PlayText}"
+                    ToolTip.Tip="{Binding PlayToolTip}"
+                    ToolTip.ShowOnDisabled="True">
+              <Panel>
+                <Path Classes="icon solid" Margin="2,0,0,0" Data="{StaticResource EditorPlayIcon}" IsVisible="{Binding !IsPlaying}" />
+                <Path Classes="icon solid" Data="{StaticResource EditorPauseIcon}" IsVisible="{Binding IsPlaying}" />
+              </Panel>
+            </Button>
+            <Button Classes="ed square"
+                    AutomationProperties.Name="Step forward"
+                    Command="{Binding StepForwardCommand}"
+                    ToolTip.Tip="Step forward (Right) · 1 s on (Shift+Right) · next cut or mark (Ctrl+Right or .)">
+              <Path Classes="icon" StrokeThickness="2" Data="{StaticResource EditorStepForwardIcon}" />
+            </Button>
+            <Button Classes="ed square muted"
+                    AutomationProperties.Name="Go to end"
+                    Command="{Binding GoToEndCommand}"
+                    ToolTip.Tip="Go to the end (End)">
+              <Path Classes="icon solid" Data="{StaticResource EditorToEndIcon}" />
+            </Button>
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Path Classes="laneIcon roomy" Data="{StaticResource EditorSpeedIcon}" VerticalAlignment="Center" />
+            <ComboBox x:Name="SpeedBox"
+                      Classes="speed"
+                      ItemsSource="{Binding SpeedOptions}"
+                      SelectedItem="{Binding SelectedSpeed, Mode=TwoWay}"
+                      AutomationProperties.Name="Playback speed"
+                      ToolTip.Tip="{Binding SpeedToolTip}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlaybackSpeedOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button x:Name="MuteButton"
+                    Classes="ed square"
+                    Margin="6,0,0,0"
+                    Command="{Binding ToggleMuteCommand}"
+                    IsEnabled="{Binding HasSound}"
+                    AutomationProperties.Name="{Binding MuteToolTip}"
+                    ToolTip.Tip="{Binding MuteToolTip}">
+              <Panel>
+                <Path Classes="icon solid" Data="{StaticResource EditorSpeakerIcon}" />
+                <Path Classes="icon" Data="{StaticResource EditorSoundWavesIcon}" IsVisible="{Binding !IsMuted}" />
+                <Path Classes="icon" Data="{StaticResource EditorMutedIcon}" IsVisible="{Binding IsMuted}" />
+              </Panel>
+            </Button>
+            <Slider x:Name="VolumeSlider"
+                    Classes="roomy"
+                    Width="96"
+                    Minimum="0"
+                    Maximum="1"
+                    VerticalAlignment="Center"
+                    IsEnabled="{Binding HasSound}"
+                    Value="{Binding Volume, Mode=TwoWay}"
+                    AutomationProperties.Name="Volume"
+                    ToolTip.Tip="Playback volume (M mutes)" />
+            <!-- Wide enough for "100%" and "Muted", so the slider does not shift as it changes. -->
+            <Panel Classes="roomy" VerticalAlignment="Center">
+              <TextBlock x:Name="VolumeLabel"
+                         Classes="clockTotal"
+                         FontSize="11.5"
+                         MinWidth="40"
+                         TextAlignment="Right"
+                         IsVisible="{Binding HasSound}"
+                         Text="{Binding VolumeText}" />
+            </Panel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Row="4"
               Background="{DynamicResource PanelBackgroundBrush}"
-              Padding="8,4,8,6">
-        <StackPanel>
-          <!-- The lanes' header: what the timeline is, and how much of the recording it shows. -->
-          <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0,8,2">
-            <TextBlock Grid.Column="0"
-                       Classes="muted"
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Center"
-                       Text="Timeline" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              Padding="6,6,8,8"
+              IsVisible="{Binding !HasLoadFailure}">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
+          <!-- The lanes' header: the selection and the result's length, and how much of the recording is shown. -->
+          <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="8,0,0,2">
+            <TextBlock Grid.Column="0" Classes="laneCaption" Text="TIMELINE" />
+            <Border Grid.Column="1" Classes="pill" ToolTip.Tip="How long the saved recording will be">
+              <TextBlock Text="{Binding ResultDurationText}" />
+            </Border>
+            <Border Grid.Column="2" Classes="pill selection" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
+              <TextBlock Text="{Binding SelectionText}" />
+            </Border>
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <TextBlock x:Name="ZoomLabel"
                          Classes="muted"
+                         FontSize="11.5"
+                         FontFeatures="+tnum"
                          VerticalAlignment="Center"
                          Margin="0,0,6,0"
                          Text="{Binding ZoomText}"
                          ToolTip.Tip="The part of the recording the timeline and the sound show" />
               <Button x:Name="ZoomOutButton"
-                      Classes="toolbar glyph zoom"
-                      Content="&#8722;"
+                      Classes="ed square"
+                      Height="26"
                       AutomationProperties.Name="Zoom out"
                       Command="{Binding ZoomOutCommand}"
-                      ToolTip.Tip="Zoom out (-, or Ctrl+wheel)" />
+                      ToolTip.Tip="Zoom out (-, or Ctrl+wheel)">
+                <Path Classes="icon" Data="{StaticResource EditorZoomOutIcon}" />
+              </Button>
               <Button x:Name="ZoomInButton"
-                      Classes="toolbar glyph zoom"
-                      Content="+"
+                      Classes="ed square"
+                      Height="26"
                       AutomationProperties.Name="Zoom in"
                       Command="{Binding ZoomInCommand}"
-                      ToolTip.Tip="Zoom in around the playhead (+, or Ctrl+wheel)" />
+                      ToolTip.Tip="Zoom in around the playhead (+, or Ctrl+wheel)">
+                <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
+              </Button>
               <Button x:Name="ZoomFitButton"
-                      Classes="toolbar text"
-                      Content="Fit"
+                      Classes="ed"
+                      Height="26"
                       AutomationProperties.Name="Show the whole recording"
                       Command="{Binding ZoomToFitCommand}"
-                      ToolTip.Tip="Show the whole recording (0)" />
+                      ToolTip.Tip="Show the whole recording (0)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon" Data="{StaticResource EditorFitIcon}" />
+                  <TextBlock Classes="label" Text="Fit" />
+                </StackPanel>
+              </Button>
             </StackPanel>
           </Grid>
+
+          <!-- Each lane's icon in a gutter, so both lanes keep one width and one time scale. -->
+          <Path Grid.Row="1"
+                Grid.Column="0"
+                Classes="laneIcon"
+                Margin="0,20,0,0"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Data="{StaticResource EditorFilmIcon}"
+                ToolTip.Tip="Video" />
           <controls:EditTimeline x:Name="Timeline"
-                                 Height="64"
+                                 Grid.Row="1"
+                                 Grid.Column="1"
+                                 Height="76"
                                  AutomationProperties.Name="Timeline"
-                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue ends to trim · Shift-drag to select · Ctrl+wheel to zoom"
+                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue ends to trim · Shift-drag to select · double-click a part to select it · Ctrl+wheel to zoom"
                                  ToolTip.ShowDelay="1200"
                                  Viewport="{Binding Viewport}"
+                                 Filmstrip="{Binding Filmstrip}"
                                  DurationMs="{Binding DurationMs}"
                                  PositionMs="{Binding PositionMs, Mode=TwoWay}"
                                  InMs="{Binding InMs, Mode=TwoWay}"
                                  OutMs="{Binding OutMs, Mode=TwoWay}"
                                  KeptRanges="{Binding KeptRanges}" />
+          <Panel Grid.Row="2" Grid.Column="0" Margin="0,6,0,0">
+            <Path Classes="laneIcon solid" Data="{StaticResource EditorSpeakerIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip.Tip="Sound" />
+            <Path Classes="laneIcon" Data="{StaticResource EditorSoundWavesIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Panel>
           <!-- The sound lane, the same width as the timeline so the two share one time scale. -->
-          <views:SoundLaneView x:Name="SoundLane" />
+          <views:SoundLaneView x:Name="SoundLane" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" />
           <!-- Zoomed in, the rest of the recording is a scroll away; the wheel over either lane scrolls too. -->
           <ScrollBar x:Name="TimelineScroll"
+                     Grid.Row="3"
+                     Grid.Column="1"
                      Orientation="Horizontal"
-                     Margin="8,4,8,0"
+                     Margin="8,6,8,0"
                      AllowAutoHide="False"
                      Minimum="0"
                      Maximum="{Binding Viewport.MaxStartMs}"
@@ -232,62 +696,6 @@
                      Value="{Binding Viewport.StartMs, Mode=TwoWay}"
                      IsVisible="{Binding Viewport.IsZoomed}"
                      AutomationProperties.Name="Scroll the timeline" />
-        </StackPanel>
-      </Border>
-
-      <Border Grid.Row="4" Classes="transportBar">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
-          <Button Grid.Column="0"
-                  Classes="transport step"
-                  Content="&#8249;"
-                  AutomationProperties.Name="Step back"
-                  Command="{Binding StepBackCommand}"
-                  ToolTip.Tip="Step back (Left) · 1 s back (Shift+Left) · previous cut or mark (Ctrl+Left) · start (Home)" />
-          <Button Grid.Column="1"
-                  Classes="transport"
-                  Content="{Binding PlayText}"
-                  Command="{Binding TogglePlayCommand}"
-                  ToolTip.Tip="{Binding PlayToolTip}"
-                  ToolTip.ShowOnDisabled="True" />
-          <Button Grid.Column="2"
-                  Classes="transport step"
-                  Content="&#8250;"
-                  AutomationProperties.Name="Step forward"
-                  Command="{Binding StepForwardCommand}"
-                  ToolTip.Tip="Step forward (Right) · 1 s on (Shift+Right) · next cut or mark (Ctrl+Right) · end (End)" />
-          <TextBlock Grid.Column="3"
-                     Classes="muted"
-                     VerticalAlignment="Center"
-                     Margin="8,0,0,0"
-                     Text="{Binding PositionText}" />
-          <TextBlock Grid.Column="4"
-                     Classes="muted"
-                     VerticalAlignment="Center"
-                     Text="/" />
-          <TextBlock Grid.Column="5"
-                     Classes="muted"
-                     VerticalAlignment="Center"
-                     Text="{Binding DurationText}" />
-          <Border Grid.Column="6"
-                  Classes="banner themed cutNotice"
-                  HorizontalAlignment="Left"
-                  VerticalAlignment="Center"
-                  IsVisible="{Binding ShowCutNotice}">
-            <!-- One line, however narrow the window: wrapped, it made the transport bar several lines tall. -->
-            <TextBlock Text="Cut — not in the result"
-                       TextWrapping="NoWrap"
-                       TextTrimming="CharacterEllipsis"
-                       ToolTip.Tip="The playhead is on a part that has been cut, so the saved recording skips it" />
-          </Border>
-          <TextBlock Grid.Column="7"
-                     Classes="muted"
-                     VerticalAlignment="Center"
-                     Margin="0,0,10,0"
-                     Text="{Binding SelectionText}" />
-          <TextBlock Grid.Column="8"
-                     Classes="muted"
-                     VerticalAlignment="Center"
-                     Text="{Binding ResultDurationText}" />
         </Grid>
       </Border>
 
@@ -297,23 +705,27 @@
       <Border Background="{DynamicResource PanelBackgroundBrush}"
               BorderBrush="{DynamicResource ChromeBorderBrush}"
               BorderThickness="1"
-              CornerRadius="8"
-              Padding="20,16"
-              Width="360"
+              CornerRadius="10"
+              Padding="22,18"
+              Width="380"
               HorizontalAlignment="Center"
               VerticalAlignment="Center"
-              BoxShadow="0 8 28 0 #60000000">
+              BoxShadow="0 10 32 0 #60000000">
         <StackPanel Spacing="12">
-          <TextBlock Text="{Binding SaveProgressText}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="laneIcon" Stroke="{DynamicResource AccentForegroundBrush}" Data="{StaticResource EditorSaveIcon}" />
+            <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding SaveProgressText}" />
+          </StackPanel>
           <ProgressBar Minimum="0"
                        Maximum="1"
                        Value="{Binding SaveProgress}"
                        IsIndeterminate="{Binding IsSaveProgressUnknown}" />
-          <Button Classes="panelAction"
+          <TextBlock Classes="muted" FontSize="11.5" TextWrapping="Wrap" Text="A new recording is written beside the original, which stays as it is." />
+          <Button Classes="close"
                   HorizontalAlignment="Right"
                   Content="Cancel"
                   Command="{Binding CancelSaveCommand}"
-                  ToolTip.Tip="Stop saving; nothing is kept" />
+                  ToolTip.Tip="Stop saving; nothing is kept (Esc)" />
         </StackPanel>
       </Border>
     </Border>

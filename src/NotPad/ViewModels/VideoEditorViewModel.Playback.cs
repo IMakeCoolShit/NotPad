@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Core;
 using NotPad.Core.Imaging;
@@ -14,7 +15,82 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>Shift+Left/Right: a second at a time, where stepping frames would take too long.</summary>
     private const long JUMP_MS = 1_000;
 
+    private const string SPEED_TIP = "Playback speed: Shift+, slower · Shift+. faster";
+
     private long _shownFrameKey = NO_FRAME_SHOWN;
+
+    /// <summary>
+    /// The speeds offered, the same for a .nxrec and an MP4: half to double, which an MP4's sound can follow with its
+    /// pitch kept. Saving is unaffected; this is how fast the preview plays.
+    /// </summary>
+    private static readonly IReadOnlyList<PlaybackSpeedOption> _speedOptions =
+    [
+        new(0.5d, "0.5x"),
+        new(0.75d, "0.75x"),
+        PlaybackSpeedOption.Normal,
+        new(1.25d, "1.25x"),
+        new(1.5d, "1.5x"),
+        new(2d, "2x")
+    ];
+
+    /// <summary>How fast playback runs; changing it while playing carries on from the same moment.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SlowerCommand), nameof(FasterCommand))]
+    public partial PlaybackSpeedOption SelectedSpeed { get; set; } = PlaybackSpeedOption.Normal;
+
+    /// <summary>The speeds offered; see the list itself.</summary>
+    public IReadOnlyList<PlaybackSpeedOption> SpeedOptions => _speedOptions;
+
+    public string SpeedToolTip => SPEED_TIP;
+
+    private int SpeedIndex => Math.Max(0, IndexOfSpeed(SelectedSpeed));
+
+    [RelayCommand(CanExecute = nameof(CanGoSlower))]
+    private void Slower() => SelectedSpeed = SpeedOptions[Math.Max(0, SpeedIndex - 1)];
+
+    [RelayCommand(CanExecute = nameof(CanGoFaster))]
+    private void Faster() => SelectedSpeed = SpeedOptions[Math.Min(SpeedOptions.Count - 1, SpeedIndex + 1)];
+
+    private bool CanGoSlower() => SpeedIndex > 0;
+
+    private bool CanGoFaster() => SpeedIndex < SpeedOptions.Count - 1;
+
+    private static int IndexOfSpeed(PlaybackSpeedOption? speed)
+    {
+        for (var index = 0; index < _speedOptions.Count; index++)
+        {
+            if (_speedOptions[index].Value == speed?.Value)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    partial void OnSelectedSpeedChanged(PlaybackSpeedOption value)
+    {
+        // A combo box clearing its selection must not leave playback without a speed.
+        if (value == null || IndexOfSpeed(value) < 0)
+        {
+            SelectedSpeed = PlaybackSpeedOption.Normal;
+            return;
+        }
+
+        _clock.Speed = value.Value;
+        if (IsStreaming)
+        {
+            RestartStream();
+        }
+    }
+
+    /// <summary>Back to the start of the recording.</summary>
+    [RelayCommand]
+    private void GoToStart() => SeekTo(0);
+
+    /// <summary>On to the end of the recording.</summary>
+    [RelayCommand]
+    private void GoToEnd() => SeekTo(DurationMs);
 
     /// <summary>Moves the playhead, as the timeline asks. Plays on if playing.</summary>
     public void SeekTo(double positionMs) => SetPosition(positionMs);

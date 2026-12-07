@@ -26,7 +26,7 @@ namespace NotPad.Views.Controls;
 /// <para>
 /// It seeks as the timeline's track does: a press or drag moves the playhead, between <see cref="SeekStarted"/> and
 /// <see cref="SeekEnded"/>; Shift-drag selects; a double-click selects the kept part under it. Trimming stays on the
-/// timeline's handles.
+/// timeline's handles. Dragged to either edge of a zoomed view, it scrolls both lanes on (<see cref="LaneAutoScroll"/>).
 /// </para>
 /// </remarks>
 internal sealed class WaveformLane : Control
@@ -38,6 +38,13 @@ internal sealed class WaveformLane : Control
     private const double STATUS_FONT_SIZE = 11;
     private const double DRAG_THRESHOLD = 3;
     private const double CUT_HATCH_OPACITY = 0.6;
+    private const double PLAYHEAD_HALO = 4;
+    private const double KEPT_EDGE = 0.75;
+    private const double HALF_COLUMN = 0.5;
+    private const byte KEPT_FILL_ALPHA = 0xB8;
+    private const byte CUT_FILL_ALPHA = 0x90;
+    private const byte CENTRE_ALPHA = 0x60;
+    private const byte HALO_ALPHA = 0x99;
 
     /// <summary>Below this, the loudest sample is not scaled up: near-silence stays flat instead of becoming noise.</summary>
     private const float MIN_NORMALISE_LEVEL = 0.02f;
@@ -48,6 +55,7 @@ internal sealed class WaveformLane : Control
     private const string ACCENT_BRUSH_KEY = "AccentForegroundBrush";
     private const string FOREGROUND_BRUSH_KEY = "ForegroundBrush";
     private const string SELECTION_BRUSH_KEY = "AccentGlowBrush";
+    private const string HALO_BRUSH_KEY = "PanelBackgroundBrush";
 
     public static readonly StyledProperty<AudioPeaks?> PeaksProperty =
         AvaloniaProperty.Register<WaveformLane, AudioPeaks?>(nameof(Peaks));
@@ -74,6 +82,7 @@ internal sealed class WaveformLane : Control
         AvaloniaProperty.Register<WaveformLane, TimelineViewport?>(nameof(Viewport));
 
     private readonly Cursor _seekCursor = new(StandardCursorType.Hand);
+    private readonly LaneAutoScroll _autoScroll;
 
     private Palette? _palette;
     private (Geometry Kept, Geometry Cut)? _waveform;
@@ -93,6 +102,7 @@ internal sealed class WaveformLane : Control
     /// <remarks>The cursor is made here, not in the static constructor, which can run before the platform exists.</remarks>
     public WaveformLane()
     {
+        _autoScroll = new LaneAutoScroll(() => Viewport, DragTo);
         Cursor = _seekCursor;
         ActualThemeVariantChanged += (_, _) =>
         {
@@ -157,6 +167,9 @@ internal sealed class WaveformLane : Control
         set => SetValue(ViewportProperty, value);
     }
 
+    /// <summary>Scrolls a zoomed view while a drag is at its edge; for tests to step by hand.</summary>
+    internal LaneAutoScroll AutoScroll => _autoScroll;
+
     /// <summary>True while a waveform is drawn, rather than the status text; for tests and accessibility.</summary>
     internal bool IsShowingWaveform => Peaks != null && DurationMs > 0;
 
@@ -201,6 +214,7 @@ internal sealed class WaveformLane : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        _autoScroll.Stop();
         if (Viewport is { } viewport)
         {
             viewport.Changed -= OnViewportChanged;
@@ -252,6 +266,7 @@ internal sealed class WaveformLane : Control
         if (_dragging)
         {
             DragTo(x);
+            _autoScroll.Track(x, Bounds.Width);
             return;
         }
 
@@ -317,9 +332,10 @@ internal sealed class WaveformLane : Control
         DrawCutShade(context, palette, lane, width, duration);
         DrawSelection(context, palette, lane, width);
 
+        context.DrawLine(palette.CentrePen, new Point(lane.Left, lane.Center.Y), new Point(lane.Right, lane.Center.Y));
         var waveform = _waveform ??= Build(peaks, width, lane);
-        context.DrawGeometry(null, palette.CutPen, waveform.Cut);
-        context.DrawGeometry(null, palette.KeptPen, waveform.Kept);
+        context.DrawGeometry(palette.CutFill, null, waveform.Cut);
+        context.DrawGeometry(palette.KeptFill, palette.KeptPen, waveform.Kept);
 
         if (_hoverX is { } hoverX && !_dragging && hoverX >= lane.Left && hoverX <= lane.Right)
         {
@@ -329,7 +345,9 @@ internal sealed class WaveformLane : Control
 
         if (InView(PositionMs))
         {
+            // Haloed like the timeline's, so the two read as one line through both lanes.
             var x = XAt(PositionMs, width);
+            context.DrawLine(palette.PlayheadHaloPen, new Point(x, 0), new Point(x, height));
             context.DrawLine(palette.PlayheadPen, new Point(x, 0), new Point(x, height));
         }
     }
@@ -407,6 +425,7 @@ internal sealed class WaveformLane : Control
 
         _dragging = false;
         _selecting = false;
+        _autoScroll.Stop();
         SeekEnded?.Invoke(this, EventArgs.Empty);
         InvalidateVisual();
     }
@@ -479,6 +498,10 @@ internal sealed class WaveformLane : Control
         }
     }
 
+    /// <summary>
+    /// The waveform as filled shapes: one outline per run of kept or cut columns, along the peaks and back along the
+    /// troughs, so it reads as one smooth body rather than a comb of lines.
+    /// </summary>
     private (Geometry Kept, Geometry Cut) Build(AudioPeaks peaks, double width, Rect lane)
     {
         var kept = KeptRanges ?? [];
@@ -488,45 +511,77 @@ internal sealed class WaveformLane : Control
         var gain = loudest >= MIN_NORMALISE_LEVEL ? 1 / loudest : 1;
         var (shownStartMs, shownLengthMs) = EditTimeline.ShownPart(Viewport, DurationMs);
 
+        List<Column> columns = [];
+        var first = (int)Math.Floor(lane.Left);
+        var last = (int)Math.Ceiling(lane.Right);
+        for (var column = first; column < last; column++)
+        {
+            var startMs = EditTimeline.MsAtX(column, width, shownStartMs, shownLengthMs);
+            var endMs = EditTimeline.MsAtX(column + 1, width, shownStartMs, shownLengthMs);
+            if (endMs <= startMs)
+            {
+                continue;
+            }
+
+            var (minimum, maximum) = peaks.Between(startMs, endMs);
+            var top = middle - (Math.Min(1, maximum * gain) * halfHeight);
+            var bottom = middle - (Math.Max(-1, minimum * gain) * halfHeight);
+
+            // At least a pixel, so silence still reads as a line along the middle rather than nothing.
+            if (bottom - top < 1)
+            {
+                top = middle - 0.5;
+                bottom = middle + 0.5;
+            }
+
+            columns.Add(new Column(column + 0.5, top, bottom, IsKept(kept, (startMs + endMs) / 2)));
+        }
+
         StreamGeometry keptGeometry = new();
         StreamGeometry cutGeometry = new();
-        var columns = 0;
         using (var keptContext = keptGeometry.Open())
         using (var cutContext = cutGeometry.Open())
         {
-            var first = (int)Math.Floor(lane.Left);
-            var last = (int)Math.Ceiling(lane.Right);
-            for (var column = first; column < last; column++)
+            var runStart = 0;
+            for (var index = 1; index <= columns.Count; index++)
             {
-                var startMs = EditTimeline.MsAtX(column, width, shownStartMs, shownLengthMs);
-                var endMs = EditTimeline.MsAtX(column + 1, width, shownStartMs, shownLengthMs);
-                if (endMs <= startMs)
+                if (index < columns.Count && columns[index].Kept == columns[runStart].Kept)
                 {
                     continue;
                 }
 
-                var (minimum, maximum) = peaks.Between(startMs, endMs);
-                var top = middle - (Math.Min(1, maximum * gain) * halfHeight);
-                var bottom = middle - (Math.Max(-1, minimum * gain) * halfHeight);
-
-                // At least a pixel, so silence still reads as a line along the middle rather than nothing.
-                if (bottom - top < 1)
-                {
-                    top = middle - 0.5;
-                    bottom = middle + 0.5;
-                }
-
-                var x = column + 0.5;
-                var target = IsKept(kept, (startMs + endMs) / 2) ? keptContext : cutContext;
-                target.BeginFigure(new Point(x, top), false);
-                target.LineTo(new Point(x, bottom));
-                target.EndFigure(false);
-                columns++;
+                AddRun(columns[runStart].Kept ? keptContext : cutContext, columns, runStart, index);
+                runStart = index;
             }
         }
 
-        DrawnColumns = columns;
+        DrawnColumns = columns.Count;
         return (keptGeometry, cutGeometry);
+    }
+
+    /// <summary>One filled outline over columns <paramref name="start"/> up to <paramref name="end"/>, half a column wider each side.</summary>
+    private static void AddRun(StreamGeometryContext target, List<Column> columns, int start, int end)
+    {
+        if (end <= start)
+        {
+            return;
+        }
+
+        target.BeginFigure(new Point(columns[start].X - HALF_COLUMN, columns[start].Top), true);
+        for (var index = start; index < end; index++)
+        {
+            target.LineTo(new Point(columns[index].X, columns[index].Top));
+        }
+
+        target.LineTo(new Point(columns[end - 1].X + HALF_COLUMN, columns[end - 1].Top));
+        target.LineTo(new Point(columns[end - 1].X + HALF_COLUMN, columns[end - 1].Bottom));
+        for (var index = end - 1; index >= start; index--)
+        {
+            target.LineTo(new Point(columns[index].X, columns[index].Bottom));
+        }
+
+        target.LineTo(new Point(columns[start].X - HALF_COLUMN, columns[start].Bottom));
+        target.EndFigure(true);
     }
 
     private static bool IsKept(IReadOnlyList<TimeRange> kept, double ms)
@@ -560,6 +615,13 @@ internal sealed class WaveformLane : Control
         context.DrawText(formatted, new Point(lane.Center.X - (formatted.Width / 2), lane.Center.Y - (formatted.Height / 2)));
     }
 
+    private IBrush Accent() => this.ResolveBrush(ACCENT_BRUSH_KEY, Color.FromRgb(0x5E, 0xA0, 0xFF));
+
+    private IBrush Faint() => this.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
+
+    /// <summary>One pixel column of the waveform: its middle, its peak and trough, and whether it is kept.</summary>
+    private readonly record struct Column(double X, double Top, double Bottom, bool Kept);
+
     /// <summary>The theme's brushes and pens, looked up once per theme.</summary>
     private sealed class Palette(WaveformLane owner)
     {
@@ -569,16 +631,23 @@ internal sealed class WaveformLane : Control
 
         public IBrush Selection { get; } = owner.ResolveBrush(SELECTION_BRUSH_KEY, Color.FromArgb(0x59, 0x5E, 0xA0, 0xFF));
 
-        public Pen HatchPen { get; } = new(owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70)), 1);
+        public Pen HatchPen { get; } = new(owner.Faint(), 1);
 
-        public Pen KeptPen { get; } = new(owner.ResolveBrush(ACCENT_BRUSH_KEY, Color.FromRgb(0x5E, 0xA0, 0xFF)), 1);
+        public IBrush KeptFill { get; } = EditTimeline.WithAlpha(owner.Accent(), KEPT_FILL_ALPHA);
 
-        public Pen MarkPen { get; } = new(owner.ResolveBrush(ACCENT_BRUSH_KEY, Color.FromRgb(0x5E, 0xA0, 0xFF)), MARK_THICKNESS);
+        public Pen KeptPen { get; } = new(owner.Accent(), KEPT_EDGE);
 
-        public Pen CutPen { get; } = new(owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70)), 1);
+        public IBrush CutFill { get; } = EditTimeline.WithAlpha(owner.Faint(), CUT_FILL_ALPHA);
+
+        public Pen CentrePen { get; } = new(EditTimeline.WithAlpha(owner.Faint(), CENTRE_ALPHA), 1);
+
+        public Pen MarkPen { get; } = new(owner.Accent(), MARK_THICKNESS);
 
         public Pen HoverPen { get; } = new(owner.ResolveBrush(MUTED_BRUSH_KEY, Color.FromRgb(0x8A, 0x90, 0x9C)), 1);
 
         public Pen PlayheadPen { get; } = new(owner.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White), PLAYHEAD_THICKNESS);
+
+        public Pen PlayheadHaloPen { get; } =
+            new(EditTimeline.WithAlpha(owner.ResolveBrush(HALO_BRUSH_KEY, Color.FromRgb(0x19, 0x1B, 0x20)), HALO_ALPHA), PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
     }
 }

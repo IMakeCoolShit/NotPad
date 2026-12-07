@@ -143,6 +143,32 @@ public sealed class WaveformLaneTests
         return lane.TranslatePoint(new Point(x, LANE_Y), window)!.Value;
     }
 
+    [Fact]
+    public Task Zoomed_ShiftDragPastTheEdge_ScrollsBothLanesAndStretchesTheSelectionAsync() => RunAsync((window, timeline, lane) =>
+    {
+        var viewport = lane.Viewport!;
+        viewport.ZoomBy(5, 0);
+        Dispatcher.UIThread.RunJobs();
+        var start = LaneAt(window, lane, 1_000);
+        var past = lane.TranslatePoint(new Point(WIDTH + 40, LANE_Y), window)!.Value;
+
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.Shift);
+        window.MouseMove(past, RawInputModifiers.LeftMouseButton | RawInputModifiers.Shift);
+        for (var step = 0; step < 4; step++)
+        {
+            Assert.True(lane.AutoScroll.Step(100));
+        }
+
+        window.MouseUp(past, MouseButton.Left, RawInputModifiers.Shift);
+
+        // One viewport: the timeline above has scrolled with the sound lane.
+        Assert.Same(viewport, timeline.Viewport);
+        Assert.True(viewport.StartMs > 0);
+        Assert.Equal(1_000, lane.InMs);
+        Assert.Equal((long)viewport.EndMs, lane.OutMs);
+        Assert.False(lane.AutoScroll.IsScrolling);
+    });
+
     private static void ClickAtX(Window window, Control control, double x, double y)
     {
         var point = control.TranslatePoint(new Point(x, y), window)!.Value;

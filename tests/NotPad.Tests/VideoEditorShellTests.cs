@@ -289,6 +289,73 @@ public sealed class VideoEditorShellTests
             window.Close();
         });
 
+    [Fact]
+    public Task TransportKeys_JumpToTheEnds_ChangeSpeed_AndMuteAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+
+            HeadlessShell.Press(window, PhysicalKey.End, RawInputModifiers.None);
+            Assert.Equal(DURATION_MS, editor.PositionMs);
+            HeadlessShell.Press(window, PhysicalKey.Home, RawInputModifiers.None);
+            Assert.Equal(0, editor.PositionMs);
+
+            HeadlessShell.Press(window, PhysicalKey.Period, RawInputModifiers.Shift);
+            Assert.Equal(1.25, editor.SelectedSpeed.Value);
+            HeadlessShell.Press(window, PhysicalKey.Comma, RawInputModifiers.Shift);
+            HeadlessShell.Press(window, PhysicalKey.Comma, RawInputModifiers.Shift);
+            Assert.Equal(0.75, editor.SelectedSpeed.Value);
+
+            HeadlessShell.Press(window, PhysicalKey.M, RawInputModifiers.None);
+            Assert.True(editor.IsMuted);
+            window.Close();
+        });
+
+    [Fact]
+    public void LaneHeights_GrowModestlyOnABigWindow()
+    {
+        var small = VideoEditorWindow.LaneHeights(640);
+        var big = VideoEditorWindow.LaneHeights(1_080);
+        var huge = VideoEditorWindow.LaneHeights(4_000);
+
+        Assert.True(big.Timeline > small.Timeline && big.Sound > small.Sound);
+        Assert.Equal(small, VideoEditorWindow.LaneHeights(420));
+        Assert.True(huge.Timeline <= 2 * small.Timeline && huge.Sound <= 2 * small.Sound);
+    }
+
+    [Fact]
+    public Task WindowSize_NarrowShowsToolIconsOnly_TallGrowsTheLanesAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
+            var root = window.FindControl<Panel>("Root")!;
+            var timeline = window.FindControl<EditTimeline>("Timeline")!;
+
+            window.Width = window.MinWidth;
+            await HeadlessShell.PumpAsync(50);
+            Assert.Contains("compact", root.Classes);
+            var labels = window.GetVisualDescendants().OfType<TextBlock>().Where(text => text.Classes.Contains("toolLabel")).ToList();
+            Assert.NotEmpty(labels);
+            Assert.All(labels, label => Assert.False(label.IsEffectivelyVisible));
+            var shortTimeline = timeline.Bounds.Height;
+
+            window.Width = 1_600;
+            window.Height = 1_000;
+            await HeadlessShell.PumpAsync(50);
+            Assert.DoesNotContain("compact", root.Classes);
+            Assert.All(labels, label => Assert.True(label.IsEffectivelyVisible));
+            Assert.True(timeline.Bounds.Height > shortTimeline);
+            window.Close();
+        });
+
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>
     private static void PressClosingKey(Window window, PhysicalKey key, RawInputModifiers modifiers)
     {

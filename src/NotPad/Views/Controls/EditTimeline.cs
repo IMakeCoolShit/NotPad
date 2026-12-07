@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 using NotPad.ViewModels;
@@ -28,7 +29,12 @@ namespace NotPad.Views.Controls;
 /// </para>
 /// <para>
 /// It shows the part of the recording its <see cref="Viewport"/> shows (all of it without one), shared with the sound
-/// lane: Ctrl+wheel zooms about the pointer, the wheel scrolls a zoomed view, and anything outside it is not drawn.
+/// lane: Ctrl+wheel zooms about the pointer, the wheel scrolls a zoomed view, and anything outside it is not drawn. A
+/// drag taken to either edge of a zoomed view scrolls it on (<see cref="LaneAutoScroll"/>).
+/// </para>
+/// <para>
+/// With a <see cref="Filmstrip"/> the track is a strip of thumbnails: the kept parts in full, outlined in the accent,
+/// the cut parts veiled and hatched over their pictures. The playhead is haloed so it shows over any picture.
 /// </para>
 /// </remarks>
 internal sealed class EditTimeline : Control
@@ -45,19 +51,27 @@ internal sealed class EditTimeline : Control
     private const double MIN_HEIGHT = 56;
     private const double RULER_HEIGHT = 16;
     private const double TRACK_BOTTOM_GAP = 4;
-    private const double TRACK_CORNER = 4;
+    private const double TRACK_CORNER = 5;
     private const double HATCH_SPACING = 6;
-    private const double KEPT_EDGE_HEIGHT = 3;
+    private const double KEPT_OUTLINE = 2;
     private const double PLAYHEAD_THICKNESS = 2;
-    private const double PLAYHEAD_HALF_WIDTH = 5;
-    private const double PLAYHEAD_HEAD_HEIGHT = 7;
+    private const double PLAYHEAD_HALO = 4;
+    private const double PLAYHEAD_HALF_WIDTH = 6;
+    private const double PLAYHEAD_HEAD_HEIGHT = 8;
     private const double MARK_THICKNESS = 2;
-    private const double FLAG_WIDTH = 7;
-    private const double FLAG_HEIGHT = 7;
-    private const double HANDLE_WIDTH = 8;
+    private const double FLAG_WIDTH = 8;
+    private const double FLAG_HEIGHT = 8;
+    private const double HANDLE_WIDTH = 10;
+    private const double HANDLE_HOVER_GROWTH = 2;
+    private const double HANDLE_OVERHANG = 2;
     private const double HANDLE_CORNER = 3;
-    private const double GRIP_INSET = 6;
-    private const double SELECTION_OUTLINE = 1;
+    private const double GRIP_INSET = 8;
+    private const double GRIP_GAP = 1.5;
+    private const double SELECTION_OUTLINE = 2;
+    private const double TILE_SEPARATOR = 1;
+    private const byte CUT_VEIL_ALPHA = 0xD0;
+    private const byte HALO_ALPHA = 0x99;
+    private const byte TILE_SEPARATOR_ALPHA = 0x80;
     private const double MAJOR_TICK_HEIGHT = 5;
     private const double MINOR_TICK_HEIGHT = 3;
     private const int MINOR_TICKS_PER_MAJOR = 5;
@@ -80,6 +94,7 @@ internal sealed class EditTimeline : Control
     private const string SELECTION_BRUSH_KEY = "AccentGlowBrush";
     private const string FOREGROUND_BRUSH_KEY = "ForegroundBrush";
     private const string LABEL_BACKGROUND_KEY = "PanelBackgroundBrush";
+    private const string ON_ACCENT_BRUSH_KEY = "OnAccentBrush";
 
     /// <summary>Ruler steps, smallest first; the first one far enough apart to label is used.</summary>
     private static readonly long[] _rulerSteps = [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000];
@@ -102,9 +117,14 @@ internal sealed class EditTimeline : Control
     public static readonly StyledProperty<TimelineViewport?> ViewportProperty =
         AvaloniaProperty.Register<EditTimeline, TimelineViewport?>(nameof(Viewport));
 
+    public static readonly StyledProperty<EditorFilmstrip?> FilmstripProperty =
+        AvaloniaProperty.Register<EditTimeline, EditorFilmstrip?>(nameof(Filmstrip));
+
     private readonly Cursor _scrubCursor = new(StandardCursorType.Hand);
     private readonly Cursor _resizeCursor = new(StandardCursorType.SizeWestEast);
     private readonly List<RulerTick> _ruler = [];
+    private readonly List<long> _wantedThumbnails = [];
+    private readonly LaneAutoScroll _autoScroll;
 
     private Palette? _palette;
     private Shapes? _shapes;
@@ -115,6 +135,7 @@ internal sealed class EditTimeline : Control
     private long _trimDragMs;
     private bool _moved;
     private double? _hoverX;
+    private DragKind _hoverGrab;
     private (string Text, FormattedText Formatted)? _pointerLabel;
 
     static EditTimeline()
@@ -127,6 +148,7 @@ internal sealed class EditTimeline : Control
     /// <remarks>The cursors are made here, not in the static constructor, which can run before the platform exists.</remarks>
     public EditTimeline()
     {
+        _autoScroll = new LaneAutoScroll(() => Viewport, DragTo);
         Cursor = _scrubCursor;
         ActualThemeVariantChanged += (_, _) =>
         {
@@ -193,6 +215,19 @@ internal sealed class EditTimeline : Control
         get => GetValue(ViewportProperty);
         set => SetValue(ViewportProperty, value);
     }
+
+    /// <summary>The thumbnails drawn along the track; none, and the track is drawn plain.</summary>
+    public EditorFilmstrip? Filmstrip
+    {
+        get => GetValue(FilmstripProperty);
+        set => SetValue(FilmstripProperty, value);
+    }
+
+    /// <summary>Scrolls a zoomed view while a drag is at its edge; for tests to step by hand.</summary>
+    internal LaneAutoScroll AutoScroll => _autoScroll;
+
+    /// <summary>The thumbnails the last redraw asked the filmstrip for, most wanted first; for tests.</summary>
+    internal IReadOnlyList<long> WantedThumbnails => _wantedThumbnails;
 
     /// <summary>The source moment under <paramref name="x"/> with the whole recording shown, clamped to it.</summary>
     internal static double MsAtX(double x, double width, double durationMs) => MsAtX(x, width, 0, durationMs);
@@ -268,6 +303,21 @@ internal sealed class EditTimeline : Control
 
             InvalidateVisual();
         }
+        else if (change.Property == FilmstripProperty)
+        {
+            if (change.OldValue is EditorFilmstrip old)
+            {
+                old.Changed -= OnViewportChanged;
+            }
+
+            if (change.NewValue is EditorFilmstrip filmstrip && VisualRoot != null)
+            {
+                filmstrip.Changed += OnViewportChanged;
+            }
+
+            _wantedThumbnails.Clear();
+            InvalidateVisual();
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -278,14 +328,26 @@ internal sealed class EditTimeline : Control
             viewport.Changed -= OnViewportChanged;
             viewport.Changed += OnViewportChanged;
         }
+
+        if (Filmstrip is { } filmstrip)
+        {
+            filmstrip.Changed -= OnViewportChanged;
+            filmstrip.Changed += OnViewportChanged;
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        _autoScroll.Stop();
         if (Viewport is { } viewport)
         {
             viewport.Changed -= OnViewportChanged;
+        }
+
+        if (Filmstrip is { } filmstrip)
+        {
+            filmstrip.Changed -= OnViewportChanged;
         }
     }
 
@@ -334,11 +396,13 @@ internal sealed class EditTimeline : Control
         if (_drag != DragKind.None)
         {
             DragTo(x);
+            _autoScroll.Track(x, Bounds.Width);
             return;
         }
 
         _hoverX = x;
-        Cursor = HitTest(x) is DragKind.Scrub ? _scrubCursor : _resizeCursor;
+        _hoverGrab = HitTest(x);
+        Cursor = _hoverGrab is DragKind.Scrub ? _scrubCursor : _resizeCursor;
         InvalidateVisual();
     }
 
@@ -346,6 +410,7 @@ internal sealed class EditTimeline : Control
     {
         base.OnPointerExited(e);
         _hoverX = null;
+        _hoverGrab = DragKind.None;
         InvalidateVisual();
     }
 
@@ -397,27 +462,32 @@ internal sealed class EditTimeline : Control
         var palette = _palette ??= new Palette(this);
         var shapes = _shapes ??= new Shapes();
 
-        // The whole track is what was cut until a kept range is painted over it.
         context.DrawRectangle(palette.Track, null, trackRect, TRACK_CORNER, TRACK_CORNER);
-        DrawHatch(context, trackRect, palette.HatchPen);
-
         if (duration <= 0)
         {
+            // Nothing open yet: the empty track reads as a placeholder, not as everything cut.
             return;
         }
 
         var pointer = PointerTime(palette, width);
         DrawRuler(context, palette, width, duration, pointer?.Box);
 
+        // The kept parts are tinted, the filmstrip is laid over them, and the cut parts are veiled and hatched on top,
+        // so what is removed reads as removed whether or not its pictures have arrived.
         var kept = DisplayedKept();
-        DrawCutLabels(context, palette, trackRect, kept, width, duration);
-        foreach (var range in kept)
+        using (context.PushClip(new RoundedRect(trackRect, TRACK_CORNER)))
         {
-            var left = XAt(range.StartMs, width);
-            var right = XAt(range.EndMs, width);
-            var rect = new Rect(left, trackRect.Top, Math.Max(1, right - left), trackRect.Height);
-            context.DrawRectangle(palette.Kept, null, rect, TRACK_CORNER, TRACK_CORNER);
-            context.DrawRectangle(palette.Accent, null, new Rect(rect.Left, rect.Bottom - KEPT_EDGE_HEIGHT, rect.Width, KEPT_EDGE_HEIGHT));
+            foreach (var range in kept)
+            {
+                context.DrawRectangle(palette.Kept, null, KeptRect(range, trackRect, width));
+            }
+
+            DrawFilmstrip(context, palette, trackRect, width, duration);
+            DrawCuts(context, palette, trackRect, kept, width, duration);
+            foreach (var range in kept)
+            {
+                context.DrawRectangle(null, palette.KeptPen, KeptRect(range, trackRect, width).Deflate(KEPT_OUTLINE / 2), TRACK_CORNER, TRACK_CORNER);
+            }
         }
 
         DrawSelection(context, palette, trackRect, width);
@@ -610,6 +680,7 @@ internal sealed class EditTimeline : Control
         }
 
         _drag = DragKind.None;
+        _autoScroll.Stop();
         SeekEnded?.Invoke(this, EventArgs.Empty);
         InvalidateVisual();
     }
@@ -708,8 +779,82 @@ internal sealed class EditTimeline : Control
     private static string FormatRulerTime(long ms, long step) =>
         step % WHOLE_SECOND_MS == 0 ? DurationConverter.Format(ms) : DurationConverter.FormatTenths(ms);
 
-    /// <summary>A faint "cut" over each cut part wide enough to hold it, so the hatch cannot read as "still loading".</summary>
-    private void DrawCutLabels(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
+    private Rect KeptRect(TimeRange range, Rect trackRect, double width)
+    {
+        var left = XAt(range.StartMs, width);
+        var right = XAt(range.EndMs, width);
+        return new Rect(left, trackRect.Top, Math.Max(1, right - left), trackRect.Height);
+    }
+
+    /// <summary>
+    /// The thumbnails over the part shown, one per cell of the filmstrip's grid, each cropped to fill its cell so the
+    /// strip has no gaps; asks the filmstrip for the cells it does not have yet, nearest the middle first.
+    /// </summary>
+    private void DrawFilmstrip(DrawingContext context, Palette palette, Rect trackRect, double width, double duration)
+    {
+        if (Filmstrip is not { } strip)
+        {
+            return;
+        }
+
+        var (startMs, lengthMs) = ShownPart(Viewport, duration);
+        var usable = width - (2 * TRACK_PADDING);
+        if (usable <= 0 || lengthMs <= 0)
+        {
+            return;
+        }
+
+        var pixelsPerMs = usable / lengthMs;
+        var step = EditorFilmstrip.StepFor(trackRect.Height * strip.AspectRatio / pixelsPerMs);
+        var endMs = Math.Min(duration, startMs + lengthMs);
+        var middleMs = startMs + (lengthMs / 2);
+        _wantedThumbnails.Clear();
+        for (var key = (long)Math.Floor(startMs / step) * step; key < endMs; key += step)
+        {
+            var left = TRACK_PADDING + ((key - startMs) * pixelsPerMs);
+            var right = TRACK_PADDING + ((Math.Min(key + step, duration) - startMs) * pixelsPerMs);
+            var cell = new Rect(left, trackRect.Top, Math.Max(1, right - left), trackRect.Height);
+            _wantedThumbnails.Add(key);
+            if (strip.Find(key, step) is not { } picture || picture.PixelSize.Width <= 0 || picture.PixelSize.Height <= 0)
+            {
+                continue;
+            }
+
+            context.DrawImage(picture, CropToFill(picture.Size, cell.Size), cell);
+            if (left > trackRect.Left)
+            {
+                context.DrawLine(palette.TileSeparatorPen, new Point(left, cell.Top), new Point(left, cell.Bottom));
+            }
+        }
+
+        _wantedThumbnails.Sort((a, b) => Math.Abs(a + (step / 2) - middleMs).CompareTo(Math.Abs(b + (step / 2) - middleMs)));
+        strip.Want(_wantedThumbnails);
+    }
+
+    /// <summary>The middle part of a picture <paramref name="source"/> big with the shape of <paramref name="target"/>.</summary>
+    internal static Rect CropToFill(Size source, Size target)
+    {
+        if (source.Width <= 0 || source.Height <= 0 || target.Width <= 0 || target.Height <= 0)
+        {
+            return new Rect(source);
+        }
+
+        var targetAspect = target.Width / target.Height;
+        if (source.Width / source.Height > targetAspect)
+        {
+            var cropWidth = source.Height * targetAspect;
+            return new Rect((source.Width - cropWidth) / 2, 0, cropWidth, source.Height);
+        }
+
+        var cropHeight = source.Width / targetAspect;
+        return new Rect(0, (source.Height - cropHeight) / 2, source.Width, cropHeight);
+    }
+
+    /// <summary>
+    /// Each cut part veiled and hatched, with a faint "cut" where it is wide enough, so the hatch cannot read as "still
+    /// loading".
+    /// </summary>
+    private void DrawCuts(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
     {
         var previousEnd = 0L;
         for (var index = 0; index <= kept.Count; index++)
@@ -718,6 +863,13 @@ internal sealed class EditTimeline : Control
             var nextStart = index < kept.Count ? kept[index].StartMs : (long)duration;
             var left = XAt(previousEnd, width);
             var right = XAt(nextStart, width);
+            if (right > left)
+            {
+                var cut = new Rect(left, trackRect.Top, right - left, trackRect.Height);
+                context.DrawRectangle(palette.CutVeil, null, cut);
+                DrawHatch(context, cut, palette.HatchPen);
+            }
+
             if (right - left >= CUT_LABEL_MIN_WIDTH && palette.CutLabel.Width + (2 * LABEL_PADDING) <= right - left)
             {
                 var origin = new Point(
@@ -759,17 +911,31 @@ internal sealed class EditTimeline : Control
             return;
         }
 
-        foreach (var ms in (ReadOnlySpan<long>)[kept[0].StartMs, kept[^1].EndMs])
+        DrawHandle(kept[0].StartMs, DragKind.TrimStart);
+        DrawHandle(kept[^1].EndMs, DragKind.TrimEnd);
+
+        // A tab standing proud of the track, with a grip; it swells under the pointer and while held.
+        void DrawHandle(long ms, DragKind kind)
         {
             if (!InView(ms))
             {
-                continue;
+                return;
             }
 
             var x = XAt(ms, width);
-            var handle = new Rect(x - (HANDLE_WIDTH / 2), trackRect.Top, HANDLE_WIDTH, trackRect.Height);
+            var active = _drag == kind || (_drag == DragKind.None && _hoverGrab == kind);
+            var handleWidth = HANDLE_WIDTH + (active ? HANDLE_HOVER_GROWTH : 0);
+            var handle = new Rect(x - (handleWidth / 2), trackRect.Top - HANDLE_OVERHANG, handleWidth, trackRect.Height + (2 * HANDLE_OVERHANG));
+            if (active)
+            {
+                context.DrawRectangle(palette.Selection, null, handle.Inflate(HANDLE_HOVER_GROWTH), HANDLE_CORNER + HANDLE_HOVER_GROWTH, HANDLE_CORNER + HANDLE_HOVER_GROWTH);
+            }
+
             context.DrawRectangle(palette.Accent, null, handle, HANDLE_CORNER, HANDLE_CORNER);
-            context.DrawLine(palette.GripPen, new Point(x, handle.Top + GRIP_INSET), new Point(x, handle.Bottom - GRIP_INSET));
+            var gripTop = handle.Top + Math.Min(GRIP_INSET, handle.Height / 3);
+            var gripBottom = handle.Bottom - Math.Min(GRIP_INSET, handle.Height / 3);
+            context.DrawLine(palette.GripPen, new Point(x - GRIP_GAP, gripTop), new Point(x - GRIP_GAP, gripBottom));
+            context.DrawLine(palette.GripPen, new Point(x + GRIP_GAP, gripTop), new Point(x + GRIP_GAP, gripBottom));
         }
     }
 
@@ -845,11 +1011,15 @@ internal sealed class EditTimeline : Control
             return;
         }
 
+        // A halo under the line keeps it visible over any picture in the filmstrip, light or dark.
         var x = XAt(PositionMs, width);
-        context.DrawLine(palette.PlayheadPen, new Point(x, TRACK_TOP - PLAYHEAD_HEAD_HEIGHT), new Point(x, height - 1));
+        var top = new Point(x, TRACK_TOP - PLAYHEAD_HEAD_HEIGHT);
+        var bottom = new Point(x, height - 1);
+        context.DrawLine(palette.PlayheadHaloPen, top, bottom);
+        context.DrawLine(palette.PlayheadPen, top, bottom);
         using (context.PushTransform(Matrix.CreateTranslation(x, TRACK_TOP - PLAYHEAD_HEAD_HEIGHT)))
         {
-            context.DrawGeometry(palette.Foreground, null, shapes.PlayheadHead);
+            context.DrawGeometry(palette.Foreground, palette.HeadHaloPen, shapes.PlayheadHead);
         }
     }
 
@@ -864,6 +1034,10 @@ internal sealed class EditTimeline : Control
             }
         }
     }
+
+    /// <summary><paramref name="brush"/>'s colour at <paramref name="alpha"/>; a brush that is not a plain colour is used as it is.</summary>
+    internal static IBrush WithAlpha(IBrush brush, byte alpha) =>
+        brush is ISolidColorBrush solid ? new ImmutableSolidColorBrush(Color.FromArgb(alpha, solid.Color.R, solid.Color.G, solid.Color.B)) : brush;
 
     private static FormattedText MakeText(string text, IBrush brush) =>
         new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, LABEL_FONT_SIZE, brush);
@@ -888,15 +1062,31 @@ internal sealed class EditTimeline : Control
             LabelBackground = owner.ResolveBrush(LABEL_BACKGROUND_KEY, Color.FromRgb(0x25, 0x25, 0x25));
 
             var faint = owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
+            var halo = WithAlpha(LabelBackground, HALO_ALPHA);
+            CutVeil = WithAlpha(Track, CUT_VEIL_ALPHA);
             HatchPen = new Pen(faint, 1);
             TickPen = new Pen(faint, 1);
             HoverPen = new Pen(Muted, 1);
             MarkPen = new Pen(Accent, MARK_THICKNESS);
             SelectionPen = new Pen(Accent, SELECTION_OUTLINE);
-            GripPen = new Pen(Kept, 1);
+            KeptPen = new Pen(Accent, KEPT_OUTLINE);
+            GripPen = new Pen(owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20)), 1);
             PlayheadPen = new Pen(Foreground, PLAYHEAD_THICKNESS);
+            PlayheadHaloPen = new Pen(halo, PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
+            HeadHaloPen = new Pen(halo, 1);
+            TileSeparatorPen = new Pen(WithAlpha(Track, TILE_SEPARATOR_ALPHA), TILE_SEPARATOR);
             CutLabel = MakeText(CUT_LABEL, Muted);
         }
+
+        public IBrush CutVeil { get; }
+
+        public Pen KeptPen { get; }
+
+        public Pen PlayheadHaloPen { get; }
+
+        public Pen HeadHaloPen { get; }
+
+        public Pen TileSeparatorPen { get; }
 
         public IBrush Track { get; }
 

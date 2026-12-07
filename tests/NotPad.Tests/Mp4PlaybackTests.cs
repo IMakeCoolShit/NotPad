@@ -67,6 +67,64 @@ public sealed class Mp4PlaybackTests
     }
 
     [Fact]
+    public void Arguments_AtAnotherSpeed_RetimeThePicturesAndTheSoundForThePlayedLength()
+    {
+        TimeRange segment = new(1_000, 3_000);
+        var size = PreviewSize.Fit(160, 120);
+
+        var video = Mp4Playback.VideoArguments("in.mp4", segment, size, 2);
+        var audio = Mp4Playback.AudioArguments("in.mp4", segment, 48_000, 2, 0.5);
+
+        Assert.StartsWith("setpts=(PTS-STARTPTS)/2,", video[video.ToList().IndexOf("-vf") + 1], StringComparison.Ordinal);
+        Assert.Equal("1", video[video.ToList().IndexOf("-t") + 1]);
+        Assert.Equal("atempo=0.5", audio[audio.ToList().IndexOf("-af") + 1]);
+        Assert.Equal("4", audio[audio.ToList().IndexOf("-t") + 1]);
+
+        // As recorded, nothing is retimed.
+        Assert.DoesNotContain(Mp4Playback.AudioArguments("in.mp4", segment, 48_000, 2), argument => argument.StartsWith("atempo", StringComparison.Ordinal));
+        var plain = Mp4Playback.VideoArguments("in.mp4", segment, size);
+        Assert.DoesNotContain("setpts", plain[plain.ToList().IndexOf("-vf") + 1], StringComparison.Ordinal);
+        Assert.Equal("2", plain[plain.ToList().IndexOf("-t") + 1]);
+    }
+
+    [Fact]
+    public void Request_SpeedOutsideWhatTheDecodersTake_IsClamped()
+    {
+        Assert.Equal(Mp4Playback.MAX_SPEED, new Mp4PlaybackRequest("ffmpeg", "a.mp4", [], PreviewSize.Fallback, false, 8).ClampedSpeed);
+        Assert.Equal(Mp4Playback.MIN_SPEED, new Mp4PlaybackRequest("ffmpeg", "a.mp4", [], PreviewSize.Fallback, false, 0.1).ClampedSpeed);
+    }
+
+    [Fact]
+    public Task Stream_AtDoubleSpeed_CoversTwiceTheRecordingInTheSameTimeAsync() =>
+        WithClipAsync(withAudio: false, async path =>
+        {
+            ManualTimeProvider time = new();
+            IReadOnlyList<TimeRange> segments = [new TimeRange(0, 2_000)];
+            using Mp4Playback playback = new(
+                new Mp4PlaybackRequest(TestFfmpeg.Path!, path, segments, PreviewSize.Fit(160, 120), WithAudio: false, Speed: 2), null, time, NullLogSink.Instance);
+            Assert.Equal(1_000, playback.TotalMs);
+            playback.Start();
+
+            List<PlaybackFrame> shown = [];
+            for (var tick = 0; tick < MAX_TICKS && !playback.IsEnded; tick++)
+            {
+                if (await NextFrameAsync(playback) is { } frame)
+                {
+                    shown.Add(frame);
+                    playback.ReturnFrame(frame);
+                }
+
+                time.Advance(TimeSpan.FromMilliseconds(Mp4Playback.FRAME_MS));
+            }
+
+            // A second of played pictures, thirty a second, stepping two thirtieths of a second through the recording.
+            Assert.InRange(shown.Count, 26, 32);
+            Assert.Contains(shown, frame => frame.SourceMs >= 1_800);
+            Assert.All(shown, frame => Assert.Equal(frame.PlayedMs * 2, frame.SourceMs, 3));
+            Assert.True(playback.IsEnded);
+        });
+
+    [Fact]
     public Task Stream_SkipsTheCutAndPlaysEachKeptPictureInTurnAsync() =>
         WithClipAsync(withAudio: false, async path =>
         {

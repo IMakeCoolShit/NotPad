@@ -1,4 +1,5 @@
 using NotPad.Core;
+using NotPad.Core.Imaging;
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using Xunit;
@@ -84,6 +85,40 @@ public sealed class VideoFrameSourceTests
             Assert.Equal((320, 240), (source.Width, source.Height));
             Assert.InRange(source.DurationMs, 2_900, 3_100);
         });
+
+    [Fact]
+    public Task Mp4Source_Thumbnail_IsASmallJpegKeptOutOfThePreviewCacheAsync() =>
+        WithSourceAsync(async source =>
+        {
+            var thumbnail = await source.GetThumbnailAsync(1_500, 60, CancellationToken.None);
+            var again = await source.GetThumbnailAsync(1_500, 60, CancellationToken.None);
+            var full = await source.GetFrameAsync(1_500, CancellationToken.None);
+
+            using var decoded = new SkiaImageCodec().Decode(thumbnail);
+            Assert.Equal((80, 60), (decoded.Width, decoded.Height));
+            Assert.NotSame(thumbnail, again);
+            Assert.True(full.Length > thumbnail.Length);
+        });
+
+    [Fact]
+    public void Mp4Source_GrabArguments_ScaleOnlyAThumbnailAndNeverUp()
+    {
+        var full = Mp4FrameSource.GrabArguments("in.mp4", 1_500, maxHeight: null);
+        var small = Mp4FrameSource.GrabArguments("in.mp4", 1_500, maxHeight: 120);
+
+        Assert.DoesNotContain("-vf", full);
+        Assert.Equal("scale=-2:'min(120,ih)'", small[small.ToList().IndexOf("-vf") + 1]);
+        Assert.Equal("1.5", small[small.ToList().IndexOf("-ss") + 1]);
+    }
+
+    [Fact]
+    public async Task NxrecSource_Thumbnail_IsTheFramesOwnPictureAsync()
+    {
+        using NxrecFrameSource source = new(RecordingReader.Open(WriteSource()));
+
+        IVideoFrameSource frames = source;
+        Assert.Equal(PayloadFor(1), await frames.GetThumbnailAsync(500, 60, CancellationToken.None));
+    }
 
     [Fact]
     public Task Mp4Source_SecondCall_IsCachedAsync() =>

@@ -14,6 +14,18 @@ namespace NotPad.Views;
 /// </summary>
 public partial class VideoEditorWindow : Window
 {
+    /// <summary>Below this width the toolbar's tools show their icons only.</summary>
+    internal const double COMPACT_WIDTH = 900;
+
+    private const string COMPACT_CLASS = "compact";
+    private const double BASE_WINDOW_HEIGHT = 640;
+    private const double MIN_TIMELINE_HEIGHT = 76;
+    private const double MAX_TIMELINE_HEIGHT = 112;
+    private const double TIMELINE_GROWTH = 0.08;
+    private const double MIN_SOUND_HEIGHT = 48;
+    private const double MAX_SOUND_HEIGHT = 80;
+    private const double SOUND_GROWTH = 0.07;
+
     private VideoEditorViewModel? _editor;
     private bool _closeConfirmed;
     private bool _confirming;
@@ -29,6 +41,18 @@ public partial class VideoEditorWindow : Window
         Timeline.SeekStarted += OnSeekStarted;
         Timeline.SeekEnded += OnSeekEnded;
         Timeline.TrimRequested += OnTrimRequested;
+    }
+
+    /// <summary>
+    /// How tall the timeline and the sound lane are in a window <paramref name="windowHeight"/> tall: their smallest at
+    /// the default size, growing modestly on a big window so the filmstrip and the waveform are easier to read.
+    /// </summary>
+    internal static (double Timeline, double Sound) LaneHeights(double windowHeight)
+    {
+        var extra = Math.Max(0, windowHeight - BASE_WINDOW_HEIGHT);
+        return (
+            Math.Clamp(MIN_TIMELINE_HEIGHT + (extra * TIMELINE_GROWTH), MIN_TIMELINE_HEIGHT, MAX_TIMELINE_HEIGHT),
+            Math.Clamp(MIN_SOUND_HEIGHT + (extra * SOUND_GROWTH), MIN_SOUND_HEIGHT, MAX_SOUND_HEIGHT));
     }
 
     /// <summary>Closes without asking, for when the app itself is shutting down.</summary>
@@ -76,6 +100,15 @@ public partial class VideoEditorWindow : Window
             _editor.Saved += OnSaved;
             _editor.CloseRequested += OnCloseRequested;
         }
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var (timeline, sound) = LaneHeights(e.NewSize.Height);
+        Timeline.Height = timeline;
+        SoundLane.Waveform.Height = sound;
+        Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
     }
 
     protected override void OnOpened(EventArgs e)
@@ -173,32 +206,17 @@ public partial class VideoEditorWindow : Window
             return;
         }
 
-        if (e.KeyModifiers != KeyModifiers.None)
-        {
-            return;
-        }
-
-        switch (e.Key)
-        {
-            case Key.Home:
-                e.Handled = true;
-                editor.SeekTo(0);
-                break;
-
-            case Key.End:
-                e.Handled = true;
-                editor.SeekTo(editor.DurationMs);
-                break;
-
-            default:
-                break;
-        }
     }
 
     private static ICommand? MapKey(VideoEditorViewModel editor, Key key, KeyModifiers modifiers) =>
         (key, modifiers) switch
         {
             (Key.Space, KeyModifiers.None) => editor.TogglePlayCommand,
+            (Key.Home, KeyModifiers.None) => editor.GoToStartCommand,
+            (Key.End, KeyModifiers.None) => editor.GoToEndCommand,
+            (Key.M, KeyModifiers.None) => editor.ToggleMuteCommand,
+            (Key.OemComma, KeyModifiers.Shift) => editor.SlowerCommand,
+            (Key.OemPeriod, KeyModifiers.Shift) => editor.FasterCommand,
             (Key.I, KeyModifiers.None) => editor.MarkInCommand,
             (Key.O, KeyModifiers.None) => editor.MarkOutCommand,
             (Key.T, KeyModifiers.None) => editor.TrimToSelectionCommand,

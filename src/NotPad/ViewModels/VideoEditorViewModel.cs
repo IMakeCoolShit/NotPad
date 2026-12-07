@@ -38,6 +38,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private const string PAUSE_TEXT = "Pause";
     private const string CLOSE_TEXT = "Close";
     private const string CANCEL_TEXT = "Cancel";
+    private const string SAVE_TIP = "Save the result as a new recording beside the original (Ctrl+S)";
+    private const string NOTHING_TO_SAVE_TIP = "Nothing to save yet: trim or cut a part first";
+    private const string SAVED_TIP = "Saved";
+
+    /// <summary>How far past its own size a small recording is drawn, to use a big window; smoothed, never blocky.</summary>
+    internal const double PREVIEW_UPSCALE_LIMIT = 2;
 
     private readonly Attachment _source;
     private readonly Guid _noteId;
@@ -94,8 +100,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public partial Bitmap? Preview { get; set; }
 
     /// <summary>
-    /// The largest the picture is drawn: the recording's own size, so a small capture stays sharp at 1:1 and the
-    /// smaller frames shown while playing are drawn as large as the still ones. Unbounded until it is open.
+    /// The largest the picture is drawn: up to <see cref="PREVIEW_UPSCALE_LIMIT"/> times the recording's own size, so a
+    /// small capture fills a big window without turning to mush, and the smaller frames shown while playing are drawn as
+    /// large as the still ones. Unbounded until it is open.
     /// </summary>
     [ObservableProperty]
     public partial double PreviewMaxWidth { get; private set; } = double.PositiveInfinity;
@@ -122,6 +129,10 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(PlayText))]
     public partial bool IsPlaying { get; set; }
 
+    /// <summary>The thumbnails along the timeline; null until the recording is open.</summary>
+    [ObservableProperty]
+    public partial EditorFilmstrip? Filmstrip { get; private set; }
+
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
@@ -132,7 +143,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>True once the current edit has been written; any further change makes it a new, unsaved edit.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave), nameof(HasUnsavedEdits), nameof(NeedsCloseConfirmation), nameof(CloseText))]
+    [NotifyPropertyChangedFor(nameof(CanSave), nameof(HasUnsavedEdits), nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(SaveToolTip))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     public partial bool IsSaved { get; private set; }
 
@@ -160,7 +171,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(
         nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits),
-        nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText))]
+        nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText),
+        nameof(SaveToolTip), nameof(ResultText))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand))]
     public partial EditDecisionList? Edits { get; set; }
 
@@ -181,6 +193,15 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public string ResultDurationText => Edits == null
         ? string.Empty
         : $"Result {DurationConverter.FormatTenths(Edits.ResultDurationMs)} of {DurationConverter.FormatTenths(Edits.SourceDurationMs)}";
+
+    /// <summary>How long the saved result will be, beside the Save button; empty before the recording is open.</summary>
+    public string ResultText => Edits == null ? string.Empty : DurationConverter.FormatTenths(Edits.ResultDurationMs);
+
+    /// <summary>Save's tooltip, which says why it is off: nothing changed yet, too little left, or already saved.</summary>
+    public string SaveToolTip =>
+        IsSaved ? SAVED_TIP
+        : Edits == null || Edits.IsUnchanged ? NOTHING_TO_SAVE_TIP
+        : Edits.WhyNotSavable ?? SAVE_TIP;
 
     public bool HasSelection => InMs.HasValue && OutMs.HasValue && OutMs.Value > InMs.Value;
 
@@ -268,10 +289,11 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
                 if (frames.Width > 0 && frames.Height > 0)
                 {
-                    PreviewMaxWidth = frames.Width;
-                    PreviewMaxHeight = frames.Height;
+                    PreviewMaxWidth = frames.Width * PREVIEW_UPSCALE_LIMIT;
+                    PreviewMaxHeight = frames.Height * PREVIEW_UPSCALE_LIMIT;
                 }
 
+                Filmstrip = new EditorFilmstrip(frames, Log);
                 Edits = EditDecisionList.Whole(frames.DurationMs);
                 Viewport.Reset(frames.DurationMs);
                 CanPlay = frames.CanPlay || CanStream(frames);
@@ -425,6 +447,15 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     partial void OnIsSavingChanged(bool value) => RaiseHistoryChanged();
 
+    // Thumbnails wait while playing: the decoder playing the video comes first.
+    partial void OnIsPlayingChanged(bool value)
+    {
+        if (Filmstrip != null)
+        {
+            Filmstrip.IsPaused = value;
+        }
+    }
+
     partial void OnInMsChanged(long? value) => Notice = string.Empty;
 
     partial void OnOutMsChanged(long? value) => Notice = string.Empty;
@@ -456,6 +487,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         Preview = null;
         preview?.Dispose();
 
+        Filmstrip?.Dispose();
         _frames?.Dispose();
         _frames = null;
         _lifetime.Dispose();

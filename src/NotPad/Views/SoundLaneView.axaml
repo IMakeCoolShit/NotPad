@@ -6,65 +6,21 @@
              x:DataType="vm:VideoEditorViewModel"
              x:CompileBindings="True">
 
-  <!-- The sound under the timeline, on its scale: the lane spans the same width, so a sound lines up with its moment. -->
-  <Grid RowDefinitions="Auto,Auto">
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="8,6,8,0">
-      <TextBlock Grid.Column="0"
-                 Classes="muted"
-                 FontWeight="SemiBold"
-                 VerticalAlignment="Center"
-                 Text="Sound" />
-      <Button Grid.Column="2"
-              x:Name="MuteButton"
-              Classes="panelAction"
-              Padding="10,2"
-              Command="{Binding ToggleMuteCommand}"
-              IsEnabled="{Binding HasSound}"
-              AutomationProperties.Name="{Binding MuteToolTip}"
-              ToolTip.Tip="{Binding MuteToolTip}">
-        <Panel>
-          <TextBlock Text="Mute" IsVisible="{Binding !IsMuted}" />
-          <TextBlock Text="Unmute" IsVisible="{Binding IsMuted}" />
-        </Panel>
-      </Button>
-      <Slider Grid.Column="3"
-              x:Name="VolumeSlider"
-              Width="110"
-              Margin="10,0,0,0"
-              Minimum="0"
-              Maximum="1"
-              VerticalAlignment="Center"
-              IsEnabled="{Binding HasSound}"
-              Value="{Binding Volume, Mode=TwoWay}"
-              AutomationProperties.Name="Volume"
-              ToolTip.Tip="Playback volume" />
-      <!-- Wide enough for "100%" and "Muted", so the slider does not shift as it changes. -->
-      <TextBlock Grid.Column="4"
-                 x:Name="VolumeLabel"
-                 Classes="muted"
-                 MinWidth="44"
-                 Margin="8,0,0,0"
-                 VerticalAlignment="Center"
-                 TextAlignment="Right"
-                 IsVisible="{Binding HasSound}"
-                 Text="{Binding VolumeText}" />
-    </Grid>
-    <!-- Seeks like the timeline: click or drag moves the playhead, Shift-drag selects. -->
-    <controls:WaveformLane Grid.Row="1"
-                           x:Name="Waveform"
-                           Height="48"
-                           Margin="0,2,0,0"
-                           AutomationProperties.Name="Sound waveform"
-                           ToolTip.Tip="Click or drag to move the playhead · Shift-drag to select · Ctrl+wheel to zoom"
-                           ToolTip.ShowDelay="1200"
-                           Viewport="{Binding Viewport}"
-                           Peaks="{Binding SoundPeaks}"
-                           DurationMs="{Binding DurationMs}"
-                           PositionMs="{Binding PositionMs, Mode=TwoWay}"
-                           InMs="{Binding InMs, Mode=TwoWay}"
-                           OutMs="{Binding OutMs, Mode=TwoWay}"
-                           KeptRanges="{Binding KeptRanges}"
-                           StatusText="{Binding SoundStatusText}" />
-  </Grid>
+  <!-- The sound under the timeline, on its scale: the lane spans the same width, so a sound lines up with its moment.
+       Seeks like the timeline: click or drag moves the playhead, Shift-drag selects. Mute and volume are on the
+       transport bar, with the other playback controls. -->
+  <controls:WaveformLane x:Name="Waveform"
+                         Height="48"
+                         AutomationProperties.Name="Sound waveform"
+                         ToolTip.Tip="Click or drag to move the playhead · Shift-drag to select · Ctrl+wheel to zoom"
+                         ToolTip.ShowDelay="1200"
+                         Viewport="{Binding Viewport}"
+                         Peaks="{Binding SoundPeaks}"
+                         DurationMs="{Binding DurationMs}"
+                         PositionMs="{Binding PositionMs, Mode=TwoWay}"
+                         InMs="{Binding InMs, Mode=TwoWay}"
+                         OutMs="{Binding OutMs, Mode=TwoWay}"
+                         KeptRanges="{Binding KeptRanges}"
+                         StatusText="{Binding SoundStatusText}" />
 
 </UserControl>

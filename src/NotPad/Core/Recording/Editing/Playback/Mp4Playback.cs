@@ -4,8 +4,15 @@ using System.Threading.Channels;
 
 namespace NotPad.Core.Recording.Editing.Playback;
 
-/// <summary>What to play: the file, the kept spans from the playhead on, the frame size, and whether to decode sound.</summary>
-internal sealed record Mp4PlaybackRequest(string FfmpegPath, string SourcePath, IReadOnlyList<TimeRange> Segments, PreviewSize Size, bool WithAudio);
+/// <summary>
+/// What to play: the file, the kept spans from the playhead on, the frame size, whether to decode sound, and how fast
+/// (<see cref="Mp4Playback.MIN_SPEED"/> to <see cref="Mp4Playback.MAX_SPEED"/>; 1 is as recorded).
+/// </summary>
+internal sealed record Mp4PlaybackRequest(string FfmpegPath, string SourcePath, IReadOnlyList<TimeRange> Segments, PreviewSize Size, bool WithAudio, double Speed = 1)
+{
+    /// <summary>The speed asked for, within what the decoders can do.</summary>
+    public double ClampedSpeed => Math.Clamp(Speed, Mp4Playback.MIN_SPEED, Mp4Playback.MAX_SPEED);
+}
 
 /// <summary>One decoded picture: when it is due in played time, the source moment it shows, and its BGRA pixels.</summary>
 /// <remarks><see cref="Pixels"/> is pooled and may be longer than one frame; hand it back with <see cref="Mp4Playback.ReturnFrame"/>.</remarks>
@@ -26,6 +33,11 @@ internal readonly record struct PlaybackFrame(double PlayedMs, double SourceMs, 
 /// stands in. Disposing stops everything at once and kills both ffmpeg processes.
 /// </para>
 /// <para>
+/// At another speed the decoders do the work: pictures are retimed with <c>setpts</c> and the sound with
+/// <c>atempo</c>, which keeps its pitch. Played time is then shorter or longer than the source it covers, by exactly
+/// the speed, so <see cref="SourcePositionMs"/> is the played time times the speed.
+/// </para>
+/// <para>
 /// A speaker lost mid-play (unplugged, reset, or simply no longer playing what it has been given for
 /// <see cref="STALL_MS"/>) must not freeze the picture: the clock carries on from what was last heard on the wall
 /// clock, the sound decoder stops, and one warning is logged. Nothing is shown to the user.
@@ -35,6 +47,12 @@ internal sealed class Mp4Playback : IDisposable
 {
     internal const int FRAMES_PER_SECOND = 30;
     internal const double FRAME_MS = 1_000d / FRAMES_PER_SECOND;
+
+    /// <summary>The slowest playback: half speed, the lowest a single <c>atempo</c> takes.</summary>
+    internal const double MIN_SPEED = 0.5;
+
+    /// <summary>The fastest playback: double speed, the highest a single <c>atempo</c> takes.</summary>
+    internal const double MAX_SPEED = 2;
 
     private const int QUEUED_FRAMES = 6;
     private const double AUDIO_AHEAD_MS = 1_000;
@@ -75,7 +93,8 @@ internal sealed class Mp4Playback : IDisposable
 
         _time = time;
         _log = log;
-        TotalMs = PlaybackSegments.TotalMs(request.Segments);
+        Speed = request.ClampedSpeed;
+        TotalMs = PlaybackSegments.TotalMs(request.Segments) / Speed;
         _frames = Channel.CreateBounded<PlaybackFrame>(new BoundedChannelOptions(QUEUED_FRAMES)
         {
             SingleReader = true,
@@ -88,8 +107,11 @@ internal sealed class Mp4Playback : IDisposable
 
     public PreviewSize Size => _request.Size;
 
-    /// <summary>The length of everything this plays.</summary>
-    public long TotalMs { get; }
+    /// <summary>How fast this plays: 1 is as recorded.</summary>
+    public double Speed { get; }
+
+    /// <summary>How long everything this plays takes to play, at <see cref="Speed"/>.</summary>
+    public double TotalMs { get; }
 
     /// <summary>True when the sound is heard and drives the clock; false once the speaker has been lost.</summary>
     public bool HasSound => _audio != null && !SpeakerLost();
@@ -110,7 +132,7 @@ internal sealed class Mp4Playback : IDisposable
     }
 
     /// <summary>The source moment on screen now, or null once everything has played.</summary>
-    public double? SourcePositionMs => PlaybackSegments.SourceAt(_request.Segments, PlayedMs);
+    public double? SourcePositionMs => PlaybackSegments.SourceAt(_request.Segments, PlayedMs * Speed);
 
     public bool IsEnded => PlayedMs >= TotalMs;
 
@@ -125,33 +147,53 @@ internal sealed class Mp4Playback : IDisposable
         }
     }
 
-    /// <summary>The video decoder's ffmpeg arguments for one span.</summary>
-    internal static IReadOnlyList<string> VideoArguments(string sourcePath, TimeRange segment, PreviewSize size) =>
-        FfmpegProcess.Quiet(
+    /// <summary>The video decoder's ffmpeg arguments for one span, played at <paramref name="speed"/>.</summary>
+    internal static IReadOnlyList<string> VideoArguments(string sourcePath, TimeRange segment, PreviewSize size, double speed = 1)
+    {
+        var retime = speed == 1 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"setpts=(PTS-STARTPTS)/{speed},");
+        return FfmpegProcess.Quiet(
             "-ss", FfmpegProcess.Seconds(segment.StartMs),
             "-i", sourcePath,
-            "-t", FfmpegProcess.Seconds(segment.LengthMs),
+            "-t", FfmpegProcess.Seconds(PlayedLengthMs(segment.LengthMs, speed)),
             "-an", "-sn", "-dn",
-            "-vf", string.Create(CultureInfo.InvariantCulture, $"fps={FRAMES_PER_SECOND},{size.ScaleFilter()},format=bgra"),
+            "-vf", string.Create(CultureInfo.InvariantCulture, $"{retime}fps={FRAMES_PER_SECOND},{size.ScaleFilter()},format=bgra"),
             "-f", "rawvideo",
             "pipe:1");
+    }
 
-    /// <summary>The sound decoder's ffmpeg arguments for one span, in the speaker's format.</summary>
-    internal static IReadOnlyList<string> AudioArguments(string sourcePath, TimeRange segment, int sampleRate, int channels) =>
-        FfmpegProcess.Quiet(
+    /// <summary>The sound decoder's ffmpeg arguments for one span, in the speaker's format, played at <paramref name="speed"/>.</summary>
+    internal static IReadOnlyList<string> AudioArguments(string sourcePath, TimeRange segment, int sampleRate, int channels, double speed = 1)
+    {
+        List<string> arguments =
+        [
             "-ss", FfmpegProcess.Seconds(segment.StartMs),
             "-i", sourcePath,
-            "-t", FfmpegProcess.Seconds(segment.LengthMs),
+            "-t", FfmpegProcess.Seconds(PlayedLengthMs(segment.LengthMs, speed)),
             "-map", "0:a:0",
-            "-vn", "-sn", "-dn",
+            "-vn", "-sn", "-dn"
+        ];
+        if (speed != 1)
+        {
+            // atempo keeps the pitch, so faster speech is still readable rather than chipmunked.
+            arguments.AddRange(["-af", string.Create(CultureInfo.InvariantCulture, $"atempo={speed}")]);
+        }
+
+        arguments.AddRange(
+        [
             "-ac", channels.ToString(CultureInfo.InvariantCulture),
             "-ar", sampleRate.ToString(CultureInfo.InvariantCulture),
             "-f", "f32le",
-            "pipe:1");
+            "pipe:1"
+        ]);
+        return FfmpegProcess.Quiet([.. arguments]);
+    }
 
-    /// <summary>The exact number of PCM bytes a span of <paramref name="lengthMs"/> holds, whole sample frames only.</summary>
-    internal static long AudioBytesFor(long lengthMs, int sampleRate, int channels) =>
+    /// <summary>The exact number of PCM bytes <paramref name="lengthMs"/> of played sound holds, whole sample frames only.</summary>
+    internal static long AudioBytesFor(double lengthMs, int sampleRate, int channels) =>
         (long)Math.Round(lengthMs * sampleRate / MILLISECONDS_PER_SECOND) * channels * BYTES_PER_SAMPLE;
+
+    /// <summary>How long <paramref name="sourceLengthMs"/> of the recording takes to play at <paramref name="speed"/>, to the millisecond.</summary>
+    internal static long PlayedLengthMs(long sourceLengthMs, double speed) => (long)Math.Round(sourceLengthMs / speed);
 
     /// <summary>Starts both decoders.</summary>
     public void Start()
@@ -220,10 +262,11 @@ internal sealed class Mp4Playback : IDisposable
             foreach (var segment in _request.Segments)
             {
                 var frames = 0;
-                using (var pipe = FfmpegPipe.Start(_request.FfmpegPath, VideoArguments(_request.SourcePath, segment, _request.Size)))
+                var playedLength = segment.LengthMs / Speed;
+                using (var pipe = FfmpegPipe.Start(_request.FfmpegPath, VideoArguments(_request.SourcePath, segment, _request.Size, Speed)))
                 using (token.Register(pipe.Dispose))
                 {
-                    for (var offset = 0d; offset < segment.LengthMs; offset = ++frames * FRAME_MS)
+                    for (var offset = 0d; offset < playedLength; offset = ++frames * FRAME_MS)
                     {
                         var pixels = ArrayPool<byte>.Shared.Rent(frameBytes);
                         if (!await TryReadFrameAsync(pipe.Output, pixels, frameBytes, token))
@@ -233,7 +276,7 @@ internal sealed class Mp4Playback : IDisposable
                         }
 
                         MarkWallClockStarted();
-                        PlaybackFrame frame = new(playedBase + offset, segment.StartMs + offset, pixels);
+                        PlaybackFrame frame = new(playedBase + offset, segment.StartMs + (offset * Speed), pixels);
                         if (!_frames.Writer.TryWrite(frame))
                         {
                             try
@@ -254,7 +297,7 @@ internal sealed class Mp4Playback : IDisposable
                     }
                 }
 
-                playedBase += segment.LengthMs;
+                playedBase += playedLength;
             }
         }
         catch (OperationCanceledException)
@@ -300,7 +343,7 @@ internal sealed class Mp4Playback : IDisposable
         {
             foreach (var segment in _request.Segments)
             {
-                var expected = AudioBytesFor(segment.LengthMs, audio.SampleRate, audio.Channels);
+                var expected = AudioBytesFor(segment.LengthMs / Speed, audio.SampleRate, audio.Channels);
                 var written = await StreamSegmentAsync(audio, segment, buffer, expected, token);
 
                 // Short (the sound ended early, or there is none): silence keeps the clock running the span's length.
@@ -333,7 +376,7 @@ internal sealed class Mp4Playback : IDisposable
         try
         {
             using var pipe = FfmpegPipe.Start(
-                _request.FfmpegPath, AudioArguments(_request.SourcePath, segment, audio.SampleRate, audio.Channels));
+                _request.FfmpegPath, AudioArguments(_request.SourcePath, segment, audio.SampleRate, audio.Channels, Speed));
             using var stopping = token.Register(pipe.Dispose);
             while (written < expected)
             {

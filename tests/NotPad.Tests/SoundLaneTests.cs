@@ -203,10 +203,10 @@ public sealed class SoundLaneTests
             HeadlessShell.Press(window, PhysicalKey.Minus, RawInputModifiers.None);
             Assert.False(editor.Viewport.IsZoomed);
 
-            // The picture is bounded by the recording's own size, not by whichever bitmap is showing.
+            // The picture is bounded by twice the recording's own size, not by whichever bitmap is showing.
             var image = window.GetVisualDescendants().OfType<Image>().Single(item => item.Name == "PreviewImage");
-            Assert.Equal(MP4_WIDTH, image.MaxWidth);
-            Assert.Equal(MP4_HEIGHT, image.MaxHeight);
+            Assert.Equal(MP4_WIDTH * VideoEditorViewModel.PREVIEW_UPSCALE_LIMIT, image.MaxWidth);
+            Assert.Equal(MP4_HEIGHT * VideoEditorViewModel.PREVIEW_UPSCALE_LIMIT, image.MaxHeight);
             window.Close();
         });
 

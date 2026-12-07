@@ -154,14 +154,14 @@ internal sealed partial class VideoEditorViewModel
         // Before the waveform is read the sound is assumed to be there; a file without it just plays silence.
         var withAudio = _soundOutcome != AudioPeaksOutcome.NoAudio;
         var audio = withAudio ? PcmOutputs.TryOpen(Log) : null;
-        Mp4PlaybackRequest request = new(mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), withAudio && audio != null);
+        Mp4PlaybackRequest request = new(mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), withAudio && audio != null, SelectedSpeed.Value);
         _stream = new Mp4Playback(request, audio, TimeProvider.System, Log)
         {
             Volume = EffectiveVolume
         };
         _streamEdits = Edits;
         _stream.Start();
-        Log.Info($"VideoEditor - Streaming started. FromMs={segments[0].StartMs} Segments={segments.Count} Sound={_stream.HasSound}");
+        Log.Info($"VideoEditor - Streaming started. FromMs={segments[0].StartMs} Segments={segments.Count} Sound={_stream.HasSound} Speed={_stream.Speed}");
     }
 
     /// <summary>Stops streaming and puts the exact still frame of the playhead on screen.</summary>

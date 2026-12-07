@@ -2,7 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using NotPad.Core;
 using NotPad.Core.Recording.Editing;
 using NotPad.ViewModels;
 using NotPad.Views.Controls;
@@ -264,6 +266,100 @@ public sealed class EditTimelineTests
         Assert.Equal(0.25, (2_500 - viewport.StartMs) / viewport.LengthMs, 2);
     });
 
+    [Fact]
+    public void AutoScrollRate_IsZeroInsideAndGrowsPastEitherEdge()
+    {
+        Assert.Equal(0, LaneAutoScroll.RateFor(WIDTH / 2, WIDTH, 2_000));
+        Assert.True(LaneAutoScroll.RateFor(EditTimeline.TRACK_PADDING, WIDTH, 2_000) < 0);
+        Assert.True(LaneAutoScroll.RateFor(WIDTH - EditTimeline.TRACK_PADDING, WIDTH, 2_000) > 0);
+        Assert.True(LaneAutoScroll.RateFor(WIDTH + 60, WIDTH, 2_000) > LaneAutoScroll.RateFor(WIDTH, WIDTH, 2_000));
+        Assert.Equal(LaneAutoScroll.MAX_SHARE_PER_SECOND * 2_000, LaneAutoScroll.RateFor(WIDTH + 1_000, WIDTH, 2_000));
+    }
+
+    [Fact]
+    public Task Zoomed_ScrubPastTheRightEdge_ScrollsOnWithThePlayheadAtTheEdgeAsync() => RunAsync((window, timeline) =>
+    {
+        var viewport = ZoomTo(timeline, 0, 2_000);
+        var start = timeline.TranslatePoint(new Point(WIDTH / 4, TRACK_Y), window)!.Value;
+        var past = timeline.TranslatePoint(new Point(WIDTH + 30, TRACK_Y), window)!.Value;
+
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(past, RawInputModifiers.LeftMouseButton);
+        Assert.True(timeline.AutoScroll.IsScrolling);
+        for (var step = 0; step < 5; step++)
+        {
+            Assert.True(timeline.AutoScroll.Step(100));
+        }
+
+        Assert.True(viewport.StartMs > 0);
+        Assert.Equal(viewport.EndMs, timeline.PositionMs, 0);
+
+        window.MouseUp(past, MouseButton.Left, RawInputModifiers.None);
+        Assert.False(timeline.AutoScroll.IsScrolling);
+    });
+
+    [Fact]
+    public Task Zoomed_EndHandleDraggedPastTheLeftEdge_ScrollsBackAndTrimsBeyondWhatWasShownAsync() => RunAsync((window, timeline) =>
+    {
+        var viewport = ZoomTo(timeline, 8_000, 2_000);
+        TimeRange? trimmed = null;
+        timeline.TrimRequested += (_, e) => trimmed = e.Range;
+        var handle = timeline.TranslatePoint(new Point(EditTimeline.XAtMs(10_000, WIDTH, viewport.StartMs, viewport.LengthMs), TRACK_Y), window)!.Value;
+        var past = timeline.TranslatePoint(new Point(-30, TRACK_Y), window)!.Value;
+
+        window.MouseDown(handle, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(past, RawInputModifiers.LeftMouseButton);
+        while (timeline.AutoScroll.Step(100) && viewport.StartMs > 7_000)
+        {
+        }
+
+        window.MouseUp(past, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.True(viewport.StartMs <= 7_000);
+        Assert.NotNull(trimmed);
+        Assert.Equal(0, trimmed.Value.StartMs);
+        Assert.True(trimmed.Value.EndMs < 8_000, $"Trimmed to {trimmed.Value.EndMs}");
+    });
+
+    [Fact]
+    public Task NotZoomed_ADragToTheEdge_DoesNotScrollAsync() => RunAsync((window, timeline) =>
+    {
+        var start = At(window, timeline, 5_000);
+        var past = timeline.TranslatePoint(new Point(WIDTH + 30, TRACK_Y), window)!.Value;
+
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(past, RawInputModifiers.LeftMouseButton);
+        var scrolling = timeline.AutoScroll.IsScrolling;
+        window.MouseUp(past, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.False(scrolling);
+        Assert.Equal(DURATION_MS, timeline.PositionMs);
+    });
+
+    [Fact]
+    public void CropToFill_TakesTheMiddleOfThePictureInTheCellsShape()
+    {
+        Assert.Equal(new Rect(40, 0, 80, 90), EditTimeline.CropToFill(new Size(160, 90), new Size(40, 45)));
+        Assert.Equal(new Rect(0, 20, 160, 50), EditTimeline.CropToFill(new Size(160, 90), new Size(320, 100)));
+    }
+
+    [Fact]
+    public Task Filmstrip_TheTimelineAsksForThePartShownMiddleFirstAsync() => RunAsync((_, timeline) =>
+    {
+        using EditorFilmstrip filmstrip = new(new BlankFrames(), NullLogSink.Instance);
+        timeline.Filmstrip = filmstrip;
+        timeline.Viewport = ZoomTo(timeline, 4_000, 2_000);
+        using (var context = new RenderTargetBitmap(new PixelSize((int)WIDTH, 64)).CreateDrawingContext())
+        {
+            timeline.Render(context);
+        }
+
+        var wanted = timeline.WantedThumbnails;
+        Assert.NotEmpty(wanted);
+        Assert.All(wanted, key => Assert.InRange(key, 3_000, 6_000));
+        Assert.True(Math.Abs(wanted[0] - 5_000) <= Math.Abs(wanted[^1] - 5_000));
+    });
+
     /// <summary>Gives <paramref name="timeline"/> a viewport showing <paramref name="lengthMs"/> from <paramref name="startMs"/>.</summary>
     private static TimelineViewport ZoomTo(EditTimeline timeline, double startMs, double lengthMs)
     {
@@ -279,6 +375,29 @@ public sealed class EditTimelineTests
     /// <summary>The window point over <paramref name="ms"/>, halfway down the track.</summary>
     private static Point At(Window window, EditTimeline timeline, double ms) =>
         timeline.TranslatePoint(new Point(EditTimeline.XAtMs(ms, timeline.Bounds.Width, DURATION_MS), TRACK_Y), window)!.Value;
+
+    /// <summary>A 16:9 recording with no pictures to give: the filmstrip asks, and gets nothing.</summary>
+    private sealed class BlankFrames : IVideoFrameSource
+    {
+        public long DurationMs => (long)DURATION_MS;
+
+        public int Width => 160;
+
+        public int Height => 90;
+
+        public bool CanPlay => true;
+
+        public long StepMs(long fromMs, int direction) => fromMs;
+
+        public long FrameKeyAt(long positionMs) => positionMs;
+
+        public Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken) =>
+            Task.FromException<byte[]>(new RecordingEditException("No pictures."));
+
+        public void Dispose()
+        {
+        }
+    }
 
     private static Task RunAsync(Action<Window, EditTimeline> body) =>
         _session.Value.Dispatch(

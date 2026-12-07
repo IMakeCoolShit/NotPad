@@ -3,7 +3,7 @@ using NotPad.ViewModels;
 
 namespace NotPad.Views;
 
-/// <summary>The recording editor's sound section: its waveform, which seeks like the timeline, and the playback volume.</summary>
+/// <summary>The recording editor's sound lane: its waveform, which seeks like the timeline.</summary>
 public partial class SoundLaneView : UserControl
 {
     public SoundLaneView()

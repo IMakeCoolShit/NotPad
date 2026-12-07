@@ -568,14 +568,106 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task Preview_IsBoundedByTheRecordingsOwnSizeAsync() => RunAsync(async (editor, _) =>
+    public Task Preview_IsBoundedByTwiceTheRecordingsOwnSizeAsync() => RunAsync(async (editor, _) =>
     {
         Assert.Equal(double.PositiveInfinity, editor.PreviewMaxWidth);
 
         await LoadAsync(editor);
 
-        Assert.Equal(EDGE, editor.PreviewMaxWidth);
-        Assert.Equal(EDGE, editor.PreviewMaxHeight);
+        Assert.Equal(EDGE * VideoEditorViewModel.PREVIEW_UPSCALE_LIMIT, editor.PreviewMaxWidth);
+        Assert.Equal(EDGE * VideoEditorViewModel.PREVIEW_UPSCALE_LIMIT, editor.PreviewMaxHeight);
+    });
+
+    [Fact]
+    public Task Speed_StepsThroughHalfToDoubleAndStopsAtEitherEndAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.Equal(1, editor.SelectedSpeed.Value);
+        Assert.Equal([0.5, 0.75, 1, 1.25, 1.5, 2], editor.SpeedOptions.Select(option => option.Value));
+
+        for (var press = 0; press < 10; press++)
+        {
+            editor.FasterCommand.Execute(null);
+        }
+
+        Assert.Equal(2, editor.SelectedSpeed.Value);
+        Assert.False(editor.FasterCommand.CanExecute(null));
+
+        editor.SlowerCommand.Execute(null);
+        Assert.Equal(1.5, editor.SelectedSpeed.Value);
+        Assert.True(editor.FasterCommand.CanExecute(null));
+
+        // A combo box clearing its selection leaves the normal speed, not none.
+        editor.SelectedSpeed = null!;
+        Assert.Equal(1, editor.SelectedSpeed.Value);
+    });
+
+    [Fact]
+    public Task Speed_Double_PlaysTwiceAsFarInTheSameTimeAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        editor.SelectedSpeed = editor.SpeedOptions[^1];
+
+        editor.TogglePlayCommand.Execute(null);
+        service.Time.Advance(TimeSpan.FromMilliseconds(500));
+        await TestWait.UntilAsync(() => editor.PositionMs > 0, "a playback tick");
+
+        Assert.Equal(1_000, editor.PositionMs, 0);
+
+        // Changed while playing, it applies from now: half speed for the next 500 ms adds 250 ms.
+        editor.SelectedSpeed = editor.SpeedOptions[0];
+        service.Time.Advance(TimeSpan.FromMilliseconds(500));
+        await TestWait.UntilAsync(() => editor.PositionMs > 1_000, "a playback tick");
+        Assert.Equal(1_250, editor.PositionMs, 0);
+        editor.TogglePlayCommand.Execute(null);
+    });
+
+    [Fact]
+    public Task GoToStartAndEnd_MoveThePlayheadToEitherEndAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        editor.GoToEndCommand.Execute(null);
+        Assert.Equal(DURATION_MS, editor.PositionMs);
+
+        editor.GoToStartCommand.Execute(null);
+        Assert.Equal(0, editor.PositionMs);
+    });
+
+    [Fact]
+    public Task Filmstrip_IsOpenedWithTheRecordingAndWaitsWhilePlayingAsync() => RunAsync(async (editor, _) =>
+    {
+        Assert.Null(editor.Filmstrip);
+
+        await LoadAsync(editor);
+        var filmstrip = Assert.IsType<EditorFilmstrip>(editor.Filmstrip);
+        Assert.False(filmstrip.IsPaused);
+
+        editor.TogglePlayCommand.Execute(null);
+        Assert.True(filmstrip.IsPaused);
+
+        editor.TogglePlayCommand.Execute(null);
+        Assert.False(filmstrip.IsPaused);
+    });
+
+    [Fact]
+    public Task SaveToolTip_SaysWhatIsMissingUntilThereIsSomethingToSaveAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        var nothingYet = editor.SaveToolTip;
+        Assert.Equal("0:03.0", editor.ResultText);
+
+        Mark(editor, 1000, 1100);
+        editor.TrimToSelectionCommand.Execute(null);
+        Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, editor.SaveToolTip);
+
+        editor.UndoCommand.Execute(null);
+        Mark(editor, 1000, 2000);
+        editor.CutSelectionCommand.Execute(null);
+
+        Assert.Equal("0:02.0", editor.ResultText);
+        Assert.Contains("Ctrl+S", editor.SaveToolTip, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ctrl+S", nothingYet, StringComparison.Ordinal);
     });
 
     [Fact]

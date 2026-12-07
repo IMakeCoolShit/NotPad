@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace NotPad.Core.Recording.Editing;
 
 /// <summary>Grabs single MP4 frames with ffmpeg, for stepping and scrubbing; too slow to play from.</summary>
@@ -13,6 +15,9 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
     private const long STEP_MS = 100;
     private const int CACHE_ENTRIES = 24;
     private const int GRAB_TIMEOUT_MS = 10_000;
+    private const int MIN_THUMBNAIL_HEIGHT = 16;
+    private const string FULL_QUALITY = "3";
+    private const string THUMBNAIL_QUALITY = "5";
     private const string NO_LENGTH_MESSAGE = "This video's length could not be read.";
 
     private readonly Dictionary<long, LinkedListNode<(long Key, byte[] Image)>> _cache = [];
@@ -65,7 +70,7 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
             }
         }
 
-        var image = await GrabAsync(key, cancellationToken).ConfigureAwait(false);
+        var image = await GrabAsync(key, maxHeight: null, cancellationToken).ConfigureAwait(false);
         lock (_cacheLock)
         {
             if (!_cache.ContainsKey(key))
@@ -82,6 +87,27 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         return image;
     }
 
+    /// <summary>
+    /// A small grab for the filmstrip: scaled down by ffmpeg, so a thumbnail costs a fraction of a full frame, and not
+    /// cached here, so the filmstrip does not push the frames being stepped through out of the preview's cache.
+    /// </summary>
+    public Task<byte[]> GetThumbnailAsync(long positionMs, int maxHeight, CancellationToken cancellationToken) =>
+        GrabAsync(FrameKeyAt(positionMs), Math.Max(MIN_THUMBNAIL_HEIGHT, maxHeight), cancellationToken);
+
+    /// <summary>The ffmpeg arguments for one grab: the whole frame, or one scaled down to <paramref name="maxHeight"/> pixels tall.</summary>
+    internal static IReadOnlyList<string> GrabArguments(string sourcePath, long positionMs, int? maxHeight)
+    {
+        List<string> arguments = ["-ss", FfmpegProcess.Seconds(positionMs), "-i", sourcePath, "-frames:v", "1"];
+        if (maxHeight is { } height)
+        {
+            // Never scaled up; -2 keeps the width even, as mjpeg's 4:2:0 wants.
+            arguments.AddRange(["-vf", string.Create(CultureInfo.InvariantCulture, $"scale=-2:'min({height},ih)'")]);
+        }
+
+        arguments.AddRange(["-f", "image2pipe", "-c:v", "mjpeg", "-q:v", maxHeight == null ? FULL_QUALITY : THUMBNAIL_QUALITY, "pipe:1"]);
+        return FfmpegProcess.Quiet([.. arguments]);
+    }
+
     public void Dispose()
     {
         lock (_cacheLock)
@@ -91,7 +117,7 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         }
     }
 
-    private async Task<byte[]> GrabAsync(long positionMs, CancellationToken cancellationToken)
+    private async Task<byte[]> GrabAsync(long positionMs, int? maxHeight, CancellationToken cancellationToken)
     {
         var seconds = FfmpegProcess.Seconds(positionMs);
         using MemoryStream output = new();
@@ -101,7 +127,7 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         {
             run = await FfmpegProcess.RunAsync(
                 ffmpegPath,
-                FfmpegProcess.Quiet("-ss", seconds, "-i", sourcePath, "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "pipe:1"),
+                GrabArguments(sourcePath, positionMs, maxHeight),
                 TimeSpan.FromMilliseconds(GRAB_TIMEOUT_MS),
                 output,
                 cancellationToken).ConfigureAwait(false);
