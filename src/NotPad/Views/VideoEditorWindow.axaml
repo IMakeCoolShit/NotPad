@@ -23,6 +23,11 @@
   </Window.KeyBindings>
 
   <Window.Styles>
+    <!-- The shared toolbar style keeps focus in the note's text; here there is no text, and Tab must reach every
+         button. The editor's own keys are routed by the window, so a focused button never swallows them. -->
+    <Style Selector="Button.toolbar">
+      <Setter Property="Focusable" Value="True" />
+    </Style>
     <!-- Undo and redo use the note editor's glyphs, at a size where they read as arrows. -->
     <Style Selector="Button.toolbar.glyph.history">
       <Setter Property="FontSize" Value="16" />
@@ -82,8 +87,8 @@
             </Border>
             <Border Classes="toolbarGroup">
               <StackPanel Orientation="Horizontal">
-                <Button Classes="toolbar glyph history" Content="&#10226;" Command="{Binding UndoCommand}" ToolTip.Tip="Undo (Ctrl+Z)" />
-                <Button Classes="toolbar glyph history" Content="&#10227;" Command="{Binding RedoCommand}" ToolTip.Tip="Redo (Ctrl+Y)" />
+                <Button Classes="toolbar glyph history" Content="&#10226;" AutomationProperties.Name="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Undo (Ctrl+Z)" />
+                <Button Classes="toolbar glyph history" Content="&#10227;" AutomationProperties.Name="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Redo (Ctrl+Y)" />
               </StackPanel>
             </Border>
           </StackPanel>
@@ -97,13 +102,9 @@
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <!-- "Cancel" only when there is an edit to drop; otherwise the button just closes. -->
             <Button Classes="panelAction"
+                    Content="{Binding CloseText}"
                     Click="OnCloseClick"
-                    ToolTip.Tip="Close the editor (Esc)">
-              <Panel>
-                <TextBlock Text="Cancel" IsVisible="{Binding HasUnsavedEdits}" />
-                <TextBlock Text="Close" IsVisible="{Binding !HasUnsavedEdits}" />
-              </Panel>
-            </Button>
+                    ToolTip.Tip="Close the editor (Esc)" />
             <Button Classes="panelAction primary"
                     Content="Save as new"
                     Command="{Binding SaveCommand}"
@@ -124,6 +125,7 @@
                   Padding="6,0"
                   Margin="8,0,0,0"
                   Content="&#215;"
+                  AutomationProperties.Name="Dismiss"
                   Command="{Binding DismissErrorCommand}"
                   ToolTip.Tip="Dismiss" />
         </Grid>
@@ -159,6 +161,7 @@
               Padding="8,6,8,0">
         <controls:EditTimeline x:Name="Timeline"
                                Height="64"
+                               AutomationProperties.Name="Timeline"
                                DurationMs="{Binding DurationMs}"
                                PositionMs="{Binding PositionMs, Mode=TwoWay}"
                                InMs="{Binding InMs, Mode=TwoWay}"
@@ -171,21 +174,19 @@
           <Button Grid.Column="0"
                   Classes="transport"
                   Content="|&lt;"
+                  AutomationProperties.Name="Step back"
                   Command="{Binding StepBackCommand}"
                   ToolTip.Tip="Step back a frame (Left) · 1 s back (Shift+Left) · previous edit point (Ctrl+Left) · start (Home)" />
           <Button Grid.Column="1"
                   Classes="transport"
+                  Content="{Binding PlayText}"
                   Command="{Binding TogglePlayCommand}"
                   ToolTip.Tip="{Binding PlayToolTip}"
-                  ToolTip.ShowOnDisabled="True">
-            <Panel>
-              <TextBlock Text="Play" IsVisible="{Binding !IsPlaying}" />
-              <TextBlock Text="Pause" IsVisible="{Binding IsPlaying}" />
-            </Panel>
-          </Button>
+                  ToolTip.ShowOnDisabled="True" />
           <Button Grid.Column="2"
                   Classes="transport"
                   Content="&gt;|"
+                  AutomationProperties.Name="Step forward"
                   Command="{Binding StepForwardCommand}"
                   ToolTip.Tip="Step forward a frame (Right) · 1 s on (Shift+Right) · next edit point (Ctrl+Right) · end (End)" />
           <TextBlock Grid.Column="3"

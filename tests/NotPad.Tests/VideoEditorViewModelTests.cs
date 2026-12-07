@@ -64,6 +64,22 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task CloseAndPlayLabels_FollowTheEditAndPlaybackAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.Equal(("Close", "Play"), (editor.CloseText, editor.PlayText));
+
+        Mark(editor, 1000, 2000);
+        editor.CutSelectionCommand.Execute(null);
+        editor.TogglePlayCommand.Execute(null);
+        Assert.Equal(("Cancel", "Pause"), (editor.CloseText, editor.PlayText));
+
+        editor.TogglePlayCommand.Execute(null);
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(("Close", "Play"), (editor.CloseText, editor.PlayText));
+    });
+
+    [Fact]
     public Task Times_ShowTenthsOfASecondAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);

@@ -34,6 +34,10 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private const string NO_SELECTION_TIP = "Mark a part first: I and O, or Shift-drag on the timeline";
     private const string PLAY_TIP = "Play the kept parts or pause (Space)";
     private const string NO_PLAY_TIP = "An MP4 is stepped and scrubbed, not played: drag the timeline or use the arrow keys";
+    private const string PLAY_TEXT = "Play";
+    private const string PAUSE_TEXT = "Pause";
+    private const string CLOSE_TEXT = "Close";
+    private const string CANCEL_TEXT = "Cancel";
 
     private readonly Attachment _source;
     private readonly Guid _noteId;
@@ -103,6 +107,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public partial long? OutMs { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlayText))]
     public partial bool IsPlaying { get; set; }
 
     [ObservableProperty]
@@ -115,7 +120,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>True once the current edit has been written; any further change makes it a new, unsaved edit.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave), nameof(HasUnsavedEdits), nameof(NeedsCloseConfirmation))]
+    [NotifyPropertyChangedFor(nameof(CanSave), nameof(HasUnsavedEdits), nameof(NeedsCloseConfirmation), nameof(CloseText))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     public partial bool IsSaved { get; private set; }
 
@@ -143,7 +148,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(
         nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits),
-        nameof(NeedsCloseConfirmation), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText))]
+        nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand))]
     public partial EditDecisionList? Edits { get; set; }
 
@@ -193,6 +198,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>Cut's tooltip, which says why it is off when nothing is marked.</summary>
     public string CutToolTip => HasSelection ? CUT_TIP : NO_SELECTION_TIP;
+
+    /// <summary>The play button's label, which is also its accessible name.</summary>
+    public string PlayText => IsPlaying ? PAUSE_TEXT : PLAY_TEXT;
+
+    /// <summary>"Cancel" when closing would drop an edit, otherwise "Close": the button's label and accessible name.</summary>
+    public string CloseText => HasUnsavedEdits ? CANCEL_TEXT : CLOSE_TEXT;
 
     /// <summary>Play's tooltip, which says why an MP4 cannot be played.</summary>
     public string PlayToolTip => CanPlay ? PLAY_TIP : NO_PLAY_TIP;

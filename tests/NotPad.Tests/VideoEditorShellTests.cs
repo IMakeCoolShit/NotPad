@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Headless;
@@ -11,6 +12,7 @@ using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.ViewModels;
 using NotPad.Views;
+using NotPad.Views.Controls;
 using NotPad.Views.Dialogs;
 using Xunit;
 
@@ -261,6 +263,29 @@ public sealed class VideoEditorShellTests
             Assert.True(editor.ShowCutNotice);
             Assert.Equal(heightOutsideCut, transport.Bounds.Height);
             window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task EveryButtonAndTheTimeline_HaveAReadableName_AndTabReachesTheToolbarAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
+            var buttons = window.GetVisualDescendants().OfType<Button>().ToList();
+            Assert.NotEmpty(buttons);
+            foreach (var button in buttons)
+            {
+                // A screen reader reads the name, or else text content; a glyph such as "|<" or a panel is no name.
+                var name = AutomationProperties.GetName(button) is { Length: > 0 } given ? given : button.Content as string;
+                Assert.True(name?.Any(char.IsLetter) == true, $"A button has no readable name: {button.Content}");
+            }
+
+            Assert.Equal("Timeline", AutomationProperties.GetName(window.FindControl<EditTimeline>("Timeline")!));
+            Assert.All(buttons.Where(button => button.Classes.Contains("toolbar")), button => Assert.True(button.Focusable));
+            window.Close();
         });
 
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>
