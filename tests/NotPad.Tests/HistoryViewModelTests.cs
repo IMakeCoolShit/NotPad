@@ -447,6 +447,8 @@ public sealed class HistoryViewModelTests : IAsyncLifetime
 
     private sealed class ConfirmingDialogs : IDialogService
     {
+        public IDialogService OwnedBy(object viewModel) => this;
+
         public bool Answer { get; set; } = true;
 
         public int Confirms { get; private set; }

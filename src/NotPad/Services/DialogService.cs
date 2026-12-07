@@ -11,7 +11,11 @@ namespace NotPad.Services;
 /// any window. With no owner (startup failure, shutdown) every method degrades to the answer that changes
 /// nothing (false, null, <see cref="SaveChangesResult.Cancel"/>) instead of throwing.
 /// </remarks>
-internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) : IDialogService
+/// <param name="ownerProvider">The usual owner: the shell.</param>
+/// <param name="log">Where suppressed dialogs are reported.</param>
+/// <param name="findWindowShowing">The open window whose DataContext is a given ViewModel, for <see cref="OwnedBy"/>.</param>
+internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log, Func<object, Window?>? findWindowShowing = null)
+    : IDialogService
 {
     /// <summary>The owner window, or null when there is none or it has already closed.</summary>
     /// <remarks>
@@ -24,8 +28,11 @@ internal sealed class DialogService(Func<Window?> ownerProvider, ILogSink log) :
         return owner?.PlatformImpl == null ? null : owner;
     }
 
-    public IDialogService OwnedBy(Func<Window?> window) =>
-        new DialogService(() => window() is { PlatformImpl: not null } owner ? owner : OpenOwner(), log);
+    public IDialogService OwnedBy(object viewModel) =>
+        new DialogService(
+            () => findWindowShowing?.Invoke(viewModel) is { PlatformImpl: not null } owner ? owner : OpenOwner(),
+            log,
+            findWindowShowing);
 
     public async Task<bool> ConfirmAsync(
         string title,

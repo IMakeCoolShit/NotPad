@@ -121,6 +121,7 @@ public partial class App : Application
 
             services.MainWindow = window;
             services.DialogOwner = window.GetDialogOwner;
+            services.WindowShowing = window.FindWindowShowing;
             _services = services;
             NoteFormatStore.Configure(services.AppMeta);
 

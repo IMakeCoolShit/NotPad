@@ -59,6 +59,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _existingNames = existingNames;
         Title = TITLE_PREFIX + source.DisplayName;
 
+        // The editor is its own window, often on another monitor: its questions and errors must open over it.
+        OwnDialogsByOwnWindow();
+
         _clock = new PlaybackClock(time ?? TimeProvider.System, OnTick);
         _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
     }

@@ -6,6 +6,8 @@ namespace NotPad.Tests;
 /// <summary>A dialog service that answers from a script and records what was asked, for folder and settings tests.</summary>
 internal sealed class ScriptedDialogs : IDialogService
 {
+    public IDialogService OwnedBy(object viewModel) => this;
+
     /// <summary>Answers for successive prompts; an empty queue answers null (cancel).</summary>
     public Queue<string?> PromptAnswers { get; } = new();
 

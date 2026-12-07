@@ -591,6 +591,8 @@ public sealed class NotesShellHeadlessTests
 
     private sealed class CountingDialogs : IDialogService
     {
+        public IDialogService OwnedBy(object viewModel) => this;
+
         public int ErrorCount { get; private set; }
 
         public Task<bool> ConfirmAsync(string title, string message, string confirmText = DialogButtons.OK, string cancelText = DialogButtons.CANCEL, bool destructive = false) =>

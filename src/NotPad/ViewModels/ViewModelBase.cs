@@ -18,7 +18,9 @@ internal abstract class ViewModelBase(IDialogService dialogs, ILogSink log) : Ob
 {
     private const string GENERIC_ERROR_TITLE = "Something went wrong";
 
-    protected IDialogService Dialogs => dialogs;
+    private IDialogService _dialogs = dialogs;
+
+    protected IDialogService Dialogs => _dialogs;
 
     protected ILogSink Log => log;
 
@@ -47,7 +49,13 @@ internal abstract class ViewModelBase(IDialogService dialogs, ILogSink log) : Ob
     /// <summary>How a guarded failure reaches the user. Overridden where a modal would land behind their work.</summary>
     /// <remarks>The failure has already been logged; an override changes only how the user is told.</remarks>
     protected virtual Task ReportFailureAsync(string message, string details) =>
-        dialogs.ShowErrorAsync(GENERIC_ERROR_TITLE, message, details);
+        _dialogs.ShowErrorAsync(GENERIC_ERROR_TITLE, message, details);
+
+    /// <summary>
+    /// From now on this ViewModel's questions and errors open over the window showing it, not over the shell: for a
+    /// side window that may be on another monitor or in front of the shell.
+    /// </summary>
+    protected void OwnDialogsByOwnWindow() => _dialogs = _dialogs.OwnedBy(this);
 
     /// <summary>Turns an exception into something worth reading, by the kind of failure it is.</summary>
     /// <remarks>Unanticipated failures fall back to the exception's own message, the only information there is.</remarks>

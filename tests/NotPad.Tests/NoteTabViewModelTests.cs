@@ -623,6 +623,8 @@ public sealed class NoteTabViewModelTests : IAsyncLifetime
 
     private sealed class ThrowingDialogs : IDialogService
     {
+        public IDialogService OwnedBy(object viewModel) => this;
+
         public Task<bool> ConfirmAsync(string title, string message, string confirmText = DialogButtons.OK, string cancelText = DialogButtons.CANCEL, bool destructive = false) =>
             Task.FromResult(false);
 

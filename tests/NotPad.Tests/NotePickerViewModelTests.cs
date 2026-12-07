@@ -101,6 +101,8 @@ public sealed class NotePickerViewModelTests : IAsyncLifetime
 
     private sealed class FakeDialogs : IDialogService
     {
+        public IDialogService OwnedBy(object viewModel) => this;
+
         public Task<bool> ConfirmAsync(string title, string message, string confirmText = DialogButtons.OK, string cancelText = DialogButtons.CANCEL, bool destructive = false) =>
             Task.FromResult(false);
 

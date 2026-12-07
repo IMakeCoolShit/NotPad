@@ -108,8 +108,9 @@ public partial class MainWindow
         return Task.CompletedTask;
     }
 
-    Window? IMainWindowView.FindVideoEditorWindow(VideoEditorViewModel editor) =>
-        _videoEditors.Find(window => ReferenceEquals(window.DataContext, editor));
+    /// <summary>The open editor window showing <paramref name="viewModel"/>, or null; dialogs use it as their owner.</summary>
+    internal Window? FindWindowShowing(object viewModel) =>
+        _videoEditors.Find(window => ReferenceEquals(window.DataContext, viewModel));
 
     private void OnVideoEditorClosed(object? sender, EventArgs e)
     {

@@ -113,22 +113,9 @@ internal sealed partial class MainWindowViewModel
         new(_fileStore, _codec, _attachmentService, _thumbnails, Attachments.RefreshItemAsync, Attachments.EditViewedVideoAsync, Dialogs, Log);
 
     /// <summary>A fresh editor ViewModel for one recording. The window disposes it.</summary>
-    /// <remarks>Its questions and errors are owned by its own window, so they never open behind it over the shell.</remarks>
     internal VideoEditorViewModel CreateVideoEditor(
-        Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames)
-    {
-        VideoEditorViewModel? editor = null;
-        editor = new(
-            source,
-            noteId,
-            _recordingEdits,
-            _codec,
-            onSaved,
-            existingNames,
-            Dialogs.OwnedBy(() => editor == null ? null : View?.FindVideoEditorWindow(editor)),
-            Log);
-        return editor;
-    }
+        Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames) =>
+        new(source, noteId, _recordingEdits, _codec, onSaved, existingNames, Dialogs, Log);
 
     /// <summary>Puts the editor on screen; its window disposes it from then on.</summary>
     private async Task ShowVideoEditorAsync(VideoEditorViewModel editor)

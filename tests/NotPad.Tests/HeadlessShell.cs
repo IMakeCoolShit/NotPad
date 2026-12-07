@@ -66,6 +66,7 @@ internal static class HeadlessShell
         MainWindow window = new() { Width = 1100, Height = 700 };
         services.MainWindow = window;
         services.DialogOwner = window.GetDialogOwner;
+        services.WindowShowing = window.FindWindowShowing;
 
         StatusBarViewModel statusBar = new();
         CaptureOptionsViewModel captureOptions = new(services.Capture, services.AppMeta, services.Dialogs, services.Log);

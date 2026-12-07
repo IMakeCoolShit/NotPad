@@ -91,7 +91,7 @@ internal sealed class AppServices : IDisposable
         RecordingEdits = new RecordingEditService(fileStore, Attachments, new Mp4Cutter(Capabilities, Log), Mp4Exporter.FindFfmpeg, Log);
         Capture = new CaptureService(captureFactory, codec, fileStore, Paths, Capabilities, Log);
 
-        Dialogs = new DialogService(() => DialogOwner?.Invoke() ?? MainWindow, Log);
+        Dialogs = new DialogService(() => DialogOwner?.Invoke() ?? MainWindow, Log, viewModel => WindowShowing?.Invoke(viewModel));
         Clipboard = new ClipboardService(() => MainWindow, Log);
         Theme = new ThemeController(AppMeta, Log);
         Shell = new ShellService(Paths, Log);
@@ -107,6 +107,9 @@ internal sealed class AppServices : IDisposable
 
     /// <summary>The owner for dialogs; the shell brings itself back from the tray first, so a dialog is never invisible.</summary>
     public Func<Window?>? DialogOwner { get; set; }
+
+    /// <summary>The open side window showing a ViewModel, for <see cref="IDialogService.OwnedBy"/>; set with the shell.</summary>
+    public Func<object, Window?>? WindowShowing { get; set; }
 
     public IAppPaths Paths { get; }
 
