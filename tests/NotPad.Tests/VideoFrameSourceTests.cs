@@ -80,10 +80,23 @@ public sealed class VideoFrameSourceTests
         WithSourceAsync(async source =>
         {
             var first = await source.GetFrameAsync(1_000, CancellationToken.None);
-            var second = await source.GetFrameAsync(1_010, CancellationToken.None);
+            var second = await source.GetFrameAsync(1_000, CancellationToken.None);
 
             Assert.Same(first, second);
             Assert.Equal(1, source.GrabCount);
+        });
+
+    [Fact]
+    public Task Mp4Source_MomentBetweenFrames_ShowsTheFrameACutThereWouldStartWithAsync() =>
+        WithSourceAsync(async source =>
+        {
+            // 30 fps: frames at 1000 and 1033 ms. A cut marked at 1030 keeps frames from 1033, so that is the picture.
+            var atFrame = await source.GetFrameAsync(1_000, CancellationToken.None);
+            var justBefore = await source.GetFrameAsync(1_030, CancellationToken.None);
+            var nextFrame = await source.GetFrameAsync(1_033, CancellationToken.None);
+
+            Assert.NotEqual(atFrame, justBefore);
+            Assert.Equal(nextFrame, justBefore);
         });
 
     [Fact]

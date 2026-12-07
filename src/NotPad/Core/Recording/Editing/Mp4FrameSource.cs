@@ -5,14 +5,14 @@ namespace NotPad.Core.Recording.Editing;
 /// <summary>Grabs single MP4 frames with ffmpeg, for stepping and scrubbing; too slow to play from.</summary>
 /// <remarks>
 /// Seeking before <c>-i</c> decodes from the previous keyframe, so each grab is frame-accurate but costs a process
-/// start. Positions are bucketed to 40 ms (25 fps) and the last few pictures kept, so stepping back and forth over
-/// the same moments does not start ffmpeg again.
+/// start. Each grab is at the exact moment asked for, never rounded: the cutter keeps frames from a mark onward, so a
+/// rounded grab could show a frame the saved video will not start with. The last few pictures are kept, so stepping
+/// back and forth over the same moments does not start ffmpeg again.
 /// </remarks>
 internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long durationMs, int width, int height, ILogSink log)
     : IVideoFrameSource
 {
     private const long STEP_MS = 100;
-    private const long BUCKET_MS = 40;
     private const int CACHE_ENTRIES = 24;
     private const int GRAB_TIMEOUT_MS = 10_000;
     private const string NO_LENGTH_MESSAGE = "This video's length could not be read.";
@@ -51,8 +51,8 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
 
     public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
     {
-        // The very end has no frame to decode; the last bucket before it is what is on screen there.
-        var key = Math.Clamp(positionMs, 0, Math.Max(0, durationMs - 1)) / BUCKET_MS * BUCKET_MS;
+        // The very end has no frame to decode; the moment just before it is what is on screen there.
+        var key = Math.Clamp(positionMs, 0, Math.Max(0, durationMs - 1));
         lock (_cacheLock)
         {
             if (_cache.TryGetValue(key, out var hit))
