@@ -1,5 +1,6 @@
 using Avalonia.Headless;
 using Avalonia.Threading;
+using NotPad.Core;
 using NotPad.Core.Capture;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
@@ -240,6 +241,71 @@ public sealed class AttachmentsPanelRecordingTests
             },
             CancellationToken.None);
 
+    [Fact]
+    public Task EditVideo_OnARecordingTile_AsksTheShellToOpenTheEditorAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync("clips", cancellationToken: CancellationToken.None);
+                var source = Path.Combine(environment.RootDirectory, "clip" + AppConstants.RECORDING_EXTENSION);
+                WriteRecording(services, source);
+                var recording = await services.Attachments.ImportFileAsync(note.Id, source, CancellationToken.None);
+
+                FakeShellHost host = new();
+                using var panel = CreatePanel(services, new FakeCaptureService(new FakeRecordingSession()), host);
+                panel.NoteId = note.Id;
+                await panel.LoadAsync(note.Id);
+                var tile = Assert.Single(panel.Items);
+                Assert.True(tile.CanEditVideo);
+
+                await tile.EditVideoCommand.ExecuteAsync(null);
+
+                var opened = Assert.Single(host.EditorsOpened);
+                Assert.Equal(recording.Id, opened.Source.Id);
+                Assert.Equal(note.Id, opened.NoteId);
+                Assert.Equal([recording.DisplayName], opened.Names);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task EditVideo_OnAnImageTile_IsNotOfferedAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync("shots", cancellationToken: CancellationToken.None);
+                await services.Attachments.AddImageAsync(note.Id, "shot", AttachmentsPanelPasteTests.MakePng(), CancellationToken.None);
+
+                FakeShellHost host = new();
+                using var panel = CreatePanel(services, new FakeCaptureService(new FakeRecordingSession()), host);
+                panel.NoteId = note.Id;
+                await panel.LoadAsync(note.Id);
+                var tile = Assert.Single(panel.Items);
+
+                Assert.False(tile.CanEditVideo);
+                await tile.EditVideoCommand.ExecuteAsync(null);
+                Assert.Empty(host.EditorsOpened);
+                return true;
+            },
+            CancellationToken.None);
+
+    private static void WriteRecording(AppServices services, string path)
+    {
+        const int edge = 16;
+        var frame = services.Codec.EncodeJpeg(new byte[edge * edge * 4], edge, edge, edge * 4, 80, 0);
+        using var stream = File.Create(path);
+        using var writer = RecordingWriter.Create(stream, edge, edge, RecordingCodec.Jpeg, DateTime.UtcNow, leaveOpen: true);
+        writer.WriteFrame(0, frame);
+        writer.WriteFrame(500, frame);
+        writer.Complete(1000);
+    }
+
     private static AttachmentsPanelViewModel CreatePanel(AppServices services, FakeCaptureService capture, FakeShellHost host) =>
         new(
             services.Attachments,
@@ -366,6 +432,16 @@ public sealed class AttachmentsPanelRecordingTests
             Task.CompletedTask;
 
         public Task NotifyAttachmentsChangedAsync(Guid noteId) => Task.CompletedTask;
+
+        /// <summary>Each attachment the editor was opened on, with the names it was told are taken.</summary>
+        public List<(Attachment Source, Guid NoteId, IReadOnlyCollection<string> Names)> EditorsOpened { get; } = [];
+
+        public Task OpenVideoEditorAsync(
+            Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames)
+        {
+            EditorsOpened.Add((source, noteId, existingNames()));
+            return Task.CompletedTask;
+        }
 
         public Task NotifyAttachmentRemovedAsync(Guid attachmentId) => Task.CompletedTask;
     }

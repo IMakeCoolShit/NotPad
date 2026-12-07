@@ -173,6 +173,7 @@ public partial class App : Application
                 services.Codec,
                 services.Thumbnails,
                 services.Attachments,
+                services.RecordingEdits,
                 attachments,
                 quickNotes,
                 statusBar,

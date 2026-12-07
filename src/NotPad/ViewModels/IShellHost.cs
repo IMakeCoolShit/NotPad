@@ -51,6 +51,12 @@ internal interface IShellHost
     public Task OpenViewerAsync(
         IReadOnlyList<Attachment> attachments, Guid selectedId, bool startAnnotating = false, long? startPositionMs = null);
 
+    /// <summary>Opens the recording editor on <paramref name="source"/>.</summary>
+    /// <param name="onSaved">Adds the saved edit's tile; the panel owns the tiles.</param>
+    /// <param name="existingNames">The note's attachment names, so the edit gets one none of them has.</param>
+    public Task OpenVideoEditorAsync(
+        Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames);
+
     /// <summary>Refreshes one note's attachment badge after an attachment was added or removed.</summary>
     /// <remarks>Names the note so only its row is refreshed, keeping the board's scroll position and selection.</remarks>
     public Task NotifyAttachmentsChangedAsync(Guid noteId);

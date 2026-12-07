@@ -908,6 +908,7 @@ public sealed class ShellHeadlessTests
             services.Codec,
             services.Thumbnails,
             services.Attachments,
+            services.RecordingEdits,
             attachments,
             quickNotes,
             statusBar,

@@ -26,6 +26,8 @@ internal interface IAttachmentCommands
 
     public Task MarkUpAttachmentAsync(Guid attachmentId);
 
+    public Task EditVideoAttachmentAsync(Guid attachmentId);
+
     public Task RevealAttachmentAsync(Guid attachmentId);
 
     public Task CopyAttachmentAsync(Guid attachmentId);
@@ -120,6 +122,11 @@ internal sealed partial class AttachmentItemViewModel(
 
     /// <summary>Images with bytes on disk can be drawn on; recordings and generic files cannot.</summary>
     public bool CanMarkUp => attachment.Kind == AttachmentKind.Image && !IsFileMissing;
+
+    /// <summary>Recordings and MP4 videos with bytes on disk can be trimmed and cut.</summary>
+    public bool CanEditVideo => (IsRecording || IsMp4) && !IsFileMissing;
+
+    private bool IsMp4 => string.Equals(attachment.ContentType, AppConstants.MP4_CONTENT_TYPE, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>An MP4 recording: a generic file to the store, a recording to the user.</summary>
     public bool IsVideo => attachment.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
@@ -216,6 +223,7 @@ internal sealed partial class AttachmentItemViewModel(
         OnPropertyChanged(nameof(TooltipText));
         OnPropertyChanged(nameof(CanOpenExternally));
         OnPropertyChanged(nameof(CanMarkUp));
+        OnPropertyChanged(nameof(CanEditVideo));
     }
 
     partial void OnDisplayNameChanged(string value) => OnPropertyChanged(nameof(TooltipText));
@@ -225,6 +233,9 @@ internal sealed partial class AttachmentItemViewModel(
 
     [RelayCommand]
     private Task MarkUpAsync() => commands.MarkUpAttachmentAsync(Id);
+
+    [RelayCommand]
+    private Task EditVideoAsync() => commands.EditVideoAttachmentAsync(Id);
 
     [RelayCommand]
     private Task RenameAsync() => commands.RenameAttachmentAsync(Id);

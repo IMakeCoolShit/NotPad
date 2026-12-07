@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using NotPad.Core;
 using NotPad.Core.Data;
 using NotPad.Core.Imaging;
+using NotPad.Core.Recording.Editing;
 using NotPad.Core.Services;
 using NotPad.Core.Storage;
 using NotPad.Services;
@@ -30,6 +31,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
     private readonly IImageCodec _codec;
     private readonly IThumbnailService _thumbnails;
     private readonly IAttachmentService _attachmentService;
+    private readonly IRecordingEditService _recordingEdits;
     private readonly IClipboardService _clipboard;
 
     /// <summary>Completes when <see cref="InitializeAsync"/> has finished, whether or not it succeeded.</summary>
@@ -52,6 +54,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
         IImageCodec codec,
         IThumbnailService thumbnails,
         IAttachmentService attachmentService,
+        IRecordingEditService recordingEdits,
         AttachmentsPanelViewModel attachments,
         QuickNotesPanelViewModel quickNotes,
         StatusBarViewModel statusBar,
@@ -76,6 +79,7 @@ internal sealed partial class MainWindowViewModel : ViewModelBase, IShellHost, I
         _codec = codec;
         _thumbnails = thumbnails;
         _attachmentService = attachmentService;
+        _recordingEdits = recordingEdits;
         NotesPreferences = new NotesPreferencesStore(appMeta, log);
         _quickNoteDrafts = new QuickNoteDraftStore(paths, log);
 

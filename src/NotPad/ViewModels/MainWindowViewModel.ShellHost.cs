@@ -87,6 +87,10 @@ internal sealed partial class MainWindowViewModel
         }
     }
 
+    public Task OpenVideoEditorAsync(
+        Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames) =>
+        ShowVideoEditorAsync(CreateVideoEditor(source, noteId, onSaved, existingNames));
+
     /// <summary>Refreshes one note's badge, without rebuilding the whole board.</summary>
     public async Task NotifyAttachmentsChangedAsync(Guid noteId)
     {
@@ -107,4 +111,21 @@ internal sealed partial class MainWindowViewModel
     /// <remarks>One per open: a viewer holds a recording reader and a frame cache, too much to keep after it closes.</remarks>
     private ViewerWindowViewModel CreateViewer() =>
         new(_fileStore, _codec, _attachmentService, _thumbnails, Attachments.RefreshItemAsync, Dialogs, Log);
+
+    /// <summary>A fresh editor ViewModel for one recording. The window disposes it.</summary>
+    internal VideoEditorViewModel CreateVideoEditor(
+        Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames) =>
+        new(source, noteId, _recordingEdits, _codec, onSaved, existingNames, Dialogs, Log);
+
+    /// <summary>Puts the editor on screen.</summary>
+    /// <remarks>
+    /// Nothing offers "Edit video…" until the editor window exists, so for now this only releases the editor; the
+    /// window replaces this body.
+    /// </remarks>
+    private Task ShowVideoEditorAsync(VideoEditorViewModel editor)
+    {
+        Log.Info("MainWindow - Video editor requested before its window exists; released.");
+        editor.Dispose();
+        return Task.CompletedTask;
+    }
 }

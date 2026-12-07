@@ -6,6 +6,7 @@ using NotPad.Converters;
 using NotPad.Core;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
+using NotPad.Core.Recording.Editing;
 using NotPad.Core.Services;
 using NotPad.Core.Storage;
 using NotPad.Services;
@@ -303,6 +304,33 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
             await host.OpenViewerAsync(_models, attachmentId, startAnnotating: true);
         },
         nameof(MarkUpAttachmentAsync));
+
+    /// <summary>Opens the recording editor; the edit is saved beside the original as a new tile on the same note.</summary>
+    /// <remarks>An MP4 is cut by ffmpeg, so without it the user is told here rather than after setting up an edit.</remarks>
+    public Task EditVideoAttachmentAsync(Guid attachmentId) => ExecuteGuardedAsync(
+        async () =>
+        {
+            var item = FindItem(attachmentId);
+            var model = FindModel(attachmentId);
+            var host = Host;
+            if (item == null || model == null || host == null || NoteId is not { } noteId || !item.CanEditVideo)
+            {
+                return;
+            }
+
+            if (!item.IsRecording && await Task.Run(Mp4Exporter.FindFfmpeg) == null)
+            {
+                _statusBar.ShowTransientMessage(RecordingEditService.NO_FFMPEG_MESSAGE);
+                return;
+            }
+
+            await host.OpenVideoEditorAsync(
+                model,
+                noteId,
+                saved => AppendAndPreviewAsync(saved, noteId),
+                () => [.. Items.Select(tile => tile.DisplayName)]);
+        },
+        nameof(EditVideoAttachmentAsync));
 
     /// <summary>
     /// Opens an attachment referenced by an editor link, at a moment when the link carries one.

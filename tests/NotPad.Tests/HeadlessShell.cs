@@ -95,6 +95,7 @@ internal static class HeadlessShell
             services.Codec,
             services.Thumbnails,
             services.Attachments,
+            services.RecordingEdits,
             attachments,
             quickNotes,
             statusBar,
