@@ -8,6 +8,7 @@ internal sealed class AudioPeaks
 {
     private readonly float[] _minimums;
     private readonly float[] _maximums;
+    private float? _loudest;
 
     public AudioPeaks(float[] minimums, float[] maximums, long durationMs)
     {
@@ -26,19 +27,8 @@ internal sealed class AudioPeaks
     public long DurationMs { get; }
 
     /// <summary>The loudest sample anywhere, 0 to 1: lets a quiet recording be drawn taller than its true level.</summary>
-    public float Loudest
-    {
-        get
-        {
-            var loudest = 0f;
-            for (var index = 0; index < _minimums.Length; index++)
-            {
-                loudest = Math.Max(loudest, Math.Max(-_minimums[index], _maximums[index]));
-            }
-
-            return loudest;
-        }
-    }
+    /// <remarks>Worked out once: the lane asks on every rebuild, and a long recording has many buckets.</remarks>
+    public float Loudest => _loudest ??= FindLoudest();
 
     public float MinimumAt(int bucket) => _minimums[bucket];
 
@@ -63,6 +53,17 @@ internal sealed class AudioPeaks
         }
 
         return (minimum, maximum);
+    }
+
+    private float FindLoudest()
+    {
+        var loudest = 0f;
+        for (var index = 0; index < _minimums.Length; index++)
+        {
+            loudest = Math.Max(loudest, Math.Max(-_minimums[index], _maximums[index]));
+        }
+
+        return loudest;
     }
 
     private int BucketAt(double ms) => (int)Math.Clamp(Math.Floor(ms / DurationMs * BucketCount), 0, BucketCount - 1);

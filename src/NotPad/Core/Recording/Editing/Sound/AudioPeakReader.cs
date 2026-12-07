@@ -15,8 +15,14 @@ namespace NotPad.Core.Recording.Editing.Sound;
 /// </remarks>
 internal static class AudioPeakReader
 {
-    /// <summary>Enough columns for a wide window; each one is a few bytes.</summary>
-    internal const int BUCKET_COUNT = 2_000;
+    /// <summary>Enough columns for a wide window showing the whole recording; each one is a few bytes.</summary>
+    internal const int MIN_BUCKET_COUNT = 2_000;
+
+    /// <summary>A cap for very long recordings: a few megabytes of peaks at most.</summary>
+    internal const int MAX_BUCKET_COUNT = 1_000_000;
+
+    /// <summary>One bucket per this many milliseconds, so the lane zoomed in to a second still has a shape, not blocks.</summary>
+    internal const long BUCKET_MS = 5;
 
     /// <summary>Low, since only the outline is drawn: 8 kHz still gives several samples per bucket on a short clip.</summary>
     internal const int SAMPLE_RATE = 8_000;
@@ -58,6 +64,9 @@ internal static class AudioPeakReader
         return result;
     }
 
+    /// <summary>How many buckets a recording <paramref name="durationMs"/> long is read into.</summary>
+    internal static int BucketCountFor(long durationMs) => (int)Math.Clamp(durationMs / BUCKET_MS, MIN_BUCKET_COUNT, MAX_BUCKET_COUNT);
+
     /// <summary>True when ffmpeg's error output says the file has no audio stream to map.</summary>
     internal static bool SaysNoAudio(string stderr) => stderr.Contains(NO_AUDIO_MARKER, StringComparison.OrdinalIgnoreCase);
 
@@ -75,7 +84,7 @@ internal static class AudioPeakReader
         string ffmpegPath, string sourcePath, long durationMs, ILogSink log, CancellationToken cancellationToken)
     {
         var expectedSamples = (long)(Math.Max(1, durationMs) / MILLISECONDS_PER_SECOND * SAMPLE_RATE);
-        PeakAccumulator peaks = new(BUCKET_COUNT, expectedSamples);
+        PeakAccumulator peaks = new(BucketCountFor(durationMs), expectedSamples);
         await using PeakSinkStream sink = new(peaks);
 
         FfmpegRunResult run;

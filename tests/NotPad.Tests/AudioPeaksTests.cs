@@ -89,6 +89,14 @@ public sealed class AudioPeaksTests
     }
 
     [Fact]
+    public void BucketCount_GrowsWithTheRecordingSoAZoomedLaneKeepsItsShape()
+    {
+        Assert.Equal(AudioPeakReader.MIN_BUCKET_COUNT, AudioPeakReader.BucketCountFor(3_000));
+        Assert.Equal(12_000, AudioPeakReader.BucketCountFor(60_000));
+        Assert.Equal(AudioPeakReader.MAX_BUCKET_COUNT, AudioPeakReader.BucketCountFor(24 * 3_600_000L));
+    }
+
+    [Fact]
     public async Task Read_ClipWithATone_GivesALoudWaveformAcrossItsLengthAsync()
     {
         await WithClipAsync(withAudio: true, async path =>
@@ -97,7 +105,7 @@ public sealed class AudioPeaksTests
 
             Assert.Equal(AudioPeaksOutcome.Read, result.Outcome);
             var peaks = Assert.IsType<AudioPeaks>(result.Peaks);
-            Assert.Equal(AudioPeakReader.BUCKET_COUNT, peaks.BucketCount);
+            Assert.Equal(AudioPeakReader.BucketCountFor(CLIP_SECONDS * 1_000), peaks.BucketCount);
 
             // lavfi's sine is at 1/8 full scale; every part of the clip has it.
             Assert.InRange(peaks.Loudest, 0.08f, 0.2f);
