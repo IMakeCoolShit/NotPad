@@ -13,6 +13,29 @@
         ShowInTaskbar="True"
         WindowStartupLocation="CenterScreen">
 
+  <Window.Styles>
+    <!-- Undo and redo arrows read as specks at the toolbar's text size. -->
+    <Style Selector="Button.toolbar.glyph.history">
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <!-- A step that is not available fades out instead of taking the default grey fill, which made it look
+         more pressable than the one that is. -->
+    <Style Selector="Button.toolbar:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.toolbar:disabled">
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <!-- The shared banner style is dark amber; this one follows the light and dark themes. -->
+    <Style Selector="Border.banner.cutNotice">
+      <Setter Property="Background" Value="{DynamicResource BannerBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BannerBorderBrush}" />
+    </Style>
+    <Style Selector="Border.banner.cutNotice TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+    </Style>
+  </Window.Styles>
+
   <Panel>
 
     <Grid RowDefinitions="Auto,*,Auto,Auto">
@@ -34,8 +57,8 @@
             </Border>
             <Border Classes="toolbarGroup">
               <StackPanel Orientation="Horizontal">
-                <Button Classes="toolbar glyph" Content="&#8630;" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="Undo (Ctrl+Z)" />
-                <Button Classes="toolbar glyph" Content="&#8631;" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="Redo (Ctrl+Y)" />
+                <Button Classes="toolbar glyph history" Content="&#8630;" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="Undo (Ctrl+Z)" />
+                <Button Classes="toolbar glyph history" Content="&#8631;" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="Redo (Ctrl+Y)" />
               </StackPanel>
             </Border>
           </WrapPanel>
@@ -61,9 +84,11 @@
       <Border Grid.Row="1" Background="{DynamicResource ViewerCanvasBrush}" ClipToBounds="True">
         <Panel>
           <Image Source="{Binding Preview}"
+                 Margin="16"
                  Stretch="Uniform"
-                 StretchDirection="DownOnly" />
-          <Border Classes="banner"
+                 StretchDirection="Both"
+                 RenderOptions.BitmapInterpolationMode="HighQuality" />
+          <Border Classes="banner cutNotice"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Top"
                   Margin="0,12,0,0"
