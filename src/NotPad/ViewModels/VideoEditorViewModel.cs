@@ -255,8 +255,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 }
 
                 Edits = EditDecisionList.Whole(frames.DurationMs);
-                CanPlay = frames.CanPlay;
+                CanPlay = frames.CanPlay || CanStream(frames);
                 SetPosition(0);
+                OpenSound(frames);
             }
             catch (RecordingEditException exception)
             {
@@ -427,6 +428,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _clock.Dispose();
         _lifetime.Cancel();
         _saveCancellation?.Cancel();
+        DisposeSound();
 
         // The window is closing, so nothing is bound to the bitmap any more.
         var preview = Preview;

@@ -1,0 +1,245 @@
+using NotPad.Core;
+using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Playback;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>
+/// Playing an MP4 in the editor: which source moments play from a playhead (cuts skipped), the preview frame size,
+/// and real streaming of pictures and sound from synthetic clips.
+/// </summary>
+public sealed class Mp4PlaybackTests
+{
+    private const int CLIP_SECONDS = 3;
+    private const int FRAME_WAIT_MS = 10_000;
+    private const int MISSING_FRAME_WAIT_MS = 1_500;
+    private const int MAX_TICKS = 100;
+
+    [Fact]
+    public void Segments_FromInsideAKeptPart_PlayTheRestOfItThenEveryLaterPart()
+    {
+        var edits = EditDecisionList.Whole(6_000).Cut(1_000, 2_000).Cut(4_000, 5_000);
+
+        var segments = PlaybackSegments.From(edits, 500);
+
+        Assert.Equal([new TimeRange(500, 1_000), new TimeRange(2_000, 4_000), new TimeRange(5_000, 6_000)], segments);
+        Assert.Equal(3_500, PlaybackSegments.TotalMs(segments));
+    }
+
+    [Fact]
+    public void Segments_FromACut_StartAtTheNextKeptPart()
+    {
+        var edits = EditDecisionList.Whole(6_000).Cut(1_000, 2_000);
+
+        Assert.Equal([new TimeRange(2_000, 6_000)], PlaybackSegments.From(edits, 1_500));
+        Assert.Empty(PlaybackSegments.From(edits, 6_000));
+    }
+
+    [Fact]
+    public void SourceAt_CrossesACutInNoTimeAndEndsWithTheLastPart()
+    {
+        IReadOnlyList<TimeRange> segments = [new TimeRange(500, 1_000), new TimeRange(2_000, 3_000)];
+
+        Assert.Equal(500, PlaybackSegments.SourceAt(segments, 0));
+        Assert.Equal(999, PlaybackSegments.SourceAt(segments, 499));
+        Assert.Equal(2_000, PlaybackSegments.SourceAt(segments, 500));
+        Assert.Equal(2_250, PlaybackSegments.SourceAt(segments, 750));
+        Assert.Null(PlaybackSegments.SourceAt(segments, 1_500));
+    }
+
+    [Fact]
+    public void PreviewSize_ScalesDownToFitKeepingEvenSidesAndNeverUp()
+    {
+        Assert.Equal(new PreviewSize(960, 540), PreviewSize.Fit(1920, 1080));
+        Assert.Equal(new PreviewSize(320, 240), PreviewSize.Fit(320, 240));
+        Assert.Equal(new PreviewSize(540, 540), PreviewSize.Fit(2000, 2000));
+        Assert.Equal(new PreviewSize(960, 412), PreviewSize.Fit(2561, 1099));
+        Assert.Equal(PreviewSize.Fallback, PreviewSize.Fit(0, 0));
+    }
+
+    [Fact]
+    public void AudioBytes_AreWholeSampleFrames()
+    {
+        Assert.Equal(48_000 * 2 * 4, Mp4Playback.AudioBytesFor(1_000, 48_000, 2));
+        Assert.Equal(0, Mp4Playback.AudioBytesFor(1_001, 44_100, 2) % (2 * 4));
+    }
+
+    [Fact]
+    public Task Stream_SkipsTheCutAndPlaysEachKeptPictureInTurnAsync() =>
+        WithClipAsync(withAudio: false, async path =>
+        {
+            ManualTimeProvider time = new();
+            IReadOnlyList<TimeRange> segments = [new TimeRange(0, 1_000), new TimeRange(2_000, 3_000)];
+            var size = PreviewSize.Fit(160, 120);
+            using Mp4Playback playback = new(new Mp4PlaybackRequest(TestFfmpeg.Path!, path, segments, size, WithAudio: false), null, time, NullLogSink.Instance);
+            playback.Start();
+
+            List<PlaybackFrame> shown = [];
+            for (var tick = 0; tick < MAX_TICKS && !playback.IsEnded; tick++)
+            {
+                // A span's last picture or two can be missing at the very end of the file; time moves on regardless.
+                if (await NextFrameAsync(playback) is { } frame)
+                {
+                    shown.Add(frame);
+                    Assert.True(frame.Pixels.Length >= size.FrameBytes);
+                    playback.ReturnFrame(frame);
+                }
+
+                time.Advance(TimeSpan.FromMilliseconds(Mp4Playback.FRAME_MS));
+            }
+
+            // Thirty pictures a second of each kept second, none from the cut second between them.
+            Assert.InRange(shown.Count, 54, 62);
+            Assert.DoesNotContain(shown, frame => frame.SourceMs >= 1_000 && frame.SourceMs < 2_000);
+            Assert.Contains(shown, frame => frame.SourceMs >= 2_000);
+            Assert.Equal(shown.OrderBy(frame => frame.PlayedMs).Select(frame => frame.PlayedMs), shown.Select(frame => frame.PlayedMs));
+            Assert.True(playback.IsEnded);
+            Assert.Null(playback.SourcePositionMs);
+        });
+
+    [Fact]
+    public Task Stream_Sound_IsExactlyTheKeptLengthAndDrivesTheClockAsync() =>
+        WithClipAsync(withAudio: true, async path =>
+        {
+            CollectingOutput speaker = new();
+            IReadOnlyList<TimeRange> segments = [new TimeRange(250, 1_000), new TimeRange(2_000, 2_600)];
+            using Mp4Playback playback = new(
+                new Mp4PlaybackRequest(TestFfmpeg.Path!, path, segments, PreviewSize.Fit(160, 120), WithAudio: true), speaker, TimeProvider.System, NullLogSink.Instance);
+            Assert.True(playback.HasSound);
+            playback.Start();
+
+            var expected = Mp4Playback.AudioBytesFor(750, speaker.SampleRate, speaker.Channels)
+                + Mp4Playback.AudioBytesFor(600, speaker.SampleRate, speaker.Channels);
+            await WaitUntilAsync(() => speaker.Written >= expected && speaker.IsPlaying);
+
+            Assert.Equal(expected, speaker.Written);
+            Assert.True(speaker.HeardSound);
+            Assert.True(playback.IsEnded);
+        });
+
+    [Fact]
+    public Task Stream_FileWithoutSound_StillPlaysToTheEndOnSilenceAsync() =>
+        WithClipAsync(withAudio: false, async path =>
+        {
+            CollectingOutput speaker = new();
+            IReadOnlyList<TimeRange> segments = [new TimeRange(0, 400)];
+            using Mp4Playback playback = new(
+                new Mp4PlaybackRequest(TestFfmpeg.Path!, path, segments, PreviewSize.Fit(160, 120), WithAudio: true), speaker, TimeProvider.System, NullLogSink.Instance);
+            playback.Start();
+
+            await WaitUntilAsync(() => playback.IsEnded);
+
+            Assert.Equal(Mp4Playback.AudioBytesFor(400, speaker.SampleRate, speaker.Channels), speaker.Written);
+            Assert.False(speaker.HeardSound);
+        });
+
+    [Fact]
+    public Task Stream_Disposed_StopsTheSpeakerAndDropsQueuedPicturesAsync() =>
+        WithClipAsync(withAudio: true, async path =>
+        {
+            CollectingOutput speaker = new();
+            Mp4Playback playback = new(
+                new Mp4PlaybackRequest(TestFfmpeg.Path!, path, [new TimeRange(0, 3_000)], PreviewSize.Fit(160, 120), WithAudio: true),
+                speaker,
+                TimeProvider.System,
+                NullLogSink.Instance);
+            playback.Start();
+            await WaitUntilAsync(() => speaker.Written > 0);
+
+            playback.Dispose();
+
+            Assert.True(speaker.IsDisposed);
+            Assert.False(playback.TryTakeFrame(out _));
+        });
+
+    private static async Task<PlaybackFrame?> NextFrameAsync(Mp4Playback playback)
+    {
+        for (var waited = 0; waited < MISSING_FRAME_WAIT_MS; waited += 5)
+        {
+            if (playback.TryTakeFrame(out var frame))
+            {
+                return frame;
+            }
+
+            if (playback.IsEnded)
+            {
+                return null;
+            }
+
+            await Task.Delay(5);
+        }
+
+        return null;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var waited = 0; waited < FRAME_WAIT_MS && !condition(); waited += 10)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition(), "Playback did not reach the expected state in time.");
+    }
+
+    private static async Task WithClipAsync(bool withAudio, Func<string, Task> body)
+    {
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var directory = TestFfmpeg.CreateScratchDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "rec.mp4");
+            await TestFfmpeg.MakeClipAsync(path, CLIP_SECONDS, 160, 120, 30, withAudio, fragmented: false, CancellationToken.None);
+            await body(path);
+        }
+        finally
+        {
+            TestFfmpeg.DeleteScratchDirectory(directory);
+        }
+    }
+
+    /// <summary>A speaker that plays everything at once: written is heard, so the clock is how much went in.</summary>
+    private sealed class CollectingOutput : IPcmOutput
+    {
+        private const double BYTES_PER_MS = 8_000 * 4 / 1_000d;
+        private long _written;
+
+        public int SampleRate => 8_000;
+
+        public int Channels => 1;
+
+        public double BufferedMs => 0;
+
+        public double PlayedMs => IsPlaying ? Written / BYTES_PER_MS : 0;
+
+        public float Volume { get; set; } = 1;
+
+        public long Written => Interlocked.Read(ref _written);
+
+        public bool IsPlaying { get; private set; }
+
+        public bool IsDisposed { get; private set; }
+
+        /// <summary>True once any written sample was louder than silence.</summary>
+        public bool HeardSound { get; private set; }
+
+        public void Write(byte[] pcm, int offset, int count)
+        {
+            for (var index = offset; index + 4 <= offset + count; index += 4)
+            {
+                HeardSound |= Math.Abs(BitConverter.ToSingle(pcm, index)) > 0.01f;
+            }
+
+            Interlocked.Add(ref _written, count);
+        }
+
+        public void Play() => IsPlaying = true;
+
+        public void Dispose() => IsDisposed = true;
+    }
+}

@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:NotPad.Views.Controls"
+             xmlns:vm="using:NotPad.ViewModels"
+             x:Class="NotPad.Views.SoundLaneView"
+             x:DataType="vm:VideoEditorViewModel"
+             x:CompileBindings="True">
+
+  <!-- The sound under the timeline, on its scale: the lane spans the same width, so a sound lines up with its moment. -->
+  <Grid RowDefinitions="Auto,Auto">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,2,8,0">
+      <TextBlock Grid.Column="0"
+                 Classes="muted"
+                 FontWeight="SemiBold"
+                 VerticalAlignment="Center"
+                 Text="Sound" />
+      <Button Grid.Column="2"
+              x:Name="MuteButton"
+              Classes="toolbar text"
+              Command="{Binding ToggleMuteCommand}"
+              IsEnabled="{Binding HasSound}"
+              ToolTip.Tip="{Binding MuteToolTip}">
+        <Panel>
+          <TextBlock Text="Mute" IsVisible="{Binding !IsMuted}" />
+          <TextBlock Text="Unmute" IsVisible="{Binding IsMuted}" />
+        </Panel>
+      </Button>
+      <Slider Grid.Column="3"
+              x:Name="VolumeSlider"
+              Width="110"
+              Margin="6,0,0,0"
+              Minimum="0"
+              Maximum="1"
+              VerticalAlignment="Center"
+              IsEnabled="{Binding HasSound}"
+              Value="{Binding Volume, Mode=TwoWay}"
+              ToolTip.Tip="Playback volume" />
+    </Grid>
+    <controls:WaveformLane Grid.Row="1"
+                           x:Name="Waveform"
+                           Height="44"
+                           Margin="0,2,0,0"
+                           Peaks="{Binding SoundPeaks}"
+                           DurationMs="{Binding DurationMs}"
+                           PositionMs="{Binding PositionMs}"
+                           KeptRanges="{Binding KeptRanges}"
+                           StatusText="{Binding SoundStatusText}" />
+  </Grid>
+
+</UserControl>

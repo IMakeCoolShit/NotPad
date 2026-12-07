@@ -1,0 +1,391 @@
+using System.Buffers;
+using System.Globalization;
+using System.Threading.Channels;
+
+namespace NotPad.Core.Recording.Editing.Playback;
+
+/// <summary>What to play: the file, the kept spans from the playhead on, the frame size, and whether to decode sound.</summary>
+internal sealed record Mp4PlaybackRequest(string FfmpegPath, string SourcePath, IReadOnlyList<TimeRange> Segments, PreviewSize Size, bool WithAudio);
+
+/// <summary>One decoded picture: when it is due in played time, the source moment it shows, and its BGRA pixels.</summary>
+/// <remarks><see cref="Pixels"/> is pooled and may be longer than one frame; hand it back with <see cref="Mp4Playback.ReturnFrame"/>.</remarks>
+internal readonly record struct PlaybackFrame(double PlayedMs, double SourceMs, byte[] Pixels);
+
+/// <summary>
+/// Plays an MP4's kept parts with sound: one ffmpeg per kept span streams raw BGRA frames at preview size, another
+/// streams float PCM to the speaker, and the speaker's progress is the clock the pictures follow.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Both decoders run ahead of the clock on background tasks: pictures into a short queue, sound up to a second into the
+/// speaker's buffer. Each span's sound is cut or padded to exactly its length, so after a cut the sound and the
+/// played-time clock stay in step and the next span's pictures line up with it.
+/// </para>
+/// <para>
+/// With no speaker (not Windows, no device) or no sound in the file, a wall clock started at the first picture
+/// stands in. Disposing stops everything at once and kills both ffmpeg processes.
+/// </para>
+/// </remarks>
+internal sealed class Mp4Playback : IDisposable
+{
+    internal const int FRAMES_PER_SECOND = 30;
+    internal const double FRAME_MS = 1_000d / FRAMES_PER_SECOND;
+
+    private const int QUEUED_FRAMES = 6;
+    private const double AUDIO_AHEAD_MS = 1_000;
+    private const double PREBUFFER_MS = 250;
+    private const int WAIT_MS = 10;
+    private const int AUDIO_CHUNK_BYTES = 16_384;
+    private const int BYTES_PER_SAMPLE = sizeof(float);
+    private const double MILLISECONDS_PER_SECOND = 1_000;
+    private const long NOT_STARTED = long.MinValue;
+
+    private readonly Mp4PlaybackRequest _request;
+    private readonly IPcmOutput? _audio;
+    private readonly TimeProvider _time;
+    private readonly ILogSink _log;
+    private readonly Channel<PlaybackFrame> _frames;
+    private readonly CancellationTokenSource _stop = new();
+    private long _wallStartedAt = NOT_STARTED;
+    private bool _audioPlaying;
+    private int _disposed;
+
+    /// <param name="audio">The speaker, owned from here on; null plays silently on a wall clock.</param>
+    public Mp4Playback(Mp4PlaybackRequest request, IPcmOutput? audio, TimeProvider time, ILogSink log)
+    {
+        _request = request;
+        _audio = request.WithAudio ? audio : null;
+        if (!request.WithAudio)
+        {
+            audio?.Dispose();
+        }
+
+        _time = time;
+        _log = log;
+        TotalMs = PlaybackSegments.TotalMs(request.Segments);
+        _frames = Channel.CreateBounded<PlaybackFrame>(new BoundedChannelOptions(QUEUED_FRAMES)
+        {
+            SingleReader = true,
+            SingleWriter = true,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+    }
+
+    public IReadOnlyList<TimeRange> Segments => _request.Segments;
+
+    public PreviewSize Size => _request.Size;
+
+    /// <summary>The length of everything this plays.</summary>
+    public long TotalMs { get; }
+
+    /// <summary>True when the sound is heard and drives the clock.</summary>
+    public bool HasSound => _audio != null;
+
+    /// <summary>How far into <see cref="Segments"/> playback has got, in milliseconds.</summary>
+    public double PlayedMs
+    {
+        get
+        {
+            if (_audio != null)
+            {
+                return _audio.PlayedMs;
+            }
+
+            var startedAt = Interlocked.Read(ref _wallStartedAt);
+            return startedAt == NOT_STARTED ? 0 : _time.GetElapsedTime(startedAt).TotalMilliseconds;
+        }
+    }
+
+    /// <summary>The source moment on screen now, or null once everything has played.</summary>
+    public double? SourcePositionMs => PlaybackSegments.SourceAt(_request.Segments, PlayedMs);
+
+    public bool IsEnded => PlayedMs >= TotalMs;
+
+    public float Volume
+    {
+        set
+        {
+            if (_audio != null)
+            {
+                _audio.Volume = value;
+            }
+        }
+    }
+
+    /// <summary>The video decoder's ffmpeg arguments for one span.</summary>
+    internal static IReadOnlyList<string> VideoArguments(string sourcePath, TimeRange segment, PreviewSize size) =>
+        FfmpegProcess.Quiet(
+            "-ss", FfmpegProcess.Seconds(segment.StartMs),
+            "-i", sourcePath,
+            "-t", FfmpegProcess.Seconds(segment.LengthMs),
+            "-an", "-sn", "-dn",
+            "-vf", string.Create(CultureInfo.InvariantCulture, $"fps={FRAMES_PER_SECOND},{size.ScaleFilter()},format=bgra"),
+            "-f", "rawvideo",
+            "pipe:1");
+
+    /// <summary>The sound decoder's ffmpeg arguments for one span, in the speaker's format.</summary>
+    internal static IReadOnlyList<string> AudioArguments(string sourcePath, TimeRange segment, int sampleRate, int channels) =>
+        FfmpegProcess.Quiet(
+            "-ss", FfmpegProcess.Seconds(segment.StartMs),
+            "-i", sourcePath,
+            "-t", FfmpegProcess.Seconds(segment.LengthMs),
+            "-map", "0:a:0",
+            "-vn", "-sn", "-dn",
+            "-ac", channels.ToString(CultureInfo.InvariantCulture),
+            "-ar", sampleRate.ToString(CultureInfo.InvariantCulture),
+            "-f", "f32le",
+            "pipe:1");
+
+    /// <summary>The exact number of PCM bytes a span of <paramref name="lengthMs"/> holds, whole sample frames only.</summary>
+    internal static long AudioBytesFor(long lengthMs, int sampleRate, int channels) =>
+        (long)Math.Round(lengthMs * sampleRate / MILLISECONDS_PER_SECOND) * channels * BYTES_PER_SAMPLE;
+
+    /// <summary>Starts both decoders.</summary>
+    public void Start()
+    {
+        var token = _stop.Token;
+        _ = Task.Run(() => RunVideoAsync(token), CancellationToken.None);
+        if (_audio is { } audio)
+        {
+            _ = Task.Run(() => RunAudioAsync(audio, token), CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// The latest decoded picture that is due by now, if a new one is; pictures it skips over are recycled. The caller
+    /// hands the one returned back with <see cref="ReturnFrame"/> once it has copied it.
+    /// </summary>
+    public bool TryTakeFrame(out PlaybackFrame frame)
+    {
+        frame = default;
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return false;
+        }
+
+        var due = PlayedMs + (FRAME_MS / 2);
+        PlaybackFrame? chosen = null;
+        while (_frames.Reader.TryPeek(out var next) && next.PlayedMs <= due && _frames.Reader.TryRead(out next))
+        {
+            if (chosen is { } skipped)
+            {
+                ReturnFrame(skipped);
+            }
+
+            chosen = next;
+        }
+
+        frame = chosen ?? default;
+        return chosen != null;
+    }
+
+    public void ReturnFrame(PlaybackFrame frame) => ArrayPool<byte>.Shared.Return(frame.Pixels);
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _stop.Cancel();
+        _audio?.Dispose();
+        while (_frames.Reader.TryRead(out var frame))
+        {
+            ReturnFrame(frame);
+        }
+
+        // The token source is not disposed: a decoder task may still be registering on its token as it winds down.
+    }
+
+    private async Task RunVideoAsync(CancellationToken token)
+    {
+        var frameBytes = _request.Size.FrameBytes;
+        double playedBase = 0;
+        try
+        {
+            foreach (var segment in _request.Segments)
+            {
+                var frames = 0;
+                using (var pipe = FfmpegPipe.Start(_request.FfmpegPath, VideoArguments(_request.SourcePath, segment, _request.Size)))
+                using (token.Register(pipe.Dispose))
+                {
+                    for (var offset = 0d; offset < segment.LengthMs; offset = ++frames * FRAME_MS)
+                    {
+                        var pixels = ArrayPool<byte>.Shared.Rent(frameBytes);
+                        if (!await TryReadFrameAsync(pipe.Output, pixels, frameBytes, token))
+                        {
+                            ArrayPool<byte>.Shared.Return(pixels);
+                            break;
+                        }
+
+                        MarkWallClockStarted();
+                        PlaybackFrame frame = new(playedBase + offset, segment.StartMs + offset, pixels);
+                        if (!_frames.Writer.TryWrite(frame))
+                        {
+                            try
+                            {
+                                await _frames.Writer.WriteAsync(frame, token);
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                ArrayPool<byte>.Shared.Return(pixels);
+                                throw;
+                            }
+                        }
+                    }
+
+                    if (frames == 0 && !token.IsCancellationRequested)
+                    {
+                        _log.Warn($"Mp4Playback - No pictures decoded. StartMs={segment.StartMs} Stderr={pipe.StderrTail.Trim()}");
+                    }
+                }
+
+                playedBase += segment.LengthMs;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped: paused, sought, or the editor closed.
+        }
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
+        {
+            _log.Warn($"Mp4Playback - Video decoder could not start. Reason={exception.Message}");
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                _log.Warn($"Mp4Playback - Video stream broke off. Reason={exception.Message}");
+            }
+        }
+        finally
+        {
+            // With no pictures at all the wall clock must still run, or playback would never reach its end.
+            MarkWallClockStarted();
+        }
+    }
+
+    private static async Task<bool> TryReadFrameAsync(Stream output, byte[] pixels, int frameBytes, CancellationToken token)
+    {
+        try
+        {
+            await output.ReadExactlyAsync(pixels.AsMemory(0, frameBytes), token);
+            return true;
+        }
+        catch (EndOfStreamException)
+        {
+            return false;
+        }
+    }
+
+    private async Task RunAudioAsync(IPcmOutput audio, CancellationToken token)
+    {
+        var buffer = new byte[AUDIO_CHUNK_BYTES];
+        var silence = new byte[AUDIO_CHUNK_BYTES];
+        try
+        {
+            foreach (var segment in _request.Segments)
+            {
+                var expected = AudioBytesFor(segment.LengthMs, audio.SampleRate, audio.Channels);
+                var written = await StreamSegmentAsync(audio, segment, buffer, expected, token);
+
+                // Short (the sound ended early, or there is none): silence keeps the clock running the span's length.
+                while (written < expected)
+                {
+                    await WaitForRoomAsync(audio, token);
+                    var count = (int)Math.Min(silence.Length, expected - written);
+                    Feed(audio, silence, count);
+                    written += count;
+                }
+            }
+
+            // A clip shorter than the pre-buffer: start it now it is all there.
+            StartAudio(audio);
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped.
+        }
+    }
+
+    /// <summary>Decodes one span's sound into the speaker, at most <paramref name="expected"/> bytes; returns how many went in.</summary>
+    private async Task<long> StreamSegmentAsync(IPcmOutput audio, TimeRange segment, byte[] buffer, long expected, CancellationToken token)
+    {
+        long written = 0;
+        try
+        {
+            using var pipe = FfmpegPipe.Start(
+                _request.FfmpegPath, AudioArguments(_request.SourcePath, segment, audio.SampleRate, audio.Channels));
+            using var stopping = token.Register(pipe.Dispose);
+            while (written < expected)
+            {
+                await WaitForRoomAsync(audio, token);
+                var read = await pipe.Output.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, expected - written)), token);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                Feed(audio, buffer, read);
+                written += read;
+            }
+
+            if (written == 0 && !token.IsCancellationRequested)
+            {
+                _log.Warn($"Mp4Playback - No sound decoded; playing silence. StartMs={segment.StartMs} Stderr={pipe.StderrTail.Trim()}");
+            }
+        }
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
+        {
+            _log.Warn($"Mp4Playback - Sound decoder could not start; playing silence. Reason={exception.Message}");
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            token.ThrowIfCancellationRequested();
+            _log.Warn($"Mp4Playback - Sound stream broke off; playing silence. Reason={exception.Message}");
+        }
+
+        // A sample split by a short read must not shift every later sample by a byte or two.
+        var misaligned = written % (audio.Channels * BYTES_PER_SAMPLE);
+        if (misaligned != 0)
+        {
+            var pad = (int)Math.Min(audio.Channels * BYTES_PER_SAMPLE - misaligned, expected - written);
+            Array.Clear(buffer, 0, pad);
+            Feed(audio, buffer, pad);
+            written += pad;
+        }
+
+        return written;
+    }
+
+    private static async Task WaitForRoomAsync(IPcmOutput audio, CancellationToken token)
+    {
+        while (audio.BufferedMs > AUDIO_AHEAD_MS)
+        {
+            await Task.Delay(WAIT_MS, token);
+        }
+    }
+
+    private void Feed(IPcmOutput audio, byte[] pcm, int count)
+    {
+        audio.Write(pcm, 0, count);
+        if (audio.BufferedMs >= PREBUFFER_MS)
+        {
+            StartAudio(audio);
+        }
+    }
+
+    private void StartAudio(IPcmOutput audio)
+    {
+        if (_audioPlaying)
+        {
+            return;
+        }
+
+        _audioPlaying = true;
+        audio.Play();
+    }
+
+    private void MarkWallClockStarted() => Interlocked.CompareExchange(ref _wallStartedAt, _time.GetTimestamp(), NOT_STARTED);
+}

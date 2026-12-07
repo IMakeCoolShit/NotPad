@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NotPad.ViewModels"
         xmlns:controls="using:NotPad.Views.Controls"
+        xmlns:views="using:NotPad.Views"
         x:Class="NotPad.Views.VideoEditorWindow"
         x:DataType="vm:VideoEditorViewModel"
         x:CompileBindings="True"
@@ -164,6 +165,7 @@
       <Border Grid.Row="3"
               Background="{DynamicResource PanelBackgroundBrush}"
               Padding="8,6,8,0">
+        <StackPanel>
         <controls:EditTimeline x:Name="Timeline"
                                Height="64"
                                AutomationProperties.Name="Timeline"
@@ -172,6 +174,9 @@
                                InMs="{Binding InMs, Mode=TwoWay}"
                                OutMs="{Binding OutMs, Mode=TwoWay}"
                                KeptRanges="{Binding KeptRanges}" />
+        <!-- The sound lane, the same width as the timeline so the two share one time scale. -->
+        <views:SoundLaneView x:Name="SoundLane" />
+        </StackPanel>
       </Border>
 
       <Border Grid.Row="4" Classes="transportBar">

@@ -42,6 +42,23 @@ internal static class BitmapFactory
         return bitmap;
     }
 
+    /// <summary>An empty opaque bitmap for streamed video frames, filled with <see cref="CopyFrame"/>. Call on the UI thread.</summary>
+    public static WriteableBitmap CreateVideoFrame(int width, int height) =>
+        new(new PixelSize(width, height), _defaultDpi, PixelFormat.Bgra8888, AlphaFormat.Opaque);
+
+    /// <summary>Copies one tightly packed BGRA frame of the bitmap's size into it. Call on the UI thread.</summary>
+    public static void CopyFrame(byte[] bgra, WriteableBitmap bitmap)
+    {
+        using var framebuffer = bitmap.Lock();
+        var stride = framebuffer.Size.Width * 4;
+        var rowBytes = Math.Min(stride, framebuffer.RowBytes);
+        var rows = Math.Min(framebuffer.Size.Height, bgra.Length / stride);
+        for (var y = 0; y < rows; y++)
+        {
+            Marshal.Copy(bgra, y * stride, framebuffer.Address + (y * framebuffer.RowBytes), rowBytes);
+        }
+    }
+
     private static void CopyRows(DecodedImage image, ILockedFramebuffer framebuffer)
     {
         var rowBytes = Math.Min(image.Stride, framebuffer.RowBytes);

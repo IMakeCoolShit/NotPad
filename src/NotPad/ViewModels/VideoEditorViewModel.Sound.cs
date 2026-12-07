@@ -1,0 +1,261 @@
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Playback;
+using NotPad.Core.Recording.Editing.Sound;
+using NotPad.Services;
+
+namespace NotPad.ViewModels;
+
+/// <summary>
+/// The editor's sound: the waveform under the timeline, and real playback of an MP4 with its sound.
+/// </summary>
+/// <remarks>
+/// <para>
+/// An MP4 plays through <see cref="Mp4Playback"/>: decoded pictures are copied into two bitmaps used in turn (the
+/// preview only redraws when it is handed a different one), and the playhead follows the sound. Pausing, seeking or a
+/// new edit stops that playback; the still preview then shows the exact frame where it stopped. A .nxrec has no sound
+/// and plays as before, on <see cref="PlaybackClock"/>.
+/// </para>
+/// </remarks>
+internal sealed partial class VideoEditorViewModel
+{
+    internal const string SOUND_LOADING_TEXT = "Reading the sound…";
+    internal const string NO_SOUND_TEXT = "No sound in this recording";
+    internal const string SOUND_FAILED_TEXT = "The sound could not be read";
+    private const string MUTE_TIP = "Mute the sound while playing";
+    private const string UNMUTE_TIP = "Turn the sound back on";
+
+    private Mp4FrameSource? _streamSource;
+    private Mp4Playback? _stream;
+    private EditDecisionList? _streamEdits;
+    private WriteableBitmap? _streamFront;
+    private WriteableBitmap? _streamBack;
+    private AudioPeaksOutcome? _soundOutcome;
+
+    /// <summary>The waveform, once read; null while reading, or with no sound.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSound))]
+    public partial AudioPeaks? SoundPeaks { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSoundLoading { get; set; }
+
+    /// <summary>What the sound lane says in place of a waveform: reading, no sound, or a failure; empty with one.</summary>
+    [ObservableProperty]
+    public partial string SoundStatusText { get; set; } = string.Empty;
+
+    /// <summary>Playback volume, 0 to 1.</summary>
+    [ObservableProperty]
+    public partial double Volume { get; set; } = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MuteToolTip))]
+    public partial bool IsMuted { get; set; }
+
+    public bool HasSound => SoundPeaks != null;
+
+    public string MuteToolTip => IsMuted ? UNMUTE_TIP : MUTE_TIP;
+
+    /// <summary>True while an MP4 is playing through its own decoder rather than the still preview.</summary>
+    private bool IsStreaming => _stream != null;
+
+    private float EffectiveVolume => IsMuted ? 0f : (float)Math.Clamp(Volume, 0, 1);
+
+    [RelayCommand]
+    private void ToggleMute() => IsMuted = !IsMuted;
+
+    partial void OnVolumeChanged(double value)
+    {
+        if (value > 0 && IsMuted)
+        {
+            IsMuted = false;
+        }
+
+        ApplyVolume();
+    }
+
+    partial void OnIsMutedChanged(bool value) => ApplyVolume();
+
+    private void ApplyVolume()
+    {
+        if (_stream != null)
+        {
+            _stream.Volume = EffectiveVolume;
+        }
+    }
+
+    /// <summary>True when the recording can be played by streaming it: an MP4.</summary>
+    private static bool CanStream(IVideoFrameSource frames) => frames is Mp4FrameSource;
+
+    /// <summary>Starts reading the waveform of an MP4; anything else has no sound.</summary>
+    private void OpenSound(IVideoFrameSource frames)
+    {
+        if (frames is not Mp4FrameSource mp4)
+        {
+            _soundOutcome = AudioPeaksOutcome.NoAudio;
+            SoundStatusText = NO_SOUND_TEXT;
+            return;
+        }
+
+        _streamSource = mp4;
+        _ = ExecuteGuardedAsync(() => LoadSoundAsync(mp4), nameof(LoadSoundAsync));
+    }
+
+    private async Task LoadSoundAsync(Mp4FrameSource mp4)
+    {
+        IsSoundLoading = true;
+        SoundStatusText = SOUND_LOADING_TEXT;
+        try
+        {
+            var result = await AudioPeakReader.ReadAsync(mp4.FfmpegPath, mp4.SourcePath, mp4.DurationMs, Log, _lifetime.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            _soundOutcome = result.Outcome;
+            SoundPeaks = result.Peaks;
+            SoundStatusText = result.Outcome switch
+            {
+                AudioPeaksOutcome.Read => string.Empty,
+                AudioPeaksOutcome.NoAudio => NO_SOUND_TEXT,
+                _ => SOUND_FAILED_TEXT
+            };
+        }
+        finally
+        {
+            IsSoundLoading = false;
+        }
+    }
+
+    /// <summary>Starts streaming an MP4 from the playhead; does nothing for a .nxrec.</summary>
+    private void StartStream()
+    {
+        if (_disposed || _streamSource is not { } mp4 || Edits == null)
+        {
+            return;
+        }
+
+        StopStreamCore();
+        var segments = PlaybackSegments.From(Edits, (long)PositionMs);
+        if (segments.Count == 0)
+        {
+            return;
+        }
+
+        // Before the waveform is read the sound is assumed to be there; a file without it just plays silence.
+        var withAudio = _soundOutcome != AudioPeaksOutcome.NoAudio;
+        var audio = withAudio ? PcmOutputs.TryOpen(Log) : null;
+        Mp4PlaybackRequest request = new(mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), withAudio && audio != null);
+        _stream = new Mp4Playback(request, audio, TimeProvider.System, Log)
+        {
+            Volume = EffectiveVolume
+        };
+        _streamEdits = Edits;
+        _stream.Start();
+        Log.Info($"VideoEditor - Streaming started. FromMs={segments[0].StartMs} Segments={segments.Count} Sound={_stream.HasSound}");
+    }
+
+    /// <summary>Stops streaming and puts the exact still frame of the playhead on screen.</summary>
+    private void StopStream()
+    {
+        if (_stream == null)
+        {
+            return;
+        }
+
+        StopStreamCore();
+        _clock.MoveTo(PositionMs);
+        _shownFrameKey = NO_FRAME_SHOWN;
+        _preview.Request(PositionMs);
+    }
+
+    /// <summary>The playhead moved, or the edit changed, while streaming: carry on from the new place.</summary>
+    private void RestartStream()
+    {
+        StopStreamCore();
+        StartStream();
+    }
+
+    private void StopStreamCore()
+    {
+        var stream = _stream;
+        _stream = null;
+        _streamEdits = null;
+        stream?.Dispose();
+
+        // The front bitmap stays on screen until the still preview replaces (and disposes) it; the back one is unseen.
+        if (_streamBack != null && !ReferenceEquals(_streamBack, Preview))
+        {
+            _streamBack.Dispose();
+        }
+
+        _streamBack = null;
+        _streamFront = null;
+    }
+
+    /// <summary>One playback tick while streaming: the newest due picture, the playhead, and the end.</summary>
+    private void TickStream()
+    {
+        if (_stream is not { } stream || Edits == null)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_streamEdits, Edits))
+        {
+            RestartStream();
+            return;
+        }
+
+        if (stream.TryTakeFrame(out var frame))
+        {
+            try
+            {
+                ShowStreamFrame(stream.Size, frame);
+            }
+            finally
+            {
+                stream.ReturnFrame(frame);
+            }
+        }
+
+        if (stream.IsEnded)
+        {
+            // The end of the last kept part: stop on its final moment, as the saved result ends there.
+            Pause();
+            SetPosition(LastShownMs(Edits.Kept[^1], Edits.SourceDurationMs));
+            return;
+        }
+
+        if (stream.SourcePositionMs is { } at)
+        {
+            PositionMs = at;
+        }
+    }
+
+    private void ShowStreamFrame(PreviewSize size, PlaybackFrame frame)
+    {
+        var target = _streamBack ?? BitmapFactory.CreateVideoFrame(size.Width, size.Height);
+        BitmapFactory.CopyFrame(frame.Pixels, target);
+
+        var previous = Preview;
+        _streamBack = _streamFront;
+        _streamFront = target;
+        Preview = target;
+
+        // A still frame shown before playing is done with; the other stream bitmap is kept for the next picture.
+        if (previous != null && !ReferenceEquals(previous, _streamBack) && !ReferenceEquals(previous, target))
+        {
+            previous.Dispose();
+        }
+    }
+
+    private void DisposeSound()
+    {
+        StopStreamCore();
+        _streamSource = null;
+    }
+}

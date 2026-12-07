@@ -142,6 +142,7 @@ internal sealed partial class VideoEditorViewModel
 
         IsPlaying = true;
         _clock.Start();
+        StartStream();
     }
 
     private void Pause()
@@ -151,6 +152,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
+        StopStream();
         _clock.Stop();
         IsPlaying = false;
     }
@@ -161,12 +163,22 @@ internal sealed partial class VideoEditorViewModel
         _clock.MoveTo(clamped);
         PositionMs = clamped;
         _preview.Request(clamped);
+        if (IsStreaming)
+        {
+            RestartStream();
+        }
     }
 
     private void OnTick()
     {
         if (_disposed || !IsPlaying || Edits == null)
         {
+            return;
+        }
+
+        if (IsStreaming)
+        {
+            TickStream();
             return;
         }
 
@@ -204,7 +216,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The moment to fetch next, or null when nothing is wanted or its picture is already on screen.</summary>
     private double? ChoosePreview(double? wanted)
     {
-        if (_disposed || _frames == null || wanted is not { } positionMs)
+        if (_disposed || IsStreaming || _frames == null || wanted is not { } positionMs)
         {
             return null;
         }
@@ -225,7 +237,7 @@ internal sealed partial class VideoEditorViewModel
         {
             var encoded = await frames.GetFrameAsync((long)positionMs, _lifetime.Token);
             using var decoded = await Task.Run(() => _codec.Decode(encoded), _lifetime.Token);
-            if (_disposed)
+            if (_disposed || IsStreaming)
             {
                 return;
             }

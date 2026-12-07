@@ -27,6 +27,11 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
 
     public bool CanPlay => false;
 
+    /// <summary>The ffmpeg this grabs with, which playback and the sound lane stream from too.</summary>
+    public string FfmpegPath => ffmpegPath;
+
+    public string SourcePath => sourcePath;
+
     /// <summary>Opens <paramref name="sourcePath"/>: its length from the file's boxes, its size from ffmpeg's listing.</summary>
     /// <exception cref="RecordingEditException">The file has no readable length.</exception>
     public static async Task<Mp4FrameSource> OpenAsync(string ffmpegPath, string sourcePath, ILogSink log, CancellationToken cancellationToken)
