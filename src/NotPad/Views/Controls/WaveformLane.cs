@@ -13,7 +13,8 @@ namespace NotPad.Views.Controls;
 /// <summary>
 /// The editor's sound lane: the recording's waveform on the timeline's own scale, so a sound lines up with the moment
 /// above it. Kept parts are drawn in the accent colour and cut parts faded over a shaded band, as on the timeline; the
-/// selection and the playhead run through it. With no waveform it says why (<see cref="StatusText"/>) instead.
+/// selection, the split points and the playhead run through it. With no waveform it says why (<see cref="StatusText"/>)
+/// instead.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,6 +42,8 @@ internal sealed class WaveformLane : Control
     private const double PLAYHEAD_HALO = 4;
     private const double KEPT_EDGE = 0.75;
     private const double HALF_COLUMN = 0.5;
+    private const double SPLIT_GAP = 3;
+    private const double SPLIT_NOTCH = 4;
     private const byte KEPT_FILL_ALPHA = 0xB8;
     private const byte CUT_FILL_ALPHA = 0x90;
     private const byte CENTRE_ALPHA = 0x60;
@@ -75,6 +78,9 @@ internal sealed class WaveformLane : Control
     public static readonly StyledProperty<IReadOnlyList<TimeRange>?> KeptRangesProperty =
         AvaloniaProperty.Register<WaveformLane, IReadOnlyList<TimeRange>?>(nameof(KeptRanges));
 
+    public static readonly StyledProperty<IReadOnlyList<TimeRange>?> SegmentsProperty =
+        AvaloniaProperty.Register<WaveformLane, IReadOnlyList<TimeRange>?>(nameof(Segments));
+
     public static readonly StyledProperty<string?> StatusTextProperty =
         AvaloniaProperty.Register<WaveformLane, string?>(nameof(StatusText));
 
@@ -96,7 +102,7 @@ internal sealed class WaveformLane : Control
 
     static WaveformLane()
     {
-        AffectsRender<WaveformLane>(PeaksProperty, DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, StatusTextProperty);
+        AffectsRender<WaveformLane>(PeaksProperty, DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty, StatusTextProperty);
     }
 
     /// <remarks>The cursor is made here, not in the static constructor, which can run before the platform exists.</remarks>
@@ -110,6 +116,9 @@ internal sealed class WaveformLane : Control
             _status = null;
             InvalidateVisual();
         };
+
+        // Ahead of the menu's own handler, as on the timeline: the menu opens knowing where.
+        ContextRequested += OnContextRequested;
     }
 
     /// <summary>A press on the lane: the playhead is about to follow the pointer.</summary>
@@ -117,6 +126,9 @@ internal sealed class WaveformLane : Control
 
     /// <summary>The pointer was let go (or lost); the playhead has settled.</summary>
     public event EventHandler? SeekEnded;
+
+    /// <summary>The lane menu is about to open over <see cref="PartClickedEventArgs.SourceMs"/>, as on the timeline.</summary>
+    public event EventHandler<PartClickedEventArgs>? MenuRequested;
 
     public AudioPeaks? Peaks
     {
@@ -154,6 +166,13 @@ internal sealed class WaveformLane : Control
         set => SetValue(KeptRangesProperty, value);
     }
 
+    /// <summary>The kept ranges divided at their split points, drawn as gaps through the sound as on the timeline.</summary>
+    public IReadOnlyList<TimeRange>? Segments
+    {
+        get => GetValue(SegmentsProperty);
+        set => SetValue(SegmentsProperty, value);
+    }
+
     public string? StatusText
     {
         get => GetValue(StatusTextProperty);
@@ -175,6 +194,9 @@ internal sealed class WaveformLane : Control
 
     /// <summary>The number of pixel columns with sound drawn in the last build; for tests.</summary>
     internal int DrawnColumns { get; private set; }
+
+    /// <summary>The split points drawn in the last redraw; for tests.</summary>
+    internal int DrawnSplits { get; private set; }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -336,6 +358,7 @@ internal sealed class WaveformLane : Control
         var waveform = _waveform ??= Build(peaks, width, lane);
         context.DrawGeometry(palette.CutFill, null, waveform.Cut);
         context.DrawGeometry(palette.KeptFill, palette.KeptPen, waveform.Kept);
+        DrawSplits(context, palette, lane, width);
 
         if (_hoverX is { } hoverX && !_dragging && hoverX >= lane.Left && hoverX <= lane.Right)
         {
@@ -369,6 +392,55 @@ internal sealed class WaveformLane : Control
     {
         var (startMs, lengthMs) = EditTimeline.ShownPart(Viewport, DurationMs);
         return ms >= startMs && ms <= startMs + lengthMs;
+    }
+
+    /// <summary>Tells the window where the menu is opening: under the pointer, or at the playhead from the keyboard.</summary>
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (DurationMs <= 0)
+        {
+            return;
+        }
+
+        var ms = e.TryGetPosition(this, out var point) ? MsAt(point.X) : PositionMs;
+        var usable = Bounds.Width - (2 * EditTimeline.TRACK_PADDING);
+        var (_, lengthMs) = EditTimeline.ShownPart(Viewport, DurationMs);
+        var reachMs = usable <= 0 ? 0 : (long)Math.Ceiling(EditTimeline.HIT_SLOP * lengthMs / usable);
+        MenuRequested?.Invoke(this, new PartClickedEventArgs((long)ms, reachMs));
+    }
+
+    /// <summary>
+    /// Each split point as a gap through the sound with a notch at either edge, as the timeline draws it, so the parts
+    /// read as the same pieces down both lanes.
+    /// </summary>
+    private void DrawSplits(DrawingContext context, Palette palette, Rect lane, double width)
+    {
+        var segments = Segments ?? [];
+        var drawn = 0;
+        for (var index = 1; index < segments.Count; index++)
+        {
+            var split = segments[index].StartMs;
+            if (segments[index - 1].EndMs != split || !InView(split))
+            {
+                continue;
+            }
+
+            var x = XAt(split, width);
+            context.DrawRectangle(palette.Track, null, new Rect(x - (SPLIT_GAP / 2), lane.Top, SPLIT_GAP, lane.Height));
+            using (context.PushTransform(Matrix.CreateTranslation(x, lane.Top)))
+            {
+                context.DrawGeometry(palette.Accent, null, palette.NotchDown);
+            }
+
+            using (context.PushTransform(Matrix.CreateTranslation(x, lane.Bottom)))
+            {
+                context.DrawGeometry(palette.Accent, null, palette.NotchUp);
+            }
+
+            drawn++;
+        }
+
+        DrawnSplits = drawn;
     }
 
     private void OnViewportChanged(object? sender, EventArgs e)
@@ -430,9 +502,10 @@ internal sealed class WaveformLane : Control
         InvalidateVisual();
     }
 
+    /// <summary>The part under <paramref name="ms"/>: a segment when the kept ranges are divided, else the kept range.</summary>
     private TimeRange? KeptRangeAt(long ms)
     {
-        foreach (var range in KeptRanges ?? [])
+        foreach (var range in Segments ?? KeptRanges ?? [])
         {
             if (range.Contains(ms))
             {
@@ -643,11 +716,34 @@ internal sealed class WaveformLane : Control
 
         public Pen MarkPen { get; } = new(owner.Accent(), MARK_THICKNESS);
 
+        public IBrush Accent { get; } = owner.Accent();
+
+        /// <summary>A split point's notch at the top of the lane, pointing down into it.</summary>
+        public Geometry NotchDown { get; } = Notch(SPLIT_NOTCH);
+
+        /// <summary>The same notch at the bottom of the lane, pointing up.</summary>
+        public Geometry NotchUp { get; } = Notch(-SPLIT_NOTCH);
+
         public Pen HoverPen { get; } = new(owner.ResolveBrush(MUTED_BRUSH_KEY, Color.FromRgb(0x8A, 0x90, 0x9C)), 1);
 
         public Pen PlayheadPen { get; } = new(owner.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White), PLAYHEAD_THICKNESS);
 
         public Pen PlayheadHaloPen { get; } =
             new(EditTimeline.WithAlpha(owner.ResolveBrush(HALO_BRUSH_KEY, Color.FromRgb(0x19, 0x1B, 0x20)), HALO_ALPHA), PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
+
+        /// <summary>A small triangle at the origin, <paramref name="depth"/> deep: down when positive, up when negative.</summary>
+        private static StreamGeometry Notch(double depth)
+        {
+            StreamGeometry notch = new();
+            using (var geometry = notch.Open())
+            {
+                geometry.BeginFigure(new Point(-SPLIT_NOTCH, 0), true);
+                geometry.LineTo(new Point(SPLIT_NOTCH, 0));
+                geometry.LineTo(new Point(0, depth));
+                geometry.EndFigure(true);
+            }
+
+            return notch;
+        }
     }
 }

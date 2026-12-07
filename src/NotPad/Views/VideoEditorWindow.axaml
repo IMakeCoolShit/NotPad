@@ -9,8 +9,8 @@
         Title="{Binding Title}"
         Width="960"
         Height="680"
-        MinWidth="600"
-        MinHeight="420"
+        MinWidth="760"
+        MinHeight="540"
         ShowInTaskbar="True"
         WindowStartupLocation="Manual">
 
@@ -305,6 +305,27 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
+    <!-- Where the playhead falls in the saved result, beside the source time once something has been cut. -->
+    <Style Selector="Border.resultClock">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+    </Style>
+    <Style Selector="Border.resultClock TextBlock">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.resultClock.inCut">
+      <Setter Property="Background" Value="{DynamicResource BannerBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.resultClock.inCut TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+    </Style>
+
     <!-- The lanes' panel and its little captions. -->
     <Style Selector="TextBlock.laneCaption">
       <Setter Property="FontSize" Value="10.5" />
@@ -571,6 +592,13 @@
                        ToolTip.Tip="Where the playhead is" />
             <TextBlock Classes="clockTotal" Text="/" />
             <TextBlock Classes="clockTotal" Text="{Binding DurationText}" ToolTip.Tip="The whole recording's length" />
+            <Border x:Name="ResultClock"
+                    Classes="resultClock"
+                    Classes.inCut="{Binding IsInCut}"
+                    IsVisible="{Binding ShowResultPosition}"
+                    ToolTip.Tip="Where the playhead falls in the saved recording, which skips the cuts">
+              <TextBlock Text="{Binding ResultPositionText}" />
+            </Border>
           </StackPanel>
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -669,6 +697,25 @@
               Background="{DynamicResource PanelBackgroundBrush}"
               Padding="6,6,8,8"
               IsVisible="{Binding !HasLoadFailure}">
+        <!-- Right-click on either lane: what can be done at that moment, with the key that does it at the playhead.
+             Only the lanes open it; the header's buttons and the scroll bar do not. -->
+        <Border.ContextMenu>
+          <ContextMenu x:Name="LaneMenu" Opening="OnLaneMenuOpening">
+            <!-- On a cut part the only edit is bringing it back; on a kept part, the edits that act on it. -->
+            <MenuItem Header="Restore this cut" IsVisible="{Binding MenuOnCut}" Command="{Binding RestoreHereCommand}" />
+            <MenuItem Header="Split here" InputGesture="S" IsVisible="{Binding !MenuOnCut}" Command="{Binding SplitHereCommand}" />
+            <MenuItem Header="Join the two parts here" IsVisible="{Binding MenuOnSplit}" Command="{Binding JoinHereCommand}" />
+            <Separator IsVisible="{Binding !MenuOnCut}" />
+            <MenuItem Header="{Binding DeleteHereText}" InputGesture="Delete" IsVisible="{Binding !MenuOnCut}" Command="{Binding DeleteHereCommand}" />
+            <MenuItem Header="{Binding KeepHereText}" InputGesture="T" IsVisible="{Binding !MenuOnCut}" Command="{Binding KeepHereCommand}" />
+            <Separator />
+            <MenuItem Header="Mark in here" InputGesture="I" Command="{Binding MarkInHereCommand}" />
+            <MenuItem Header="Mark out here" InputGesture="O" Command="{Binding MarkOutHereCommand}" />
+            <Separator />
+            <MenuItem Header="Zoom to the selection" InputGesture="Z" Command="{Binding ZoomToSelectionCommand}" />
+            <MenuItem Header="Show the whole recording" InputGesture="D0" Command="{Binding ZoomToFitCommand}" />
+          </ContextMenu>
+        </Border.ContextMenu>
         <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
           <!-- The lanes' header: the selection and the result's length, and how much of the recording is shown. -->
           <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="8,0,0,2">
@@ -786,7 +833,7 @@
                                  Grid.Column="1"
                                  Height="76"
                                  AutomationProperties.Name="Timeline"
-                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue ends to trim · S splits at the playhead · click a part to select it · Shift-drag to select · Ctrl+wheel to zoom"
+                                 ToolTip.Tip="Drag to move the playhead · drag the blue ends to trim · Ctrl+wheel zooms · right-click for more"
                                  ToolTip.ShowDelay="1200"
                                  Viewport="{Binding Viewport}"
                                  Filmstrip="{Binding Filmstrip}"

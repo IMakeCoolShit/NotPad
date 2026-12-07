@@ -89,6 +89,21 @@ internal sealed class TimelineViewport : ObservableObject
         Show(anchor - (share * length), length);
     }
 
+    /// <summary>
+    /// Shows from <paramref name="startMs"/> to <paramref name="endMs"/>, kept within the recording and never shorter
+    /// than <see cref="MIN_VISIBLE_MS"/> (a shorter span is shown in the middle of a second).
+    /// </summary>
+    public void ShowRange(double startMs, double endMs)
+    {
+        if (DurationMs <= 0 || endMs <= startMs)
+        {
+            return;
+        }
+
+        var length = Math.Clamp(endMs - startMs, ShortestMs, DurationMs);
+        Show(((startMs + endMs) / 2) - (length / 2), length);
+    }
+
     /// <summary>Moves the shown part by <paramref name="deltaMs"/>, within the recording.</summary>
     public void ScrollBy(double deltaMs) => Show(StartMs + deltaMs, LengthMs);
 

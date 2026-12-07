@@ -437,6 +437,64 @@ public sealed class VideoEditorShellTests
             window.Close();
         });
 
+    [Fact]
+    public Task LaneMenu_RightClickOnALane_OffersWhatCanBeDoneThere_ButTheHeaderOpensNothingAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            editor.SeekTo(1_000);
+            HeadlessShell.Press(window, PhysicalKey.S, RawInputModifiers.None);
+            var timeline = window.FindControl<EditTimeline>("Timeline")!;
+            var menu = window.FindControl<ContextMenu>("LaneMenu")!;
+
+            var header = window.FindControl<TextBlock>("ZoomLabel")!;
+            var onHeader = header.TranslatePoint(new Point(4, 4), window)!.Value;
+            window.MouseDown(onHeader, MouseButton.Right, RawInputModifiers.None);
+            window.MouseUp(onHeader, MouseButton.Right, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            Assert.False(menu.IsOpen);
+
+            var x = EditTimeline.XAtMs(500, timeline.Bounds.Width, DURATION_MS);
+            var onPart = timeline.TranslatePoint(new Point(x, timeline.Bounds.Height - 10), window)!.Value;
+            window.MouseDown(onPart, MouseButton.Right, RawInputModifiers.None);
+            window.MouseUp(onPart, MouseButton.Right, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(menu.IsOpen);
+
+            var items = menu.Items.OfType<MenuItem>().ToList();
+            var delete = Assert.Single(items, item => Equals(item.Header, "Delete this part"));
+            Assert.True(delete.IsEffectivelyEnabled);
+            Assert.Equal("S", Assert.Single(items, item => Equals(item.Header, "Split here")).InputGesture?.ToString());
+            Assert.False(Assert.Single(items, item => Equals(item.Header, "Restore this cut")).IsVisible);
+
+            delete.Command!.Execute(null);
+            menu.Close();
+            Assert.Equal(DURATION_MS - 1_000, editor.Edits!.ResultDurationMs);
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task SmallestWindow_LeavesThePictureRoomToBeSeenAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            await HeadlessShell.PumpAsync(50);
+
+            var picture = window.FindControl<Image>("PreviewImage")!.FindAncestorOfType<Border>()!;
+            Assert.True(picture.Bounds.Height >= 0.4 * window.MinHeight, $"The picture's area is {picture.Bounds.Height} tall.");
+            window.CloseWithoutAsking();
+        });
+
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>
     private static void PressClosingKey(Window window, PhysicalKey key, RawInputModifiers modifiers)
     {

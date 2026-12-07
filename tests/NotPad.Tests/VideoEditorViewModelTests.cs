@@ -842,10 +842,10 @@ public sealed class VideoEditorViewModelTests
         Mark(editor, 1_000, 1_800);
         editor.CutSelectionCommand.Execute(null);
 
-        Assert.Equal("2 cuts · 1.3 s removed", editor.CutsSummaryText);
-        Assert.Equal("2 cuts", editor.CutsCountText);
+        Assert.Equal("1 cut, 1 trim · 1.3 s removed", editor.CutsSummaryText);
+        Assert.Equal("1 cut, 1 trim", editor.CutsCountText);
         var cuts = editor.Cuts;
-        Assert.Equal(["Trimmed from the start", "Cut"], cuts.Select(cut => cut.KindText));
+        Assert.Equal(["Trimmed from the start", "Cut 1"], cuts.Select(cut => cut.KindText));
         Assert.Equal("0:01.0 – 0:01.8", cuts[1].RangeText);
         Assert.Equal("0.8 s", cuts[1].LengthText);
 
@@ -859,6 +859,127 @@ public sealed class VideoEditorViewModelTests
 
         editor.UndoCommand.Execute(null);
         Assert.Equal(2, editor.Cuts.Count);
+    });
+
+    [Fact]
+    public Task Cuts_BetweenTheEndsAreNumberedInTimeOrderAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 2_000, 2_400);
+        editor.CutSelectionCommand.Execute(null);
+        Mark(editor, 600, 900);
+        editor.CutSelectionCommand.Execute(null);
+        Mark(editor, 2_800, DURATION_MS);
+        editor.CutSelectionCommand.Execute(null);
+
+        Assert.Equal(["Cut 1", "Cut 2", "Trimmed from the end"], editor.Cuts.Select(cut => cut.KindText));
+        Assert.Equal(600, editor.Cuts[0].StartMs);
+    });
+
+    [Fact]
+    public Task JoinAt_RemovesTheSplitAsOneUndoStepAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.SeekTo(1_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.SeekTo(2_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+
+        editor.JoinAt(1_000);
+        Assert.Equal([new TimeRange(0, 2_000), new TimeRange(2_000, DURATION_MS)], editor.Segments);
+
+        editor.JoinAt(1_500);
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(3, editor.Segments.Count);
+    });
+
+    [Fact]
+    public Task Menu_OnASplit_OffersJoin_AndSplitHereSplitsWhereClickedAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.OpenMenuAt(1_200, reachMs: 20);
+        Assert.False(editor.MenuOnSplit);
+        Assert.False(editor.DeleteHereCommand.CanExecute(null));
+        editor.SplitHereCommand.Execute(null);
+        Assert.Equal([1_200L], editor.Edits!.SplitPoints);
+        Assert.Equal(0, editor.PositionMs);
+
+        editor.OpenMenuAt(1_210, reachMs: 20);
+        Assert.True(editor.MenuOnSplit);
+        editor.JoinHereCommand.Execute(null);
+        Assert.Empty(editor.Edits!.SplitPoints);
+    });
+
+    [Fact]
+    public Task Menu_DeleteAndKeep_ActOnThePartOrTheSelectionClickedAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.SeekTo(1_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+
+        editor.OpenMenuAt(500, reachMs: 0);
+        Assert.Equal("Delete this part", editor.DeleteHereText);
+        editor.DeleteHereCommand.Execute(null);
+        Assert.Equal([new TimeRange(1_000, DURATION_MS)], editor.KeptRanges);
+
+        Mark(editor, 1_500, 2_500);
+        editor.OpenMenuAt(2_000, reachMs: 0);
+        Assert.Equal("Keep only the selection", editor.KeepHereText);
+        editor.KeepHereCommand.Execute(null);
+        Assert.Equal([new TimeRange(1_500, 2_500)], editor.KeptRanges);
+        Assert.False(editor.HasSelection);
+    });
+
+    [Fact]
+    public Task Menu_OnACut_RestoresIt_AndMarksMoveThePlayheadAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 1_000, 2_000);
+        editor.CutSelectionCommand.Execute(null);
+
+        editor.OpenMenuAt(1_500, reachMs: 0);
+        Assert.True(editor.MenuOnCut);
+        Assert.False(editor.SplitHereCommand.CanExecute(null));
+        editor.RestoreHereCommand.Execute(null);
+        Assert.True(editor.Edits!.IsUnchanged);
+
+        editor.OpenMenuAt(700, reachMs: 0);
+        Assert.False(editor.MenuOnCut);
+        editor.MarkInHereCommand.Execute(null);
+        editor.OpenMenuAt(2_300, reachMs: 0);
+        editor.MarkOutHereCommand.Execute(null);
+        Assert.Equal((700L, 2_300L), (editor.InMs!.Value, editor.OutMs!.Value));
+        Assert.Equal(2_300, editor.PositionMs);
+    });
+
+    [Fact]
+    public Task ZoomToSelection_FillsTheLanesWithItAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.ZoomToSelectionCommand.CanExecute(null));
+
+        Mark(editor, 1_000, 2_000);
+        editor.ZoomToSelectionCommand.Execute(null);
+
+        Assert.True(editor.Viewport.IsZoomed);
+        Assert.Equal(900, editor.Viewport.StartMs, 0);
+        Assert.Equal(2_100, editor.Viewport.EndMs, 0);
+    });
+
+    [Fact]
+    public Task ResultPosition_ShowsOnceCut_AndSaysWhenOnACutAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.ShowResultPosition);
+
+        Mark(editor, 500, 1_500);
+        editor.CutSelectionCommand.Execute(null);
+        editor.SeekTo(2_000);
+        Assert.True(editor.ShowResultPosition);
+        Assert.Equal("0:01.0 in result", editor.ResultPositionText);
+
+        editor.SeekTo(1_000);
+        Assert.Equal("Not in result", editor.ResultPositionText);
     });
 
     [Fact]

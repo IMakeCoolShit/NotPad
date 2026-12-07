@@ -25,9 +25,12 @@ namespace NotPad.Views.Controls;
 /// Gestures: a press or drag scrubs; Shift-drag selects; the end handles trim (one <see cref="TrimRequested"/> when
 /// let go, so a drag is one undo step); the flags move the marks; a click that does not drag is a
 /// <see cref="PartClicked"/>, which selects the part under it once there are several; a double-click selects the part
-/// under it whatever there is. Split points (where <see cref="Segments"/> touch) are drawn as gaps in the strip. Every
-/// drag moves the playhead with it, between <see cref="SeekStarted"/> and <see cref="SeekEnded"/>, so the preview
-/// shows the frame being dragged to. Brushes, pens, shapes and ruler labels are built once per theme and size.
+/// under it whatever there is. Split points (where <see cref="Segments"/> touch) are drawn as gaps in the strip; near
+/// one, a round × shows on it, and a click on that is a <see cref="JoinRequested"/>. A right-click raises
+/// <see cref="MenuRequested"/> with the moment under it, before the lanes' menu opens. Cuts are labelled as the cuts
+/// list names them ("Cut 1", "Trimmed"). Every drag moves the playhead with it, between <see cref="SeekStarted"/> and
+/// <see cref="SeekEnded"/>, so the preview shows the frame being dragged to. Brushes, pens, shapes and ruler labels
+/// are built once per theme and size.
 /// </para>
 /// <para>
 /// It shows the part of the recording its <see cref="Viewport"/> shows (all of it without one), shared with the sound
@@ -73,6 +76,12 @@ internal sealed class EditTimeline : Control
     private const double TILE_SEPARATOR = 1;
     private const double SPLIT_GAP = 3;
     private const double SPLIT_NOTCH = 4;
+    private const double JOIN_REACH = 10;
+    private const double JOIN_RADIUS = 7;
+    private const double JOIN_HIT_SLOP = 2;
+    private const double JOIN_CROSS = 2.5;
+    private const double JOIN_CROSS_THICKNESS = 1.5;
+    private const double JOIN_HOT_GROWTH = 1.5;
     private const byte CUT_VEIL_ALPHA = 0xD0;
     private const byte HALO_ALPHA = 0x99;
     private const byte TILE_SEPARATOR_ALPHA = 0x80;
@@ -87,8 +96,10 @@ internal sealed class EditTimeline : Control
     private const double CUT_LABEL_MIN_WIDTH = 40;
     private const double DRAG_THRESHOLD = 3;
     private const long WHOLE_SECOND_MS = 1000;
-    private const string CUT_LABEL = "cut";
+    private const string CUT_LABEL_FORMAT = "Cut {0}";
+    private const string TRIMMED_LABEL = "Trimmed";
     private const string CUT_SUFFIX = " (cut)";
+    private const string JOIN_LABEL = "Join the two parts";
 
     private const string TRACK_BRUSH_KEY = "TileMediaBackgroundBrush";
     private const string FAINT_BRUSH_KEY = "FaintForegroundBrush";
@@ -144,6 +155,8 @@ internal sealed class EditTimeline : Control
     private double? _hoverX;
     private DragKind _hoverGrab;
     private (string Text, FormattedText Formatted)? _pointerLabel;
+    private long? _hoverSplitMs;
+    private bool _hoverOnJoin;
 
     static EditTimeline()
     {
@@ -164,6 +177,9 @@ internal sealed class EditTimeline : Control
             _pointerLabel = null;
             InvalidateVisual();
         };
+
+        // Ahead of the menu's own handler, which is added once the window sets the menu: it opens knowing where.
+        ContextRequested += OnContextRequested;
     }
 
     /// <summary>A press on the track: the playhead is about to follow the pointer.</summary>
@@ -177,6 +193,15 @@ internal sealed class EditTimeline : Control
 
     /// <summary>A click that did not drag, at the source moment given. Raised before <see cref="SeekEnded"/>.</summary>
     public event EventHandler<PartClickedEventArgs>? PartClicked;
+
+    /// <summary>The × over a split point was clicked: join the parts either side of it, at <see cref="PartClickedEventArgs.SourceMs"/>.</summary>
+    public event EventHandler<PartClickedEventArgs>? JoinRequested;
+
+    /// <summary>
+    /// The lane menu is about to open over <see cref="PartClickedEventArgs.SourceMs"/> (the playhead, from the keyboard);
+    /// raised before it opens, so what it offers can depend on what is there.
+    /// </summary>
+    public event EventHandler<PartClickedEventArgs>? MenuRequested;
 
     private enum DragKind
     {
@@ -242,6 +267,9 @@ internal sealed class EditTimeline : Control
 
     /// <summary>Scrolls a zoomed view while a drag is at its edge; for tests to step by hand.</summary>
     internal LaneAutoScroll AutoScroll => _autoScroll;
+
+    /// <summary>The split point whose × is showing, because the pointer is near it; for tests.</summary>
+    internal long? HoveredSplitMs => _hoverSplitMs;
 
     /// <summary>The thumbnails the last redraw asked the filmstrip for, most wanted first; for tests.</summary>
     internal IReadOnlyList<long> WantedThumbnails => _wantedThumbnails;
@@ -335,6 +363,12 @@ internal sealed class EditTimeline : Control
             _wantedThumbnails.Clear();
             InvalidateVisual();
         }
+        else if (change.Property == SegmentsProperty)
+        {
+            // A split joined or cut away takes its × with it; the next pointer move finds whatever is near now.
+            _hoverSplitMs = null;
+            _hoverOnJoin = false;
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -389,6 +423,15 @@ internal sealed class EditTimeline : Control
 
         var x = point.Position.X;
         e.Handled = true;
+        if (JoinButtonAt(point.Position) is { } split)
+        {
+            JoinRequested?.Invoke(this, new PartClickedEventArgs(split));
+            _hoverSplitMs = null;
+            _hoverOnJoin = false;
+            InvalidateVisual();
+            return;
+        }
+
         if (e.ClickCount == 2 && SegmentAt((long)MsAt(x, Bounds.Width)) is { } block)
         {
             InMs = block.StartMs;
@@ -419,6 +462,8 @@ internal sealed class EditTimeline : Control
 
         _hoverX = x;
         _hoverGrab = HitTest(x);
+        _hoverSplitMs = _hoverGrab is DragKind.Scrub ? SplitPointNear(x, JOIN_REACH) : null;
+        _hoverOnJoin = JoinButtonAt(e.GetPosition(this)) != null;
         Cursor = _hoverGrab is DragKind.Scrub ? _scrubCursor : _resizeCursor;
         InvalidateVisual();
     }
@@ -428,6 +473,8 @@ internal sealed class EditTimeline : Control
         base.OnPointerExited(e);
         _hoverX = null;
         _hoverGrab = DragKind.None;
+        _hoverSplitMs = null;
+        _hoverOnJoin = false;
         InvalidateVisual();
     }
 
@@ -511,6 +558,7 @@ internal sealed class EditTimeline : Control
         DrawSelection(context, palette, trackRect, width);
         DrawEndHandles(context, palette, trackRect, kept, width);
         DrawMarks(context, palette, shapes, trackRect, width);
+        DrawJoinButton(context, palette, trackRect);
         if (pointer is { } shown)
         {
             DrawPointerTime(context, palette, trackRect, shown);
@@ -541,6 +589,91 @@ internal sealed class EditTimeline : Control
     }
 
     private void OnViewportChanged(object? sender, EventArgs e) => InvalidateVisual();
+
+    /// <summary>Tells the window where the menu is opening: under the pointer, or at the playhead from the keyboard.</summary>
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (DurationMs <= 0)
+        {
+            return;
+        }
+
+        var ms = e.TryGetPosition(this, out var point) ? MsAt(point.X, Bounds.Width) : PositionMs;
+        MenuRequested?.Invoke(this, new PartClickedEventArgs((long)ms, ReachMs(JOIN_REACH)));
+    }
+
+    /// <summary><paramref name="pixels"/> across the track, in milliseconds of the part shown.</summary>
+    private long ReachMs(double pixels)
+    {
+        var usable = Bounds.Width - (2 * TRACK_PADDING);
+        var (_, lengthMs) = ShownPart(Viewport, DurationMs);
+        return usable <= 0 ? 0 : (long)Math.Ceiling(pixels * lengthMs / usable);
+    }
+
+    /// <summary>Where the kept ranges are divided: the moments two segments touch.</summary>
+    private IEnumerable<long> SplitPoints()
+    {
+        var segments = Segments ?? [];
+        for (var index = 1; index < segments.Count; index++)
+        {
+            if (segments[index - 1].EndMs == segments[index].StartMs)
+            {
+                yield return segments[index].StartMs;
+            }
+        }
+    }
+
+    /// <summary>The split point drawn nearest <paramref name="x"/>, within <paramref name="reach"/> pixels and in view; else null.</summary>
+    private long? SplitPointNear(double x, double reach)
+    {
+        long? nearest = null;
+        var nearestDistance = reach;
+        foreach (var split in SplitPoints())
+        {
+            var distance = Math.Abs(XAt(split, Bounds.Width) - x);
+            if (InView(split) && distance <= nearestDistance)
+            {
+                nearest = split;
+                nearestDistance = distance;
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>The centre of the × that joins the split point at <paramref name="splitMs"/>: on the top edge of the track.</summary>
+    private Point JoinButtonCentre(long splitMs) => new(XAt(splitMs, Bounds.Width), TRACK_TOP + JOIN_RADIUS + 1);
+
+    /// <summary>The split point whose × is under <paramref name="point"/>, when one is showing; else null.</summary>
+    private long? JoinButtonAt(Point point)
+    {
+        if (_hoverSplitMs is not { } split || _drag != DragKind.None)
+        {
+            return null;
+        }
+
+        var centre = JoinButtonCentre(split);
+        var dx = point.X - centre.X;
+        var dy = point.Y - centre.Y;
+        var reach = JOIN_RADIUS + JOIN_HIT_SLOP;
+        return (dx * dx) + (dy * dy) <= reach * reach ? split : null;
+    }
+
+    /// <summary>A round × on the split point the pointer is near: a click on it joins the parts either side.</summary>
+    private void DrawJoinButton(DrawingContext context, Palette palette, Rect trackRect)
+    {
+        if (_hoverSplitMs is not { } split || _drag != DragKind.None || !InView(split) || trackRect.Height < (2 * JOIN_RADIUS) + 2)
+        {
+            return;
+        }
+
+        var centre = JoinButtonCentre(split);
+        var radius = JOIN_RADIUS + (_hoverOnJoin ? JOIN_HOT_GROWTH : 0);
+        context.DrawEllipse(_hoverOnJoin ? palette.Foreground : palette.Accent, palette.HeadHaloPen, centre, radius, radius);
+        var cross = _hoverOnJoin ? palette.JoinCrossHotPen : palette.JoinCrossPen;
+        context.DrawLine(cross, new Point(centre.X - JOIN_CROSS, centre.Y - JOIN_CROSS), new Point(centre.X + JOIN_CROSS, centre.Y + JOIN_CROSS));
+        context.DrawLine(cross, new Point(centre.X - JOIN_CROSS, centre.Y + JOIN_CROSS), new Point(centre.X + JOIN_CROSS, centre.Y - JOIN_CROSS));
+    }
 
     /// <summary>What a press at <paramref name="x"/> grabs: the nearest flag or end handle in reach, else the playhead.</summary>
     private DragKind HitTest(double x)
@@ -954,6 +1087,7 @@ internal sealed class EditTimeline : Control
     private void DrawCuts(DrawingContext context, Palette palette, Rect trackRect, IReadOnlyList<TimeRange> kept, double width, double duration)
     {
         var previousEnd = 0L;
+        var cutNumber = 0;
         for (var index = 0; index <= kept.Count; index++)
         {
             // The gap before each kept part, then the one after the last.
@@ -967,13 +1101,24 @@ internal sealed class EditTimeline : Control
                 DrawHatch(context, cut, palette.HatchPen);
             }
 
-            if (right - left >= CUT_LABEL_MIN_WIDTH && palette.CutLabel.Width + (2 * LABEL_PADDING) <= right - left)
+            // Numbered as the cuts list numbers them, counting every cut between, shown or not.
+            var isMiddle = previousEnd > 0 && nextStart < (long)duration && nextStart > previousEnd;
+            if (isMiddle)
             {
+                cutNumber++;
+            }
+
+            var label = right - left >= CUT_LABEL_MIN_WIDTH ? palette.CutLabel(isMiddle ? cutNumber : null) : null;
+            // A trimmed end has a handle on its inner edge: its label keeps clear of it.
+            var room = right - left - (isMiddle ? 0 : HANDLE_WIDTH);
+            if (label != null && label.Width + (2 * LABEL_PADDING) <= room)
+            {
+                var labelLeft = previousEnd == 0 && !isMiddle ? left : left + (isMiddle ? 0 : HANDLE_WIDTH);
                 var origin = new Point(
-                    left + ((right - left - palette.CutLabel.Width) / 2),
-                    trackRect.Top + ((trackRect.Height - palette.CutLabel.Height) / 2));
-                context.DrawRectangle(palette.Track, null, new Rect(origin, new Size(palette.CutLabel.Width, palette.CutLabel.Height)).Inflate(new Thickness(LABEL_PADDING, 0)));
-                context.DrawText(palette.CutLabel, origin);
+                    labelLeft + ((room - label.Width) / 2),
+                    trackRect.Top + ((trackRect.Height - label.Height) / 2));
+                context.DrawRectangle(palette.Track, null, new Rect(origin, new Size(label.Width, label.Height)).Inflate(new Thickness(LABEL_PADDING, 0)), TRACK_CORNER, TRACK_CORNER);
+                context.DrawText(label, origin);
             }
 
             if (index < kept.Count)
@@ -1079,7 +1224,16 @@ internal sealed class EditTimeline : Control
             return null;
         }
 
-        var text = DurationConverter.FormatTenths((long)ms) + (_drag == DragKind.None && IsCut((long)ms) ? CUT_SUFFIX : string.Empty);
+        var joining = _hoverOnJoin && _drag == DragKind.None && _hoverSplitMs != null;
+        if (joining)
+        {
+            ms = _hoverSplitMs!.Value;
+            hoverLineX = null;
+        }
+
+        var text = joining
+            ? JOIN_LABEL
+            : DurationConverter.FormatTenths((long)ms) + (_drag == DragKind.None && IsCut((long)ms) ? CUT_SUFFIX : string.Empty);
         if (_pointerLabel is not { } cached || cached.Text != text)
         {
             _pointerLabel = cached = (text, MakeText(text, palette.Foreground));
@@ -1148,6 +1302,8 @@ internal sealed class EditTimeline : Control
     /// <summary>The theme's brushes and pens, looked up once per theme rather than on every redraw.</summary>
     private sealed class Palette
     {
+        private readonly Dictionary<int, FormattedText> _cutLabels = [];
+
         public Palette(EditTimeline owner)
         {
             Track = owner.ResolveBrush(TRACK_BRUSH_KEY, Color.FromRgb(0x15, 0x17, 0x1B));
@@ -1173,7 +1329,25 @@ internal sealed class EditTimeline : Control
             PlayheadHaloPen = new Pen(halo, PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
             HeadHaloPen = new Pen(halo, 1);
             TileSeparatorPen = new Pen(WithAlpha(Track, TILE_SEPARATOR_ALPHA), TILE_SEPARATOR);
-            CutLabel = MakeText(CUT_LABEL, Muted);
+            JoinCrossPen = new Pen(owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20)), JOIN_CROSS_THICKNESS, lineCap: PenLineCap.Round);
+            JoinCrossHotPen = new Pen(LabelBackground, JOIN_CROSS_THICKNESS, lineCap: PenLineCap.Round);
+        }
+
+        public Pen JoinCrossPen { get; }
+
+        public Pen JoinCrossHotPen { get; }
+
+        /// <summary>"Cut 2" for the second cut between kept parts, "Trimmed" for an end trimmed off (no number); made once each.</summary>
+        public FormattedText CutLabel(int? number)
+        {
+            var key = number ?? 0;
+            if (!_cutLabels.TryGetValue(key, out var label))
+            {
+                label = MakeText(number is { } cut ? string.Format(CultureInfo.CurrentCulture, CUT_LABEL_FORMAT, cut) : TRIMMED_LABEL, Muted);
+                _cutLabels[key] = label;
+            }
+
+            return label;
         }
 
         public IBrush CutVeil { get; }
@@ -1213,8 +1387,6 @@ internal sealed class EditTimeline : Control
         public Pen GripPen { get; }
 
         public Pen PlayheadPen { get; }
-
-        public FormattedText CutLabel { get; }
     }
 
     /// <summary>The playhead's head and the two flags, built once at the origin and moved into place when drawn.</summary>

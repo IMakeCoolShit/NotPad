@@ -230,6 +230,46 @@ public sealed class EditTimelineTests
     });
 
     [Fact]
+    public Task HoverNearASplit_ShowsItsJoinButton_AndClickingItAsksToJoinAsync() => RunAsync((window, timeline) =>
+    {
+        timeline.Segments = [new TimeRange(0, 4_000), new TimeRange(6_000, 8_000), new TimeRange(8_000, 10_000)];
+        List<long> joins = [];
+        var seeks = 0;
+        timeline.JoinRequested += (_, e) => joins.Add(e.SourceMs);
+        timeline.SeekStarted += (_, _) => seeks++;
+
+        window.MouseMove(At(window, timeline, 5_000), RawInputModifiers.None);
+        Assert.Null(timeline.HoveredSplitMs);
+        window.MouseMove(At(window, timeline, 8_050), RawInputModifiers.None);
+        Assert.Equal(8_000, timeline.HoveredSplitMs);
+
+        var x = EditTimeline.XAtMs(8_000, timeline.Bounds.Width, DURATION_MS);
+        var button = timeline.TranslatePoint(new Point(x, EditTimeline.TRACK_TOP + 8), window)!.Value;
+        window.MouseMove(button, RawInputModifiers.None);
+        window.MouseDown(button, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(button, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal([8_000L], joins);
+        Assert.Equal(0, seeks);
+    });
+
+    [Fact]
+    public Task RightClick_AsksForTheMenuWithoutMovingThePlayheadAsync() => RunAsync((window, timeline) =>
+    {
+        PartClickedEventArgs? asked = null;
+        timeline.MenuRequested += (_, e) => asked = e;
+        timeline.PositionMs = 500;
+
+        window.MouseDown(At(window, timeline, 7_500), MouseButton.Right, RawInputModifiers.None);
+        window.MouseUp(At(window, timeline, 7_500), MouseButton.Right, RawInputModifiers.None);
+
+        Assert.NotNull(asked);
+        Assert.Equal(7_500d, asked.SourceMs, 30d);
+        Assert.True(asked.ReachMs > 0);
+        Assert.Equal(500, timeline.PositionMs, 0);
+    });
+
+    [Fact]
     public Task Click_RaisesPartClickedBeforeSeekEnded_ButADragDoesNotAsync() => RunAsync((window, timeline) =>
     {
         List<string> events = [];

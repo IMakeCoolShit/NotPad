@@ -207,6 +207,34 @@ internal sealed class EditDecisionList
             : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Append(sourceMs));
     }
 
+    /// <summary>
+    /// Removes the split point at <paramref name="splitMs"/>, joining the two parts either side of it back into one; a
+    /// moment that is not a split point changes nothing.
+    /// </summary>
+    public EditDecisionList Join(long splitMs) =>
+        SplitPoints.Contains(splitMs)
+            ? new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Where(point => point != splitMs))
+            : this;
+
+    /// <summary>
+    /// The split point nearest <paramref name="sourceMs"/> and no further than <paramref name="withinMs"/> from it, or
+    /// null when there is none that close.
+    /// </summary>
+    public long? SplitPointNear(long sourceMs, long withinMs)
+    {
+        long? nearest = null;
+        foreach (var point in SplitPoints)
+        {
+            var distance = Math.Abs(point - sourceMs);
+            if (distance <= withinMs && (nearest == null || distance < Math.Abs(nearest.Value - sourceMs)))
+            {
+                nearest = point;
+            }
+        }
+
+        return nearest;
+    }
+
     /// <summary>Brings back [startMs, endMs): a part removed before is kept again, joining the parts either side.</summary>
     public EditDecisionList Restore(long startMs, long endMs)
     {

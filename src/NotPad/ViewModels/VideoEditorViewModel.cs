@@ -24,10 +24,10 @@ namespace NotPad.ViewModels;
 internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 {
     private const string TITLE_PREFIX = "Edit recording — ";
-    private const string FIRST_USE_HINT = "Drag the blue ends to trim · S splits at the playhead · I and O mark a part to cut";
+    private const string FIRST_USE_HINT = "Drag the blue ends to trim · S splits at the playhead · I and O mark a part to cut · right-click for more";
     private const string MARK_OUT_HINT = "Now set the end of the part: move the playhead and press O.";
-    private const string SELECTION_HINT = "Delete removes the selection · T keeps only it · Esc lets go";
-    private const string PARTS_HINT = "Click a part to select it, then Delete removes it · S splits again";
+    private const string SELECTION_HINT = "Delete removes the selection · T keeps only it · Z zooms to it · Esc lets go";
+    private const string PARTS_HINT = "Click a part to select it, then Delete removes it · the × on a split joins it · right-click for more";
     private const string EDITED_HINT = "Save as new writes a copy beside the original, which stays as it is.";
     private const string SELECTION_FORMAT = "Selection {0}";
     private const string TRIM_TIP = "Keep only the selection (T)";
@@ -42,6 +42,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private const string SAVE_TIP = "Save the result as a new recording beside the original (Ctrl+S)";
     private const string NOTHING_TO_SAVE_TIP = "Nothing to save yet: trim or cut a part first";
     private const string SAVED_TIP = "Saved";
+    private const string RESULT_POSITION_FORMAT = "{0} in result";
+    private const string NOT_IN_RESULT_TEXT = "Not in result";
 
     /// <summary>How far past its own size a small recording is drawn, to use a big window; smoothed, never blocky.</summary>
     internal const double PREVIEW_UPSCALE_LIMIT = 2;
@@ -118,12 +120,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectionText), nameof(TrimToolTip), nameof(CutToolTip), nameof(HintText))]
-    [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand), nameof(ZoomToSelectionCommand))]
     public partial long? InMs { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectionText), nameof(TrimToolTip), nameof(CutToolTip), nameof(HintText))]
-    [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand), nameof(ZoomToSelectionCommand))]
     public partial long? OutMs { get; set; }
 
     [ObservableProperty]
@@ -173,7 +175,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(
         nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits),
         nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText),
-        nameof(SaveToolTip), nameof(ResultText), nameof(Segments), nameof(Cuts), nameof(HasCuts), nameof(CutsSummaryText), nameof(CutsCountText))]
+        nameof(SaveToolTip), nameof(ResultText), nameof(Segments), nameof(Cuts), nameof(HasCuts), nameof(CutsSummaryText), nameof(CutsCountText),
+        nameof(ResultPositionText), nameof(ShowResultPosition))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand))]
     public partial EditDecisionList? Edits { get; set; }
 
@@ -190,6 +193,19 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public string PositionText => DurationConverter.FormatTenths((long)PositionMs);
 
     public string DurationText => DurationConverter.FormatTenths((long)DurationMs);
+
+    /// <summary>
+    /// Where the playhead falls in the saved result ("0:05.1 in result"), beside the source time once something has been
+    /// removed, so the two clocks can be told apart; "Not in result" on a cut part.
+    /// </summary>
+    public string ResultPositionText => Edits is not { IsUnchanged: false } edits
+        ? string.Empty
+        : edits.ToResultMs((long)PositionMs) is { } resultMs
+            ? string.Format(CultureInfo.CurrentCulture, RESULT_POSITION_FORMAT, DurationConverter.FormatTenths(resultMs))
+            : NOT_IN_RESULT_TEXT;
+
+    /// <summary>True once something has been removed: before that, result time is source time and needs no second clock.</summary>
+    public bool ShowResultPosition => Edits is { IsUnchanged: false };
 
     public string ResultDurationText => Edits == null
         ? string.Empty
@@ -465,6 +481,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     partial void OnPositionMsChanged(double value)
     {
         OnPropertyChanged(nameof(PositionText));
+        OnPropertyChanged(nameof(ResultPositionText));
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
         Viewport.Reveal(value, IsPlaying);

@@ -12,7 +12,7 @@
   <controls:WaveformLane x:Name="Waveform"
                          Height="48"
                          AutomationProperties.Name="Sound waveform"
-                         ToolTip.Tip="Click or drag to move the playhead · Shift-drag to select · Ctrl+wheel to zoom"
+                         ToolTip.Tip="Drag to move the playhead · Shift-drag to select · right-click for more"
                          ToolTip.ShowDelay="1200"
                          Viewport="{Binding Viewport}"
                          Peaks="{Binding SoundPeaks}"
@@ -21,6 +21,7 @@
                          InMs="{Binding InMs, Mode=TwoWay}"
                          OutMs="{Binding OutMs, Mode=TwoWay}"
                          KeptRanges="{Binding KeptRanges}"
+                         Segments="{Binding Segments}"
                          StatusText="{Binding SoundStatusText}" />
 
 </UserControl>

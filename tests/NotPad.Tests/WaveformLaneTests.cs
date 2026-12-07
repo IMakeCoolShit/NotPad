@@ -125,6 +125,39 @@ public sealed class WaveformLaneTests
     });
 
     [Fact]
+    public Task SplitPoints_AreDrawnThroughTheSound_AndADoubleClickSelectsThePartAsync() => RunAsync((window, _, lane) =>
+    {
+        lane.Segments = [new TimeRange(0, 4_000), new TimeRange(6_000, 8_000), new TimeRange(8_000, 10_000)];
+        using (window.CaptureRenderedFrame())
+        {
+            Assert.Equal(1, lane.DrawnSplits);
+        }
+
+        var point = LaneAt(window, lane, 9_000);
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal((8_000L, 10_000L), (lane.InMs!.Value, lane.OutMs!.Value));
+    });
+
+    [Fact]
+    public Task RightClick_AsksForTheMenuAtTheMomentUnderItAsync() => RunAsync((window, _, lane) =>
+    {
+        long? asked = null;
+        lane.MenuRequested += (_, e) => asked = e.SourceMs;
+        lane.PositionMs = 1_000;
+
+        var point = LaneAt(window, lane, 7_000);
+        window.MouseDown(point, MouseButton.Right, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Right, RawInputModifiers.None);
+
+        Assert.Equal(7_000d, asked!.Value, 30d);
+        Assert.Equal(1_000, lane.PositionMs, 0);
+    });
+
+    [Fact]
     public Task Hover_ShowsAHandAndDoesNotMoveThePlayheadAsync() => RunAsync((window, _, lane) =>
     {
         lane.PositionMs = 5_000;

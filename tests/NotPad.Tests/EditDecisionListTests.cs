@@ -265,4 +265,27 @@ public sealed class EditDecisionListTests
 
         Assert.Equal([new TimeRange(0, 6_000), new TimeRange(7_000, DURATION_MS)], edits.Kept);
     }
+
+    [Fact]
+    public void Join_RemovesOneSplitPoint_AndAnythingElseChangesNothing()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 5_000).Split(2_000).Split(7_000);
+
+        var joined = edits.Join(2_000);
+
+        Assert.Equal([7_000L], joined.SplitPoints);
+        Assert.Equal(edits.Kept, joined.Kept);
+        Assert.Same(edits, edits.Join(3_000));
+        Assert.Same(edits, edits.Join(4_000));
+    }
+
+    [Fact]
+    public void SplitPointNear_FindsTheNearestWithinReachOnly()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Split(2_000).Split(2_300);
+
+        Assert.Equal(2_300, edits.SplitPointNear(2_200, 150));
+        Assert.Equal(2_000, edits.SplitPointNear(1_950, 100));
+        Assert.Null(edits.SplitPointNear(5_000, 100));
+    }
 }

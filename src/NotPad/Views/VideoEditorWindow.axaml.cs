@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
@@ -30,6 +31,9 @@ public partial class VideoEditorWindow : Window
     private bool _closeConfirmed;
     private bool _confirming;
 
+    /// <summary>Set by a lane as its menu is asked for, so a right-click anywhere else in the lanes' panel opens nothing.</summary>
+    private bool _laneMenuArmed;
+
     public VideoEditorWindow()
     {
         InitializeComponent();
@@ -42,6 +46,9 @@ public partial class VideoEditorWindow : Window
         Timeline.SeekEnded += OnSeekEnded;
         Timeline.TrimRequested += OnTrimRequested;
         Timeline.PartClicked += OnPartClicked;
+        Timeline.JoinRequested += OnJoinRequested;
+        Timeline.MenuRequested += OnLaneMenuRequested;
+        SoundLane.Waveform.MenuRequested += OnLaneMenuRequested;
     }
 
     /// <summary>
@@ -142,6 +149,9 @@ public partial class VideoEditorWindow : Window
         Timeline.SeekEnded -= OnSeekEnded;
         Timeline.TrimRequested -= OnTrimRequested;
         Timeline.PartClicked -= OnPartClicked;
+        Timeline.JoinRequested -= OnJoinRequested;
+        Timeline.MenuRequested -= OnLaneMenuRequested;
+        SoundLane.Waveform.MenuRequested -= OnLaneMenuRequested;
         var editor = _editor;
         DataContext = null;
         editor?.Dispose();
@@ -181,6 +191,24 @@ public partial class VideoEditorWindow : Window
     private void OnTrimRequested(object? sender, TrimRequestedEventArgs e) => _editor?.TrimEnds(e.Range.StartMs, e.Range.EndMs);
 
     private void OnPartClicked(object? sender, PartClickedEventArgs e) => _editor?.SelectPartAt(e.SourceMs);
+
+    private void OnJoinRequested(object? sender, PartClickedEventArgs e) => _editor?.JoinAt(e.SourceMs);
+
+    private void OnLaneMenuRequested(object? sender, PartClickedEventArgs e)
+    {
+        if (_editor is { HasRecording: true, IsSaving: false } editor)
+        {
+            editor.OpenMenuAt(e.SourceMs, e.ReachMs);
+            _laneMenuArmed = true;
+        }
+    }
+
+    /// <summary>Opens only for a lane, which has just said where; not for the header's buttons or the scroll bar.</summary>
+    private void OnLaneMenuOpening(object? sender, CancelEventArgs e)
+    {
+        e.Cancel = !_laneMenuArmed;
+        _laneMenuArmed = false;
+    }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
@@ -227,6 +255,7 @@ public partial class VideoEditorWindow : Window
             (Key.O, KeyModifiers.None) => editor.MarkOutCommand,
             (Key.T, KeyModifiers.None) => editor.TrimToSelectionCommand,
             (Key.S, KeyModifiers.None) => editor.SplitAtPlayheadCommand,
+            (Key.Z, KeyModifiers.None) => editor.ZoomToSelectionCommand,
             (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) => editor.CutSelectionCommand,
             (Key.Left, KeyModifiers.None) => editor.StepBackCommand,
             (Key.Right, KeyModifiers.None) => editor.StepForwardCommand,
