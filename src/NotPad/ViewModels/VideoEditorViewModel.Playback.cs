@@ -2,22 +2,15 @@ using CommunityToolkit.Mvvm.Input;
 using NotPad.Core;
 using NotPad.Core.Imaging;
 using NotPad.Core.Recording;
-using NotPad.Core.Recording.Editing;
 using NotPad.Services;
 
 namespace NotPad.ViewModels;
 
 internal sealed partial class VideoEditorViewModel
 {
-    private const double NOT_REQUESTED = -1;
     private const long NO_FRAME_SHOWN = long.MinValue;
 
-    private double _baseMs;
-    private double _wantedMs = NOT_REQUESTED;
     private long _shownFrameKey = NO_FRAME_SHOWN;
-    private bool _previewInFlight;
-    private bool _isSeeking;
-    private bool _wasPlayingBeforeSeek;
 
     /// <summary>Moves the playhead, as the timeline asks. Plays on if playing.</summary>
     public void SeekTo(double positionMs) => SetPosition(positionMs);
@@ -25,19 +18,16 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>Called by the view when the timeline is grabbed: pauses without losing the intent to play.</summary>
     public void BeginSeek()
     {
-        _wasPlayingBeforeSeek = IsPlaying;
+        _clock.BeginSeek();
         Pause();
-        _isSeeking = true;
     }
 
     /// <summary>Called by the view when the timeline is let go. Resumes if it was playing.</summary>
-    /// <remarks>Consumes the intent, since the view may call this without a matching <see cref="BeginSeek"/>.</remarks>
+    /// <remarks>See <see cref="PlaybackClock.EndSeek"/> for why the intent is consumed.</remarks>
     public void EndSeek()
     {
-        _isSeeking = false;
+        var resume = _clock.EndSeek();
         SetPosition(PositionMs);
-        var resume = _wasPlayingBeforeSeek;
-        _wasPlayingBeforeSeek = false;
         if (resume)
         {
             Play();
@@ -95,8 +85,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         IsPlaying = true;
-        _clock.Restart();
-        _timer.Start();
+        _clock.Start();
     }
 
     private void Pause()
@@ -106,32 +95,26 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        _baseMs += _clock.Elapsed.TotalMilliseconds;
-        _clock.Reset();
-        _timer.Stop();
+        _clock.Stop();
         IsPlaying = false;
     }
 
     private void SetPosition(double positionMs)
     {
-        _baseMs = Math.Clamp(positionMs, 0, DurationMs);
-        PositionMs = _baseMs;
-        if (IsPlaying)
-        {
-            _clock.Restart();
-        }
-
-        RequestPreview(_baseMs);
+        var clamped = Math.Clamp(positionMs, 0, DurationMs);
+        _clock.MoveTo(clamped);
+        PositionMs = clamped;
+        _preview.Request(clamped);
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    private void OnTick()
     {
         if (_disposed || !IsPlaying || Edits == null)
         {
             return;
         }
 
-        var elapsed = _baseMs + _clock.Elapsed.TotalMilliseconds;
+        var elapsed = _clock.PositionMs;
         var next = Edits.NextKeptMs((long)elapsed);
         if (next == null)
         {
@@ -144,56 +127,44 @@ internal sealed partial class VideoEditorViewModel
         if (next.Value > elapsed)
         {
             // Jumped a cut: carry on from the far side of it.
-            _baseMs = next.Value;
-            _clock.Restart();
+            _clock.MoveTo(next.Value);
             elapsed = next.Value;
         }
 
         PositionMs = elapsed;
-        RequestPreview(elapsed);
+        _preview.Request(elapsed);
     }
 
     partial void OnPositionMsChanging(double value)
     {
-        if (_isSeeking)
+        if (_clock.IsSeeking)
         {
             // Live preview while the timeline is dragged; the clock is already stopped.
-            _baseMs = value;
-            RequestPreview(value);
+            _clock.MoveTo(value);
+            _preview.Request(value);
         }
     }
 
-    /// <summary>Asks for the picture at a moment; only the latest moment asked for is ever shown.</summary>
-    /// <remarks>
-    /// One request runs at a time and a newer one waits for it rather than cancelling it: an MP4 frame is a whole
-    /// ffmpeg run, and cancelling each one as the timeline is dragged would mean none ever finished.
-    /// </remarks>
-    private void RequestPreview(double positionMs)
+    /// <summary>The moment to fetch next, or null when nothing is wanted or its picture is already on screen.</summary>
+    private double? ChoosePreview(double? wanted)
     {
-        _wantedMs = positionMs;
-        PumpPreview();
-    }
-
-    private void PumpPreview()
-    {
-        if (_disposed || _previewInFlight || _frames == null || _wantedMs == NOT_REQUESTED)
+        if (_disposed || _frames == null || wanted is not { } positionMs)
         {
-            return;
+            return null;
         }
 
         // Playing a mostly static recording asks for the same picture every tick; it is already on screen.
-        var key = _frames.FrameKeyAt((long)_wantedMs);
-        if (key == _shownFrameKey)
+        return _frames.FrameKeyAt((long)positionMs) == _shownFrameKey ? null : positionMs;
+    }
+
+    private async Task LoadPreviewAsync(double positionMs)
+    {
+        if (_frames is not { } frames)
         {
             return;
         }
 
-        _previewInFlight = true;
-        _ = LoadPreviewAsync(_frames, _wantedMs, key);
-    }
-
-    private async Task LoadPreviewAsync(IVideoFrameSource frames, double positionMs, long frameKey)
-    {
+        var frameKey = frames.FrameKeyAt((long)positionMs);
         try
         {
             var encoded = await frames.GetFrameAsync((long)positionMs, _lifetime.Token);
@@ -224,12 +195,5 @@ internal sealed partial class VideoEditorViewModel
             _shownFrameKey = frameKey;
             Log.Warn($"VideoEditor - Preview frame could not be read. PositionMs={(long)positionMs} Reason={exception.Message}");
         }
-        finally
-        {
-            _previewInFlight = false;
-        }
-
-        // Outside the finally: every failure is handled above, and the next request must see the flag cleared.
-        PumpPreview();
     }
 }

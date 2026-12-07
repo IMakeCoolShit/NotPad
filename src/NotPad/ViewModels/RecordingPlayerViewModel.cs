@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
 using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Converters;
@@ -33,30 +31,28 @@ namespace NotPad.ViewModels;
 /// </remarks>
 internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisposable
 {
-    private const int TICK_MS = 16;
     private const int STEP_NOT_SET = -1;
     private const int MILLISECONDS_PER_SECOND = 1000;
 
     private readonly RecordingReader _reader;
     private readonly IImageCodec _codec;
     private readonly ILogSink _log;
-    private readonly DispatcherTimer _timer;
-    private readonly Stopwatch _clock = new();
+    private readonly PlaybackClock _clock;
+    private readonly LatestOnlyLoader<int> _decoder;
     private readonly Dictionary<int, LinkedListNode<FrameEntry>> _cacheIndex = [];
     private readonly LinkedList<FrameEntry> _cacheOrder = [];
     private readonly HashSet<int> _unreadableFrames = [];
 
-    private double _baseMs;
     private long _cachedBytes;
     private long _displayedPositionSeconds = -1;
     private int _currentIndex = STEP_NOT_SET;
-    private int _wantedIndex = STEP_NOT_SET;
-    private bool _decodeInFlight;
-    private bool _isSeeking;
-    private bool _wasPlayingBeforeSeek;
     private bool _disposed;
 
-    public RecordingPlayerViewModel(RecordingReader reader, IImageCodec codec, ILogSink log)
+    /// <param name="reader">The recording; disposed with the player.</param>
+    /// <param name="codec">Decodes the recording's frames.</param>
+    /// <param name="log">Where damaged frames are reported.</param>
+    /// <param name="time">The playback clock's time; null for the system clock. Tests pass one they move by hand.</param>
+    public RecordingPlayerViewModel(RecordingReader reader, IImageCodec codec, ILogSink log, TimeProvider? time = null)
     {
         _reader = reader;
         _codec = codec;
@@ -68,8 +64,8 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
         PixelHeight = reader.Height;
         IsTruncated = reader.IsTruncated;
 
-        _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(TICK_MS) };
-        _timer.Tick += OnTick;
+        _clock = new PlaybackClock(time ?? TimeProvider.System, OnTick);
+        _decoder = new LatestOnlyLoader<int>(ChooseDecode, DecodeAsync);
 
         RequestFrame(0);
     }
@@ -122,25 +118,16 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
 
     public void BeginSeek()
     {
-        _wasPlayingBeforeSeek = IsPlaying;
+        _clock.BeginSeek();
         Pause();
-        _isSeeking = true;
     }
 
     /// <summary>Called by the view when the scrub thumb is released. Resumes if it was playing.</summary>
-    /// <remarks>
-    /// The resume intent is consumed here rather than left set. The view wires this to both
-    /// <c>PointerReleased</c> and <c>PointerCaptureLost</c>, so it can run without a matching
-    /// <see cref="BeginSeek"/> — and a stale flag then restarted playback the user had paused.
-    /// </remarks>
+    /// <remarks>See <see cref="PlaybackClock.EndSeek"/> for why the intent is consumed.</remarks>
     public void EndSeek()
     {
-        _isSeeking = false;
+        var resume = _clock.EndSeek();
         SetPosition(PositionMs);
-
-        var resume = _wasPlayingBeforeSeek;
-        _wasPlayingBeforeSeek = false;
-
         if (resume)
         {
             Play();
@@ -155,9 +142,7 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
         }
 
         _disposed = true;
-        _timer.Stop();
-        _timer.Tick -= OnTick;
-        _clock.Stop();
+        _clock.Dispose();
 
         // The window is closing, so nothing is bound to these any more and they can go properly
         // rather than waiting on a collection.
@@ -185,28 +170,20 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
             OnPropertyChanged(nameof(PositionText));
         }
 
-        if (_isSeeking)
+        if (_clock.IsSeeking)
         {
             // Live preview while the thumb is dragged. The clock is already stopped.
-            _baseMs = value;
+            _clock.MoveTo(value);
             RequestFrame(_reader.FindFrameIndexAt((int)value));
         }
     }
 
-    /// <summary>
-    /// Rebases the clock before the rate changes, so the new speed applies from here rather than
-    /// retroactively rescaling everything already played.
-    /// </summary>
-    partial void OnSpeedChanging(double oldValue, double newValue)
+    /// <summary>The clock applies the new rate from here rather than rescaling everything already played.</summary>
+    partial void OnSpeedChanged(double value)
     {
-        if (IsPlaying)
-        {
-            _baseMs += _clock.Elapsed.TotalMilliseconds * oldValue;
-            _clock.Restart();
-        }
+        _clock.Speed = value;
+        OnPropertyChanged(nameof(SpeedText));
     }
-
-    partial void OnSpeedChanged(double value) => OnPropertyChanged(nameof(SpeedText));
 
     partial void OnSelectedSpeedChanged(PlaybackSpeedOption value) => Speed = value.Value;
 
@@ -243,11 +220,10 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
         }
 
         IsPlaying = true;
-        _clock.Restart();
-        _timer.Start();
+        _clock.Start();
 
         // Start reading ahead now rather than waiting for the first tick to find nothing cached.
-        PumpDecodes();
+        _decoder.Pump();
     }
 
     private void Pause()
@@ -257,23 +233,16 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
             return;
         }
 
-        _baseMs += _clock.Elapsed.TotalMilliseconds * Speed;
-        _clock.Reset();
-        _timer.Stop();
+        _clock.Stop();
         IsPlaying = false;
     }
 
     private void SetPosition(double positionMs)
     {
-        _baseMs = Math.Clamp(positionMs, 0, DurationMs);
-        PositionMs = _baseMs;
-
-        if (IsPlaying)
-        {
-            _clock.Restart();
-        }
-
-        RequestFrame(_reader.FindFrameIndexAt((int)_baseMs));
+        var clamped = Math.Clamp(positionMs, 0, DurationMs);
+        _clock.MoveTo(clamped);
+        PositionMs = clamped;
+        RequestFrame(_reader.FindFrameIndexAt((int)clamped));
     }
 
     private void StepBy(int delta)
@@ -287,9 +256,7 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
 
         // From the frame last asked for, not the one on screen: that only moves once a decode lands,
         // so a press mid-decode, or one after a frame that never decodes, would ask for it again.
-        var from = _wantedIndex == STEP_NOT_SET
-            ? _reader.FindFrameIndexAt((int)PositionMs)
-            : _wantedIndex;
+        var from = _decoder.Wanted ?? _reader.FindFrameIndexAt((int)PositionMs);
 
         var index = from + delta;
         while (_unreadableFrames.Contains(index))
@@ -302,19 +269,20 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
             index = Math.Clamp(from, 0, FrameCount - 1);
         }
 
-        _baseMs = _reader.Frames[index].TimestampMs;
-        PositionMs = _baseMs;
+        var timestampMs = _reader.Frames[index].TimestampMs;
+        _clock.MoveTo(timestampMs);
+        PositionMs = timestampMs;
         RequestFrame(index);
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    private void OnTick()
     {
         if (_disposed || !IsPlaying)
         {
             return;
         }
 
-        var elapsed = _baseMs + (_clock.Elapsed.TotalMilliseconds * Speed);
+        var elapsed = _clock.PositionMs;
 
         if (elapsed >= DurationMs)
         {
@@ -341,60 +309,42 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
             return;
         }
 
-        _wantedIndex = index;
-
-        if (index == _currentIndex)
-        {
-            PumpDecodes();
-            return;
-        }
-
-        if (_cacheIndex.TryGetValue(index, out var node))
+        _decoder.Want(index);
+        if (index != _currentIndex && _cacheIndex.TryGetValue(index, out var node))
         {
             _cacheOrder.Remove(node);
             _cacheOrder.AddFirst(node);
             _currentIndex = index;
             CurrentFrame = node.Value.Bitmap;
-            PumpDecodes();
-            return;
         }
 
-        PumpDecodes();
+        _decoder.Pump();
     }
 
-    /// <summary>Starts the one decode that is worth doing next, if none is already running.</summary>
+    /// <summary>The one decode worth doing next, or null.</summary>
     /// <remarks>
     /// First the frame wanted now (a step or scrub that arrived mid-decode; a paused player has no tick to ask again),
     /// then read-ahead. Each finished decode starts at most one more.
     /// </remarks>
-    private void PumpDecodes()
+    private int? ChooseDecode(int? wanted)
     {
-        if (_disposed || _decodeInFlight || FrameCount == 0)
+        if (_disposed || FrameCount == 0)
         {
-            return;
+            return null;
         }
 
-        if (_wantedIndex != STEP_NOT_SET
-            && _wantedIndex != _currentIndex
-            && !_cacheIndex.ContainsKey(_wantedIndex)
-            && !_unreadableFrames.Contains(_wantedIndex))
+        if (wanted is { } index && index != _currentIndex && !_cacheIndex.ContainsKey(index) && !_unreadableFrames.Contains(index))
         {
-            _decodeInFlight = true;
-            _ = DecodeAsync(_wantedIndex);
-            return;
+            return index;
         }
 
         if (!IsPlaying || _currentIndex == STEP_NOT_SET)
         {
-            return;
+            return null;
         }
 
         var next = _currentIndex + 1;
-        if (next < FrameCount && !_cacheIndex.ContainsKey(next) && !_unreadableFrames.Contains(next))
-        {
-            _decodeInFlight = true;
-            _ = DecodeAsync(next);
-        }
+        return next < FrameCount && !_cacheIndex.ContainsKey(next) && !_unreadableFrames.Contains(next) ? next : null;
     }
 
     private async Task DecodeAsync(int index)
@@ -418,7 +368,7 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
             var bitmap = BitmapFactory.FromDecodedImage(decoded);
             Cache(index, bitmap);
 
-            if (_wantedIndex == index)
+            if (_decoder.Wanted == index)
             {
                 _currentIndex = index;
                 CurrentFrame = bitmap;
@@ -446,14 +396,6 @@ internal sealed partial class RecordingPlayerViewModel : ObservableObject, IDisp
             _unreadableFrames.Add(index);
             _log.Error($"RecordingPlayer - Frame could not be presented. Index={index}", exception);
         }
-        finally
-        {
-            _decodeInFlight = false;
-        }
-
-        // Outside the finally on purpose: every failure above is already handled, and starting the
-        // next decode from inside it would run before _decodeInFlight had been cleared.
-        PumpDecodes();
     }
 
     /// <summary>Adds a decoded frame and evicts down to whichever bound binds first.</summary>

@@ -17,9 +17,10 @@ public sealed class VideoEditorViewModelTests
 {
     private const int EDGE = 16;
     private const long DURATION_MS = 3000;
-    private const int WAIT_ATTEMPTS = 300;
-    private const int WAIT_STEP_MS = 10;
     private const string SOURCE_NAME = "Recording 1";
+
+    /// <summary>How far the test clock moves per playback tick: thirty steps cover the clip.</summary>
+    private const int PLAY_STEP_MS = 100;
 
     private static readonly Lazy<HeadlessUnitTestSession> _session = TestHeadless.Session;
 
@@ -208,7 +209,7 @@ public sealed class VideoEditorViewModelTests
         Mark(editor, 0, 1000);
         editor.CutSelectionCommand.Execute(null);
         var firstSave = editor.SaveCommand.ExecuteAsync(null);
-        await WaitUntilAsync(() => service.Saves.Count == 1);
+        await TestWait.UntilAsync(() => service.Saves.Count == 1);
 
         using VideoEditorViewModel other = new(
             new Attachment { DisplayName = SOURCE_NAME, Kind = AttachmentKind.Recording, FileName = "source.nxrec" },
@@ -223,7 +224,7 @@ public sealed class VideoEditorViewModelTests
         Mark(other, 0, 1000);
         other.CutSelectionCommand.Execute(null);
         var secondSave = other.SaveCommand.ExecuteAsync(null);
-        await WaitUntilAsync(() => service.Saves.Count == 2);
+        await TestWait.UntilAsync(() => service.Saves.Count == 2);
         service.HoldSave.SetResult();
         await Task.WhenAll(firstSave, secondSave);
 
@@ -255,7 +256,7 @@ public sealed class VideoEditorViewModelTests
         editor.CutSelectionCommand.Execute(null);
 
         var save = editor.SaveCommand.ExecuteAsync(null);
-        await WaitUntilAsync(() => service.Saves.Count == 1);
+        await TestWait.UntilAsync(() => service.Saves.Count == 1);
         Assert.True(editor.IsSaving);
 
         editor.CancelSaveCommand.Execute(null);
@@ -292,7 +293,7 @@ public sealed class VideoEditorViewModelTests
         editor.SeekTo(300);
         editor.SeekTo(400);
         service.Frames.Gate.SetResult();
-        await WaitUntilAsync(() => service.Frames.Requests.Count >= 2 && !service.Frames.IsFetching);
+        await TestWait.UntilAsync(() => service.Frames.Requests.Count >= 2 && !service.Frames.IsFetching);
 
         // The ones in between were never fetched: one ran, then only the latest.
         Assert.Equal([100, 400], service.Frames.Requests);
@@ -311,7 +312,7 @@ public sealed class VideoEditorViewModelTests
         editor.SeekTo(100);   // a frame that fails its checksum, held at the gate
         editor.SeekTo(400);
         service.Frames.Gate.SetResult();
-        await WaitUntilAsync(() => service.Frames.Requests.Count >= 2 && !ReferenceEquals(shown, editor.Preview));
+        await TestWait.UntilAsync(() => service.Frames.Requests.Count >= 2 && !ReferenceEquals(shown, editor.Preview));
 
         Assert.Equal([100, 400], service.Frames.Requests);
         Assert.NotNull(editor.Preview);
@@ -326,15 +327,14 @@ public sealed class VideoEditorViewModelTests
         service.Frames.Requests.Clear();
 
         editor.SeekTo(100);
-        editor.TogglePlayCommand.Execute(null);
-        await WaitUntilAsync(() => !editor.IsPlaying);
+        await PlayToTheEndAsync(editor, service);
 
         // Load already showed it; dozens of playback ticks never fetch or decode it again.
         Assert.Empty(service.Frames.Requests);
     });
 
     [Fact]
-    public Task Play_JumpsOverACutAsync() => RunAsync(async (editor, _) =>
+    public Task Play_JumpsOverACutAsync() => RunAsync(async (editor, service) =>
     {
         await LoadAsync(editor);
         Mark(editor, 300, 2700);
@@ -349,8 +349,7 @@ public sealed class VideoEditorViewModelTests
         };
 
         editor.SeekTo(150);
-        editor.TogglePlayCommand.Execute(null);
-        await WaitUntilAsync(() => !editor.IsPlaying);
+        await PlayToTheEndAsync(editor, service);
 
         Assert.Contains(positions, position => position >= 2700);
         Assert.DoesNotContain(positions, position => position > 400 && position < 2700);
@@ -390,10 +389,22 @@ public sealed class VideoEditorViewModelTests
         editor.MarkOutCommand.Execute(null);
     }
 
+    /// <summary>Presses play, then moves the clock a step at a time, letting one tick land per step, until it stops.</summary>
+    private static async Task PlayToTheEndAsync(VideoEditorViewModel editor, FakeEditService service)
+    {
+        editor.TogglePlayCommand.Execute(null);
+        while (editor.IsPlaying)
+        {
+            var before = editor.PositionMs;
+            service.Time.Advance(TimeSpan.FromMilliseconds(PLAY_STEP_MS));
+            await TestWait.UntilAsync(() => editor.PositionMs != before || !editor.IsPlaying, "a playback tick");
+        }
+    }
+
     private static async Task LoadAsync(VideoEditorViewModel editor)
     {
         await editor.LoadCommand.ExecuteAsync(null);
-        await WaitUntilAsync(() => editor.Preview != null);
+        await TestWait.UntilAsync(() => editor.Preview != null);
     }
 
     private static Task RunAsync(
@@ -429,19 +440,12 @@ public sealed class VideoEditorViewModelTests
                     },
                     () => existingNames ?? [SOURCE_NAME],
                     service.Dialogs,
-                    NullLogSink.Instance);
+                    NullLogSink.Instance,
+                    service.Time);
                 await body(editor, service);
                 return true;
             },
             CancellationToken.None);
-
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (var attempt = 0; attempt < WAIT_ATTEMPTS && !condition(); attempt++)
-        {
-            await Task.Delay(WAIT_STEP_MS);
-        }
-    }
 
     /// <summary>Serves the same tiny JPEG at every moment and records which moments were asked for.</summary>
     private sealed class FakeFrameSource(SkiaImageCodec codec, bool canPlay) : IVideoFrameSource
@@ -510,6 +514,9 @@ public sealed class VideoEditorViewModelTests
 
         /// <summary>The editor's dialogs; every question is answered "keep editing".</summary>
         public ScriptedDialogs Dialogs { get; } = new() { ConfirmAnswer = false };
+
+        /// <summary>The editor's playback time, which moves only when a test advances it.</summary>
+        public ManualTimeProvider Time { get; } = new();
 
         public string? OpenFailure { get; set; }
 

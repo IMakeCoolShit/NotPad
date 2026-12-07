@@ -123,26 +123,16 @@ public sealed class FfmpegProcessTests
                 cancellation.Token);
             SynchronizationContext.SetSynchronizationContext(previous);
 
-            await WaitUntilAsync(() => File.Exists(output));
+            await TestWait.UntilAsync(() => File.Exists(output), "ffmpeg to start writing", 2_500);
             await cancellation.CancelAsync();
 
-            await WaitUntilAsync(() => TryDelete(output));
+            await TestWait.UntilAsync(() => TryDelete(output), "ffmpeg to be killed", 2_500);
             Assert.False(File.Exists(output));
         }
         finally
         {
             SynchronizationContext.SetSynchronizationContext(previous);
             TestFfmpeg.DeleteScratchDirectory(directory);
-        }
-    }
-
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        var clock = Stopwatch.StartNew();
-        while (!condition())
-        {
-            Assert.True(clock.ElapsedMilliseconds < 2_500, "ffmpeg was still running");
-            await Task.Delay(50);
         }
     }
 

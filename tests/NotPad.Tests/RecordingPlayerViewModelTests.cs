@@ -14,8 +14,6 @@ public sealed class RecordingPlayerViewModelTests
 {
     private const int SMALL_EDGE = 64;
     private const int FRAME_SPACING_MS = 100;
-    private const int WAIT_ATTEMPTS = 500;
-    private const int WAIT_STEP_MS = 10;
 
     private static readonly Lazy<HeadlessUnitTestSession> _session = TestHeadless.Session;
 
@@ -28,14 +26,14 @@ public sealed class RecordingPlayerViewModelTests
             {
                 var good = MakeJpeg(SMALL_EDGE, SMALL_EDGE);
                 using var player = OpenPlayer(SMALL_EDGE, SMALL_EDGE, good, "not a jpeg"u8.ToArray(), good);
-                await WaitUntilAsync(() => player.CurrentFrame != null);
+                await TestWait.UntilAsync(() => player.CurrentFrame != null);
                 var first = player.CurrentFrame;
 
                 // The second press lands while the damaged frame is still being read; both used
                 // to count from the frame on screen, so neither could get past the damaged one.
                 player.StepForwardCommand.Execute(null);
                 player.StepForwardCommand.Execute(null);
-                await WaitUntilAsync(() => !ReferenceEquals(player.CurrentFrame, first));
+                await TestWait.UntilAsync(() => !ReferenceEquals(player.CurrentFrame, first));
 
                 Assert.Equal(2 * FRAME_SPACING_MS, player.PositionMs);
                 Assert.NotSame(first, player.CurrentFrame);
@@ -57,11 +55,11 @@ public sealed class RecordingPlayerViewModelTests
                 var edge = (int)Math.Sqrt(AppConstants.DECODED_FRAME_CACHE_BYTES / 2 / CapturedFrame.BYTES_PER_PIXEL) + 1;
                 var large = MakeJpeg(edge, edge);
                 using var player = OpenPlayer(edge, edge, large, large);
-                await WaitUntilAsync(() => player.CurrentFrame != null);
+                await TestWait.UntilAsync(() => player.CurrentFrame != null);
                 var first = player.CurrentFrame;
 
                 player.StepForwardCommand.Execute(null);
-                await WaitUntilAsync(() => !ReferenceEquals(player.CurrentFrame, first));
+                await TestWait.UntilAsync(() => !ReferenceEquals(player.CurrentFrame, first));
 
                 var shown = Assert.IsType<WriteableBitmap>(player.CurrentFrame);
                 Assert.NotSame(first, shown);
@@ -92,12 +90,4 @@ public sealed class RecordingPlayerViewModelTests
 
     private byte[] MakeJpeg(int width, int height) =>
         _codec.EncodeJpeg(new byte[width * height * 4], width, height, width * 4, quality: 80, maxLongEdge: 0);
-
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (var attempt = 0; attempt < WAIT_ATTEMPTS && !condition(); attempt++)
-        {
-            await Task.Delay(WAIT_STEP_MS);
-        }
-    }
 }

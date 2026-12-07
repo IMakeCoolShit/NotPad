@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
 using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Converters;
@@ -25,7 +23,6 @@ namespace NotPad.ViewModels;
 /// </remarks>
 internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 {
-    private const int TICK_MS = 16;
     private const string TITLE_PREFIX = "Edit — ";
 
     private readonly Attachment _source;
@@ -35,8 +32,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private readonly Func<Attachment, Task> _onSaved;
     private readonly Func<IReadOnlyCollection<string>> _existingNames;
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly DispatcherTimer _timer;
-    private readonly Stopwatch _clock = new();
+    private readonly PlaybackClock _clock;
+    private readonly LatestOnlyLoader<double> _preview;
     private readonly Stack<EditDecisionList> _undo = [];
     private readonly Stack<EditDecisionList> _redo = [];
 
@@ -52,7 +49,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         Func<Attachment, Task> onSaved,
         Func<IReadOnlyCollection<string>> existingNames,
         IDialogService dialogs,
-        ILogSink log)
+        ILogSink log,
+        TimeProvider? time = null)
         : base(dialogs, log)
     {
         _source = source;
@@ -63,8 +61,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _existingNames = existingNames;
         Title = TITLE_PREFIX + source.DisplayName;
 
-        _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(TICK_MS) };
-        _timer.Tick += OnTick;
+        _clock = new PlaybackClock(time ?? TimeProvider.System, OnTick);
+        _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
     }
 
     /// <summary>Raised once the edit has been saved and its tile added; the window closes on it.</summary>
@@ -323,9 +321,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         }
 
         _disposed = true;
-        _timer.Stop();
-        _timer.Tick -= OnTick;
-        _clock.Stop();
+        _clock.Dispose();
         _lifetime.Cancel();
         _saveCancellation?.Cancel();
 
