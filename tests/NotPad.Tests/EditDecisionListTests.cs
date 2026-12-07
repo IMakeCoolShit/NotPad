@@ -163,7 +163,7 @@ public sealed class EditDecisionListTests
     {
         var edits = EditDecisionList.Whole(DURATION_MS).Trim(1_000, 1_100);
 
-        Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, edits.Validate());
-        Assert.Null(EditDecisionList.Whole(DURATION_MS).Validate());
+        Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, edits.WhyNotSavable);
+        Assert.Null(EditDecisionList.Whole(DURATION_MS).WhyNotSavable);
     }
 }

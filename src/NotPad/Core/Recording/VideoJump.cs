@@ -65,7 +65,7 @@ internal static class VideoJump
             return VideoJumpResult.Failed(VideoJumpFailure.FileError, exception.Message);
         }
 
-        var seconds = (positionMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+        var seconds = FfmpegProcess.Seconds(positionMs);
         var partialPath = clipPath + PARTIAL_SUFFIX;
         FfmpegRunResult run;
         try

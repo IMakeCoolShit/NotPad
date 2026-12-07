@@ -5,28 +5,6 @@ using NotPad.Core.Storage;
 
 namespace NotPad.Core.Recording.Editing;
 
-/// <summary>Saves an edit as a new attachment beside the original, which is never touched.</summary>
-internal interface IRecordingEditService
-{
-    /// <summary>True when the attachment is a recording this build can edit (a .nxrec, or an MP4 with ffmpeg present).</summary>
-    public bool CanEdit(Attachment attachment, bool ffmpegAvailable);
-
-    /// <summary>Opens the attachment for the editor's preview. The caller disposes the result.</summary>
-    /// <exception cref="InvalidOperationException">The file is gone, or an MP4 needs ffmpeg that is not there.</exception>
-    public Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken);
-
-    /// <summary>Writes the edit, adds it to <paramref name="noteId"/> under <paramref name="displayName"/>, returns it.</summary>
-    /// <exception cref="InvalidOperationException">Nothing to save, ffmpeg missing for an MP4, or ffmpeg failed (message is user-facing).</exception>
-    /// <exception cref="OperationCanceledException">Cancelled; nothing is left behind.</exception>
-    public Task<Attachment> SaveAsync(
-        Attachment source,
-        EditDecisionList edits,
-        Guid noteId,
-        string displayName,
-        IProgress<double>? progress,
-        CancellationToken cancellationToken);
-}
-
 /// <inheritdoc cref="IRecordingEditService"/>
 /// <remarks>
 /// A .nxrec is cut by copying frames into a staging write, an MP4 by ffmpeg writing a staging path; either way the
@@ -74,10 +52,9 @@ internal sealed class RecordingEditService(
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        var reason = edits.Validate();
-        if (reason != null)
+        if (!edits.IsSavable)
         {
-            throw new InvalidOperationException(reason);
+            throw new InvalidOperationException(edits.WhyNotSavable);
         }
 
         var sourcePath = RequireSourcePath(source);
@@ -87,7 +64,7 @@ internal sealed class RecordingEditService(
         }
 
         return IsMp4(source)
-            ? SaveMp4Async(sourcePath, edits, noteId, displayName, progress, cancellationToken)
+            ? SaveMp4Async(source, sourcePath, edits, noteId, displayName, progress, cancellationToken)
             : throw new InvalidOperationException(NOT_EDITABLE_MESSAGE);
     }
 
@@ -162,16 +139,11 @@ internal sealed class RecordingEditService(
         }
 
         log.Info($"RecordingEditService - Saved - SourceId={source.Id} FileName={storedName} Frames={cut.FrameCount} DurationMs={cut.DurationMs}");
-
-        // A save that got this far is not cancelled: the file is in place and wants its row.
-        return await attachments.AddRecordingAsync(
-            noteId,
-            displayName,
-            new RecordingResult(storedName, byteSize, width, height, cut.FrameCount, cut.DurationMs, false, RecordingOutcome.Committed),
-            CancellationToken.None).ConfigureAwait(false);
+        return await AddRowAsync(noteId, displayName, storedName, byteSize, width, height, cut.FrameCount, cut.DurationMs).ConfigureAwait(false);
     }
 
     private async Task<Attachment> SaveMp4Async(
+        Attachment source,
         string sourcePath,
         EditDecisionList edits,
         Guid noteId,
@@ -182,18 +154,19 @@ internal sealed class RecordingEditService(
         var ffmpeg = findFfmpeg() ?? throw new InvalidOperationException(NO_FFMPEG_MESSAGE);
         var stagingPath = fileStore.CreateStagingPath();
         var storedName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.MP4_EXTENSION);
+        Mp4CutResult cut;
         long byteSize;
         try
         {
-            var result = await mp4Cutter.CutAsync(ffmpeg, sourcePath, edits, stagingPath, progress, cancellationToken).ConfigureAwait(false);
-            if (result.Failure == Mp4CutFailure.Cancelled)
+            cut = await mp4Cutter.CutAsync(ffmpeg, sourcePath, edits, stagingPath, progress, cancellationToken).ConfigureAwait(false);
+            if (cut.Failure == Mp4CutFailure.Cancelled)
             {
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            if (!result.Succeeded)
+            if (!cut.Succeeded)
             {
-                throw new InvalidOperationException(MessageFor(result));
+                throw new InvalidOperationException(MessageFor(cut));
             }
 
             byteSize = await fileStore.CommitStagedFileAsync(stagingPath, storedName, cancellationToken).ConfigureAwait(false);
@@ -204,17 +177,27 @@ internal sealed class RecordingEditService(
             throw;
         }
 
-        var size = await Mp4Probe.ProbeAsync(ffmpeg, fileStore.GetFullPath(storedName), log, CancellationToken.None).ConfigureAwait(false);
-        var durationMs = (int)Math.Min(int.MaxValue, Mp4BoxInspector.Inspect(fileStore.GetFullPath(storedName)).DurationMs);
-        log.Info($"RecordingEditService - Saved - FileName={storedName} DurationMs={durationMs}");
+        var durationMs = (int)Math.Min(int.MaxValue, cut.DurationMs);
+        log.Info($"RecordingEditService - Saved - SourceId={source.Id} FileName={storedName} Frames=0 DurationMs={durationMs}");
+        return await AddRowAsync(noteId, displayName, storedName, byteSize, cut.Width, cut.Height, frameCount: 0, durationMs).ConfigureAwait(false);
+    }
 
-        // A save that got this far is not cancelled: the file is in place and wants its row.
-        return await attachments.AddRecordingAsync(
+    /// <remarks>A save that got this far is not cancelled: the file is in place and wants its row.</remarks>
+    private Task<Attachment> AddRowAsync(
+        Guid noteId, string displayName, string storedName, long byteSize, int width, int height, int frameCount, int durationMs) =>
+        attachments.AddRecordingAsync(
             noteId,
             displayName,
-            new RecordingResult(storedName, byteSize, size.Width ?? 0, size.Height ?? 0, 0, durationMs, false, RecordingOutcome.Committed),
-            CancellationToken.None).ConfigureAwait(false);
-    }
+            new RecordingResult(
+                FileName: storedName,
+                ByteSize: byteSize,
+                Width: width,
+                Height: height,
+                FrameCount: frameCount,
+                DurationMs: durationMs,
+                StoppedByCap: false,
+                Outcome: RecordingOutcome.Committed),
+            CancellationToken.None);
 
     private static string MessageFor(Mp4CutResult result) => result.Failure switch
     {
@@ -232,7 +215,7 @@ internal sealed class RecordingEditService(
         {
             File.Delete(path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
             log.Warn($"RecordingEditService - staging file left behind. Path={path} Reason={exception.Message}");
         }

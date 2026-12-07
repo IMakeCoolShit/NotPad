@@ -362,7 +362,7 @@ internal sealed class ThumbnailService(
         List<string> arguments = ["-threads", THUMBNAIL_DECODE_THREADS.ToString(CultureInfo.InvariantCulture)];
         if (seekMs != null)
         {
-            arguments.AddRange(["-ss", (seekMs.Value / 1000.0).ToString("0.###", CultureInfo.InvariantCulture)]);
+            arguments.AddRange(["-ss", FfmpegProcess.Seconds(seekMs.Value)]);
         }
 
         arguments.AddRange(

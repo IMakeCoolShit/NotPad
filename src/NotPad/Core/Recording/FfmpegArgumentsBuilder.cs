@@ -39,6 +39,15 @@ internal static class FfmpegArgumentsBuilder
     internal const string H264_QSV = "h264_qsv";
     internal const string H264_MF = "h264_mf";
 
+    internal const string AUDIO_BITRATE = "128k";
+    internal const string AUDIO_CODEC = "aac";
+
+    /// <summary>x264's preset for a file that is written once and kept (an export, a cut), not encoded live.</summary>
+    internal const string SOFTWARE_PRESET = "veryfast";
+
+    /// <summary>Grows an odd width or height by one pixel: H.264 in yuv420p needs both even.</summary>
+    internal const string EVEN_DIMENSIONS_FILTER = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+
     /// <summary>
     /// Pixels per second the software encoder is asked to sustain: 1080p at 60. Beyond it frames
     /// queue behind the encoder, the stop has to flush that queue, and the timelines drift.
@@ -49,7 +58,6 @@ internal static class FfmpegArgumentsBuilder
     private const int MF_QUALITY = 70;
     private const uint VENDOR_NVIDIA = 0x10DE;
     private const uint VENDOR_AMD = 0x1002;
-    private const string AUDIO_BITRATE = "128k";
     private const string VIDEO_LABEL = "[vout]";
     private const string AUDIO_LABEL = "[aout]";
 
@@ -172,7 +180,7 @@ internal static class FfmpegArgumentsBuilder
 
         if (audioMap != null)
         {
-            arguments.AddRange(["-c:a", "aac", "-b:a", AUDIO_BITRATE]);
+            arguments.AddRange(["-c:a", AUDIO_CODEC, "-b:a", AUDIO_BITRATE]);
         }
 
         arguments.AddRange(["-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", plan.OutputPath]);

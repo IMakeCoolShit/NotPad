@@ -41,7 +41,7 @@ internal static class NxrecCutter
             throw new InvalidOperationException(WRONG_SOURCE_MESSAGE);
         }
 
-        var reason = edits.Validate();
+        var reason = edits.WhyNotSavable;
         if (reason != null || source.FrameCount == 0)
         {
             throw new InvalidOperationException(reason ?? EditDecisionList.NOTHING_TO_SAVE_MESSAGE);

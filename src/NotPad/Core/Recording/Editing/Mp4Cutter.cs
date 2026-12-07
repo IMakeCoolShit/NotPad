@@ -1,29 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using NotPad.Core.Capture;
 
 namespace NotPad.Core.Recording.Editing;
-
-/// <summary>Why an MP4 cut produced nothing, so the user is told the real reason.</summary>
-internal enum Mp4CutFailure
-{
-    None = 0,
-    NoFfmpeg = 1,
-    Cancelled = 2,
-    TimedOut = 3,
-    FfmpegFailed = 4,
-    OutputInvalid = 5,
-    FileError = 6,
-    NothingToSave = 7
-}
-
-/// <summary>How an MP4 cut ended. <see cref="DurationMs"/> is the written file's length when it succeeded.</summary>
-internal sealed record Mp4CutResult(Mp4CutFailure Failure, string? Detail, long DurationMs)
-{
-    public bool Succeeded => Failure == Mp4CutFailure.None;
-
-    public static Mp4CutResult Failed(Mp4CutFailure failure, string? detail) => new(failure, detail, 0);
-}
 
 /// <summary>
 /// Re-encodes the kept parts of an MP4 into a new one. Frame-accurate, unlike a stream copy (which can only start on
@@ -36,8 +16,8 @@ internal sealed record Mp4CutResult(Mp4CutFailure Failure, string? Detail, long 
 /// encoder that fails is retried once with libx264 before the cut is reported as failed.
 /// </para>
 /// <para>
-/// The result is checked by reading its boxes, not the exit code, and anything that fails is deleted: a cut never
-/// leaves a half-written file behind.
+/// The result is checked by reading its boxes, not the exit code. A failed cut may leave a partial file at the
+/// destination; the caller owns that path and deletes it.
 /// </para>
 /// </remarks>
 internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
@@ -47,12 +27,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
     /// <summary>The keyframe spacing assumed for hardware tuning: the recorder's two-second GOP at 30 fps.</summary>
     private const int TUNING_FPS = 30;
-    private const string SOFTWARE_PRESET = "veryfast";
     private const string SOFTWARE_CRF = "20";
-    private const string AUDIO_BITRATE = "128k";
-    private const string EVEN_PAD_FILTER = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
-    private const string SECONDS_FORMAT = "0.###";
-    private const double MILLISECONDS_PER_SECOND = 1_000;
     private const long MICROSECONDS_PER_MILLISECOND = 1_000;
 
     /// <summary>How far the written length may stray from the edit's: AAC priming and frame rounding, nothing more.</summary>
@@ -68,42 +43,44 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        var reason = edits.Validate();
-        if (reason != null)
+        if (!edits.IsSavable)
         {
-            return Mp4CutResult.Failed(Mp4CutFailure.NothingToSave, reason);
+            return Mp4CutResult.Failed(Mp4CutFailure.NothingToSave, edits.WhyNotSavable);
         }
 
         var clock = Stopwatch.StartNew();
-        Mp4CutResult result;
         try
         {
             var info = await Mp4Probe.ProbeAsync(ffmpegPath, sourcePath, log, cancellationToken);
-            var encoder = await capabilities.GetEncoderAsync(ffmpegPath, cancellationToken);
+            var probed = await capabilities.GetEncoderAsync(ffmpegPath, cancellationToken);
+            var encoder = info is { Width: { } width, Height: { } height }
+                ? FfmpegArgumentsBuilder.ChooseEncoderForRegion(probed, new CaptureRegion(0, 0, width, height))
+                : probed;
+            var cut = new CutJob(ffmpegPath, sourcePath, edits, info, destinationPath, progress);
 
-            result = await RunAsync(ffmpegPath, sourcePath, edits, info.HasAudio, encoder, destinationPath, progress, cancellationToken);
+            var result = await RunAsync(cut, encoder, cancellationToken);
             if (result.Failure == Mp4CutFailure.FfmpegFailed && encoder != FfmpegArgumentsBuilder.LIBX264)
             {
                 log.Warn($"Mp4Cutter - hardware encode failed, retrying in software. Encoder={encoder}");
+                var failed = encoder;
                 encoder = FfmpegArgumentsBuilder.LIBX264;
-                result = await RunAsync(ffmpegPath, sourcePath, edits, info.HasAudio, encoder, destinationPath, progress, cancellationToken);
+                result = await RunAsync(cut, encoder, cancellationToken);
+                if (result.Succeeded)
+                {
+                    // Software worked where hardware did not: the next recording should not trust that encoder either.
+                    capabilities.InvalidateEncoder(failed);
+                }
             }
 
             log.Info(
                 $"Mp4Cutter - Cut - Ranges={edits.Kept.Count} ResultMs={edits.ResultDurationMs} Encoder={encoder} "
                 + $"Audio={info.HasAudio} Outcome={result.Failure} ElapsedMs={(long)clock.Elapsed.TotalMilliseconds}");
+            return result;
         }
         catch (OperationCanceledException)
         {
-            result = Mp4CutResult.Failed(Mp4CutFailure.Cancelled, null);
+            return Mp4CutResult.Failed(Mp4CutFailure.Cancelled, null);
         }
-
-        if (!result.Succeeded)
-        {
-            TryDelete(destinationPath);
-        }
-
-        return result;
     }
 
     /// <summary>The ffmpeg arguments for a cut, exposed for tests (no process started).</summary>
@@ -115,8 +92,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         for (var index = 0; index < edits.Kept.Count; index++)
         {
             var range = edits.Kept[index];
-            var start = Seconds(range.StartMs);
-            var end = Seconds(range.EndMs);
+            var start = FfmpegProcess.Seconds(range.StartMs);
+            var end = FfmpegProcess.Seconds(range.EndMs);
             graph.Append(CultureInfo.InvariantCulture, $"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS[v{index}];");
             concatInputs.Append(CultureInfo.InvariantCulture, $"[v{index}]");
             if (hasAudio)
@@ -131,9 +108,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         graph.Append(concatInputs)
             .Append(CultureInfo.InvariantCulture, $"concat=n={edits.Kept.Count}:v=1:a={audio}[vc]")
             .Append(hasAudio ? "[a]" : string.Empty)
-            .Append(";[vc]").Append(EVEN_PAD_FILTER).Append("[v]");
+            .Append(";[vc]").Append(FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER).Append("[v]");
 
-        List<string> arguments = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", sourcePath, "-filter_complex", graph.ToString(), "-map", "[v]"];
+        List<string> arguments = [.. FfmpegProcess.Quiet("-y", "-i", sourcePath, "-filter_complex", graph.ToString(), "-map", "[v]")];
         if (hasAudio)
         {
             arguments.AddRange(["-map", "[a]"]);
@@ -141,38 +118,36 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         arguments.AddRange(["-c:v", encoder]);
         arguments.AddRange(encoder == FfmpegArgumentsBuilder.LIBX264
-            ? ["-preset", SOFTWARE_PRESET, "-crf", SOFTWARE_CRF]
+            ? ["-preset", FfmpegArgumentsBuilder.SOFTWARE_PRESET, "-crf", SOFTWARE_CRF]
             : FfmpegArgumentsBuilder.EncoderTuning(encoder, TUNING_FPS));
         arguments.AddRange(["-pix_fmt", FfmpegArgumentsBuilder.PixelFormat(encoder)]);
         if (hasAudio)
         {
-            arguments.AddRange(["-c:a", "aac", "-b:a", AUDIO_BITRATE]);
+            arguments.AddRange(["-c:a", FfmpegArgumentsBuilder.AUDIO_CODEC, "-b:a", FfmpegArgumentsBuilder.AUDIO_BITRATE]);
         }
 
         arguments.AddRange(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4", destinationPath]);
         return arguments;
     }
 
-    private async Task<Mp4CutResult> RunAsync(
-        string ffmpegPath,
-        string sourcePath,
-        EditDecisionList edits,
-        bool hasAudio,
-        string encoder,
-        string destinationPath,
-        IProgress<double>? progress,
-        CancellationToken cancellationToken)
+    /// <summary>The written picture size: the source's, grown to even by the pad filter.</summary>
+    private static int EvenUp(int? pixels) => pixels is { } value ? (value + 1) / 2 * 2 : 0;
+
+    private async Task<Mp4CutResult> RunAsync(CutJob cut, string encoder, CancellationToken cancellationToken)
     {
+        var edits = cut.Edits;
+        FfmpegProgressParser parser = new();
         FfmpegRunResult run;
         try
         {
-            await using ProgressSink sink = new(edits.ResultDurationMs, progress);
             run = await FfmpegProcess.RunAsync(
-                ffmpegPath,
-                BuildArguments(sourcePath, edits, hasAudio, encoder, destinationPath),
+                cut.FfmpegPath,
+                BuildArguments(cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath),
                 TimeSpan.FromMinutes(TIMEOUT_MINUTES),
-                sink,
-                cancellationToken);
+                null,
+                FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,
+                cancellationToken,
+                line => ReportProgress(parser.Accept(line), edits.ResultDurationMs, cut.Progress));
         }
         catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
@@ -199,7 +174,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         try
         {
-            var layout = Mp4BoxInspector.Inspect(destinationPath);
+            var layout = Mp4BoxInspector.Inspect(cut.DestinationPath);
             var tolerance = Math.Max(MIN_DURATION_TOLERANCE_MS, (long)(edits.ResultDurationMs * DURATION_TOLERANCE_RATIO));
             if (!layout.HasMoov || Math.Abs(layout.DurationMs - edits.ResultDurationMs) > tolerance)
             {
@@ -207,8 +182,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 return Mp4CutResult.Failed(Mp4CutFailure.OutputInvalid, null);
             }
 
-            progress?.Report(1);
-            return new Mp4CutResult(Mp4CutFailure.None, null, layout.DurationMs);
+            cut.Progress?.Report(1);
+            return new Mp4CutResult(Mp4CutFailure.None, null, layout.DurationMs, EvenUp(cut.Info.Width), EvenUp(cut.Info.Height));
         }
         catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
@@ -217,68 +192,21 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         }
     }
 
-    private static string Seconds(long milliseconds) =>
-        (milliseconds / MILLISECONDS_PER_SECOND).ToString(SECONDS_FORMAT, CultureInfo.InvariantCulture);
-
-    private void TryDelete(string path)
+    /// <summary>A <c>-progress</c> snapshot as a fraction of the result's length.</summary>
+    private static void ReportProgress(FfmpegProgress? snapshot, long resultDurationMs, IProgress<double>? progress)
     {
-        try
+        if (snapshot is { } value && progress != null && resultDurationMs > 0)
         {
-            File.Delete(path);
-        }
-        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
-        {
-            log.Warn($"Mp4Cutter - failed output not removed. File={Path.GetFileName(path)} Reason={exception.Message}");
+            progress.Report(Math.Clamp((double)value.OutTimeUs / MICROSECONDS_PER_MILLISECOND / resultDurationMs, 0, 1));
         }
     }
 
-    /// <summary>ffmpeg's stdout, read as <c>-progress</c> lines and turned into a fraction of the result's length.</summary>
-    private sealed class ProgressSink(long resultDurationMs, IProgress<double>? progress) : Stream
-    {
-        private readonly FfmpegProgressParser _parser = new();
-        private readonly StringBuilder _line = new();
-
-        public override bool CanRead => false;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => true;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            foreach (var character in Encoding.ASCII.GetString(buffer, offset, count))
-            {
-                if (character != '\n')
-                {
-                    _line.Append(character);
-                    continue;
-                }
-
-                var snapshot = _parser.Accept(_line.ToString());
-                _line.Clear();
-                if (snapshot is { } value && progress != null && resultDurationMs > 0)
-                {
-                    progress.Report(Math.Clamp((double)value.OutTimeUs / MICROSECONDS_PER_MILLISECOND / resultDurationMs, 0, 1));
-                }
-            }
-        }
-
-        public override void Flush()
-        {
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-    }
+    /// <summary>What stays the same between the first attempt and the software retry.</summary>
+    private sealed record CutJob(
+        string FfmpegPath,
+        string SourcePath,
+        EditDecisionList Edits,
+        Mp4StreamInfo Info,
+        string DestinationPath,
+        IProgress<double>? Progress);
 }

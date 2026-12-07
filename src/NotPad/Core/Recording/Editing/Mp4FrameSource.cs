@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace NotPad.Core.Recording.Editing;
 
 /// <summary>Grabs single MP4 frames with ffmpeg, for stepping and scrubbing; too slow to play from.</summary>
@@ -93,7 +91,7 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
 
     private async Task<byte[]> GrabAsync(long positionMs, CancellationToken cancellationToken)
     {
-        var seconds = (positionMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+        var seconds = FfmpegProcess.Seconds(positionMs);
         using MemoryStream output = new();
         Interlocked.Increment(ref _grabCount);
 

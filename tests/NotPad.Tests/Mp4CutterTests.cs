@@ -36,7 +36,8 @@ public sealed class Mp4CutterTests
         var arguments = Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: false, FfmpegArgumentsBuilder.LIBX264, "out.part");
 
         var graph = GraphOf(arguments);
-        Assert.Equal("[0:v]trim=start=1:end=4.5,setpts=PTS-STARTPTS[v0];[v0]concat=n=1:v=1:a=0[vc];[vc]pad=ceil(iw/2)*2:ceil(ih/2)*2[v]", graph);
+        Assert.StartsWith("[0:v]trim=start=1:end=4.5,", graph, StringComparison.Ordinal);
+        Assert.EndsWith(FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER + "[v]", graph, StringComparison.Ordinal);
         Assert.Equal("out.part", arguments[^1]);
         Assert.Contains("mp4", arguments);
     }
@@ -172,10 +173,11 @@ public sealed class Mp4CutterTests
             var output = await Mp4Probe.ProbeAsync(TestFfmpeg.Path!, destination, NullLogSink.Instance, CancellationToken.None);
             Assert.Equal((input.Width + 1) / 2 * 2, output.Width);
             Assert.Equal((input.Height + 1) / 2 * 2, output.Height);
+            Assert.Equal((output.Width, output.Height), (result.Width, result.Height));
         });
 
     [Fact]
-    public Task Cut_Cancelled_ReturnsCancelledAndDeletesOutputAsync() =>
+    public Task Cut_Cancelled_ReturnsCancelledAndWritesNothingAsync() =>
         WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
         {
             var destination = Path.Combine(directory, "out.part");

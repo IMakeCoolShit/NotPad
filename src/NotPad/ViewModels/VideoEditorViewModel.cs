@@ -137,7 +137,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     public bool CanRedo => _redo.Count > 0;
 
-    public bool CanSave => !IsSaving && !_saved && Edits != null && !Edits.IsUnchanged && Edits.Validate() == null;
+    public bool CanSave => !IsSaving && !_saved && Edits != null && !Edits.IsUnchanged && Edits.IsSavable;
 
     /// <summary>True when the playhead is on a part that has been cut, so the preview can say so.</summary>
     public bool IsInCut => Edits != null && PositionMs < Edits.SourceDurationMs && Edits.ToResultMs((long)PositionMs) == null;
@@ -298,7 +298,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>Says why Save is off when the edit is too short to save, or clears the line when it can be saved.</summary>
-    private void ExplainWhyNotSavable() => StatusText = Edits?.Validate() ?? string.Empty;
+    private void ExplainWhyNotSavable() => StatusText = Edits?.WhyNotSavable ?? string.Empty;
 
     private void RaiseHistoryChanged()
     {

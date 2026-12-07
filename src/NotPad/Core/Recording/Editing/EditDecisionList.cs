@@ -161,10 +161,13 @@ internal sealed class EditDecisionList
     }
 
     /// <summary>Why this list cannot be saved, in words for the user, or null when it can.</summary>
-    public string? Validate() =>
+    public string? WhyNotSavable =>
         ResultDurationMs <= 0 ? NOTHING_TO_SAVE_MESSAGE
         : ResultDurationMs < MIN_RESULT_MS ? TOO_SHORT_MESSAGE
         : null;
+
+    /// <summary>True when a save would produce something: see <see cref="WhyNotSavable"/> for the reason when not.</summary>
+    public bool IsSavable => WhyNotSavable == null;
 
     private static List<TimeRange> Normalise(List<TimeRange> ranges, long sourceDurationMs)
     {

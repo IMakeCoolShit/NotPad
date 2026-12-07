@@ -137,8 +137,8 @@ internal sealed class Mp4Exporter(IImageCodec codec, ILogSink log)
                      "-s", string.Create(CultureInfo.InvariantCulture, $"{reader.Width}x{reader.Height}"),
                      "-r", outputFps.ToString(CultureInfo.InvariantCulture),
                      "-i", "pipe:0",
-                     "-c:v", "libx264", "-preset", "veryfast", "-crf", CRF_QUALITY.ToString(CultureInfo.InvariantCulture),
-                     "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                     "-c:v", FfmpegArgumentsBuilder.LIBX264, "-preset", FfmpegArgumentsBuilder.SOFTWARE_PRESET, "-crf", CRF_QUALITY.ToString(CultureInfo.InvariantCulture),
+                     "-vf", FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER,
                      "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                      mp4Path
                  })
