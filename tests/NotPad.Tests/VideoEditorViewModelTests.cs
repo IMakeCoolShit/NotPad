@@ -510,6 +510,8 @@ public sealed class VideoEditorViewModelTests
     /// <summary>Opens the fake source and records saves; can refuse, fail or hold a save until cancelled.</summary>
     private sealed class FakeEditService(FakeFrameSource frames) : IRecordingEditService
     {
+        private readonly EditedNameReservations _names = new();
+
         public FakeFrameSource Frames => frames;
 
         /// <summary>The editor's dialogs; every question is answered "keep editing".</summary>
@@ -530,6 +532,9 @@ public sealed class VideoEditorViewModelTests
         public List<(EditDecisionList Edits, string Name)> Saves { get; } = [];
 
         public List<Attachment> Added { get; } = [];
+
+        public EditedNameReservation ReserveEditedName(string originalDisplayName, IReadOnlyCollection<string> existingNames) =>
+            _names.Reserve(originalDisplayName, existingNames);
 
         public Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken) =>
             OpenFailure == null

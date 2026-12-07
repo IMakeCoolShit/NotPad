@@ -208,6 +208,22 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public void ReserveEditedName_HoldsTheNameUntilReleased()
+    {
+        var service = NewService(() => null);
+
+        using (var first = service.ReserveEditedName("Clip", ["Clip"]))
+        using (var second = service.ReserveEditedName("Clip", ["Clip"]))
+        {
+            Assert.Equal("Clip (edited)", first.Name);
+            Assert.Equal("Clip (edited 2)", second.Name);
+        }
+
+        using var again = service.ReserveEditedName("Clip", ["Clip"]);
+        Assert.Equal("Clip (edited)", again.Name);
+    }
+
+    [Fact]
     public void EditableKinds_AndWhichNeedFfmpeg()
     {
         Attachment nxrec = new() { Kind = AttachmentKind.Recording, ContentType = AppConstants.RECORDING_CONTENT_TYPE };
