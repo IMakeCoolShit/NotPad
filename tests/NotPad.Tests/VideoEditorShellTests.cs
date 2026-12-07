@@ -195,6 +195,42 @@ public sealed class VideoEditorShellTests
             viewer.Close();
         });
 
+    [Fact]
+    public Task Viewer_EditAfterSwitchingNotes_SavesTheEditOnTheRecordingsOwnNoteAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            ViewerWindow? viewer = null;
+            void CaptureViewer(ViewerWindow window, RoutedEventArgs _) => viewer = window;
+            using var viewerSubscription = Window.WindowOpenedEvent.AddClassHandler<ViewerWindow>(CaptureViewer);
+            await viewModel.OpenViewerAsync([original], original.Id);
+            await HeadlessShell.SettleUntilAsync(() => viewer?.DataContext is ViewerWindowViewModel { CanEditRecording: true });
+
+            // The viewer stays open while the shell moves to another note, whose tiles the panel now shows.
+            await viewModel.NewNoteCommand.ExecuteAsync(null);
+            await HeadlessShell.SettleUntilAsync(() => viewModel.Attachments.NoteId is { } shown && shown != noteId);
+
+            VideoEditorWindow? opened = null;
+            void CaptureEditor(VideoEditorWindow window, RoutedEventArgs _) => opened = window;
+            using var editorSubscription = Window.WindowOpenedEvent.AddClassHandler<VideoEditorWindow>(CaptureEditor);
+            ((ViewerWindowViewModel)viewer!.DataContext!).EditCurrentRecordingCommand.Execute(null);
+            await HeadlessShell.SettleUntilAsync(() => opened?.DataContext is VideoEditorViewModel { DurationMs: > 0 });
+
+            var editor = (VideoEditorViewModel)opened!.DataContext!;
+            Mark(opened, editor, 0, 1_000);
+            HeadlessShell.Press(opened, PhysicalKey.T, RawInputModifiers.None);
+            PressClosingKey(opened, PhysicalKey.S, RawInputModifiers.Control);
+            await HeadlessShell.SettleUntilAsync(() => !opened.IsVisible);
+
+            var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
+            Assert.Equal(1_000, saved.DurationMs);
+            Assert.DoesNotContain(viewModel.Attachments.Items, tile => tile.Id == saved.Id);
+            viewer.Close();
+        });
+
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>
     private static void PressClosingKey(Window window, PhysicalKey key, RawInputModifiers modifiers)
     {

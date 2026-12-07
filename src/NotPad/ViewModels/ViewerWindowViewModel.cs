@@ -80,7 +80,7 @@ internal sealed partial class ViewerWindowViewModel(
     public bool IsRecording => Player != null;
 
     /// <summary>Opens the recording editor on an attachment. Set by the shell; left null, Edit is not offered.</summary>
-    public Func<Guid, Task>? EditRecording { get; set; }
+    public Func<Attachment, Task>? EditRecording { get; set; }
 
     public bool CanEditRecording => IsRecording && EditRecording != null;
 
@@ -204,7 +204,7 @@ internal sealed partial class ViewerWindowViewModel(
                 player.TogglePlayCommand.Execute(null);
             }
 
-            await edit(_attachments[_index].Id);
+            await edit(_attachments[_index]);
         },
         nameof(EditCurrentRecordingAsync));
 

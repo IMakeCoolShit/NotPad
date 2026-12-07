@@ -306,31 +306,61 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         nameof(MarkUpAttachmentAsync));
 
     /// <summary>Opens the recording editor; the edit is saved beside the original as a new tile on the same note.</summary>
-    /// <remarks>An MP4 is cut by ffmpeg, so without it the user is told here rather than after setting up an edit.</remarks>
     public Task EditVideoAttachmentAsync(Guid attachmentId) => ExecuteGuardedAsync(
         async () =>
         {
             var item = FindItem(attachmentId);
             var model = FindModel(attachmentId);
             var host = Host;
-            if (item == null || model == null || host == null || NoteId is not { } noteId || !item.CanEditVideo)
+            if (item == null || model == null || NoteId is not { } noteId || !item.CanEditVideo)
             {
                 return;
             }
 
-            if (!item.IsRecording && await Task.Run(Mp4Exporter.FindFfmpeg) == null)
-            {
-                _statusBar.ShowTransientMessage(RecordingEditService.NO_FFMPEG_MESSAGE);
-                return;
-            }
-
-            await host.OpenVideoEditorAsync(
-                model,
-                noteId,
-                saved => AppendAndPreviewAsync(saved, noteId),
-                () => [.. Items.Select(tile => tile.DisplayName)]);
+            await OpenVideoEditorCoreAsync(model, noteId, () => [.. Items.Select(tile => tile.DisplayName)]);
         },
         nameof(EditVideoAttachmentAsync));
+
+    /// <summary>Opens the recording editor on the attachment the viewer is showing.</summary>
+    /// <remarks>
+    /// The viewer keeps its own copy of a note's attachments and stays open when another note is selected, so the
+    /// attachment may no longer be among this panel's tiles. Its own note id says where the edit is saved, and that
+    /// note's names are read from the store so the new name is still unique there.
+    /// </remarks>
+    public Task EditViewedVideoAsync(Attachment attachment) => ExecuteGuardedAsync(
+        async () =>
+        {
+            if (NoteId == attachment.NoteId && FindItem(attachment.Id) != null)
+            {
+                await EditVideoAttachmentAsync(attachment.Id);
+                return;
+            }
+
+            var names = (await _attachments.ListAsync(attachment.NoteId, CancellationToken.None))
+                .Select(other => other.DisplayName)
+                .ToList();
+            await OpenVideoEditorCoreAsync(attachment, attachment.NoteId, () => names);
+        },
+        nameof(EditViewedVideoAsync));
+
+    /// <summary>Opens the editor once the attachment and the note it is saved to are known.</summary>
+    /// <remarks>An MP4 is cut by ffmpeg, so without it the user is told here rather than after setting up an edit.</remarks>
+    private async Task OpenVideoEditorCoreAsync(Attachment model, Guid noteId, Func<IReadOnlyCollection<string>> existingNames)
+    {
+        var host = Host;
+        if (host == null)
+        {
+            return;
+        }
+
+        if (model.Kind != AttachmentKind.Recording && await Task.Run(Mp4Exporter.FindFfmpeg) == null)
+        {
+            _statusBar.ShowTransientMessage(RecordingEditService.NO_FFMPEG_MESSAGE);
+            return;
+        }
+
+        await host.OpenVideoEditorAsync(model, noteId, saved => AppendAndPreviewAsync(saved, noteId), existingNames);
+    }
 
     /// <summary>
     /// Opens an attachment referenced by an editor link, at a moment when the link carries one.
