@@ -42,6 +42,9 @@ internal sealed class NxrecFrameSource(RecordingReader reader) : IVideoFrameSour
         return index > 0 ? reader.Frames[index - 1].TimestampMs : 0;
     }
 
+    public long FrameKeyAt(long positionMs) =>
+        reader.FrameCount == 0 ? 0 : reader.FindFrameIndexAt((int)Math.Clamp(positionMs, 0, int.MaxValue));
+
     public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

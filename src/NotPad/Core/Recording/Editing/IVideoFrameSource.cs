@@ -18,6 +18,10 @@ internal interface IVideoFrameSource : IDisposable
     /// </summary>
     public long StepMs(long fromMs, int direction);
 
+    /// <summary>Which picture <paramref name="positionMs"/> shows: two moments with the same key show the same one.</summary>
+    /// <remarks>Lets playback skip fetching and decoding a picture already on screen, which a static recording is most of.</remarks>
+    public long FrameKeyAt(long positionMs);
+
     /// <summary>The encoded image (JPEG/PNG) on screen at <paramref name="positionMs"/>.</summary>
     /// <exception cref="InvalidOperationException">No picture could be produced at that moment.</exception>
     /// <exception cref="OperationCanceledException">Cancelled.</exception>

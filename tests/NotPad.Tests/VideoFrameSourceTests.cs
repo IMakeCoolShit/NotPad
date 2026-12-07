@@ -41,6 +41,16 @@ public sealed class VideoFrameSourceTests
     }
 
     [Fact]
+    public void NxrecSource_FrameKey_IsTheSameWhileOnePictureIsOnScreen()
+    {
+        using NxrecFrameSource source = new(RecordingReader.Open(WriteSource()));
+
+        Assert.Equal(source.FrameKeyAt(100), source.FrameKeyAt(999));
+        Assert.NotEqual(source.FrameKeyAt(999), source.FrameKeyAt(1_000));
+        Assert.Equal(source.FrameKeyAt(1_100), source.FrameKeyAt(DURATION_MS));
+    }
+
+    [Fact]
     public void NxrecSource_DisposesReader()
     {
         var reader = RecordingReader.Open(WriteSource());

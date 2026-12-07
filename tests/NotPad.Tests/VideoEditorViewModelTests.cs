@@ -230,6 +230,21 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Play_OverAStillPicture_FetchesItOnceAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.Frames.FrameSpanMs = DURATION_MS + 1;   // one picture for the whole recording, like a static screen
+        service.Frames.Requests.Clear();
+
+        editor.SeekTo(100);
+        editor.TogglePlayCommand.Execute(null);
+        await WaitUntilAsync(() => !editor.IsPlaying);
+
+        // Load already showed it; dozens of playback ticks never fetch or decode it again.
+        Assert.Empty(service.Frames.Requests);
+    });
+
+    [Fact]
     public Task Play_JumpsOverACutAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
@@ -360,7 +375,12 @@ public sealed class VideoEditorViewModelTests
 
         public bool CanPlay => canPlay;
 
+        /// <summary>When set, how long each picture stays on screen, as a .nxrec's frames do; otherwise every moment differs.</summary>
+        public long? FrameSpanMs { get; set; }
+
         public long StepMs(long fromMs, int direction) => Math.Clamp(fromMs + (direction * STEP_MS), 0, DURATION_MS);
+
+        public long FrameKeyAt(long positionMs) => FrameSpanMs is { } span ? positionMs / span : positionMs;
 
         public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
         {

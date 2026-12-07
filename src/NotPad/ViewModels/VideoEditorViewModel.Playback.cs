@@ -10,10 +10,11 @@ namespace NotPad.ViewModels;
 internal sealed partial class VideoEditorViewModel
 {
     private const double NOT_REQUESTED = -1;
+    private const long NO_FRAME_SHOWN = long.MinValue;
 
     private double _baseMs;
     private double _wantedMs = NOT_REQUESTED;
-    private double _shownMs = NOT_REQUESTED;
+    private long _shownFrameKey = NO_FRAME_SHOWN;
     private bool _previewInFlight;
     private bool _isSeeking;
     private bool _wasPlayingBeforeSeek;
@@ -175,16 +176,23 @@ internal sealed partial class VideoEditorViewModel
 
     private void PumpPreview()
     {
-        if (_disposed || _previewInFlight || _frames == null || _wantedMs == NOT_REQUESTED || _wantedMs == _shownMs)
+        if (_disposed || _previewInFlight || _frames == null || _wantedMs == NOT_REQUESTED)
+        {
+            return;
+        }
+
+        // Playing a mostly static recording asks for the same picture every tick; it is already on screen.
+        var key = _frames.FrameKeyAt((long)_wantedMs);
+        if (key == _shownFrameKey)
         {
             return;
         }
 
         _previewInFlight = true;
-        _ = LoadPreviewAsync(_frames, _wantedMs);
+        _ = LoadPreviewAsync(_frames, _wantedMs, key);
     }
 
-    private async Task LoadPreviewAsync(IVideoFrameSource frames, double positionMs)
+    private async Task LoadPreviewAsync(IVideoFrameSource frames, double positionMs, long frameKey)
     {
         try
         {
@@ -196,7 +204,7 @@ internal sealed partial class VideoEditorViewModel
             }
 
             var bitmap = BitmapFactory.FromDecodedImage(decoded);
-            _shownMs = positionMs;
+            _shownFrameKey = frameKey;
             var previous = Preview;
             Preview = bitmap;
             previous?.Dispose();
@@ -208,12 +216,12 @@ internal sealed partial class VideoEditorViewModel
         catch (Exception exception) when (exception is InvalidOperationException or ImageDecodeException or ObjectDisposedException or RecordingFormatException)
         {
             // One moment that cannot be shown (a damaged frame, a failed grab, the file gone): keep the last picture.
-            _shownMs = positionMs;
+            _shownFrameKey = frameKey;
             Log.Warn($"VideoEditor - Preview frame could not be shown. PositionMs={(long)positionMs} Reason={exception.Message}");
         }
         catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {
-            _shownMs = positionMs;
+            _shownFrameKey = frameKey;
             Log.Warn($"VideoEditor - Preview frame could not be read. PositionMs={(long)positionMs} Reason={exception.Message}");
         }
         finally

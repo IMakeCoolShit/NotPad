@@ -49,10 +49,12 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
 
     public long StepMs(long fromMs, int direction) => Math.Clamp(fromMs + (Math.Sign(direction) * STEP_MS), 0, durationMs);
 
+    // The very end has no frame to decode; the moment just before it is what is on screen there.
+    public long FrameKeyAt(long positionMs) => Math.Clamp(positionMs, 0, Math.Max(0, durationMs - 1));
+
     public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
     {
-        // The very end has no frame to decode; the moment just before it is what is on screen there.
-        var key = Math.Clamp(positionMs, 0, Math.Max(0, durationMs - 1));
+        var key = FrameKeyAt(positionMs);
         lock (_cacheLock)
         {
             if (_cache.TryGetValue(key, out var hit))
