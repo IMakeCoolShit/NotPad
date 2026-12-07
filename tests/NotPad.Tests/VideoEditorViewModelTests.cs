@@ -62,6 +62,19 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Times_ShowTenthsOfASecondAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        Mark(editor, 250, 1_450);
+        editor.TrimToSelectionCommand.Execute(null);
+        editor.SeekTo(1_234);
+
+        Assert.Equal("0:01.2", editor.PositionText);
+        Assert.StartsWith("Result 0:01.2 of ", editor.ResultDurationText, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task Trim_ThenUndo_Restores_ThenRedo_ReappliesAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);

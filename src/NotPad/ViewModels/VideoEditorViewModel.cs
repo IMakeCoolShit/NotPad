@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -122,13 +123,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<TimeRange> KeptRanges => Edits?.Kept ?? [];
 
-    public string PositionText => DurationConverter.Format((long)PositionMs);
+    public string PositionText => FormatPrecise((long)PositionMs);
 
-    public string DurationText => DurationConverter.Format((long)DurationMs);
+    public string DurationText => FormatPrecise((long)DurationMs);
 
     public string ResultDurationText => Edits == null
         ? string.Empty
-        : $"Result {DurationConverter.Format(Edits.ResultDurationMs)} of {DurationConverter.Format(Edits.SourceDurationMs)}";
+        : $"Result {FormatPrecise(Edits.ResultDurationMs)} of {FormatPrecise(Edits.SourceDurationMs)}";
 
     public bool HasSelection => InMs.HasValue && OutMs.HasValue && OutMs.Value > InMs.Value;
 
@@ -336,5 +337,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _frames?.Dispose();
         _frames = null;
         _lifetime.Dispose();
+    }
+
+    /// <summary>A time to the tenth of a second, as <c>m:ss.t</c>.</summary>
+    /// <remarks>Whole seconds are too coarse to edit by: a 1.2 s result would read as "0:01".</remarks>
+    private static string FormatPrecise(long milliseconds)
+    {
+        var clamped = Math.Max(0, milliseconds);
+        return string.Create(CultureInfo.InvariantCulture, $"{DurationConverter.Format(clamped)}.{clamped % 1000 / 100}");
     }
 }
