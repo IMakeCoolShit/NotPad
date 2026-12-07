@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 using Avalonia.Threading;
 using NotPad.Core;
 using NotPad.Core.LargeFiles;
@@ -336,15 +335,4 @@ internal sealed partial class HugeEditor : Control
     }
 
     private static long Clamp(long value, long min, long max) => value < min ? min : value > max ? max : value;
-
-    private IBrush ResolveBrush(string key, Color fallback)
-    {
-        // The plain TryFindResource(key) is not theme-aware and always returns the Dark entry.
-        if (this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush)
-        {
-            return brush;
-        }
-
-        return new SolidColorBrush(fallback);
-    }
 }

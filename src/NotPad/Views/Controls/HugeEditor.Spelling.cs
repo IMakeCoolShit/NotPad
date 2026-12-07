@@ -100,7 +100,7 @@ internal sealed partial class HugeEditor
             return;
         }
 
-        var brush = ResolveBrush("SpellErrorBrush", Color.FromRgb(0xE5, 0x48, 0x4D));
+        var brush = this.ResolveBrush("SpellErrorBrush", Color.FromRgb(0xE5, 0x48, 0x4D));
         if (_spellPen == null || !ReferenceEquals(brush, _spellPenBrush))
         {
             _spellPenBrush = brush;

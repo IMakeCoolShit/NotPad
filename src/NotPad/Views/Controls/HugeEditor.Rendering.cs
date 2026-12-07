@@ -21,12 +21,12 @@ internal sealed partial class HugeEditor
 
     public override void Render(DrawingContext context)
     {
-        var background = ResolveBrush("EditorBackgroundBrush", Color.FromRgb(0x1e, 0x1e, 0x1e));
-        var foreground = ResolveBrush("EditorForegroundBrush", Colors.Gainsboro);
-        var lineNumberBrush = ResolveBrush("LineNumberBrush", Color.FromRgb(0x80, 0x80, 0x80));
-        var selectionBrush = ResolveBrush("EditorSelectionBrush", Color.FromArgb(0x66, 0x3a, 0x6e, 0xa5));
-        var gutterBackground = ResolveBrush("PanelBackgroundBrush", Color.FromRgb(0x25, 0x25, 0x25));
-        var markBrush = ResolveBrush("FaintForegroundBrush", Color.FromRgb(0x5C, 0x62, 0x70));
+        var background = this.ResolveBrush("EditorBackgroundBrush", Color.FromRgb(0x1e, 0x1e, 0x1e));
+        var foreground = this.ResolveBrush("EditorForegroundBrush", Colors.Gainsboro);
+        var lineNumberBrush = this.ResolveBrush("LineNumberBrush", Color.FromRgb(0x80, 0x80, 0x80));
+        var selectionBrush = this.ResolveBrush("EditorSelectionBrush", Color.FromArgb(0x66, 0x3a, 0x6e, 0xa5));
+        var gutterBackground = this.ResolveBrush("PanelBackgroundBrush", Color.FromRgb(0x25, 0x25, 0x25));
+        var markBrush = this.ResolveBrush("FaintForegroundBrush", Color.FromRgb(0x5C, 0x62, 0x70));
         IBrush[]? functionTextBrushes = null;
         var glyphs = IsFunctionColumnVisible && _document is InMemoryDocument { FunctionCount: > 0 }
             ? FunctionGlyphs(gutterBackground)

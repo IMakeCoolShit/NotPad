@@ -341,12 +341,12 @@ internal sealed partial class HugeEditor
     private IBrush[] FunctionTextBrushes()
     {
         var brushes = new IBrush[(int)LineFunction.Note + 1];
-        brushes[(int)LineFunction.ToDo] = ResolveBrush("FunctionToDoBrush", Color.FromRgb(0x5E, 0xA0, 0xFF));
-        brushes[(int)LineFunction.InProgress] = ResolveBrush("FunctionInProgressBrush", Color.FromRgb(0xE2, 0xB9, 0x3B));
-        brushes[(int)LineFunction.InReview] = ResolveBrush("FunctionInReviewBrush", Color.FromRgb(0xC5, 0x86, 0xC0));
-        brushes[(int)LineFunction.Done] = ResolveBrush("FunctionDoneBrush", Color.FromRgb(0x4E, 0xC2, 0x7A));
-        brushes[(int)LineFunction.Comment] = ResolveBrush("FunctionCommentBrush", Color.FromRgb(0x8A, 0x90, 0x9C));
-        brushes[(int)LineFunction.Note] = ResolveBrush("FunctionNoteBrush", Color.FromRgb(0xE8, 0x8B, 0x4A));
+        brushes[(int)LineFunction.ToDo] = this.ResolveBrush("FunctionToDoBrush", Color.FromRgb(0x5E, 0xA0, 0xFF));
+        brushes[(int)LineFunction.InProgress] = this.ResolveBrush("FunctionInProgressBrush", Color.FromRgb(0xE2, 0xB9, 0x3B));
+        brushes[(int)LineFunction.InReview] = this.ResolveBrush("FunctionInReviewBrush", Color.FromRgb(0xC5, 0x86, 0xC0));
+        brushes[(int)LineFunction.Done] = this.ResolveBrush("FunctionDoneBrush", Color.FromRgb(0x4E, 0xC2, 0x7A));
+        brushes[(int)LineFunction.Comment] = this.ResolveBrush("FunctionCommentBrush", Color.FromRgb(0x8A, 0x90, 0x9C));
+        brushes[(int)LineFunction.Note] = this.ResolveBrush("FunctionNoteBrush", Color.FromRgb(0xE8, 0x8B, 0x4A));
         return brushes;
     }
 
