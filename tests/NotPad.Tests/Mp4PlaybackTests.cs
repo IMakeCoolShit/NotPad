@@ -60,6 +60,43 @@ public sealed class Mp4PlaybackTests
     }
 
     [Fact]
+    public void SilenceMuted_ZeroesOnlyTheMutedSound_InEachChunkItFallsIn()
+    {
+        const int rate = 1_000;
+        const int channels = 2;
+        var frame = channels * sizeof(float);
+        TimeRange segment = new(1_000, 2_000);
+        IReadOnlyList<TimeRange> muted = [new TimeRange(1_200, 1_300), new TimeRange(1_900, 2_500)];
+
+        // The segment's sound in two chunks of 500 ms each, at 1000 frames a second.
+        var first = Enumerable.Repeat((byte)7, 500 * frame).ToArray();
+        var second = Enumerable.Repeat((byte)7, 500 * frame).ToArray();
+        Mp4Playback.SilenceMuted(first, 0, segment, muted, rate, channels, speed: 1);
+        Mp4Playback.SilenceMuted(second, first.Length, segment, muted, rate, channels, speed: 1);
+
+        Assert.All(first.AsSpan(0, 200 * frame).ToArray(), value => Assert.Equal(7, value));
+        Assert.All(first.AsSpan(200 * frame, 100 * frame).ToArray(), value => Assert.Equal(0, value));
+        Assert.All(first.AsSpan(300 * frame).ToArray(), value => Assert.Equal(7, value));
+        Assert.All(second.AsSpan(0, 400 * frame).ToArray(), value => Assert.Equal(7, value));
+        Assert.All(second.AsSpan(400 * frame).ToArray(), value => Assert.Equal(0, value));
+    }
+
+    [Fact]
+    public void SilenceMuted_AtDoubleSpeed_ZeroesWhereThatSoundIsPlayed()
+    {
+        const int rate = 1_000;
+        var frame = sizeof(float);
+        var pcm = Enumerable.Repeat((byte)7, 500 * frame).ToArray();
+
+        // [1400, 1600) of the source plays from 200 ms to 300 ms of the segment's 500 ms at double speed.
+        Mp4Playback.SilenceMuted(pcm, 0, new TimeRange(1_000, 2_000), [new TimeRange(1_400, 1_600)], rate, 1, speed: 2);
+
+        Assert.Equal(100 * frame, pcm.Count(value => value == 0));
+        Assert.Equal(0, pcm[200 * frame]);
+        Assert.Equal(7, pcm[(200 * frame) - 1]);
+        Assert.Equal(7, pcm[300 * frame]);
+    }
+    [Fact]
     public void AudioBytes_AreWholeSampleFrames()
     {
         Assert.Equal(48_000 * 2 * 4, Mp4Playback.AudioBytesFor(1_000, 48_000, 2));

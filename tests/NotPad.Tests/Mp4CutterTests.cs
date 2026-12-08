@@ -17,6 +17,7 @@ public sealed class Mp4CutterTests
     private const int CLIP_SECONDS = 6;
     private const int CLIP_FPS = 30;
     private const long DURATION_TOLERANCE_MS = 150;
+    private const int SAMPLE_RATE = 48_000;
 
     private const string LISTING_WITH_AUDIO =
         "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'rec.mp4':\n"
@@ -50,7 +51,8 @@ public sealed class Mp4CutterTests
         var arguments = Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part");
 
         var graph = GraphOf(arguments);
-        Assert.Contains("[0:a]atrim=start=0:end=2,asetpts=PTS-STARTPTS[a0];", graph, StringComparison.Ordinal);
+        Assert.Contains("[0:a]atrim=start=0:end=2,asetpts=PTS-STARTPTS,afade=t=out:st=1.98:d=0.02[a0];", graph, StringComparison.Ordinal);
+        Assert.Contains("[0:a]atrim=start=3:end=6,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.02[a1];", graph, StringComparison.Ordinal);
         Assert.Contains("[0:v]trim=start=3:end=6,setpts=PTS-STARTPTS[v1];", graph, StringComparison.Ordinal);
         Assert.Contains("[v0][a0][v1][a1]concat=n=2:v=1:a=1[vc][a];", graph, StringComparison.Ordinal);
         Assert.Contains("[a]", arguments);
@@ -109,7 +111,7 @@ public sealed class Mp4CutterTests
             var edits = EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(1_000, 4_000);
             var destination = Path.Combine(directory, "out.part");
 
-            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, destination, null, CancellationToken.None);
+            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, VideoSaveOptions.Default, destination, null, CancellationToken.None);
 
             Assert.True(result.Succeeded, result.Detail);
             Assert.InRange(Mp4BoxInspector.Inspect(destination).DurationMs, 3_000 - DURATION_TOLERANCE_MS, 3_000 + DURATION_TOLERANCE_MS);
@@ -123,7 +125,7 @@ public sealed class Mp4CutterTests
             var destination = Path.Combine(directory, "out.part");
             List<double> reports = [];
 
-            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, destination, new SynchronousProgress(reports.Add), CancellationToken.None);
+            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, VideoSaveOptions.Default, destination, new SynchronousProgress(reports.Add), CancellationToken.None);
 
             Assert.True(result.Succeeded, result.Detail);
             Assert.InRange(result.DurationMs, 3_500 - DURATION_TOLERANCE_MS, 3_500 + DURATION_TOLERANCE_MS);
@@ -139,7 +141,7 @@ public sealed class Mp4CutterTests
             var destination = Path.Combine(directory, "out.part");
 
             var result = await NewCutter().CutAsync(
-                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Cut(0, 2_000), destination, null, CancellationToken.None);
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Cut(0, 2_000), VideoSaveOptions.Default, destination, null, CancellationToken.None);
 
             Assert.True(result.Succeeded, result.Detail);
             Assert.InRange(result.DurationMs, 4_000 - DURATION_TOLERANCE_MS, 4_000 + DURATION_TOLERANCE_MS);
@@ -152,7 +154,7 @@ public sealed class Mp4CutterTests
             var destination = Path.Combine(directory, "out.part");
 
             var result = await NewCutter().CutAsync(
-                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(500, 2_500), destination, null, CancellationToken.None);
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(500, 2_500), VideoSaveOptions.Default, destination, null, CancellationToken.None);
 
             Assert.True(result.Succeeded, result.Detail);
             Assert.False(Mp4BoxInspector.Inspect(destination).IsFragmented);
@@ -165,7 +167,7 @@ public sealed class Mp4CutterTests
             var destination = Path.Combine(directory, "out.part");
 
             var result = await NewCutter().CutAsync(
-                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 2_000), destination, null, CancellationToken.None);
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 2_000), VideoSaveOptions.Default, destination, null, CancellationToken.None);
 
             // libx264 may already have evened the source, so compare against the source rounded up rather than 322x242.
             Assert.True(result.Succeeded, result.Detail);
@@ -183,7 +185,7 @@ public sealed class Mp4CutterTests
             var destination = Path.Combine(directory, "out.part");
 
             var result = await NewCutter().CutAsync(
-                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 2_000), destination, null, new CancellationToken(canceled: true));
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 2_000), VideoSaveOptions.Default, destination, null, new CancellationToken(canceled: true));
 
             Assert.Equal(Mp4CutFailure.Cancelled, result.Failure);
             Assert.False(File.Exists(destination));
@@ -198,7 +200,7 @@ public sealed class Mp4CutterTests
             var missing = Path.Combine(directory, "no-such-ffmpeg.exe");
 
             var result = await NewCutter().CutAsync(
-                missing, "in.mp4", EditDecisionList.Whole(6_000), Path.Combine(directory, "out.part"), null, CancellationToken.None);
+                missing, "in.mp4", EditDecisionList.Whole(6_000), VideoSaveOptions.Default, Path.Combine(directory, "out.part"), null, CancellationToken.None);
 
             Assert.Equal(Mp4CutFailure.NoFfmpeg, result.Failure);
         }
@@ -208,6 +210,159 @@ public sealed class Mp4CutterTests
         }
     }
 
+    [Fact]
+    public void BuildArguments_Muted_SilencesTheJoinedSoundInResultTime()
+    {
+        // Cut [2000, 3000) and mute [4000, 5000): in the result the silence is [3000, 4000).
+        var edits = EditDecisionList.Whole(6_000).Cut(2_000, 3_000).Mute(4_000, 5_000).Mute(500, 800);
+
+        var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part"));
+
+        Assert.Contains("concat=n=2:v=1:a=1[vc][ac];[ac]volume=volume=0:enable='between(t,0.5,0.8)+between(t,3,4)'[a];", graph, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildArguments_Muted_ButSavedWithoutSound_HasNoVolumeFilter()
+    {
+        var edits = EditDecisionList.Whole(6_000).Mute(1_000, 2_000);
+
+        var arguments = Mp4Cutter.BuildArguments(
+            "in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part", new VideoSaveOptions(WithoutSound: true));
+
+        Assert.DoesNotContain("volume", GraphOf(arguments), StringComparison.Ordinal);
+        Assert.DoesNotContain("atrim", GraphOf(arguments), StringComparison.Ordinal);
+        Assert.DoesNotContain("[a]", arguments);
+        Assert.Contains("-an", arguments);
+    }
+
+    [Fact]
+    public void BuildArguments_VeryShortPart_FadesAtMostHalfOfIt()
+    {
+        var edits = EditDecisionList.Whole(6_000).Trim(1_000, 1_030);
+
+        var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part"));
+
+        Assert.Contains("afade=t=in:st=0:d=0.015,afade=t=out:st=0.015:d=0.015[a0]", graph, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildArguments_WholeRecording_HasNoFades()
+    {
+        var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", EditDecisionList.Whole(6_000), hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part"));
+
+        Assert.DoesNotContain("afade", graph, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData((int)SaveQuality.Smaller, "veryfast", "28")]
+    [InlineData((int)SaveQuality.Balanced, "veryfast", "20")]
+    [InlineData((int)SaveQuality.Best, "medium", "17")]
+    public void BuildArguments_Quality_SetsTheSoftwareEncodersPresetAndCrf(int quality, string preset, string crf)
+    {
+        var arguments = Mp4Cutter.BuildArguments(
+            "in.mp4", EditDecisionList.Whole(6_000), false, FfmpegArgumentsBuilder.LIBX264, "out.part", new VideoSaveOptions((SaveQuality)quality)).ToList();
+
+        Assert.Equal(preset, arguments[arguments.IndexOf("-preset") + 1]);
+        Assert.Equal(crf, arguments[arguments.IndexOf("-crf") + 1]);
+    }
+
+    [Fact]
+    public void BuildArguments_SmallerSize_ScalesBeforeThePad_OnlyWhenTheSourceIsTaller()
+    {
+        var options = new VideoSaveOptions(Size: SaveSize.Hd720);
+
+        var scaled = GraphOf(Mp4Cutter.BuildArguments("in.mp4", EditDecisionList.Whole(6_000), false, FfmpegArgumentsBuilder.LIBX264, "out.part", options, 1_080));
+        var kept = GraphOf(Mp4Cutter.BuildArguments("in.mp4", EditDecisionList.Whole(6_000), false, FfmpegArgumentsBuilder.LIBX264, "out.part", options, 720));
+
+        Assert.EndsWith(";[vc]scale=-2:720," + FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER + "[v]", scaled, StringComparison.Ordinal);
+        Assert.DoesNotContain("scale=-2", kept, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public Task Cut_Joins_FadeTheSoundToNothingAtTheJoin_AndMuteIsSilentAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
+        {
+            // Cut [2000, 3000) and mute [4000, 5000): the join is at 2.0 s of the result, the silence [3.0, 4.0).
+            var edits = EditDecisionList.Whole(CLIP_SECONDS * 1_000).Cut(2_000, 3_000).Mute(4_000, 5_000);
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, VideoSaveOptions.Default, destination, null, CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            var samples = await DecodeSoundAsync(destination, directory);
+
+            // The tone runs at 0.125; somewhere within 40 ms of the join it dips to near nothing, with no click.
+            var quietestNearJoin = Enumerable.Range(-40, 80).Min(ms => Loudest(samples, 2_000 + ms, 2));
+            Assert.True(quietestNearJoin < 0.02, $"The quietest 2 ms near the join peaks at {quietestNearJoin}.");
+            Assert.True(Loudest(samples, 1_000, 2) > 0.08, "The tone plays away from the join.");
+
+            Assert.True(Rms(samples, 3_200, 600) < 0.002, "The muted stretch is silent.");
+            Assert.True(Rms(samples, 1_200, 600) > 0.05, "The sound before the muted stretch plays.");
+            Assert.True(Rms(samples, 4_200, 600) > 0.05, "The sound after the muted stretch plays.");
+        });
+
+    [Fact]
+    public Task Cut_WithoutSound_WritesNoAudioStreamAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
+        {
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 2_000), new VideoSaveOptions(WithoutSound: true), destination, null, CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            var probe = await Mp4Probe.ProbeAsync(TestFfmpeg.Path!, destination, NullLogSink.Instance, CancellationToken.None);
+            Assert.False(probe.HasAudio);
+        });
+
+    [Fact]
+    public Task Cut_SmallerSize_WritesThatHeight_AndSaysSoAsync() =>
+        WithClipAsync(1_280, 800, withAudio: false, fragmented: false, async (source, directory) =>
+        {
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(
+                TestFfmpeg.Path!, source, EditDecisionList.Whole(CLIP_SECONDS * 1_000).Trim(0, 1_000),
+                new VideoSaveOptions(SaveQuality.Smaller, SaveSize.Hd720), destination, null, CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            var probe = await Mp4Probe.ProbeAsync(TestFfmpeg.Path!, destination, NullLogSink.Instance, CancellationToken.None);
+            Assert.Equal((1_152, 720), (probe.Width, probe.Height));
+            Assert.Equal((1_152, 720), (result.Width, result.Height));
+        });
+
+    /// <summary>The saved sound as mono 48 kHz floats.</summary>
+    private static async Task<float[]> DecodeSoundAsync(string path, string directory)
+    {
+        var raw = Path.Combine(directory, "sound.raw");
+        var run = await FfmpegProcess.RunAsync(
+            TestFfmpeg.Path!,
+            FfmpegProcess.Quiet("-y", "-i", path, "-vn", "-ac", "1", "-ar", SAMPLE_RATE.ToString(CultureInfo.InvariantCulture), "-f", "f32le", raw),
+            TimeSpan.FromMinutes(1),
+            null,
+            CancellationToken.None);
+        Assert.True(run.Succeeded, run.StderrTail);
+        var bytes = await File.ReadAllBytesAsync(raw);
+        var samples = new float[bytes.Length / sizeof(float)];
+        Buffer.BlockCopy(bytes, 0, samples, 0, samples.Length * sizeof(float));
+        return samples;
+    }
+
+    private static float Loudest(float[] samples, long startMs, long lengthMs) =>
+        Window(samples, startMs, lengthMs).Select(Math.Abs).DefaultIfEmpty(0).Max();
+
+    private static double Rms(float[] samples, long startMs, long lengthMs)
+    {
+        var window = Window(samples, startMs, lengthMs).ToList();
+        return window.Count == 0 ? 0 : Math.Sqrt(window.Average(sample => (double)sample * sample));
+    }
+
+    private static IEnumerable<float> Window(float[] samples, long startMs, long lengthMs)
+    {
+        var first = (int)Math.Clamp(startMs * SAMPLE_RATE / 1_000, 0, samples.Length);
+        var count = (int)Math.Clamp(lengthMs * SAMPLE_RATE / 1_000, 0, samples.Length - first);
+        return samples.Skip(first).Take(count);
+    }
     private static Mp4Cutter NewCutter() => new(new FfmpegCapabilities(NullLogSink.Instance, TimeProvider.System), NullLogSink.Instance);
 
     private static string GraphOf(IReadOnlyList<string> arguments) => arguments[arguments.ToList().IndexOf("-filter_complex") + 1];

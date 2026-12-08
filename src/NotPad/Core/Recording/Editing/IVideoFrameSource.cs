@@ -30,6 +30,15 @@ internal interface IVideoFrameSource : IDisposable
     public Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The picture at <paramref name="positionMs"/> at its best, for keeping as an image: full size, and lossless where
+    /// the source allows (an MP4 is grabbed as a PNG). By default the preview's own picture.
+    /// </summary>
+    /// <exception cref="RecordingEditException">No picture could be produced at that moment.</exception>
+    /// <exception cref="OperationCanceledException">Cancelled.</exception>
+    public Task<byte[]> GetStillAsync(long positionMs, CancellationToken cancellationToken) =>
+        GetFrameAsync(positionMs, cancellationToken);
+
+    /// <summary>
     /// A small picture of <paramref name="positionMs"/> for the editor's filmstrip, about <paramref name="maxHeight"/>
     /// pixels tall or larger; the caller scales it to fit. Need not be frame-exact.
     /// </summary>

@@ -9,7 +9,7 @@ namespace NotPad.ViewModels;
 /// <summary>
 /// What makes the editor usable with the mouse alone: the toolbar's Split, Join and Restore working on what is at the
 /// playhead, each saying in its tooltip why it is off; the getting-started guide shown until the first change (and
-/// again from the help button); and the history panel, open on a roomy window and folded away on a narrow one.
+/// again from the help button); and the Changes panel, open on a roomy window and folded away on a narrow one.
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
@@ -21,7 +21,7 @@ internal sealed partial class VideoEditorViewModel
     private const string JOIN_TIP_FORMAT = "Join the two parts at {0} back into one";
     private const string NO_JOIN_TIP = "Nothing to join here: select a part next to a split, or put the playhead on the line between two parts";
     private const string RESTORE_TIP_FORMAT = "Bring back {0} ({1})";
-    private const string NO_RESTORE_TIP = "Nothing to bring back here: put the playhead on a removed (faded) part, or step back in History";
+    private const string NO_RESTORE_TIP = "Nothing to bring back here: put the playhead on a removed (faded) part, or remove the change in Changes";
     private const string MARK_IN_TIP = "Start a selection at the playhead (I)";
     private const string MARK_OUT_TIP = "End the selection at the playhead (O)";
 
@@ -29,16 +29,16 @@ internal sealed partial class VideoEditorViewModel
     private const double JOIN_REACH_SHARE = 0.005;
 
     private bool _guideDismissed;
-    private bool? _historyRoomy;
-    private (long? Join, TimeRange? Restore, bool Split) _actionsAtPlayhead;
+    private bool? _changesRoomy;
+    private (long? Join, TimeRange? Restore, bool Split, (TimeRange Range, bool Unmute)? Mute) _actionsAtPlayhead;
 
-    /// <summary>True when the history panel is showing; see <see cref="FitHistoryToWidth"/>.</summary>
+    /// <summary>True when the Changes panel is showing; see <see cref="FitChangesToWidth"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowHistoryPanel))]
-    public partial bool IsHistoryOpen { get; set; }
+    [NotifyPropertyChangedFor(nameof(ShowChangesPanel))]
+    public partial bool IsChangesOpen { get; set; }
 
-    /// <summary>The panel shows once there is a recording to have a history of.</summary>
-    public bool ShowHistoryPanel => IsHistoryOpen && HasRecording;
+    /// <summary>The panel shows once there is a recording to change.</summary>
+    public bool ShowChangesPanel => IsChangesOpen && HasRecording;
 
     /// <summary>True while the guide has been asked for again with the help button.</summary>
     [ObservableProperty]
@@ -73,21 +73,25 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>
     /// Follows the window's width: the panel opens on a roomy window and folds away on a narrow one. Only crossing from
-    /// one to the other changes it, so the History button's choice holds while the window keeps its size class.
+    /// one to the other changes it, so the Changes button's choice holds while the window keeps its size class.
     /// </summary>
-    public void FitHistoryToWidth(bool roomy)
+    public void FitChangesToWidth(bool roomy)
     {
-        if (_historyRoomy == roomy)
+        if (_changesRoomy == roomy)
         {
             return;
         }
 
-        _historyRoomy = roomy;
-        IsHistoryOpen = roomy;
+        _changesRoomy = roomy;
+        IsChangesOpen = roomy;
     }
 
     [RelayCommand]
-    private void ToggleHistory() => IsHistoryOpen = !IsHistoryOpen;
+    private void ToggleChanges() => IsChangesOpen = !IsChangesOpen;
+
+    /// <summary>The removed-parts pill: opens the Changes panel, where every change is listed.</summary>
+    [RelayCommand]
+    private void ShowChanges() => IsChangesOpen = true;
 
     /// <summary>The help button: shows the guide again, or puts it away.</summary>
     [RelayCommand]
@@ -124,7 +128,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanRestoreAtPlayhead))]
     private void RestoreAtPlayhead()
     {
-        if (RestoreTarget() is { } cut && Apply(EditorHistoryKind.Restored, DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs)))
+        if (RestoreTarget() is { } cut && Apply(DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs)))
         {
             ClearMarks();
         }
@@ -188,12 +192,12 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>
-    /// Re-checks Split, Join and Restore after the playhead, the marks or the edit moved; says so only when what they act
+    /// Re-checks Split, Join, Restore and Mute part after the playhead, the marks or the edit moved; says so only when what they act
     /// on changed (or <paramref name="always"/>), so playing does not re-evaluate the toolbar on every frame.
     /// </summary>
     private void RefreshActionsAtPlayhead(bool always = false)
     {
-        var now = (JoinTarget(), RestoreTarget(), CanSplitAtPlayhead());
+        var now = (JoinTarget(), RestoreTarget(), CanSplitAtPlayhead(), MutePartTarget());
         if (!always && now == _actionsAtPlayhead)
         {
             return;
@@ -204,8 +208,11 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(JoinToolTip));
         OnPropertyChanged(nameof(RestoreToolTip));
         OnPropertyChanged(nameof(SplitToolTip));
+        OnPropertyChanged(nameof(MutePartText));
+        OnPropertyChanged(nameof(MutePartToolTip));
         JoinAtPlayheadCommand.NotifyCanExecuteChanged();
         RestoreAtPlayheadCommand.NotifyCanExecuteChanged();
+        MutePartCommand.NotifyCanExecuteChanged();
         if (splitChanged)
         {
             SplitAtPlayheadCommand.NotifyCanExecuteChanged();

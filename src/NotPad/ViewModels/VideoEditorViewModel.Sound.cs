@@ -160,19 +160,25 @@ internal sealed partial class VideoEditorViewModel
                 return;
             }
 
-            _soundOutcome = result.Outcome;
-            SoundPeaks = result.Peaks;
-            SoundStatusText = result.Outcome switch
-            {
-                AudioPeaksOutcome.Read => string.Empty,
-                AudioPeaksOutcome.NoAudio => NO_SOUND_TEXT,
-                _ => SOUND_FAILED_TEXT
-            };
+            ShowSound(result);
         }
         finally
         {
             IsSoundLoading = false;
         }
+    }
+
+    /// <summary>Takes in the waveform as read: the lane draws it, and mute and quiet parts follow whether there is sound.</summary>
+    internal void ShowSound(AudioPeaksResult result)
+    {
+        _soundOutcome = result.Outcome;
+        SoundPeaks = result.Peaks;
+        SoundStatusText = result.Outcome switch
+        {
+            AudioPeaksOutcome.Read => string.Empty,
+            AudioPeaksOutcome.NoAudio => NO_SOUND_TEXT,
+            _ => SOUND_FAILED_TEXT
+        };
     }
 
     /// <summary>Starts streaming an MP4 from the playhead; does nothing for a .nxrec.</summary>
@@ -192,7 +198,10 @@ internal sealed partial class VideoEditorViewModel
 
         // Before the waveform is read the sound is assumed to be there; a file without it just plays silence.
         Mp4PlaybackRequest request = new(
-            mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), _soundOutcome != AudioPeaksOutcome.NoAudio, SelectedSpeed.Value);
+            mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), _soundOutcome != AudioPeaksOutcome.NoAudio, SelectedSpeed.Value)
+        {
+            Muted = Edits.Muted
+        };
         var edits = Edits;
         if (!request.WithAudio)
         {
@@ -304,8 +313,8 @@ internal sealed partial class VideoEditorViewModel
 
         if (!ReferenceEquals(_streamEdits, Edits))
         {
-            // A split changes the parts, not what plays: only a change to what is kept starts the stream again.
-            if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept))
+            // A split changes the parts, not what plays: only a change to what is kept, or muted, starts it again.
+            if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept) || !_streamEdits.Muted.SequenceEqual(Edits.Muted))
             {
                 RestartStream();
                 return;

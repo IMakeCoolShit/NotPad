@@ -22,6 +22,7 @@ internal sealed class RecordingEditService(
     internal const string NO_FFMPEG_MESSAGE = "Cutting a video needs ffmpeg, which was not found.";
     internal const string NOT_EDITABLE_MESSAGE = "Only recordings and MP4 videos can be cut.";
     internal const string NO_FRAMES_MESSAGE = "This recording has no pictures to show or cut.";
+    internal const string FRAME_NOT_SAVED_MESSAGE = "The picture could not be saved: ";
     private const string EDITED_SUFFIX = "edited";
 
     private readonly EditedNameReservations _names = new();
@@ -56,6 +57,7 @@ internal sealed class RecordingEditService(
     public Task<Attachment> SaveAsync(
         Attachment source,
         EditDecisionList edits,
+        VideoSaveOptions options,
         Guid noteId,
         string displayName,
         IProgress<double>? progress,
@@ -73,7 +75,7 @@ internal sealed class RecordingEditService(
         }
 
         return IsMp4(source)
-            ? SaveMp4Async(source, sourcePath, edits, noteId, displayName, progress, cancellationToken)
+            ? SaveMp4Async(new Mp4Save(source, sourcePath, edits, options, noteId, displayName), progress, cancellationToken)
             : throw new RecordingEditException(NOT_EDITABLE_MESSAGE);
     }
 
@@ -151,15 +153,24 @@ internal sealed class RecordingEditService(
         return await AddRowAsync(noteId, displayName, storedName, byteSize, width, height, cut.FrameCount, cut.DurationMs).ConfigureAwait(false);
     }
 
-    private async Task<Attachment> SaveMp4Async(
-        Attachment source,
-        string sourcePath,
-        EditDecisionList edits,
-        Guid noteId,
-        string displayName,
-        IProgress<double>? progress,
-        CancellationToken cancellationToken)
+    public async Task<Attachment> SaveFrameAsync(Guid noteId, string displayName, byte[] png, CancellationToken cancellationToken)
     {
+        try
+        {
+            var saved = await attachments.AddImageAsync(noteId, displayName, png, cancellationToken).ConfigureAwait(false);
+            log.Info($"RecordingEditService - Frame saved - Id={saved.Id} Bytes={saved.ByteSize}");
+            return saved;
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"RecordingEditService - Frame not saved. Reason={exception.Message}");
+            throw new RecordingEditException(FRAME_NOT_SAVED_MESSAGE + exception.Message, exception);
+        }
+    }
+
+    private async Task<Attachment> SaveMp4Async(Mp4Save save, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var (source, sourcePath, edits, options, noteId, displayName) = save;
         var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var stagingPath = fileStore.CreateStagingPath();
         var storedName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.MP4_EXTENSION);
@@ -167,7 +178,7 @@ internal sealed class RecordingEditService(
         long byteSize;
         try
         {
-            cut = await mp4Cutter.CutAsync(ffmpeg, sourcePath, edits, stagingPath, progress, cancellationToken).ConfigureAwait(false);
+            cut = await mp4Cutter.CutAsync(ffmpeg, sourcePath, edits, options, stagingPath, progress, cancellationToken).ConfigureAwait(false);
             if (cut.Failure == Mp4CutFailure.Cancelled)
             {
                 throw new OperationCanceledException(cancellationToken);
@@ -229,4 +240,7 @@ internal sealed class RecordingEditService(
             log.Warn($"RecordingEditService - staging file left behind. Path={path} Reason={exception.Message}");
         }
     }
+    /// <summary>What one MP4 save writes, and where it goes.</summary>
+    private sealed record Mp4Save(
+        Attachment Source, string SourcePath, EditDecisionList Edits, VideoSaveOptions Options, Guid NoteId, string DisplayName);
 }

@@ -17,6 +17,10 @@ namespace NotPad.Views.Controls;
 /// instead.
 /// </summary>
 /// <remarks>
+/// A muted stretch is drawn flat, under a hatch and the word "Muted", as the saved result will be silent there; the
+/// quiet parts found by Find quiet parts are banded in amber with the word "Quiet", as suggestions to remove.
+/// </remarks>
+/// <remarks>
 /// <para>
 /// Every x comes from <see cref="EditTimeline.XAtMs(double, double, double, double)"/> over the same
 /// <see cref="Viewport"/> as the timeline, so the lane must be laid out as wide as the timeline; zooming or scrolling
@@ -48,6 +52,14 @@ internal sealed class WaveformLane : Control
     private const byte CUT_FILL_ALPHA = 0x90;
     private const byte CENTRE_ALPHA = 0x60;
     private const byte HALO_ALPHA = 0x99;
+    private const byte QUIET_FILL_ALPHA = 0x38;
+    private const byte MUTED_FILL_ALPHA = 0x30;
+    private const double QUIET_EDGE = 1.5;
+    private const double LABEL_FONT_SIZE = 10.5;
+    private const double LABEL_ROOM = 10;
+    private const double LABEL_TOP = 3;
+    private const string MUTED_LABEL = "Muted";
+    private const string QUIET_LABEL = "Quiet";
 
     /// <summary>Below this, the loudest sample is not scaled up: near-silence stays flat instead of becoming noise.</summary>
     private const float MIN_NORMALISE_LEVEL = 0.02f;
@@ -59,6 +71,7 @@ internal sealed class WaveformLane : Control
     private const string FOREGROUND_BRUSH_KEY = "ForegroundBrush";
     private const string SELECTION_BRUSH_KEY = "AccentGlowBrush";
     private const string HALO_BRUSH_KEY = "PanelBackgroundBrush";
+    private const string QUIET_BRUSH_KEY = "BannerForegroundBrush";
 
     public static readonly StyledProperty<AudioPeaks?> PeaksProperty =
         AvaloniaProperty.Register<WaveformLane, AudioPeaks?>(nameof(Peaks));
@@ -81,6 +94,12 @@ internal sealed class WaveformLane : Control
     public static readonly StyledProperty<IReadOnlyList<TimeRange>?> SegmentsProperty =
         AvaloniaProperty.Register<WaveformLane, IReadOnlyList<TimeRange>?>(nameof(Segments));
 
+    public static readonly StyledProperty<IReadOnlyList<TimeRange>?> MutedRangesProperty =
+        AvaloniaProperty.Register<WaveformLane, IReadOnlyList<TimeRange>?>(nameof(MutedRanges));
+
+    public static readonly StyledProperty<IReadOnlyList<TimeRange>?> QuietRangesProperty =
+        AvaloniaProperty.Register<WaveformLane, IReadOnlyList<TimeRange>?>(nameof(QuietRanges));
+
     public static readonly StyledProperty<string?> StatusTextProperty =
         AvaloniaProperty.Register<WaveformLane, string?>(nameof(StatusText));
 
@@ -91,7 +110,7 @@ internal sealed class WaveformLane : Control
     private readonly LaneAutoScroll _autoScroll;
 
     private Palette? _palette;
-    private (Geometry Kept, Geometry Cut)? _waveform;
+    private (Geometry Kept, Geometry Cut, Geometry Muted)? _waveform;
     private (string Text, FormattedText Formatted)? _status;
     private bool _dragging;
     private bool _selecting;
@@ -102,7 +121,9 @@ internal sealed class WaveformLane : Control
 
     static WaveformLane()
     {
-        AffectsRender<WaveformLane>(PeaksProperty, DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty, StatusTextProperty);
+        AffectsRender<WaveformLane>(
+            PeaksProperty, DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty,
+            StatusTextProperty, MutedRangesProperty, QuietRangesProperty);
     }
 
     /// <remarks>The cursor is made here, not in the static constructor, which can run before the platform exists.</remarks>
@@ -173,6 +194,20 @@ internal sealed class WaveformLane : Control
         set => SetValue(SegmentsProperty, value);
     }
 
+    /// <summary>Where the edit mutes the sound: drawn flat and hatched, with the word "Muted".</summary>
+    public IReadOnlyList<TimeRange>? MutedRanges
+    {
+        get => GetValue(MutedRangesProperty);
+        set => SetValue(MutedRangesProperty, value);
+    }
+
+    /// <summary>The quiet parts suggested for removal: banded in amber, with the word "Quiet".</summary>
+    public IReadOnlyList<TimeRange>? QuietRanges
+    {
+        get => GetValue(QuietRangesProperty);
+        set => SetValue(QuietRangesProperty, value);
+    }
+
     public string? StatusText
     {
         get => GetValue(StatusTextProperty);
@@ -198,11 +233,20 @@ internal sealed class WaveformLane : Control
     /// <summary>The split points drawn in the last redraw; for tests.</summary>
     internal int DrawnSplits { get; private set; }
 
+    /// <summary>The muted stretches drawn in the last redraw; for tests.</summary>
+    internal int DrawnMuted { get; private set; }
+
+    /// <summary>The quiet parts drawn in the last redraw; for tests.</summary>
+    internal int DrawnQuiet { get; private set; }
+
+    /// <summary>The pixel columns drawn flat because they are muted, in the last build; for tests.</summary>
+    internal int DrawnMutedColumns { get; private set; }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == PeaksProperty || change.Property == DurationMsProperty || change.Property == KeptRangesProperty
-            || change.Property == BoundsProperty)
+            || change.Property == BoundsProperty || change.Property == MutedRangesProperty)
         {
             _waveform = null;
         }
@@ -352,12 +396,15 @@ internal sealed class WaveformLane : Control
         }
 
         DrawCutShade(context, palette, lane, width, duration);
+        DrawQuiet(context, palette, lane, width);
         DrawSelection(context, palette, lane, width);
 
         context.DrawLine(palette.CentrePen, new Point(lane.Left, lane.Center.Y), new Point(lane.Right, lane.Center.Y));
         var waveform = _waveform ??= Build(peaks, width, lane);
         context.DrawGeometry(palette.CutFill, null, waveform.Cut);
         context.DrawGeometry(palette.KeptFill, palette.KeptPen, waveform.Kept);
+        context.DrawGeometry(palette.MutedWave, null, waveform.Muted);
+        DrawMuted(context, palette, lane, width);
         DrawSplits(context, palette, lane, width);
 
         if (_hoverX is { } hoverX && !_dragging && hoverX >= lane.Left && hoverX <= lane.Right)
@@ -575,9 +622,10 @@ internal sealed class WaveformLane : Control
     /// The waveform as filled shapes: one outline per run of kept or cut columns, along the peaks and back along the
     /// troughs, so it reads as one smooth body rather than a comb of lines.
     /// </summary>
-    private (Geometry Kept, Geometry Cut) Build(AudioPeaks peaks, double width, Rect lane)
+    private (Geometry Kept, Geometry Cut, Geometry Muted) Build(AudioPeaks peaks, double width, Rect lane)
     {
         var kept = KeptRanges ?? [];
+        var muted = MutedRanges ?? [];
         var middle = lane.Center.Y;
         var halfHeight = Math.Max(1, (lane.Height / 2) - LANE_INSET);
         var loudest = peaks.Loudest;
@@ -600,36 +648,49 @@ internal sealed class WaveformLane : Control
             var top = middle - (Math.Min(1, maximum * gain) * halfHeight);
             var bottom = middle - (Math.Max(-1, minimum * gain) * halfHeight);
 
-            // At least a pixel, so silence still reads as a line along the middle rather than nothing.
-            if (bottom - top < 1)
+            var middleMs = (startMs + endMs) / 2;
+            var kind = !IsIn(kept, middleMs) ? ColumnKind.Cut : IsIn(muted, middleMs) ? ColumnKind.Muted : ColumnKind.Kept;
+
+            // At least a pixel, so silence still reads as a line along the middle rather than nothing; a muted column
+            // is that line whatever its sound, as the saved result is silent there.
+            if (bottom - top < 1 || kind == ColumnKind.Muted)
             {
-                top = middle - 0.5;
-                bottom = middle + 0.5;
+                top = middle - 1;
+                bottom = middle + 1;
             }
 
-            columns.Add(new Column(column + 0.5, top, bottom, IsKept(kept, (startMs + endMs) / 2)));
+            columns.Add(new Column(column + 0.5, top, bottom, kind));
         }
 
         StreamGeometry keptGeometry = new();
         StreamGeometry cutGeometry = new();
+        StreamGeometry mutedGeometry = new();
         using (var keptContext = keptGeometry.Open())
         using (var cutContext = cutGeometry.Open())
+        using (var mutedContext = mutedGeometry.Open())
         {
             var runStart = 0;
             for (var index = 1; index <= columns.Count; index++)
             {
-                if (index < columns.Count && columns[index].Kept == columns[runStart].Kept)
+                if (index < columns.Count && columns[index].Kind == columns[runStart].Kind)
                 {
                     continue;
                 }
 
-                AddRun(columns[runStart].Kept ? keptContext : cutContext, columns, runStart, index);
+                var target = columns[runStart].Kind switch
+                {
+                    ColumnKind.Kept => keptContext,
+                    ColumnKind.Muted => mutedContext,
+                    _ => cutContext
+                };
+                AddRun(target, columns, runStart, index);
                 runStart = index;
             }
         }
 
         DrawnColumns = columns.Count;
-        return (keptGeometry, cutGeometry);
+        DrawnMutedColumns = columns.Count(column => column.Kind == ColumnKind.Muted);
+        return (keptGeometry, cutGeometry, mutedGeometry);
     }
 
     /// <summary>One filled outline over columns <paramref name="start"/> up to <paramref name="end"/>, half a column wider each side.</summary>
@@ -657,9 +718,9 @@ internal sealed class WaveformLane : Control
         target.EndFigure(true);
     }
 
-    private static bool IsKept(IReadOnlyList<TimeRange> kept, double ms)
+    private static bool IsIn(IReadOnlyList<TimeRange> ranges, double ms)
     {
-        foreach (var range in kept)
+        foreach (var range in ranges)
         {
             if (range.Contains((long)ms))
             {
@@ -692,8 +753,104 @@ internal sealed class WaveformLane : Control
 
     private IBrush Faint() => this.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
 
-    /// <summary>One pixel column of the waveform: its middle, its peak and trough, and whether it is kept.</summary>
-    private readonly record struct Column(double X, double Top, double Bottom, bool Kept);
+    private IBrush Quiet() => this.ResolveBrush(QUIET_BRUSH_KEY, Color.FromRgb(0xE8, 0xA3, 0x3A));
+
+    /// <summary>
+    /// The muted stretches of what is kept: a hatch over each, in the muted colour, and the word "Muted" where it fits,
+    /// so a part that will be silent reads as one at a glance.
+    /// </summary>
+    private void DrawMuted(DrawingContext context, Palette palette, Rect lane, double width)
+    {
+        var drawn = 0;
+        foreach (var range in Visible(MutedRanges, KeptRanges))
+        {
+            var band = Band(range, lane, width);
+            if (band.Width <= 0)
+            {
+                continue;
+            }
+
+            context.DrawRectangle(palette.MutedFill, null, band);
+            EditTimeline.DrawHatch(context, band, palette.MutedHatchPen);
+            context.DrawLine(palette.MutedEdgePen, band.TopLeft, band.BottomLeft);
+            context.DrawLine(palette.MutedEdgePen, band.TopRight, band.BottomRight);
+            DrawLabel(context, palette.MutedLabel, band);
+            drawn++;
+        }
+
+        DrawnMuted = drawn;
+    }
+
+    /// <summary>The quiet parts suggested: an amber band with an edge either side and the word "Quiet" where it fits.</summary>
+    private void DrawQuiet(DrawingContext context, Palette palette, Rect lane, double width)
+    {
+        var drawn = 0;
+        foreach (var range in QuietRanges ?? [])
+        {
+            var band = Band(range, lane, width);
+            if (band.Width <= 0)
+            {
+                continue;
+            }
+
+            context.DrawRectangle(palette.QuietFill, null, band);
+            context.DrawLine(palette.QuietEdgePen, band.TopLeft, band.BottomLeft);
+            context.DrawLine(palette.QuietEdgePen, band.TopRight, band.BottomRight);
+            DrawLabel(context, palette.QuietLabel, band, atBottom: true);
+            drawn++;
+        }
+
+        DrawnQuiet = drawn;
+    }
+
+    /// <summary>A range's band across the lane, cut to the part shown; empty when none of it is in view.</summary>
+    private Rect Band(TimeRange range, Rect lane, double width)
+    {
+        var left = Math.Max(lane.Left, XAt(range.StartMs, width));
+        var right = Math.Min(lane.Right, XAt(range.EndMs, width));
+        return right > left ? new Rect(left, lane.Top, right - left, lane.Height) : default;
+    }
+
+    /// <summary>
+    /// A word at the top of a band (or at its bottom, so "Quiet" never sits on a "Muted" over the same stretch), when
+    /// the band is wide enough to hold it.
+    /// </summary>
+    private static void DrawLabel(DrawingContext context, FormattedText label, Rect band, bool atBottom = false)
+    {
+        if (band.Width >= label.Width + LABEL_ROOM)
+        {
+            var top = atBottom ? band.Bottom - label.Height - LABEL_TOP : band.Top + LABEL_TOP;
+            context.DrawText(label, new Point(band.Center.X - (label.Width / 2), top));
+        }
+    }
+
+    /// <summary>The parts of <paramref name="ranges"/> inside the kept ranges: a muted stretch that is cut is not drawn.</summary>
+    private static IEnumerable<TimeRange> Visible(IReadOnlyList<TimeRange>? ranges, IReadOnlyList<TimeRange>? kept)
+    {
+        foreach (var range in ranges ?? [])
+        {
+            foreach (var part in kept ?? [])
+            {
+                var from = Math.Max(range.StartMs, part.StartMs);
+                var to = Math.Min(range.EndMs, part.EndMs);
+                if (to > from)
+                {
+                    yield return new TimeRange(from, to);
+                }
+            }
+        }
+    }
+
+    /// <summary>What a pixel column of the waveform shows: kept sound, cut sound, or kept but muted.</summary>
+    private enum ColumnKind
+    {
+        Kept,
+        Cut,
+        Muted,
+    }
+
+    /// <summary>One pixel column of the waveform: its middle, its peak and trough, and what it shows.</summary>
+    private readonly record struct Column(double X, double Top, double Bottom, ColumnKind Kind);
 
     /// <summary>The theme's brushes and pens, looked up once per theme.</summary>
     private sealed class Palette(WaveformLane owner)
@@ -728,8 +885,27 @@ internal sealed class WaveformLane : Control
 
         public Pen PlayheadPen { get; } = new(owner.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White), PLAYHEAD_THICKNESS);
 
+        public IBrush MutedWave { get; } = owner.ResolveBrush(MUTED_BRUSH_KEY, Color.FromRgb(0x8A, 0x90, 0x9C));
+
+        public IBrush MutedFill { get; } = EditTimeline.WithAlpha(owner.ResolveBrush(MUTED_BRUSH_KEY, Color.FromRgb(0x8A, 0x90, 0x9C)), MUTED_FILL_ALPHA);
+
+        public Pen MutedHatchPen { get; } = new(owner.ResolveBrush(MUTED_BRUSH_KEY, Color.FromRgb(0x8A, 0x90, 0x9C)), 1);
+
+        public Pen MutedEdgePen { get; } = new(owner.ResolveBrush(MUTED_BRUSH_KEY, Color.FromRgb(0x8A, 0x90, 0x9C)), 1);
+
+        public FormattedText MutedLabel { get; } = Label(MUTED_LABEL, owner.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White));
+
+        public IBrush QuietFill { get; } = EditTimeline.WithAlpha(owner.Quiet(), QUIET_FILL_ALPHA);
+
+        public Pen QuietEdgePen { get; } = new(owner.Quiet(), QUIET_EDGE);
+
+        public FormattedText QuietLabel { get; } = Label(QUIET_LABEL, owner.Quiet());
+
         public Pen PlayheadHaloPen { get; } =
             new(EditTimeline.WithAlpha(owner.ResolveBrush(HALO_BRUSH_KEY, Color.FromRgb(0x19, 0x1B, 0x20)), HALO_ALPHA), PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
+
+        private static FormattedText Label(string text, IBrush brush) =>
+            new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), LABEL_FONT_SIZE, brush);
 
         /// <summary>A small triangle at the origin, <paramref name="depth"/> deep: down when positive, up when negative.</summary>
         private static StreamGeometry Notch(double depth)

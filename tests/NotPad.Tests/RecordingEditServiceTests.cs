@@ -69,7 +69,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var hashBefore = SHA256.HashData(File.ReadAllBytes(originalPath));
 
         var saved = await NewService(() => null).SaveAsync(
-            original, EditDecisionList.Whole(DURATION_MS).Cut(500, 1_500), _noteId, "clip (edited)", null, CancellationToken.None);
+            original, EditDecisionList.Whole(DURATION_MS).Cut(500, 1_500), VideoSaveOptions.Default, _noteId, "clip (edited)", null, CancellationToken.None);
 
         Assert.NotEqual(original.Id, saved.Id);
         Assert.Equal(AttachmentKind.Recording, saved.Kind);
@@ -84,7 +84,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var original = await AddNxrecAsync();
 
         var saved = await NewService(() => null).SaveAsync(
-            original, EditDecisionList.Whole(DURATION_MS).Trim(1_000, 2_000), _noteId, "clip (edited)", null, CancellationToken.None);
+            original, EditDecisionList.Whole(DURATION_MS).Trim(1_000, 2_000), VideoSaveOptions.Default, _noteId, "clip (edited)", null, CancellationToken.None);
 
         using var reader = RecordingReader.OpenFile(_fileStore.GetFullPath(saved.FileName));
         Assert.Equal(1_000, reader.DurationMs);
@@ -100,7 +100,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var filesBefore = _fileStore.ListFileNames().Count;
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NewService(() => null).SaveAsync(
-            original, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), _noteId, "x", null, new CancellationToken(canceled: true)));
+            original, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), VideoSaveOptions.Default, _noteId, "x", null, new CancellationToken(canceled: true)));
 
         Assert.Equal(filesBefore, _fileStore.ListFileNames().Count);
         Assert.Single(await _attachments.ListAsync(_noteId));
@@ -114,7 +114,8 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var edits = EditDecisionList.Whole(DURATION_MS).Trim(0, 100);
 
         var error = await Assert.ThrowsAsync<RecordingEditException>(
-            () => NewService(() => null).SaveAsync(original, edits, _noteId, "x", null, CancellationToken.None));
+            () => NewService(() => null).SaveAsync(
+                original, edits, VideoSaveOptions.Default, _noteId, "x", null, CancellationToken.None));
 
         Assert.Equal(EditDecisionList.TOO_SHORT_MESSAGE, error.Message);
     }
@@ -126,7 +127,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         _fileStore.Delete(original.FileName);
 
         var error = await Assert.ThrowsAsync<RecordingEditException>(() => NewService(() => null).SaveAsync(
-            original, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), _noteId, "x", null, CancellationToken.None));
+            original, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), VideoSaveOptions.Default, _noteId, "x", null, CancellationToken.None));
 
         Assert.Equal(RecordingEditService.SOURCE_MISSING_MESSAGE, error.Message);
     }
@@ -137,7 +138,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var mp4 = await AddFakeMp4Async();
 
         var error = await Assert.ThrowsAsync<RecordingEditException>(() => NewService(() => null).SaveAsync(
-            mp4, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), _noteId, "x", null, CancellationToken.None));
+            mp4, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), VideoSaveOptions.Default, _noteId, "x", null, CancellationToken.None));
 
         Assert.Equal(RecordingEditService.NO_FFMPEG_MESSAGE, error.Message);
     }
@@ -153,7 +154,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var mp4 = await AddRealMp4Async();
 
         var saved = await NewService(() => TestFfmpeg.Path).SaveAsync(
-            mp4, EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000), _noteId, "clip (edited).mp4", null, CancellationToken.None);
+            mp4, EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000), VideoSaveOptions.Default, _noteId, "clip (edited).mp4", null, CancellationToken.None);
 
         Assert.Equal(AttachmentKind.File, saved.Kind);
         Assert.Equal(AppConstants.MP4_CONTENT_TYPE, saved.ContentType);
@@ -175,7 +176,7 @@ public sealed class RecordingEditServiceTests : IAsyncLifetime
         var filesBefore = _fileStore.ListFileNames().Count;
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NewService(() => TestFfmpeg.Path).SaveAsync(
-            mp4, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), _noteId, "x", null, new CancellationToken(canceled: true)));
+            mp4, EditDecisionList.Whole(DURATION_MS).Cut(0, 1_000), VideoSaveOptions.Default, _noteId, "x", null, new CancellationToken(canceled: true)));
 
         Assert.Equal(filesBefore, _fileStore.ListFileNames().Count);
         Assert.Empty(StagingFiles());

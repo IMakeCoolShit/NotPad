@@ -50,6 +50,8 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(MenuSplitMs));
         OnPropertyChanged(nameof(MenuOnSplit));
         OnPropertyChanged(nameof(MenuOnCut));
+        OnPropertyChanged(nameof(MenuOnMuted));
+        OnPropertyChanged(nameof(MenuOffersMute));
         OnPropertyChanged(nameof(DeleteHereText));
         OnPropertyChanged(nameof(KeepHereText));
         SplitHereCommand.NotifyCanExecuteChanged();
@@ -60,6 +62,8 @@ internal sealed partial class VideoEditorViewModel
         JoinHereCommand.NotifyCanExecuteChanged();
         RestoreHereCommand.NotifyCanExecuteChanged();
         ZoomToSelectionCommand.NotifyCanExecuteChanged();
+        MuteHereCommand.NotifyCanExecuteChanged();
+        UnmuteHereCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Joins the two parts either side of the split point at <paramref name="splitMs"/> back into one: one undo step.</summary>
@@ -67,12 +71,12 @@ internal sealed partial class VideoEditorViewModel
     {
         if (!IsSaving)
         {
-            Apply(EditorHistoryKind.Joined, At(JOINED_FORMAT, splitMs), edits => edits.Join(splitMs));
+            Apply(At(JOINED_FORMAT, splitMs), edits => edits.Join(splitMs));
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanSplitHere))]
-    private void SplitHere() => Apply(EditorHistoryKind.Split, At(SPLIT_FORMAT, MenuMs!.Value), edits => edits.Split(MenuMs!.Value));
+    private void SplitHere() => Apply(At(SPLIT_FORMAT, MenuMs!.Value), edits => edits.Split(MenuMs!.Value));
 
     /// <summary>Removes the selection, if the menu was opened inside it, or else the part under the pointer.</summary>
     [RelayCommand(CanExecute = nameof(CanEditPartHere))]
@@ -83,8 +87,8 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        var (kind, title) = DescribeRemoval(part.StartMs, part.EndMs);
-        if (Apply(kind, title, edits => edits.Cut(part.StartMs, part.EndMs)))
+        var title = DescribeRemoval(part.StartMs, part.EndMs);
+        if (Apply(title, edits => edits.Cut(part.StartMs, part.EndMs)))
         {
             ClearMarks();
         }
@@ -94,7 +98,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanEditPartHere))]
     private void KeepHere()
     {
-        if (MenuPart() is { } part && Apply(EditorHistoryKind.KeptOnly, DescribeKeep(part.StartMs, part.EndMs), edits => edits.Trim(part.StartMs, part.EndMs)))
+        if (MenuPart() is { } part && Apply(DescribeKeep(part.StartMs, part.EndMs), edits => edits.Trim(part.StartMs, part.EndMs)))
         {
             ClearMarks();
         }
@@ -125,7 +129,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (MenuCut() is { } cut)
         {
-            Apply(EditorHistoryKind.Restored, DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs));
+            Apply(DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs));
         }
     }
 

@@ -1,0 +1,172 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.Input;
+using NotPad.Converters;
+using NotPad.Core.Recording.Editing;
+
+namespace NotPad.ViewModels;
+
+/// <summary>
+/// The Changes panel: every change in effect now, in timeline order, worked out from the edit itself rather than from
+/// what was done when. Each can be jumped to, or removed on its own whatever order the changes were made in; a removed
+/// change simply leaves the list. Undo still brings a removal back, as it does any edit.
+/// </summary>
+internal sealed partial class VideoEditorViewModel
+{
+    internal const string NO_CHANGES_TEXT = "No changes yet";
+    internal const string TRIMMED_START_TITLE = "Trimmed start";
+    internal const string TRIMMED_END_TITLE = "Trimmed end";
+    internal const string MUTED_TITLE = "Muted";
+    internal const string SPLIT_TITLE = "Split";
+    private const string CHANGE_DETAIL_FORMAT = "{0} · {1}";
+    private const string SPLIT_DETAIL_FORMAT = "at {0}";
+    private const string REMOVE_TRIM_TIP = "Bring the trimmed part back";
+    private const string REMOVE_CUT_TIP = "Bring this part back";
+    private const string REMOVE_MUTE_TIP = "Turn the sound back on here";
+    private const string REMOVE_SPLIT_TIP = "Join the two parts back into one";
+    private const string REMOVE_CHANGE_FORMAT = "Remove {0}";
+    private const string ONE_CHANGE_TEXT = "1 change";
+    private const string CHANGES_COUNT_FORMAT = "{0} changes";
+    private const string REMOVE_ALL_TIP = "Go back to the recording as it was when you opened it. Undo brings everything back.";
+    private const string NOTHING_TO_REMOVE_TIP = "There are no changes to remove";
+    private const string REMOVE_ALL_TITLE = "Remove all changes?";
+    private const string REMOVE_ALL_MESSAGE =
+        "Everything you removed comes back, muted sound plays again and the parts are joined. Undo brings your changes back.";
+
+    private const string REMOVE_ALL_CONFIRM = "Remove all";
+    private const string REMOVE_ALL_CANCEL = "Keep my changes";
+
+    private IReadOnlyList<EditorChange> _changes = [];
+
+    /// <summary>The changes in effect, in timeline order: trims, cuts, muted stretches and splits.</summary>
+    public IReadOnlyList<EditorChange> Changes => _changes;
+
+    public bool HasAnyChanges => Changes.Count > 0;
+
+    /// <summary>"3 changes", beside the panel's title; empty with none.</summary>
+    public string ChangesCountText => Changes.Count switch
+    {
+        0 => string.Empty,
+        1 => ONE_CHANGE_TEXT,
+        var count => string.Format(CultureInfo.CurrentCulture, CHANGES_COUNT_FORMAT, count)
+    };
+
+    /// <summary>True when there is something to remove: the edit differs from the recording as opened.</summary>
+    public bool CanRemoveAllChanges => !IsSaving && HasAnyChanges;
+
+    public string RemoveAllChangesToolTip => CanRemoveAllChanges ? REMOVE_ALL_TIP : NOTHING_TO_REMOVE_TIP;
+
+    /// <summary>A click on a change: the playhead goes to it, and the lanes show it.</summary>
+    [RelayCommand]
+    private void JumpToChange(EditorChange? change)
+    {
+        if (change == null || Edits is not { } edits)
+        {
+            return;
+        }
+
+        JumpTo(change.StartMs);
+        if (change.EndMs > change.StartMs && Viewport.IsZoomed
+            && (change.StartMs < Viewport.StartMs || change.EndMs > Viewport.EndMs))
+        {
+            Viewport.ShowRange(change.StartMs, Math.Min(edits.SourceDurationMs, change.EndMs));
+        }
+    }
+
+    /// <summary>
+    /// The change's × : takes back that change only. A cut or trim is brought back, a muted stretch plays again, a split
+    /// is joined; the others stay as they are.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRemoveChange))]
+    private void RemoveChange(EditorChange? change)
+    {
+        if (change == null || IsSaving)
+        {
+            return;
+        }
+
+        var title = string.Format(CultureInfo.CurrentCulture, REMOVE_CHANGE_FORMAT, change.Title);
+        Func<EditDecisionList, EditDecisionList> operation = change.Kind switch
+        {
+            EditorChangeKind.Muted => edits => edits.Unmute(change.StartMs, change.EndMs),
+            EditorChangeKind.Split => edits => edits.Join(change.StartMs),
+            _ => edits => edits.Restore(change.StartMs, change.EndMs)
+        };
+        if (Apply(title, operation))
+        {
+            ClearMarks();
+        }
+    }
+
+    /// <summary>Back to the recording as it was opened, after asking; Undo still brings the changes back.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemoveAllChanges))]
+    private async Task RemoveAllChangesAsync()
+    {
+        if (!CanRemoveAllChanges
+            || !await Dialogs.ConfirmAsync(REMOVE_ALL_TITLE, REMOVE_ALL_MESSAGE, REMOVE_ALL_CONFIRM, REMOVE_ALL_CANCEL, destructive: true)
+            || !CanRemoveAllChanges
+            || Edits is not { } current)
+        {
+            return;
+        }
+
+        if (Apply(REMOVED_ALL_TITLE, _ => EditDecisionList.Whole(current.SourceDurationMs)))
+        {
+            ClearMarks();
+        }
+    }
+
+    private bool CanRemoveChange(EditorChange? change) => !IsSaving && change != null;
+
+    private void RaiseChangesChanged()
+    {
+        _changes = Edits is { } edits ? ToChanges(edits) : [];
+        OnPropertyChanged(nameof(Changes));
+        OnPropertyChanged(nameof(HasAnyChanges));
+        OnPropertyChanged(nameof(ChangesCountText));
+        OnPropertyChanged(nameof(CanRemoveAllChanges));
+        OnPropertyChanged(nameof(RemoveAllChangesToolTip));
+        RemoveAllChangesCommand.NotifyCanExecuteChanged();
+        RemoveChangeCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>The edit's changes as the panel lists them, in the order they fall on the timeline.</summary>
+    private static List<EditorChange> ToChanges(EditDecisionList edits)
+    {
+        List<EditorChange> changes = [];
+        foreach (var cut in ToCuts(edits.Removed, edits.SourceDurationMs))
+        {
+            var kind = cut.StartMs <= 0 ? EditorChangeKind.TrimmedStart
+                : cut.EndMs >= edits.SourceDurationMs ? EditorChangeKind.TrimmedEnd
+                : EditorChangeKind.Cut;
+            var title = kind switch
+            {
+                EditorChangeKind.TrimmedStart => TRIMMED_START_TITLE,
+                EditorChangeKind.TrimmedEnd => TRIMMED_END_TITLE,
+                _ => cut.KindText
+            };
+            changes.Add(new EditorChange(
+                kind, cut.StartMs, cut.EndMs, title, Detail(cut.StartMs, cut.EndMs), kind == EditorChangeKind.Cut ? REMOVE_CUT_TIP : REMOVE_TRIM_TIP));
+        }
+
+        foreach (var muted in edits.Muted)
+        {
+            changes.Add(new EditorChange(EditorChangeKind.Muted, muted.StartMs, muted.EndMs, MUTED_TITLE, Detail(muted.StartMs, muted.EndMs), REMOVE_MUTE_TIP));
+        }
+
+        foreach (var split in edits.SplitPoints)
+        {
+            changes.Add(new EditorChange(
+                EditorChangeKind.Split,
+                split,
+                split,
+                SPLIT_TITLE,
+                string.Format(CultureInfo.CurrentCulture, SPLIT_DETAIL_FORMAT, DurationConverter.FormatTenths(split)),
+                REMOVE_SPLIT_TIP));
+        }
+
+        return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
+    }
+
+    private static string Detail(long startMs, long endMs) =>
+        string.Format(CultureInfo.CurrentCulture, CHANGE_DETAIL_FORMAT, Range(startMs, endMs), FormatLength(endMs - startMs));
+}

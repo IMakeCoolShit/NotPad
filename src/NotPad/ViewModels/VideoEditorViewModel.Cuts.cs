@@ -46,7 +46,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>S: divides the part under the playhead there, so each side can be clicked and removed on its own.</summary>
     [RelayCommand(CanExecute = nameof(CanSplitAtPlayhead))]
     private void SplitAtPlayhead() =>
-        Apply(EditorHistoryKind.Split, At(SPLIT_FORMAT, (long)PositionMs), edits => edits.Split((long)PositionMs));
+        Apply(At(SPLIT_FORMAT, (long)PositionMs), edits => edits.Split((long)PositionMs));
 
     /// <summary>
     /// A click on the timeline (not a drag): selects the part under it once the recording has been divided, so Delete
@@ -88,7 +88,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (cut != null)
         {
-            Apply(EditorHistoryKind.Restored, DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs));
+            Apply(DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs));
         }
     }
 

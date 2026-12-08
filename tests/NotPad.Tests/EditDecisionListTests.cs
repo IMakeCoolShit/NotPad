@@ -288,4 +288,58 @@ public sealed class EditDecisionListTests
         Assert.Equal(2_000, edits.SplitPointNear(1_950, 100));
         Assert.Null(edits.SplitPointNear(5_000, 100));
     }
+
+    [Fact]
+    public void Mute_KeepsThePicture_MergesTouchingStretches_AndCountsAsAChange()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Mute(2_000, 3_000).Mute(2_500, 4_000).Mute(6_000, 7_000);
+
+        Assert.Equal([new TimeRange(2_000, 4_000), new TimeRange(6_000, 7_000)], edits.Muted);
+        Assert.Equal([new TimeRange(0, DURATION_MS)], edits.Kept);
+        Assert.True(edits.IsUnchanged);
+        Assert.True(edits.HasChanges);
+        Assert.True(edits.IsSavable);
+        Assert.False(edits.IsSameEdit(EditDecisionList.Whole(DURATION_MS)));
+        Assert.True(edits.IsSameEdit(EditDecisionList.Whole(DURATION_MS).Mute(6_000, 7_000).Mute(2_000, 4_000)));
+    }
+
+    [Fact]
+    public void Unmute_TakesOnlyThatSpanOut_LeavingTheRestMuted()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Mute(2_000, 6_000).Unmute(3_000, 4_000);
+
+        Assert.Equal([new TimeRange(2_000, 3_000), new TimeRange(4_000, 6_000)], edits.Muted);
+        Assert.Empty(edits.Unmute(0, DURATION_MS).Muted);
+        Assert.False(edits.Unmute(0, DURATION_MS).HasChanges);
+    }
+
+    [Fact]
+    public void MutedRangeAt_AndIsMuted_AnswerForTheWholeSpanOnly()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Mute(2_000, 4_000);
+
+        Assert.Equal(new TimeRange(2_000, 4_000), edits.MutedRangeAt(3_000));
+        Assert.Null(edits.MutedRangeAt(4_000));
+        Assert.True(edits.IsMuted(2_500, 3_500));
+        Assert.False(edits.IsMuted(1_500, 3_500));
+    }
+
+    [Fact]
+    public void Mute_SurvivesSplitJoinCutAndRestore()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Mute(2_000, 4_000).Split(5_000).Cut(6_000, 7_000);
+
+        Assert.Equal([new TimeRange(2_000, 4_000)], edits.Muted);
+        Assert.Equal([new TimeRange(2_000, 4_000)], edits.Join(5_000).Restore(6_000, 7_000).Muted);
+    }
+
+    [Fact]
+    public void MutedInResult_MapsToResultTime_AndDropsWhatIsCut()
+    {
+        // Cut [1000, 2000) and mute [1500, 3000) and [8000, 9000): in the result, [1000, 2000) and [7000, 8000).
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000).Mute(1_500, 3_000).Mute(8_000, 9_000);
+
+        Assert.Equal([new TimeRange(1_000, 2_000), new TimeRange(7_000, 8_000)], edits.MutedInResult());
+        Assert.Empty(EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000).Mute(1_200, 1_800).MutedInResult());
+    }
 }

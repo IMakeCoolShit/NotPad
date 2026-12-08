@@ -169,6 +169,28 @@ public sealed class WaveformLaneTests
         Assert.Equal(StandardCursorType.Hand.ToString(), lane.Cursor!.ToString());
     });
 
+    [Fact]
+    public Task Muted_IsDrawnFlatAndHatched_OnlyWhereKept_AndQuietPartsAreMarkedAsync() => RunAsync((window, _, lane) =>
+    {
+        // Kept: [0, 4000) and [6000, 10000). The muted stretch [3000, 7000) shows as two bands, either side of the cut.
+        lane.MutedRanges = [new TimeRange(3_000, 7_000)];
+        lane.QuietRanges = [new TimeRange(8_000, 9_000)];
+        using (window.CaptureRenderedFrame())
+        {
+            Assert.Equal(2, lane.DrawnMuted);
+            Assert.Equal(1, lane.DrawnQuiet);
+            Assert.True(lane.DrawnMutedColumns > 0);
+        }
+
+        lane.MutedRanges = [];
+        lane.QuietRanges = null;
+        using (window.CaptureRenderedFrame())
+        {
+            Assert.Equal(0, lane.DrawnMuted);
+            Assert.Equal(0, lane.DrawnQuiet);
+            Assert.Equal(0, lane.DrawnMutedColumns);
+        }
+    });
     private static Point LaneAt(Window window, WaveformLane lane, double ms)
     {
         var viewport = lane.Viewport!;

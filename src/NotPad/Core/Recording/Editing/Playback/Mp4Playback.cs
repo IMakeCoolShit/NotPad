@@ -5,11 +5,16 @@ using System.Threading.Channels;
 namespace NotPad.Core.Recording.Editing.Playback;
 
 /// <summary>
-/// What to play: the file, the kept spans from the playhead on, the frame size, whether to decode sound, and how fast
-/// (<see cref="Mp4Playback.MIN_SPEED"/> to <see cref="Mp4Playback.MAX_SPEED"/>; 1 is as recorded).
+/// What to play: the file, the kept spans from the playhead on, the frame size, whether to decode sound, how fast
+/// (<see cref="Mp4Playback.MIN_SPEED"/> to <see cref="Mp4Playback.MAX_SPEED"/>; 1 is as recorded), and where the sound
+/// is muted, in source time.
 /// </summary>
-internal sealed record Mp4PlaybackRequest(string FfmpegPath, string SourcePath, IReadOnlyList<TimeRange> Segments, PreviewSize Size, bool WithAudio, double Speed = 1)
+internal sealed record Mp4PlaybackRequest(
+    string FfmpegPath, string SourcePath, IReadOnlyList<TimeRange> Segments, PreviewSize Size, bool WithAudio, double Speed = 1)
 {
+    /// <summary>Where the edit mutes the sound, in source time: played as silence, as the saved result will be.</summary>
+    public IReadOnlyList<TimeRange> Muted { get; init; } = [];
+
     /// <summary>The speed asked for, within what the decoders can do.</summary>
     public double ClampedSpeed => Math.Clamp(Speed, Mp4Playback.MIN_SPEED, Mp4Playback.MAX_SPEED);
 }
@@ -191,6 +196,34 @@ internal sealed class Mp4Playback : IDisposable
     /// <summary>The exact number of PCM bytes <paramref name="lengthMs"/> of played sound holds, whole sample frames only.</summary>
     internal static long AudioBytesFor(double lengthMs, int sampleRate, int channels) =>
         (long)Math.Round(lengthMs * sampleRate / MILLISECONDS_PER_SECOND) * channels * BYTES_PER_SAMPLE;
+
+    /// <summary>
+    /// Silences the PCM in <paramref name="pcm"/> that falls in a muted range: the bytes are the span
+    /// <paramref name="segment"/>'s sound from byte <paramref name="bytesBefore"/> on, played at <paramref name="speed"/>.
+    /// Whole sample frames only, so the channels stay in step.
+    /// </summary>
+    internal static void SilenceMuted(
+        Span<byte> pcm, long bytesBefore, TimeRange segment, IReadOnlyList<TimeRange> muted, int sampleRate, int channels, double speed)
+    {
+        foreach (var range in muted)
+        {
+            var from = Math.Max(range.StartMs, segment.StartMs);
+            var to = Math.Min(range.EndMs, segment.EndMs);
+            if (to <= from)
+            {
+                continue;
+            }
+
+            var fromByte = AudioBytesFor((from - segment.StartMs) / speed, sampleRate, channels);
+            var toByte = to >= segment.EndMs ? long.MaxValue : AudioBytesFor((to - segment.StartMs) / speed, sampleRate, channels);
+            var start = Math.Max(fromByte, bytesBefore);
+            var end = Math.Min(toByte, bytesBefore + pcm.Length);
+            if (end > start)
+            {
+                pcm.Slice((int)(start - bytesBefore), (int)(end - start)).Clear();
+            }
+        }
+    }
 
     /// <summary>How long <paramref name="sourceLengthMs"/> of the recording takes to play at <paramref name="speed"/>, to the millisecond.</summary>
     internal static long PlayedLengthMs(long sourceLengthMs, double speed) => (long)Math.Round(sourceLengthMs / speed);
@@ -389,6 +422,11 @@ internal sealed class Mp4Playback : IDisposable
                 if (read == 0)
                 {
                     break;
+                }
+
+                if (_request.Muted.Count > 0)
+                {
+                    SilenceMuted(buffer.AsSpan(0, read), written, segment, _request.Muted, audio.SampleRate, audio.Channels, Speed);
                 }
 
                 Feed(audio, buffer, read);

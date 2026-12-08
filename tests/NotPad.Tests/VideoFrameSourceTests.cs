@@ -101,6 +101,27 @@ public sealed class VideoFrameSourceTests
         });
 
     [Fact]
+    public Task Mp4Source_Still_IsAFullSizePngAsync() =>
+        WithSourceAsync(async source =>
+        {
+            var still = await source.GetStillAsync(1_500, CancellationToken.None);
+
+            var probed = ImageProbe.Probe(still);
+            Assert.Equal(ProbedImageFormat.Png, probed.Format);
+            Assert.Equal((320, 240), (probed.Width, probed.Height));
+        });
+
+    [Fact]
+    public void Mp4Source_StillArguments_TakeOneUnscaledFrameAsPng()
+    {
+        var arguments = Mp4FrameSource.StillArguments("in.mp4", 1_500).ToList();
+
+        Assert.Equal("1.5", arguments[arguments.IndexOf("-ss") + 1]);
+        Assert.Equal("png", arguments[arguments.IndexOf("-c:v") + 1]);
+        Assert.Equal("1", arguments[arguments.IndexOf("-frames:v") + 1]);
+        Assert.DoesNotContain("-vf", arguments);
+    }
+    [Fact]
     public void Mp4Source_GrabArguments_ScaleOnlyAThumbnailAndNeverUp()
     {
         var full = Mp4FrameSource.GrabArguments("in.mp4", 1_500, maxHeight: null);

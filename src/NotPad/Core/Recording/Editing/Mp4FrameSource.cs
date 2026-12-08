@@ -216,6 +216,16 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         }
     }
 
+    /// <summary>The picture at <paramref name="positionMs"/>, whole and lossless: a PNG, for keeping. Never cached.</summary>
+    public Task<byte[]> GetStillAsync(long positionMs, CancellationToken cancellationToken) =>
+        RunGrabAsync(FrameKeyAt(positionMs), StillArguments(sourcePath, FrameKeyAt(positionMs)), cancellationToken);
+
+    /// <summary>The ffmpeg arguments for a still: one whole frame at the exact moment, written as a PNG.</summary>
+    internal static IReadOnlyList<string> StillArguments(string sourcePath, long positionMs) =>
+        FfmpegProcess.Quiet(
+            "-ss", FfmpegProcess.Seconds(positionMs), "-i", sourcePath, "-frames:v", "1", "-an", "-sn",
+            "-f", "image2pipe", "-c:v", "png", "pipe:1");
+
     /// <summary>The ffmpeg arguments for one grab: the whole frame, or one scaled down to <paramref name="maxHeight"/> pixels tall.</summary>
     internal static IReadOnlyList<string> GrabArguments(string sourcePath, long positionMs, int? maxHeight)
     {
@@ -239,7 +249,10 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         }
     }
 
-    private async Task<byte[]> GrabAsync(long positionMs, int? maxHeight, CancellationToken cancellationToken)
+    private Task<byte[]> GrabAsync(long positionMs, int? maxHeight, CancellationToken cancellationToken) =>
+        RunGrabAsync(positionMs, GrabArguments(sourcePath, positionMs, maxHeight), cancellationToken);
+
+    private async Task<byte[]> RunGrabAsync(long positionMs, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         var seconds = FfmpegProcess.Seconds(positionMs);
         using MemoryStream output = new();
@@ -249,7 +262,7 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         {
             run = await FfmpegProcess.RunAsync(
                 ffmpegPath,
-                GrabArguments(sourcePath, positionMs, maxHeight),
+                arguments,
                 TimeSpan.FromMilliseconds(GRAB_TIMEOUT_MS),
                 output,
                 cancellationToken).ConfigureAwait(false);

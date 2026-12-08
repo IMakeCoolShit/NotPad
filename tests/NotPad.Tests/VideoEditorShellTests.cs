@@ -11,6 +11,7 @@ using Avalonia.VisualTree;
 using NotPad.Core;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
+using NotPad.Core.Recording.Editing;
 using NotPad.ViewModels;
 using NotPad.Views;
 using NotPad.Views.Controls;
@@ -496,7 +497,7 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
-    public Task HistoryPanel_ClickAStep_GoesBackToIt_AndANarrowWindowFoldsItAwayAsync() =>
+    public Task ChangesPanel_ListsTheEdit_TheCrossRemovesOne_AndANarrowWindowFoldsItAwayAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
             var noteId = await ActiveNoteAsync(viewModel);
@@ -506,46 +507,73 @@ public sealed class VideoEditorShellTests
             var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
             window.Width = 1_000;
             await HeadlessShell.PumpAsync(50);
-            var panel = window.FindControl<Border>("HistoryPanel")!;
-            var list = window.FindControl<ListBox>("HistoryList")!;
+            var panel = window.FindControl<Border>("ChangesPanel")!;
+            var list = window.FindControl<ItemsControl>("ChangesList")!;
             Assert.True(panel.IsEffectivelyVisible);
-            Assert.Equal(1, list.ItemCount);
+            Assert.True(window.FindControl<TextBlock>("NoChangesText")!.IsEffectivelyVisible);
+            Assert.Equal(0, list.ItemCount);
 
             Mark(window, editor, 400, 800);
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
             Mark(window, editor, 1_200, 1_600);
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
             await HeadlessShell.PumpAsync(50);
-            Assert.Equal(3, list.ItemCount);
-            Assert.Equal(2, list.SelectedIndex);
+            Assert.Equal(2, list.ItemCount);
+            Assert.False(window.FindControl<TextBlock>("NoChangesText")!.IsEffectivelyVisible);
 
-            // A click on the first cut's step: the second cut is undone, and stays in the list, greyed.
-            var step = list.ContainerFromIndex(1)!;
-            var onStep = step.TranslatePoint(new Point(step.Bounds.Width / 2, step.Bounds.Height / 2), window)!.Value;
-            window.MouseDown(onStep, MouseButton.Left, RawInputModifiers.None);
-            window.MouseUp(onStep, MouseButton.Left, RawInputModifiers.None);
+            // A click on the second change's row moves the playhead there.
+            editor.SeekTo(0);
+            var second = list.ContainerFromIndex(1)!;
+            var row = second.GetVisualDescendants().OfType<Button>().First(button => button.Classes.Contains("changeRow"));
+            Click(window, row);
             await HeadlessShell.PumpAsync(50);
-            Assert.Equal(1, editor.HistoryIndex);
-            Assert.Single(editor.Cuts);
-            Assert.True(editor.History[2].IsAhead);
-            Assert.True(window.FindControl<Button>("RedoButton")!.IsEffectivelyEnabled);
+            Assert.Equal(1_200, editor.PositionMs);
 
-            // Undo with the key moves the highlight too.
+            // Its cross takes back the first cut only, and the row just goes.
+            var first = list.ContainerFromIndex(0)!;
+            Click(window, first.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Remove"));
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(1, list.ItemCount);
+            Assert.Equal([new TimeRange(1_200, 1_600)], editor.Cuts.Select(cut => new TimeRange(cut.StartMs, cut.EndMs)));
+
+            // Undo with the key brings it back.
             HeadlessShell.Press(window, PhysicalKey.Z, RawInputModifiers.Control);
-            Assert.Equal(0, list.SelectedIndex);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(2, list.ItemCount);
 
             window.Width = window.MinWidth;
             await HeadlessShell.PumpAsync(50);
             Assert.False(panel.IsEffectivelyVisible);
-            var historyButton = window.FindControl<Button>("HistoryButton")!;
-            var onButton = historyButton.TranslatePoint(new Point(historyButton.Bounds.Width / 2, historyButton.Bounds.Height / 2), window)!.Value;
-            window.MouseDown(onButton, MouseButton.Left, RawInputModifiers.None);
-            window.MouseUp(onButton, MouseButton.Left, RawInputModifiers.None);
+            Click(window, window.FindControl<Button>("ChangesButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.True(panel.IsEffectivelyVisible);
             window.CloseWithoutAsking();
         });
 
+    [Fact]
+    public Task SaveFrame_Mp4_AddsAPngPictureToTheNoteAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            if (TestFfmpeg.Path == null)
+            {
+                return;
+            }
+
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddMp4Async(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            editor.SeekTo(500);
+            Click(window, window.FindControl<Button>("SaveFrameButton")!);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasToast);
+
+            var saved = Assert.Single(await services.Attachments.ListAsync(noteId), item => item.Kind == AttachmentKind.Image);
+            Assert.Equal("image/png", saved.ContentType);
+            Assert.EndsWith("frame at 0:00.5", saved.DisplayName, StringComparison.Ordinal);
+            Assert.True(window.FindControl<Border>("Toast")!.IsEffectivelyVisible);
+            window.CloseWithoutAsking();
+        });
     [Fact]
     public Task Guide_ShowsOnOpening_GoesAtTheFirstEdit_AndTheHelpButtonBringsItBackAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
@@ -590,7 +618,7 @@ public sealed class VideoEditorShellTests
             foreach (var (name, label) in new[]
             {
                 ("SplitButton", "Split"), ("DeletePartButton", "Delete part"), ("KeepOnlyButton", "Keep only"), ("JoinButton", "Join"),
-                ("RestoreButton", "Restore"), ("MarkInButton", "Mark start"), ("MarkOutButton", "Mark end"), ("HistoryButton", "History"),
+                ("RestoreButton", "Restore"), ("MarkInButton", "Mark start"), ("MarkOutButton", "Mark end"), ("ChangesButton", "Changes"),
             })
             {
                 var button = window.FindControl<Button>(name)!;
@@ -611,6 +639,14 @@ public sealed class VideoEditorShellTests
     {
         window.KeyPressQwerty(key, modifiers);
         Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>A left click in the middle of <paramref name="control"/>.</summary>
+    private static void Click(Window window, Control control)
+    {
+        var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(middle, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(middle, MouseButton.Left, RawInputModifiers.None);
     }
 
     /// <summary>Puts the marks at <paramref name="inMs"/> and <paramref name="outMs"/> with the I and O keys.</summary>

@@ -22,6 +22,8 @@
                          OutMs="{Binding OutMs, Mode=TwoWay}"
                          KeptRanges="{Binding KeptRanges}"
                          Segments="{Binding Segments}"
+                         MutedRanges="{Binding MutedRanges}"
+                         QuietRanges="{Binding QuietRanges}"
                          StatusText="{Binding SoundStatusText}" />
 
 </UserControl>

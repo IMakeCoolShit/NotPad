@@ -5,6 +5,7 @@ using NotPad.Core.Imaging;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sound;
 using NotPad.ViewModels;
 using Xunit;
 
@@ -19,6 +20,7 @@ public sealed class VideoEditorViewModelTests
     private const int EDGE = 16;
     private const long DURATION_MS = 3000;
     private const string SOURCE_NAME = "Recording 1";
+    private const long SOURCE_BYTES = 3_000_000;
 
     /// <summary>How far the test clock moves per playback tick: thirty steps cover the clip.</summary>
     private const int PLAY_STEP_MS = 100;
@@ -1003,82 +1005,94 @@ public sealed class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task History_NamesEveryStepInPlainWords_FromOpenedRecordingAsync() => RunAsync(async (editor, _) =>
+    public Task Changes_ListWhatIsInEffectNow_InTimelineOrder_WithPlainWordsAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
-        Assert.Equal([VideoEditorViewModel.OPENED_TITLE], editor.History.Select(entry => entry.Title));
+        Assert.Empty(editor.Changes);
+        Assert.False(editor.HasAnyChanges);
+        Assert.Equal(string.Empty, editor.ChangesCountText);
 
-        editor.TrimEnds(500, DURATION_MS);
-        editor.TrimEnds(500, 2_800);
-        editor.SeekTo(1_200);
-        editor.SplitAtPlayheadCommand.Execute(null);
-        editor.SeekTo(2_000);
-        editor.SplitAtPlayheadCommand.Execute(null);
-        editor.SelectPartAt(1_500);
-        editor.CutSelectionCommand.Execute(null);
-        Mark(editor, 600, 800);
-        editor.CutSelectionCommand.Execute(null);
-        editor.RestoreCutCommand.Execute(editor.Cuts.Single(cut => cut.StartMs == 1_200));
-        editor.SeekTo(1_500);
-        editor.SplitAtPlayheadCommand.Execute(null);
-        editor.JoinAt(1_500);
-        Mark(editor, 2_100, 2_500);
-        editor.TrimToSelectionCommand.Execute(null);
+        MakeOneOfEachChange(editor);
 
         Assert.Equal(
             [
-                "Opened recording",
-                "Trimmed start to 0:00.5",
-                "Trimmed end to 0:02.8",
-                "Split at 0:01.2",
-                "Split at 0:02.0",
-                "Deleted part 0:01.2 – 0:02.0",
-                "Cut 0:00.6 – 0:00.8",
-                "Restored Cut 2",
-                "Split at 0:01.5",
-                "Joined parts at 0:01.5",
-                "Kept only 0:02.1 – 0:02.5",
+                (EditorChangeKind.TrimmedStart, "Trimmed start"),
+                (EditorChangeKind.Cut, "Cut 1"),
+                (EditorChangeKind.Split, "Split"),
+                (EditorChangeKind.Muted, "Muted"),
+                (EditorChangeKind.TrimmedEnd, "Trimmed end"),
             ],
-            editor.History.Select(entry => entry.Title));
-        Assert.Equal("Result 0:00.4", editor.History[^1].Detail);
-        Assert.Equal(editor.History.Count - 1, editor.HistoryIndex);
-        Assert.True(editor.History[^1].IsCurrent);
+            editor.Changes.Select(change => (change.Kind, change.Title)));
+        Assert.StartsWith("0:00.0 – 0:00.5 · ", editor.Changes[0].Detail, StringComparison.Ordinal);
+        Assert.StartsWith("0:01.0 – 0:01.2 · ", editor.Changes[1].Detail, StringComparison.Ordinal);
+        Assert.Equal("at 0:01.5", editor.Changes[2].Detail);
+        Assert.StartsWith("0:02.0 – 0:02.4 · ", editor.Changes[3].Detail, StringComparison.Ordinal);
+        Assert.Equal("5 changes", editor.ChangesCountText);
+        Assert.True(editor.HasAnyChanges);
     });
 
     [Fact]
-    public Task History_ClickAnEntry_GoesToExactlyThatState_LaterOnesGreyedButReachableAsync() => RunAsync(async (editor, _) =>
+    public Task Changes_RemoveAnyOne_InAnyOrder_TakesBackOnlyThat_AndLeavesNoTraceAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
-        Mark(editor, 500, 1_000);
-        editor.CutSelectionCommand.Execute(null);
-        Mark(editor, 2_000, 2_500);
-        editor.CutSelectionCommand.Execute(null);
-        var afterFirst = editor.History[1];
-        var last = editor.History[2];
+        MakeOneOfEachChange(editor);
 
-        editor.GoToHistoryCommand.Execute(afterFirst);
+        // Muted first, then the trimmed start, the split, the cut and the trimmed end: not the order they were made in.
+        foreach (var kind in new[] { EditorChangeKind.Muted, EditorChangeKind.TrimmedStart, EditorChangeKind.Split, EditorChangeKind.Cut })
+        {
+            var before = editor.Changes.Where(change => change.Kind != kind).Select(change => change.Title).ToList();
+            editor.RemoveChangeCommand.Execute(editor.Changes.Single(change => change.Kind == kind));
+            Assert.Equal(before, editor.Changes.Select(change => change.Title));
+            Assert.DoesNotContain(editor.Changes, change => change.Title.Contains("Remov", StringComparison.Ordinal));
+        }
 
-        Assert.Same(afterFirst.Edits, editor.Edits);
-        Assert.Equal([new TimeRange(0, 500), new TimeRange(1_000, DURATION_MS)], editor.KeptRanges);
-        Assert.Equal(1, editor.HistoryIndex);
-        Assert.Equal([false, true, false], editor.History.Select(entry => entry.IsCurrent));
-        Assert.Equal([false, false, true], editor.History.Select(entry => entry.IsAhead));
-        Assert.True(editor.HasStepsAhead);
-        Assert.Contains("replaces", last.ToolTip, StringComparison.Ordinal);
-        Assert.True(editor.CanUndo && editor.CanRedo);
+        Assert.Empty(editor.Edits!.Muted);
+        Assert.Empty(editor.Edits.SplitPoints);
+        Assert.Equal([new TimeRange(0, 2_800)], editor.KeptRanges);
 
-        // Forward again by clicking the greyed step, and right back to the start by clicking the first.
-        editor.GoToHistoryCommand.Execute(last);
-        Assert.Same(last.Edits, editor.Edits);
-        Assert.False(editor.HasStepsAhead);
-        editor.HistoryIndex = 0;
+        editor.RemoveChangeCommand.Execute(editor.Changes.Single());
+        Assert.Empty(editor.Changes);
         Assert.True(editor.Edits!.IsUnchanged);
-        Assert.False(editor.CanUndo);
-        Assert.Equal(3, editor.History.Count);
+        Assert.Equal(string.Empty, editor.ChangesCountText);
     });
 
     [Fact]
-    public Task History_UndoAndRedo_MoveTheCurrentEntry_AndSayWhatTheyWouldDoAsync() => RunAsync(async (editor, _) =>
+    public Task Changes_UndoAfterARemove_BringsItBack_AndRedoTakesItAgainAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 1_000, 2_000);
+        editor.CutSelectionCommand.Execute(null);
+        var cut = Assert.Single(editor.Changes);
+
+        editor.RemoveChangeCommand.Execute(cut);
+        Assert.Empty(editor.Changes);
+        Assert.Equal("Undo “Remove Cut 1” (Ctrl+Z)", editor.UndoToolTip);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal([cut], editor.Changes);
+        editor.RedoCommand.Execute(null);
+        Assert.Empty(editor.Changes);
+    });
+
+    [Fact]
+    public Task Changes_ClickOne_MovesThePlayheadThere_AndBringsItIntoViewAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 2_000, 2_500);
+        editor.CutSelectionCommand.Execute(null);
+        editor.SeekTo(0);
+        editor.Viewport.ShowRange(0, 500);
+        Assert.True(editor.Viewport.IsZoomed);
+
+        editor.JumpToChangeCommand.Execute(editor.Changes.Single());
+
+        Assert.Equal(2_000, editor.PositionMs);
+        Assert.True(editor.Viewport.StartMs <= 2_000 && editor.Viewport.EndMs >= 2_500);
+        Assert.Single(editor.Changes);
+    });
+
+    [Fact]
+    public Task Changes_UndoAndRedo_SayWhatTheyWouldDo_ButNoStepIsListedAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
         Assert.Equal("Nothing to undo yet", editor.UndoToolTip);
@@ -1087,37 +1101,16 @@ public sealed class VideoEditorViewModelTests
         Assert.Equal("Undo “Split at 0:01.0” (Ctrl+Z)", editor.UndoToolTip);
 
         editor.UndoCommand.Execute(null);
-        Assert.Equal(0, editor.HistoryIndex);
-        Assert.True(editor.History[1].IsAhead);
+        Assert.Empty(editor.Changes);
         Assert.Equal("Redo “Split at 0:01.0” (Ctrl+Y)", editor.RedoToolTip);
 
         editor.RedoCommand.Execute(null);
-        Assert.Equal(1, editor.HistoryIndex);
-        Assert.False(editor.History[1].IsAhead);
+        Assert.Equal("Split", Assert.Single(editor.Changes).Title);
         Assert.Equal("Nothing to redo", editor.RedoToolTip);
     });
 
     [Fact]
-    public Task History_ANewChangeAfterSteppingBack_DropsTheGreyedStepsAsync() => RunAsync(async (editor, _) =>
-    {
-        await LoadAsync(editor);
-        Mark(editor, 500, 1_000);
-        editor.CutSelectionCommand.Execute(null);
-        Mark(editor, 2_000, 2_500);
-        editor.CutSelectionCommand.Execute(null);
-
-        editor.HistoryIndex = 1;
-        editor.SeekTo(1_500);
-        editor.SplitAtPlayheadCommand.Execute(null);
-
-        Assert.Equal(["Opened recording", "Cut 0:00.5 – 0:01.0", "Split at 0:01.5"], editor.History.Select(entry => entry.Title));
-        Assert.False(editor.HasStepsAhead);
-        Assert.False(editor.CanRedo);
-        Assert.DoesNotContain(editor.History, entry => entry.IsAhead);
-    });
-
-    [Fact]
-    public Task History_WhileSaving_ClicksDoNotMoveTheEditAsync() => RunAsync(async (editor, service) =>
+    public Task Changes_WhileSaving_CannotBeRemovedAsync() => RunAsync(async (editor, service) =>
     {
         await LoadAsync(editor);
         Mark(editor, 500, 1_000);
@@ -1126,38 +1119,42 @@ public sealed class VideoEditorViewModelTests
         var saving = editor.SaveCommand.ExecuteAsync(null);
         await TestWait.UntilAsync(() => editor.IsSaving);
 
-        editor.HistoryIndex = 0;
+        var cut = editor.Changes.Single();
+        Assert.False(editor.RemoveChangeCommand.CanExecute(cut));
+        Assert.False(editor.RemoveAllChangesCommand.CanExecute(null));
+        editor.RemoveChangeCommand.Execute(cut);
 
-        Assert.Equal(1, editor.HistoryIndex);
-        Assert.False(editor.Edits!.IsUnchanged);
+        Assert.Single(editor.Changes);
         service.HoldSave.SetResult();
         await saving;
     });
 
     [Fact]
-    public Task StartOver_AsksFirst_ThenGoesBackToTheOriginalAsAStepThatCanBeUndoneAsync() => RunAsync(async (editor, service) =>
+    public Task RemoveAllChanges_AsksFirst_ThenGoesBackToTheOriginal_AndUndoBringsThemBackAsync() => RunAsync(async (editor, service) =>
     {
         await LoadAsync(editor);
-        Assert.False(editor.StartOverCommand.CanExecute(null));
+        Assert.False(editor.RemoveAllChangesCommand.CanExecute(null));
+        Assert.Equal("There are no changes to remove", editor.RemoveAllChangesToolTip);
         editor.SeekTo(1_000);
         editor.SplitAtPlayheadCommand.Execute(null);
         Mark(editor, 2_000, 2_500);
         editor.CutSelectionCommand.Execute(null);
-        Assert.True(editor.StartOverCommand.CanExecute(null));
+        Assert.True(editor.RemoveAllChangesCommand.CanExecute(null));
 
-        await editor.StartOverCommand.ExecuteAsync(null);
+        await editor.RemoveAllChangesCommand.ExecuteAsync(null);
         Assert.Single(service.Dialogs.Confirms);
-        Assert.Equal(3, editor.History.Count);
-        Assert.False(editor.Edits!.IsUnchanged);
+        Assert.Equal(2, editor.Changes.Count);
 
         service.Dialogs.ConfirmAnswer = true;
-        await editor.StartOverCommand.ExecuteAsync(null);
-        Assert.Equal(VideoEditorViewModel.STARTED_OVER_TITLE, editor.History[^1].Title);
+        await editor.RemoveAllChangesCommand.ExecuteAsync(null);
+        Assert.Empty(editor.Changes);
         Assert.True(editor.Edits!.IsUnchanged);
         Assert.Single(editor.Segments);
-        Assert.False(editor.StartOverCommand.CanExecute(null));
+        Assert.False(editor.RemoveAllChangesCommand.CanExecute(null));
+        Assert.Equal("Undo “Remove all changes” (Ctrl+Z)", editor.UndoToolTip);
 
         editor.UndoCommand.Execute(null);
+        Assert.Equal(2, editor.Changes.Count);
         Assert.Equal(3, editor.Segments.Count);
     });
 
@@ -1195,34 +1192,34 @@ public sealed class VideoEditorViewModelTests
         editor.DismissGuideCommand.Execute(null);
 
         Assert.False(editor.ShowGuide);
-        Assert.Single(editor.History);
+        Assert.False(editor.CanUndo);
     });
 
     [Fact]
-    public Task HistoryPanel_OpensOnARoomyWindow_FoldsOnANarrowOne_AndTheButtonTogglesItAsync() => RunAsync(async (editor, _) =>
+    public Task ChangesPanel_OpensOnARoomyWindow_FoldsOnANarrowOne_AndTheButtonTogglesItAsync() => RunAsync(async (editor, _) =>
     {
-        Assert.False(editor.ShowHistoryPanel);
-        editor.FitHistoryToWidth(roomy: true);
-        Assert.True(editor.IsHistoryOpen);
-        Assert.False(editor.ShowHistoryPanel);
+        Assert.False(editor.ShowChangesPanel);
+        editor.FitChangesToWidth(roomy: true);
+        Assert.True(editor.IsChangesOpen);
+        Assert.False(editor.ShowChangesPanel);
         await LoadAsync(editor);
-        Assert.True(editor.ShowHistoryPanel);
+        Assert.True(editor.ShowChangesPanel);
 
         // The button's choice holds while the window stays roomy.
-        editor.ToggleHistoryCommand.Execute(null);
-        Assert.False(editor.IsHistoryOpen);
-        editor.FitHistoryToWidth(roomy: true);
-        Assert.False(editor.IsHistoryOpen);
+        editor.ToggleChangesCommand.Execute(null);
+        Assert.False(editor.IsChangesOpen);
+        editor.FitChangesToWidth(roomy: true);
+        Assert.False(editor.IsChangesOpen);
 
         // Crossing to narrow folds it away; it can still be opened there; back to roomy opens it.
-        editor.ToggleHistoryCommand.Execute(null);
-        editor.FitHistoryToWidth(roomy: false);
-        Assert.False(editor.IsHistoryOpen);
-        editor.ToggleHistoryCommand.Execute(null);
-        Assert.True(editor.IsHistoryOpen);
-        editor.ToggleHistoryCommand.Execute(null);
-        editor.FitHistoryToWidth(roomy: true);
-        Assert.True(editor.IsHistoryOpen);
+        editor.ToggleChangesCommand.Execute(null);
+        editor.FitChangesToWidth(roomy: false);
+        Assert.False(editor.IsChangesOpen);
+        editor.ToggleChangesCommand.Execute(null);
+        Assert.True(editor.IsChangesOpen);
+        editor.ToggleChangesCommand.Execute(null);
+        editor.FitChangesToWidth(roomy: true);
+        Assert.True(editor.IsChangesOpen);
     });
 
     [Fact]
@@ -1250,7 +1247,7 @@ public sealed class VideoEditorViewModelTests
         Assert.True(editor.JoinAtPlayheadCommand.CanExecute(null));
         editor.JoinAtPlayheadCommand.Execute(null);
         Assert.Single(editor.Segments);
-        Assert.Equal("Joined parts at 0:01.0", editor.History[^1].Title);
+        Assert.Equal("Undo “Join parts at 0:01.0” (Ctrl+Z)", editor.UndoToolTip);
 
         // On a removed part, Restore brings it back and Split says why it is off.
         Mark(editor, 1_000, 2_000);
@@ -1261,11 +1258,11 @@ public sealed class VideoEditorViewModelTests
         Assert.Equal("Bring back Cut 1 (0:01.0 – 0:02.0)", editor.RestoreToolTip);
         editor.RestoreAtPlayheadCommand.Execute(null);
         Assert.True(editor.Edits!.IsUnchanged);
-        Assert.Equal("Restored Cut 1", editor.History[^1].Title);
+        Assert.Equal("Undo “Bring back Cut 1” (Ctrl+Z)", editor.UndoToolTip);
     });
 
     [Fact]
-    public Task History_PastItsLimit_DropsTheOldestStepsButKeepsOpenedRecordingAsync() => RunAsync(async (editor, _) =>
+    public Task Undo_PastItsLimit_DropsTheOldestSteps_ButCanStillGoBackToTheOpenedRecordingAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
 
@@ -1275,12 +1272,247 @@ public sealed class VideoEditorViewModelTests
             editor.SplitAtPlayheadCommand.Execute(null);
         }
 
-        Assert.Equal(VideoEditorViewModel.MAX_HISTORY, editor.History.Count);
-        Assert.Equal(VideoEditorViewModel.OPENED_TITLE, editor.History[0].Title);
-        Assert.Equal(VideoEditorViewModel.MAX_HISTORY - 1, editor.HistoryIndex);
-        editor.HistoryIndex = 0;
+        var undone = 0;
+        while (editor.CanUndo)
+        {
+            editor.UndoCommand.Execute(null);
+            undone++;
+        }
+
+        Assert.Equal(VideoEditorViewModel.MAX_HISTORY - 1, undone);
         Assert.Single(editor.Segments);
+        Assert.Empty(editor.Changes);
     });
+
+    [Fact]
+    public Task MutePart_SilencesTheSelection_ShowsAsAChange_AndPressingAgainTurnsItBackOnAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween()));
+        Assert.False(editor.MutePartCommand.CanExecute(null));
+        Assert.StartsWith("Select a part first", editor.MutePartToolTip, StringComparison.Ordinal);
+
+        Mark(editor, 1_000, 1_500);
+        Assert.Equal(VideoEditorViewModel.MUTE_PART_TEXT, editor.MutePartText);
+        editor.MutePartCommand.Execute(null);
+
+        Assert.Equal([new TimeRange(1_000, 1_500)], editor.MutedRanges);
+        Assert.Equal([new TimeRange(0, DURATION_MS)], editor.KeptRanges);
+        Assert.Equal(EditorChangeKind.Muted, Assert.Single(editor.Changes).Kind);
+        Assert.Equal(VideoEditorViewModel.UNMUTE_PART_TEXT, editor.MutePartText);
+        Assert.True(editor.CanSave);
+
+        editor.MutePartCommand.Execute(null);
+        Assert.Empty(editor.MutedRanges);
+        Assert.Empty(editor.Changes);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal([new TimeRange(1_000, 1_500)], editor.MutedRanges);
+
+        // With nothing selected, the playhead on a muted stretch is enough to turn it back on.
+        editor.ClearMarksCommand.Execute(null);
+        editor.SeekTo(1_200);
+        Assert.Equal(VideoEditorViewModel.UNMUTE_PART_TEXT, editor.MutePartText);
+        editor.MutePartCommand.Execute(null);
+        Assert.Empty(editor.MutedRanges);
+    });
+
+    [Fact]
+    public Task MutePart_RecordingWithoutSound_IsOff_AndSaysWhyAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 1_000, 1_500);
+
+        Assert.False(editor.MutePartCommand.CanExecute(null));
+        Assert.Equal("This recording has no sound to edit", editor.MutePartToolTip);
+        Assert.False(editor.FindQuietPartsCommand.CanExecute(null));
+        Assert.Equal("This recording has no sound to edit", editor.FindQuietToolTip);
+    });
+
+    [Fact]
+    public Task QuietParts_FoundFromTheWaveform_FollowTheSettings_AndRemoveAllIsOneStepAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween(new TimeRange(600, 1_700), new TimeRange(2_000, DURATION_MS))));
+        Assert.True(editor.FindQuietPartsCommand.CanExecute(null));
+        Assert.Empty(editor.QuietParts);
+
+        editor.FindQuietPartsCommand.Execute(null);
+
+        // Each is pulled in a little from the sound around it, but not from the end of the recording.
+        Assert.Equal([new TimeRange(750, 1_550), new TimeRange(2_150, DURATION_MS)], editor.QuietRanges);
+        Assert.StartsWith("Found 2 quiet parts · ", editor.QuietSummaryText, StringComparison.Ordinal);
+        Assert.Equal("Remove all 2 quiet parts", editor.RemoveAllQuietText);
+
+        editor.SelectedQuietLength = editor.QuietLengths.Single(length => length.Ms == 2_000);
+        Assert.Empty(editor.QuietParts);
+        Assert.StartsWith("No quiet parts longer than 2 seconds", editor.QuietSummaryText, StringComparison.Ordinal);
+        editor.SelectedQuietLength = editor.QuietLengths.Single(length => length.Ms == 1_000);
+
+        editor.RemoveAllQuietPartsCommand.Execute(null);
+
+        Assert.Equal([new TimeRange(0, 750), new TimeRange(1_550, 2_150)], editor.KeptRanges);
+        Assert.Equal([EditorChangeKind.Cut, EditorChangeKind.TrimmedEnd], editor.Changes.Select(change => change.Kind));
+        Assert.Empty(editor.QuietParts);
+        Assert.Equal("Undo “Removed 2 quiet parts (1.7 s)” (Ctrl+Z)", editor.UndoToolTip);
+
+        editor.UndoCommand.Execute(null);
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.Equal(2, editor.QuietParts.Count);
+    });
+
+    [Fact]
+    public Task QuietParts_RemoveOne_LeavesTheOthers_AndHideTakesTheMarksAwayAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween(new TimeRange(600, 1_700), new TimeRange(2_000, DURATION_MS))));
+        editor.FindQuietPartsCommand.Execute(null);
+
+        editor.JumpToQuietPartCommand.Execute(editor.QuietParts[1]);
+        Assert.Equal(2_150, editor.PositionMs);
+        editor.RemoveQuietPartCommand.Execute(editor.QuietParts[0]);
+
+        Assert.Equal([new TimeRange(2_150, DURATION_MS)], editor.QuietRanges);
+        Assert.Equal("Remove the quiet part", editor.RemoveAllQuietText);
+        Assert.Equal(EditorChangeKind.Cut, Assert.Single(editor.Changes).Kind);
+
+        editor.HideQuietPartsCommand.Execute(null);
+        Assert.Empty(editor.QuietRanges);
+        Assert.False(editor.RemoveAllQuietPartsCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public Task SaveOptions_Recording_OffersNothingToChoose_AndSavesAsAlwaysAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.IsVideoSource);
+        Assert.True(editor.ShowRecordingSaveNote);
+        Assert.False(editor.ShowSizeChoices);
+        Assert.False(editor.ShowWithoutSound);
+
+        editor.SelectedQuality = editor.QualityChoices[0];
+        Assert.Equal(VideoSaveOptions.Default, editor.SaveOptions);
+        Assert.False(editor.CanSave);
+
+        Mark(editor, 500, 1_000);
+        editor.CutSelectionCommand.Execute(null);
+        await editor.SaveCommand.ExecuteAsync(null);
+        Assert.Equal([VideoSaveOptions.Default], service.SavedOptions);
+    });
+
+    [Fact]
+    public Task SaveOptions_Video_ChoicesGoToTheSave_AndChangeTheEstimateAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            await LoadAsync(editor);
+            Assert.True(editor.IsVideoSource);
+            Assert.False(editor.CanSave);
+            Assert.False(editor.HasCustomSaveOptions);
+            var balanced = editor.EstimatedSizeText;
+            Assert.StartsWith("Estimated size: about ", balanced, StringComparison.Ordinal);
+
+            editor.SelectedQuality = editor.QualityChoices.Single(choice => choice.Value == SaveQuality.Smaller);
+
+            Assert.NotEqual(balanced, editor.EstimatedSizeText);
+            Assert.True(editor.HasCustomSaveOptions);
+            Assert.Equal("Saving as: Smaller file quality", editor.SaveOptionsToolTip);
+
+            // A different quality alone is worth saving: the video is encoded again.
+            Assert.True(editor.CanSave);
+            await editor.SaveCommand.ExecuteAsync(null);
+            Assert.Equal([new VideoSaveOptions(SaveQuality.Smaller)], service.SavedOptions);
+        },
+        mp4: true);
+
+    [Fact]
+    public Task SaveOptions_Video_WithoutSound_OnlyCountsWhenThereIsSoundAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            await LoadAsync(editor);
+            editor.WithoutSound = true;
+            Assert.False(editor.ShowWithoutSound);
+            Assert.Equal(VideoSaveOptions.Default, editor.SaveOptions);
+
+            editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween()));
+            Assert.True(editor.ShowWithoutSound);
+            Assert.Equal(new VideoSaveOptions(WithoutSound: true), editor.SaveOptions);
+            Assert.Equal("Saving as: without sound", editor.SaveOptionsToolTip);
+
+            await editor.SaveCommand.ExecuteAsync(null);
+            Assert.True(Assert.Single(service.SavedOptions).WithoutSound);
+        },
+        mp4: true);
+
+    [Fact]
+    public Task SaveFrame_AddsAPictureBesideTheRecording_AndSaysSoForAMomentAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Assert.True(editor.SaveFrameCommand.CanExecute(null));
+        editor.SeekTo(1_000);
+
+        await editor.SaveFrameCommand.ExecuteAsync(null);
+
+        var (name, png) = Assert.Single(service.SavedFrames);
+        Assert.Equal("Recording 1 – frame at 0:01.0", name);
+        Assert.Equal(ProbedImageFormat.Png, ImageProbe.Probe(png).Format);
+        Assert.Equal(AttachmentKind.Image, Assert.Single(service.Added).Kind);
+        Assert.Equal("Saved this frame as “Recording 1 – frame at 0:01.0” beside the recording.", editor.ToastText);
+        Assert.True(editor.HasToast);
+
+        service.Time.Advance(VideoEditorViewModel.ToastDuration);
+        await TestWait.UntilAsync(() => !editor.HasToast, "the toast to go");
+    });
+
+    [Fact]
+    public Task SaveFrame_Failure_SaysWhy_WithNoToastAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        service.FrameFailure = "The picture could not be saved: disk full";
+
+        await editor.SaveFrameCommand.ExecuteAsync(null);
+
+        Assert.Equal("The picture could not be saved: disk full", editor.ErrorText);
+        Assert.False(editor.HasToast);
+        Assert.Empty(service.Added);
+        Assert.True(editor.SaveFrameCommand.CanExecute(null));
+    });
+
+    [Theory]
+    [InlineData("meeting.mp4", 12_300, "meeting – frame at 0:12.3")]
+    [InlineData("Recording 2.nxrec", 0, "Recording 2 – frame at 0:00.0")]
+    [InlineData("Demo", 61_000, "Demo – frame at 1:01.0")]
+    public void FrameName_NamesTheRecordingAndTheMoment(string source, long positionMs, string expected) =>
+        Assert.Equal(expected, VideoEditorViewModel.FrameName(source, positionMs));
+
+    /// <summary>A trim at each end, a cut, a muted stretch and a split: one of every change the panel lists.</summary>
+    private static void MakeOneOfEachChange(VideoEditorViewModel editor)
+    {
+        editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween()));
+        editor.TrimEnds(500, 2_800);
+        Mark(editor, 1_000, 1_200);
+        editor.CutSelectionCommand.Execute(null);
+        Mark(editor, 2_000, 2_400);
+        editor.MutePartCommand.Execute(null);
+        editor.ClearMarksCommand.Execute(null);
+        editor.SeekTo(1_500);
+        editor.SplitAtPlayheadCommand.Execute(null);
+    }
+
+    /// <summary>A waveform at half volume everywhere but the given stretches, which are silent, in 5 ms buckets.</summary>
+    private static AudioPeaks PeaksQuietBetween(params TimeRange[] quiet)
+    {
+        var count = (int)(DURATION_MS / 5);
+        var minimums = new float[count];
+        var maximums = new float[count];
+        for (var bucket = 0; bucket < count; bucket++)
+        {
+            var ms = bucket * 5L;
+            var loud = !quiet.Any(range => ms >= range.StartMs && ms < range.EndMs);
+            (minimums[bucket], maximums[bucket]) = loud ? (-0.5f, 0.5f) : (0f, 0f);
+        }
+
+        return new AudioPeaks(minimums, maximums, DURATION_MS);
+    }
 
     private static string SelectionAfter(VideoEditorViewModel editor, long inMs, long outMs)
     {
@@ -1317,7 +1549,8 @@ public sealed class VideoEditorViewModelTests
     private static Task RunAsync(
         Func<VideoEditorViewModel, FakeEditService, Task> body,
         bool canPlay = true,
-        IReadOnlyCollection<string>? existingNames = null) =>
+        IReadOnlyCollection<string>? existingNames = null,
+        bool mp4 = false) =>
         _session.Value.Dispatch(
             async () =>
             {
@@ -1327,8 +1560,9 @@ public sealed class VideoEditorViewModelTests
                 {
                     DisplayName = SOURCE_NAME,
                     Kind = AttachmentKind.Recording,
-                    FileName = "source.nxrec",
-                    ContentType = AppConstants.RECORDING_CONTENT_TYPE
+                    FileName = mp4 ? "source.mp4" : "source.nxrec",
+                    ContentType = mp4 ? AppConstants.MP4_CONTENT_TYPE : AppConstants.RECORDING_CONTENT_TYPE,
+                    ByteSize = SOURCE_BYTES
                 };
                 using VideoEditorViewModel editor = new(
                     source,
@@ -1444,6 +1678,31 @@ public sealed class VideoEditorViewModelTests
 
         public List<Attachment> Added { get; } = [];
 
+        public List<VideoSaveOptions> SavedOptions { get; } = [];
+
+        /// <summary>Every still saved: its name and its bytes.</summary>
+        public List<(string Name, byte[] Png)> SavedFrames { get; } = [];
+
+        public string? FrameFailure { get; set; }
+
+        public Task<Attachment> SaveFrameAsync(Guid noteId, string displayName, byte[] png, CancellationToken cancellationToken)
+        {
+            if (FrameFailure != null)
+            {
+                throw new RecordingEditException(FrameFailure);
+            }
+
+            SavedFrames.Add((displayName, png));
+            return Task.FromResult(new Attachment
+            {
+                NoteId = noteId,
+                DisplayName = displayName,
+                Kind = AttachmentKind.Image,
+                FileName = "frame.png",
+                ContentType = "image/png"
+            });
+        }
+
         public EditedNameReservation ReserveEditedName(string originalDisplayName, IReadOnlyCollection<string> existingNames) =>
             _names.Reserve(originalDisplayName, existingNames);
 
@@ -1455,12 +1714,14 @@ public sealed class VideoEditorViewModelTests
         public async Task<Attachment> SaveAsync(
             Attachment source,
             EditDecisionList edits,
+            VideoSaveOptions options,
             Guid noteId,
             string displayName,
             IProgress<double>? progress,
             CancellationToken cancellationToken)
         {
             Saves.Add((edits, displayName));
+            SavedOptions.Add(options);
             if (SaveFailure != null)
             {
                 throw new RecordingEditException(SaveFailure);

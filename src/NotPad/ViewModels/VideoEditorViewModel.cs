@@ -29,6 +29,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private const string SELECTION_HINT = "Press Delete part to remove the selection, or Keep only to keep just that.";
     private const string PARTS_HINT = "Click a part to select it, then press Delete part. Right-click the timeline for more.";
     private const string EDITED_HINT = "When you're happy, press Save as new. Your original recording stays as it is.";
+    private const string QUIET_HINT = "The orange stretches on the sound lane are quiet. Remove them in Find quiet parts, all at once or one by one.";
     private const string SELECTION_FORMAT = "Selection {0}";
     private const string TRIM_TIP = "Keep only the selected part and remove the rest (T)";
     private const string CUT_TIP = "Remove the selected part (Delete)";
@@ -57,6 +58,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly PlaybackClock _clock;
     private readonly LatestOnlyLoader<double> _preview;
+    private readonly TimeProvider _time;
 
     private IVideoFrameSource? _frames;
     private bool _disposed;
@@ -84,7 +86,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         // The editor is its own window, often on another monitor: its questions and errors must open over it.
         OwnDialogsByOwnWindow();
 
-        _clock = new PlaybackClock(time ?? TimeProvider.System, OnTick);
+        _time = time ?? TimeProvider.System;
+        _clock = new PlaybackClock(_time, OnTick);
         _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
         WatchViewport();
     }
@@ -175,8 +178,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText),
         nameof(SaveToolTip), nameof(ResultText), nameof(Segments), nameof(Cuts), nameof(HasCuts), nameof(CutsSummaryText), nameof(CutsCountText),
         nameof(ResultPositionText), nameof(ShowResultPosition), nameof(ShowGuide), nameof(MarkInToolTip), nameof(MarkOutToolTip),
-        nameof(ShowHistoryPanel))]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand))]
+        nameof(ShowChangesPanel), nameof(MutedRanges), nameof(EstimatedSizeText), nameof(CanSaveFrame), nameof(SaveFrameToolTip))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand), nameof(SaveFrameCommand))]
     public partial EditDecisionList? Edits { get; private set; }
 
     /// <summary>True once the recording is open: a .nxrec plays from its frames, an MP4 streams with its sound.</summary>
@@ -216,7 +219,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Save's tooltip, which says why it is off: nothing changed yet, too little left, or already saved.</summary>
     public string SaveToolTip =>
         IsSaved ? SAVED_TIP
-        : Edits == null || Edits.IsUnchanged ? NOTHING_TO_SAVE_TIP
+        : Edits == null || !HasSomethingToSave ? NOTHING_TO_SAVE_TIP
         : Edits.WhyNotSavable ?? SAVE_TIP;
 
     public bool HasSelection => InMs.HasValue && OutMs.HasValue && OutMs.Value > InMs.Value;
@@ -239,8 +242,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : !Edits.IsUnchanged && Edits.WhyNotSavable is { } whyNot ? whyNot
         : HasSelection ? SELECTION_HINT
         : InMs.HasValue ? MARK_OUT_HINT
+        : QuietParts.Count > 0 ? QUIET_HINT
         : Edits.Segments.Count > Edits.Kept.Count ? PARTS_HINT
-        : Edits.IsUnchanged ? FIRST_USE_HINT
+        : !Edits.HasChanges ? FIRST_USE_HINT
         : EDITED_HINT;
 
     /// <summary>Trim's tooltip, which says why it is off when nothing is marked.</summary>
@@ -258,13 +262,19 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Play's tooltip, which says why it is off before the recording has opened.</summary>
     public string PlayToolTip => CanPlay ? PLAY_TIP : NO_PLAY_TIP;
 
-    public bool CanSave => !IsSaving && !IsSaved && Edits != null && !Edits.IsUnchanged && Edits.IsSavable;
+    public bool CanSave => !IsSaving && !IsSaved && Edits != null && HasSomethingToSave && Edits.IsSavable;
+
+    /// <summary>
+    /// True when a save would make something new: the edit changed something, or (for an MP4) a save option was picked,
+    /// so a video can be saved smaller or without its sound as it is.
+    /// </summary>
+    private bool HasSomethingToSave => Edits is { } edits && (edits.HasChanges || (IsVideoSource && !SaveOptions.IsDefault));
 
     /// <summary>True when the playhead is on a part that has been cut, so the preview can say so.</summary>
     public bool IsInCut => Edits != null && PositionMs < Edits.SourceDurationMs && Edits.ToResultMs((long)PositionMs) == null;
 
     /// <summary>True when closing now would lose an edit the user made.</summary>
-    public bool HasUnsavedEdits => Edits != null && !Edits.IsUnchanged && !IsSaved;
+    public bool HasUnsavedEdits => Edits != null && Edits.HasChanges && !IsSaved;
 
     /// <summary>True when closing must ask first: a save would be stopped, or an edit lost.</summary>
     public bool NeedsCloseConfirmation => IsSaving || HasUnsavedEdits;
@@ -306,6 +316,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 }
 
                 Filmstrip = new EditorFilmstrip(frames, Log);
+                OfferSizesFor(frames.Width, frames.Height);
                 StartHistory(EditDecisionList.Whole(frames.DurationMs));
                 Viewport.Reset(frames.DurationMs);
                 CanPlay = frames.CanPlay || CanStream(frames);
@@ -367,13 +378,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private void DismissError() => ErrorText = string.Empty;
 
     /// <summary>Moves the outer ends of what is kept, as dragging the timeline's end handles does: one undo step.</summary>
-    public void TrimEnds(long startMs, long endMs) => Apply(EditorHistoryKind.Trimmed, DescribeTrim(startMs, endMs), edits => edits.Reframe(startMs, endMs));
+    public void TrimEnds(long startMs, long endMs) => Apply(DescribeTrim(startMs, endMs), edits => edits.Reframe(startMs, endMs));
 
     /// <summary>Keeps only the marked part: both ends trimmed in one step.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void TrimToSelection()
     {
-        if (Apply(EditorHistoryKind.KeptOnly, DescribeKeep(InMs!.Value, OutMs!.Value), edits => edits.Trim(InMs!.Value, OutMs!.Value)))
+        if (Apply(DescribeKeep(InMs!.Value, OutMs!.Value), edits => edits.Trim(InMs!.Value, OutMs!.Value)))
         {
             ClearMarks();
         }
@@ -383,8 +394,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void CutSelection()
     {
-        var (kind, title) = DescribeRemoval(InMs!.Value, OutMs!.Value);
-        if (Apply(kind, title, edits => edits.Cut(InMs!.Value, OutMs!.Value)))
+        var title = DescribeRemoval(InMs!.Value, OutMs!.Value);
+        if (Apply(title, edits => edits.Cut(InMs!.Value, OutMs!.Value)))
         {
             ClearMarks();
         }
@@ -396,12 +407,16 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         IsSaved = false;
         Notice = string.Empty;
         RefreshActionsAtPlayhead(always: true);
+        RefreshQuietParts();
     }
 
     partial void OnIsSavingChanged(bool value)
     {
         RaiseHistoryChanged();
         RefreshActionsAtPlayhead(always: true);
+        RaiseSoundEditsChanged();
+        OnPropertyChanged(nameof(CanSaveFrame));
+        SaveFrameCommand.NotifyCanExecuteChanged();
     }
 
     // Thumbnails wait while playing: the decoder playing the video comes first.
@@ -447,6 +462,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _clock.Dispose();
         _lifetime.Cancel();
         _saveCancellation?.Cancel();
+        _toastCancellation?.Cancel();
+        _toastCancellation?.Dispose();
         DisposeSound();
 
         // The window is closing, so nothing is bound to the bitmap any more.
