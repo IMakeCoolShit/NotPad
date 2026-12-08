@@ -72,7 +72,7 @@ public sealed partial class VideoEditorViewModelTests
     {
         await LoadAsync(editor);
         Mark(editor, 500, 2_500);
-        editor.SpeedUpSelectionCommand.Execute(2);
+        editor.SpeedUpSelectionCommand.Execute(2d);
         editor.ClearMarksCommand.Execute(null);
 
         // Nothing removed, but the result's clock already differs from the recording's.
@@ -122,9 +122,9 @@ public sealed partial class VideoEditorViewModelTests
     {
         await LoadAsync(editor);
         Mark(editor, 500, 1_000);
-        editor.SpeedUpSelectionCommand.Execute(2);
+        editor.SpeedUpSelectionCommand.Execute(2d);
         Mark(editor, 2_000, 2_500);
-        editor.SpeedUpSelectionCommand.Execute(8);
+        editor.SpeedUpSelectionCommand.Execute(8d);
         editor.ClearMarksCommand.Execute(null);
 
         editor.OpenMenuAt(1_500, 10);
@@ -165,7 +165,7 @@ public sealed partial class VideoEditorViewModelTests
             Mark(editor, at, at + 4);
             editor.CutSelectionCommand.Execute(null);
             Mark(editor, at + 8, at + 14);
-            editor.SpeedUpSelectionCommand.Execute(2);
+            editor.SpeedUpSelectionCommand.Execute(2d);
             Mark(editor, at + 15, at + 20);
             editor.MutePartCommand.Execute(null);
             editor.NewCaptionText = "Words " + index;
@@ -237,7 +237,7 @@ public sealed partial class VideoEditorViewModelTests
         Mark(editor, 2_000, 2_400);
         editor.MutePartCommand.Execute(null);
         Mark(editor, 300, 1_600);
-        editor.SpeedUpSelectionCommand.Execute(4);
+        editor.SpeedUpSelectionCommand.Execute(4d);
         editor.ClearMarksCommand.Execute(null);
         editor.SeekTo(1_500);
         editor.SplitAtPlayheadCommand.Execute(null);

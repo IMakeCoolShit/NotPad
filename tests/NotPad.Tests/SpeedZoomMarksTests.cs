@@ -150,6 +150,49 @@ public sealed class SpeedZoomMarksTests
     }
 
     [Fact]
+    public void SlowMotion_LengthensTheResult_AndMapsTimeBothWays()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).SpeedUp(2_000, 4_000, SpeedRange.SLOW_MOTION);
+
+        Assert.Equal(DURATION_MS + 2_000, edits.ResultDurationMs);
+        Assert.Equal(0.5, edits.SpeedAt(3_000));
+        Assert.Equal(4_000, edits.ToResultMs(3_000));
+        Assert.Equal(3_000, edits.ToSourceMs(4_000));
+        Assert.Throws<RecordingEditException>(() => edits.SpeedUp(0, 1_000, 3));
+    }
+
+    [Fact]
+    public void Ramp_StepsInAndOut_EasedBetweenNormalAndItsSpeed_AsOneChange()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).SpeedUp(1_000, 9_000, 4, ramp: true);
+
+        var speed = Assert.Single(edits.SpedUp);
+        Assert.True(speed.Ramp);
+        Assert.Equal((2 * SpeedRange.RAMP_STEPS) + 1, edits.PlayedSpeeds.Count);
+        Assert.Equal(4, edits.SpeedAt(5_000));
+        var firstStep = edits.SpeedAt(1_010);
+        Assert.InRange(firstStep, 1.0001, 1.5);
+        Assert.True(edits.PlayedSpeeds.Zip(edits.PlayedSpeeds.Skip(1)).All(pair => pair.First.Range.EndMs == pair.Second.Range.StartMs), "The steps meet.");
+
+        // Ramped, it is longer than a plain jump to 4x, which plays 8 s in 2 s.
+        var plain = EditDecisionList.Whole(DURATION_MS).SpeedUp(1_000, 9_000, 4);
+        Assert.True(edits.ResultDurationMs > plain.ResultDurationMs);
+        Assert.Equal(plain.ResultDurationMs, EditDecisionList.Whole(DURATION_MS).SpeedUp(1_000, 9_000, 4, ramp: true).NormalSpeed(1_000, 9_000).SpeedUp(1_000, 9_000, 4).ResultDurationMs);
+    }
+
+    [Fact]
+    public void Mp4Graph_SlowAndRampedParts_UseAtempoBelowOne_AndOneSteadyFrameRate()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).SpeedUp(1_000, 3_000, SpeedRange.SLOW_MOTION).SpeedUp(4_000, 9_000, 2, ramp: true);
+
+        var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.mp4"));
+
+        Assert.Contains("setpts=(PTS-STARTPTS)/0.5", graph, StringComparison.Ordinal);
+        Assert.Contains("atempo=0.5", graph, StringComparison.Ordinal);
+        Assert.Contains("fps=30", graph, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Mp4Graph_ZoomAndMarks_ComeAfterTheCrop_AndBeforeTheCaptions()
     {
         var edits = EditDecisionList.Whole(DURATION_MS);

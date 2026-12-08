@@ -772,7 +772,7 @@ public sealed class VideoEditorShellTests
             Mark(window, editor, DURATION_MS / 2, DURATION_MS);
             await OpenToolPageAsync(window, "Edit");
             var fourTimes = window.FindControl<ItemsControl>("SpeedUpChoices")!.GetVisualDescendants().OfType<Button>()
-                .Single(button => AutomationProperties.GetName(button) == "4x faster");
+                .Single(button => AutomationProperties.GetName(button) == "4x");
             Click(window, fourTimes);
             await HeadlessShell.PumpAsync(50);
             Assert.Equal((DURATION_MS / 2) + (DURATION_MS / 8), editor.Edits!.ResultDurationMs);

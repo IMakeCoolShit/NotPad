@@ -101,8 +101,9 @@ internal sealed partial class EditTimeline : Control
     /// bright picture beneath washed the dark words out in the dark theme.
     /// </summary>
     private const byte SPEED_BAND_ALPHA = 0xFF;
-    private const string SPEED_LABEL_FORMAT = "» {0}x faster";
-    private const string SPEED_SHORT_LABEL_FORMAT = "{0}x";
+    private const string SPEED_LABEL_FORMAT = "» {0} faster";
+    private const string SLOW_LABEL_FORMAT = "« {0} slow motion";
+    private const string RAMP_LABEL_SUFFIX = " · eased";
     private const double DRAG_THRESHOLD = 3;
     private const long WHOLE_SECOND_MS = 1000;
     private const string CUT_LABEL_FORMAT = "Cut {0}";
@@ -1189,7 +1190,7 @@ internal sealed partial class EditTimeline : Control
 
             var band = new Rect(left, trackRect.Bottom - height, right - left, height);
             context.DrawRectangle(palette.SpeedBand, null, band);
-            var label = palette.SpeedLabel(speed.Factor, band.Width - (2 * LABEL_PADDING));
+            var label = palette.SpeedLabel(speed, band.Width - (2 * LABEL_PADDING));
             if (label != null)
             {
                 context.DrawText(label, new Point(band.Left + ((band.Width - label.Width) / 2), band.Top + ((band.Height - label.Height) / 2)));
@@ -1405,7 +1406,7 @@ internal sealed partial class EditTimeline : Control
     private sealed class Palette
     {
         private readonly Dictionary<int, FormattedText> _cutLabels = [];
-        private readonly Dictionary<(int Factor, bool Short), FormattedText> _speedLabels = [];
+        private readonly Dictionary<(SpeedRange Speed, bool Short), FormattedText> _speedLabels = [];
 
         public Palette(EditTimeline owner)
         {
@@ -1448,16 +1449,22 @@ internal sealed partial class EditTimeline : Control
 
         public IBrush OnSpeedBand { get; }
 
-        /// <summary>"» 4x faster", or "4x" where that is too wide, or null where neither fits in <paramref name="room"/>.</summary>
-        public FormattedText? SpeedLabel(int factor, double room)
+        /// <summary>
+        /// "» 4x faster" (with " · eased" for a ramp) or "« 0.5x slow motion", or just "4x" where that is too wide, or null
+        /// where neither fits in <paramref name="room"/>.
+        /// </summary>
+        public FormattedText? SpeedLabel(SpeedRange speed, double room)
         {
+            var key = speed with { Range = default };
             foreach (var isShort in (bool[])[false, true])
             {
-                if (!_speedLabels.TryGetValue((factor, isShort), out var label))
+                if (!_speedLabels.TryGetValue((key, isShort), out var label))
                 {
-                    var format = isShort ? SPEED_SHORT_LABEL_FORMAT : SPEED_LABEL_FORMAT;
-                    label = MakeText(string.Format(CultureInfo.CurrentCulture, format, factor), OnSpeedBand, FontWeight.Bold);
-                    _speedLabels[(factor, isShort)] = label;
+                    var factor = SpeedRange.Label(speed.Factor);
+                    var text = isShort ? factor
+                        : string.Format(CultureInfo.CurrentCulture, speed.IsSlow ? SLOW_LABEL_FORMAT : SPEED_LABEL_FORMAT, factor) + (speed.Ramp ? RAMP_LABEL_SUFFIX : string.Empty);
+                    label = MakeText(text, OnSpeedBand, FontWeight.Bold);
+                    _speedLabels[(key, isShort)] = label;
                 }
 
                 if (label.Width <= room)

@@ -1,18 +1,21 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
 
 /// <summary>
-/// Speeding a boring stretch up (2, 4 or 8 times) and cleaning the sound up (less background noise, an even volume).
+/// Changing a part's speed (half speed for slow motion; 1.5, 2, 4 or 8 times as fast; eased in and out on request) and cleaning the sound up (less background noise, an even volume).
 /// A sped-up part plays faster in the preview, shortens the result and its readouts, and is saved faster; its sound
 /// keeps its pitch up to four times as fast and is silent past that. The sound clean-up is heard while playing, through
 /// the same filters a save uses.
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
-    internal const string SPED_UP_TITLE_FORMAT = "Sped up {0}x";
+    internal const string SPED_UP_TITLE_FORMAT = "Sped up {0}";
+    internal const string SLOW_MOTION_TITLE_FORMAT = "Slow motion {0}";
+    private const string RAMP_DETAIL_SUFFIX = " · eased in and out";
     internal const string NORMAL_SPEED_TITLE = "Normal speed";
     internal const string NOISE_TITLE = "Less background noise";
     internal const string EVEN_VOLUME_TITLE = "Even volume";
@@ -22,24 +25,33 @@ internal sealed partial class VideoEditorViewModel
     private const string REMOVE_NOISE_TIP = "Keep the background noise as recorded";
     private const string REMOVE_EVEN_TIP = "Keep the volume as recorded";
     internal const string SOUND_FIX_DETAIL = "Whole recording";
-    private const string SPEED_UP_TIP = "Play the selected part faster: for a boring stretch, like waiting for something to load";
+    private const string SPEED_UP_TIP = "Play the selected part faster (for a boring stretch, like waiting for something to load), or slower to show off a moment";
     private const string NO_SELECTION_FOR_SPEED_TIP =
         "Select a part of the timeline first (click a part, or use Mark start and Mark end), then speed it up";
     private const string SPEED_TARGET_FORMAT = "The selection, {0} ({1}).";
-    private const string SPEED_RESULT_FORMAT = "{0}x makes it {1}.";
+    private const string SPEED_RESULT_FORMAT = "{0} makes it {1}.";
     private const string CLEAN_UP_TIP = "Make the sound clearer: less background noise, an even volume";
     private const string NO_CLEAN_UP_TIP = "This recording has no sound to clean up";
     private const string NO_CLEAN_UP_RECORDING_TIP = "A screen recording without sound has nothing to clean up";
 
-    private static readonly IReadOnlyList<EditorChoice<int>> _speedUpChoices =
+    private static readonly IReadOnlyList<EditorChoice<double>> _speedUpChoices =
     [
-        new(2, "2x faster", "Twice as fast. The sound is kept, at its own pitch."),
-        new(4, "4x faster", "Four times as fast. The sound is kept, at its own pitch."),
-        new(8, "8x faster", "Eight times as fast. Too quick to follow, so it plays silent."),
+        new(SpeedRange.SLOW_MOTION, "½x slow", "Slow motion: half as fast, for a moment worth seeing twice. The sound is kept, at its own pitch."),
+        new(1.5, "1.5x", "A little faster: one and a half times as fast. The sound is kept, at its own pitch."),
+        new(2, "2x", "Twice as fast. The sound is kept, at its own pitch."),
+        new(4, "4x", "Four times as fast. The sound is kept, at its own pitch."),
+        new(8, "8x", "Eight times as fast. Too quick to follow, so it plays silent."),
     ];
 
-    /// <summary>The speeds offered for a part.</summary>
-    public IReadOnlyList<EditorChoice<int>> SpeedUpChoices => _speedUpChoices;
+    /// <summary>The speeds offered for a part: slow motion, and faster.</summary>
+    public IReadOnlyList<EditorChoice<double>> SpeedUpChoices => _speedUpChoices;
+
+    /// <summary>
+    /// True to glide into the chosen speed and back out of it (a speed ramp) rather than jump; applies to the next speed
+    /// picked, and is not an edit itself.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool EaseSpeedChanges { get; set; }
 
     public bool CanSpeedUp => !IsSaving && HasSelection;
 
@@ -81,7 +93,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Plays the selection <paramref name="factor"/> times faster: one undo step, one row in Changes.</summary>
     [RelayCommand(CanExecute = nameof(CanSpeedUpBy))]
-    private void SpeedUpSelection(int factor)
+    private void SpeedUpSelection(double factor)
     {
         if (!HasSelection)
         {
@@ -89,7 +101,8 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var (start, end) = (InMs!.Value, OutMs!.Value);
-        Apply(string.Format(CultureInfo.CurrentCulture, SPED_UP_TITLE_FORMAT, factor), edits => edits.SpeedUp(start, end, factor));
+        var ramp = EaseSpeedChanges;
+        Apply(SpeedTitle(factor), edits => edits.SpeedUp(start, end, factor, ramp));
     }
 
     /// <summary>Plays the selection as recorded again.</summary>
@@ -105,13 +118,18 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>The lane menu's Speed up: the selection the menu was opened in, or the part under the pointer.</summary>
     [RelayCommand(CanExecute = nameof(CanSpeedUpHere))]
-    private void SpeedUpHere(int factor)
+    private void SpeedUpHere(double factor)
     {
         if (MenuPart() is { } part)
         {
-            Apply(string.Format(CultureInfo.CurrentCulture, SPED_UP_TITLE_FORMAT, factor), edits => edits.SpeedUp(part.StartMs, part.EndMs, factor));
+            var ramp = EaseSpeedChanges;
+            Apply(SpeedTitle(factor), edits => edits.SpeedUp(part.StartMs, part.EndMs, factor, ramp));
         }
     }
+
+    /// <summary>"Sped up 4x", or "Slow motion 0.5x": what a speed is called in Changes and the history.</summary>
+    internal static string SpeedTitle(double factor) =>
+        string.Format(CultureInfo.CurrentCulture, factor < 1 ? SLOW_MOTION_TITLE_FORMAT : SPED_UP_TITLE_FORMAT, SpeedRange.Label(factor));
 
     /// <summary>True when the lane menu was opened over a kept part that plays faster, so it offers normal speed again.</summary>
     public bool MenuOnSpedUp => MenuSpeed() != null;
@@ -147,15 +165,15 @@ internal sealed partial class VideoEditorViewModel
         return null;
     }
 
-    private bool CanSpeedUpBy(int factor) => CanSpeedUp && SpeedRange.Factors.Contains(factor);
+    private bool CanSpeedUpBy(double factor) => CanSpeedUp && SpeedRange.IsOffered(factor);
 
     private bool CanNormalSpeed() => !IsSaving && SelectionIsSpedUp;
 
-    private bool CanSpeedUpHere(int factor) => CanEditPartHere() && SpeedRange.Factors.Contains(factor);
+    private bool CanSpeedUpHere(double factor) => CanEditPartHere() && SpeedRange.IsOffered(factor);
 
     /// <summary>"4.0 s → 1.0 s" in words for the speed choices: what the chosen speed does to the selection.</summary>
-    public static string SpeedResultText(long lengthMs, int factor) =>
-        string.Format(CultureInfo.CurrentCulture, SPEED_RESULT_FORMAT, factor, FormatLength(lengthMs / factor));
+    public static string SpeedResultText(long lengthMs, double factor) =>
+        string.Format(CultureInfo.CurrentCulture, SPEED_RESULT_FORMAT, SpeedRange.Label(factor), FormatLength((long)Math.Round(lengthMs / factor)));
 
     private void SetSoundCleanup(SoundCleanup? sound, string title, bool on)
     {
@@ -182,8 +200,8 @@ internal sealed partial class VideoEditorViewModel
                 EditorChangeKind.SpedUp,
                 start,
                 end,
-                string.Format(CultureInfo.CurrentCulture, SPED_UP_TITLE_FORMAT, speed.Factor),
-                SpeedRange.KeepsSound(speed.Factor) ? detail : detail + SILENT_DETAIL_SUFFIX,
+                SpeedTitle(speed.Factor),
+                (SpeedRange.KeepsSound(speed.Factor) ? detail : detail + SILENT_DETAIL_SUFFIX) + (speed.Ramp ? RAMP_DETAIL_SUFFIX : string.Empty),
                 REMOVE_SPEED_TIP);
         }
 

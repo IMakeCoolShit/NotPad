@@ -43,6 +43,42 @@ public sealed class SpeedZoomMarksSaveTests
         });
 
     [Fact]
+    public Task SlowMotion_Half_LengthensTheVideo_ShowsTheRightMoments_AndKeepsTheTonesPitchAsync() =>
+        WithClipAsync(Clock, Tone, async (source, directory) =>
+        {
+            var edits = EditDecisionList.Whole(CLIP_MS).SpeedUp(2_000, 4_000, SpeedRange.SLOW_MOTION);
+
+            var (saved, result) = await SaveAsync(source, edits, directory);
+
+            // Two seconds played at half speed take four: 8 s becomes 10 s.
+            Assert.InRange(result.DurationMs, 10_000 - 150, 10_000 + 150);
+            Assert.InRange(await LumaAsync(saved, 4_000, directory), LumaAt(3_000) - 14, LumaAt(3_000) + 14);
+            Assert.InRange(await LumaAsync(saved, 8_000, directory), LumaAt(6_000) - 14, LumaAt(6_000) + 14);
+
+            var samples = await DecodeSoundAsync(saved, directory);
+            Assert.True(Rms(samples, 3_500, 400) > 0.05, "Slow motion keeps its sound.");
+            Assert.InRange(Frequency(samples, 3_500, 400), TONE_HZ * 0.9, TONE_HZ * 1.1);
+            Assert.InRange(samples.Length / (double)SAMPLE_RATE * 1_000, 10_000 - 150, 10_000 + 150);
+        });
+
+    [Fact]
+    public Task SpeedRamp_GlidesIn_AndPlaysAsLongAsTheEditSaysAsync() =>
+        WithClipAsync(Clock, Tone, async (source, directory) =>
+        {
+            var edits = EditDecisionList.Whole(CLIP_MS).SpeedUp(1_000, 7_000, 4, ramp: true);
+            Assert.True(edits.Pieces.Count > 10, "A ramp is played in steps.");
+            Assert.InRange(edits.ResultDurationMs, 3_500, 5_500);
+
+            var (saved, result) = await SaveAsync(source, edits, directory);
+
+            Assert.InRange(result.DurationMs, edits.ResultDurationMs - 150, edits.ResultDurationMs + 150);
+            var samples = await DecodeSoundAsync(saved, directory);
+            Assert.InRange(samples.Length / (double)SAMPLE_RATE * 1_000, edits.ResultDurationMs - 150, edits.ResultDurationMs + 150);
+            var middle = edits.ToResultMs(4_000)!.Value;
+            Assert.InRange(Frequency(samples, middle - 200, 400), TONE_HZ * 0.9, TONE_HZ * 1.1);
+        });
+
+    [Fact]
     public Task SpeedUp_EightTimes_PlaysSilent_AndTheRestStaysInStepAsync() =>
         WithClipAsync(Clock, Tone, async (source, directory) =>
         {

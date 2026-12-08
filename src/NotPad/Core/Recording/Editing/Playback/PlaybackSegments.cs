@@ -36,8 +36,8 @@ internal static class PlaybackSegments
         return segments;
     }
 
-    /// <summary>How many times faster <paramref name="segment"/> plays: the sped-up range it lies in, or 1.</summary>
-    public static int FactorOf(TimeRange segment, IReadOnlyList<SpeedRange> spedUp)
+    /// <summary>How many times as fast <paramref name="segment"/> plays: the speed (or ramp step) it lies in, or 1.</summary>
+    public static double FactorOf(TimeRange segment, IReadOnlyList<SpeedRange> spedUp)
     {
         foreach (var speed in spedUp)
         {

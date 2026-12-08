@@ -1801,7 +1801,7 @@
                       Command="{Binding PlayInRecordedOrderCommand}"
                       AutomationProperties.Name="Play in recorded order"
                       ToolTip.Tip="Put every part back in the order it was recorded" />
-              <TextBlock Classes="sectionTitle" Text="Speed up a part" />
+              <TextBlock Classes="sectionTitle" Text="Speed: faster or slow motion" />
               <TextBlock Classes="pageHelp" Text="{Binding SpeedUpTargetText}" />
               <ItemsControl x:Name="SpeedUpChoices" ItemsSource="{Binding SpeedUpChoices}">
                 <ItemsControl.ItemsPanel>
@@ -1822,6 +1822,11 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <CheckBox x:Name="EaseSpeedBox"
+                        IsChecked="{Binding EaseSpeedChanges, Mode=TwoWay}"
+                        Content="Ease in and out (a smooth speed ramp)"
+                        AutomationProperties.Name="Ease in and out"
+                        ToolTip.Tip="Glide into the new speed and back out of it, instead of jumping. Pick this before you pick a speed." />
               <Button x:Name="NormalSpeedButton"
                       Classes="ed outline"
                       Content="Back to normal speed"
@@ -2693,10 +2698,22 @@
             <Separator IsVisible="{Binding !MenuOnCut}" />
             <MenuItem Header="{Binding DeleteHereText}" InputGesture="Delete" IsVisible="{Binding !MenuOnCut}" Command="{Binding DeleteHereCommand}" />
             <MenuItem Header="{Binding KeepHereText}" InputGesture="T" IsVisible="{Binding !MenuOnCut}" Command="{Binding KeepHereCommand}" />
-            <MenuItem Header="Speed up this part" IsVisible="{Binding !MenuOnCut}">
-              <MenuItem Header="2x faster" Command="{Binding SpeedUpHereCommand}" CommandParameter="2" />
-              <MenuItem Header="4x faster" Command="{Binding SpeedUpHereCommand}" CommandParameter="4" />
-              <MenuItem Header="8x faster (silent)" Command="{Binding SpeedUpHereCommand}" CommandParameter="8" />
+            <MenuItem Header="Change this part's speed" IsVisible="{Binding !MenuOnCut}">
+              <MenuItem Header="½x slow motion" Command="{Binding SpeedUpHereCommand}">
+                <MenuItem.CommandParameter><x:Double>0.5</x:Double></MenuItem.CommandParameter>
+              </MenuItem>
+              <MenuItem Header="1.5x faster" Command="{Binding SpeedUpHereCommand}">
+                <MenuItem.CommandParameter><x:Double>1.5</x:Double></MenuItem.CommandParameter>
+              </MenuItem>
+              <MenuItem Header="2x faster" Command="{Binding SpeedUpHereCommand}">
+                <MenuItem.CommandParameter><x:Double>2</x:Double></MenuItem.CommandParameter>
+              </MenuItem>
+              <MenuItem Header="4x faster" Command="{Binding SpeedUpHereCommand}">
+                <MenuItem.CommandParameter><x:Double>4</x:Double></MenuItem.CommandParameter>
+              </MenuItem>
+              <MenuItem Header="8x faster (silent)" Command="{Binding SpeedUpHereCommand}">
+                <MenuItem.CommandParameter><x:Double>8</x:Double></MenuItem.CommandParameter>
+              </MenuItem>
             </MenuItem>
             <MenuItem Header="Back to normal speed" IsVisible="{Binding MenuOnSpedUp}" Command="{Binding NormalSpeedHereCommand}" />
             <MenuItem Header="Mute this part" IsVisible="{Binding MenuOffersMute}" Command="{Binding MuteHereCommand}" />
