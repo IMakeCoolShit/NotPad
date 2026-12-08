@@ -39,6 +39,8 @@ param(
 # The stable-release "essentials" build: ffmpeg and ffprobe with the common codecs, about 30 MB
 # zipped. Replaced by editing this one line.
 $FFMPEG_DOWNLOAD_URL = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+$FFMPEG_DOWNLOAD_ATTEMPTS = 5
+$FFMPEG_RETRY_PAUSE_SECONDS = 20
 
 
 Set-StrictMode -Version Latest
@@ -157,8 +159,24 @@ try {
         New-Item -ItemType Directory -Force $cacheDir | Out-Null
         $zipPath = Join-Path $cacheDir 'ffmpeg-release-essentials.zip'
         if (-not (Test-Path $zipPath)) {
-            Write-Host "Downloading $FFMPEG_DOWNLOAD_URL"
-            Invoke-WebRequest -Uri $FFMPEG_DOWNLOAD_URL -OutFile $zipPath -UseBasicParsing
+            # The host answers 503 now and then when busy, so a failed download is tried again after a growing
+            # pause. It lands in a temporary file first, so a broken download is never cached as the archive.
+            $partPath = "$zipPath.part"
+            for ($attempt = 1; ; $attempt++) {
+                try {
+                    Write-Host "Downloading $FFMPEG_DOWNLOAD_URL (attempt $attempt of $FFMPEG_DOWNLOAD_ATTEMPTS)"
+                    Invoke-WebRequest -Uri $FFMPEG_DOWNLOAD_URL -OutFile $partPath -UseBasicParsing
+                    Move-Item $partPath $zipPath -Force
+                    break
+                }
+                catch {
+                    if (Test-Path $partPath) { Remove-Item $partPath -Force }
+                    if ($attempt -ge $FFMPEG_DOWNLOAD_ATTEMPTS) { throw }
+                    $pause = $FFMPEG_RETRY_PAUSE_SECONDS * $attempt
+                    Write-Host "Download failed: $($_.Exception.Message). Trying again in $pause s." -ForegroundColor Yellow
+                    Start-Sleep -Seconds $pause
+                }
+            }
         }
 
         $extractDir = Join-Path $cacheDir 'ffmpeg-extract'
