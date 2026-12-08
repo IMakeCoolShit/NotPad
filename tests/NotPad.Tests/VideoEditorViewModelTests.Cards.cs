@@ -1,0 +1,56 @@
+using NotPad.Core.Recording.Editing;
+using NotPad.ViewModels;
+using Xunit;
+
+namespace NotPad.Tests;
+
+/// <summary>Title and end cards from the Text tab: where they go, their words, Changes, and undo.</summary>
+public sealed partial class VideoEditorViewModelTests
+{
+    [Fact]
+    public Task Cards_TitleOverTheStart_EndOverTheEnd_ListedAndUndoneAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            Mark(editor, 0, 400);
+            editor.CutSelectionCommand.Execute(null);
+            Assert.True(editor.AddTitleCardCommand.CanExecute(null));
+
+            editor.NewCaptionText = "Meet NotPad";
+            editor.NewCardSubtitle = "Notes, fast";
+            editor.AddTitleCardCommand.Execute(null);
+
+            var title = Assert.Single(editor.Edits!.Looks.Captions);
+            Assert.Equal(CaptionCard.Solid, title.Card);
+            Assert.Equal("Notes, fast", title.Subtitle);
+            Assert.Equal(0, editor.Edits!.ToResultMs(title.Shown.StartMs));
+            Assert.Equal(LookAnimation.SlideUp, title.Motion.Kind);
+            Assert.True(editor.IsSelectedCard);
+            Assert.Equal(string.Empty, editor.NewCaptionText);
+            Assert.Equal("Card “Meet NotPad”", Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Text).Title);
+
+            // Its words and second line are changed from the picture, as one step.
+            editor.SelectedCaptionSubtitle = "Notes, faster";
+            Assert.True(editor.UpdateCaptionTextCommand.CanExecute(null));
+            editor.UpdateCaptionTextCommand.Execute(null);
+            Assert.Equal("Notes, faster", editor.Edits!.Looks.Captions[0].Subtitle);
+
+            editor.DeselectLookCommand.Execute(null);
+            editor.NewCardStyle = editor.CardStyleChoices[1];
+            editor.AddEndCardCommand.Execute(null);
+            var end = editor.Edits!.Looks.Captions[1];
+            Assert.Equal(VideoEditorViewModel.DEFAULT_END_CARD_TEXT, end.Text);
+            Assert.Equal(CaptionCard.Blurred, end.Card);
+            var shown = LookPoses.ShownInResult(editor.Edits!, end.Shown)!.Value;
+            Assert.Equal(editor.Edits!.ResultDurationMs, shown.EndMs);
+            var wanted = Math.Min(PictureLooks.CARD_MS, editor.Edits!.ResultDurationMs);
+            Assert.InRange(shown.EndMs - shown.StartMs, wanted - 50, wanted + 50);
+            Assert.Contains(editor.Changes, change => change.Title == "Card “Thanks for watching”" && change.Detail.StartsWith("Blurred", StringComparison.Ordinal));
+
+            editor.UndoCommand.Execute(null);
+            editor.UndoCommand.Execute(null);
+            Assert.Equal("Notes, fast", Assert.Single(editor.Edits!.Looks.Captions).Subtitle);
+            editor.RemoveChangeCommand.Execute(editor.Changes.Single(change => change.Kind == EditorChangeKind.Text));
+            Assert.Empty(editor.Edits!.Looks.Captions);
+        });
+}

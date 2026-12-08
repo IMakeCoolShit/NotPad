@@ -305,7 +305,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedCaption is { } caption)
         {
-            ChangeCaption(caption with { Text = SelectedCaptionText });
+            ChangeCaption(caption with { Text = SelectedCaptionText, Subtitle = caption.IsCard ? SelectedCaptionSubtitle : caption.Subtitle });
         }
     }
 
@@ -414,7 +414,8 @@ internal sealed partial class VideoEditorViewModel
     private bool CanAddCaption() => !IsSaving && HasRecording && PictureLooks.CleanCaption(NewCaptionText).Length > 0;
 
     private bool CanUpdateCaptionText() =>
-        SelectedCaption is { } caption && PictureLooks.CleanCaption(SelectedCaptionText) is { Length: > 0 } text && text != caption.Text;
+        SelectedCaption is { } caption && PictureLooks.CleanCaption(SelectedCaptionText) is { Length: > 0 } text
+        && (text != caption.Text || (caption.IsCard && PictureLooks.CleanCaption(SelectedCaptionSubtitle) != caption.Subtitle));
 
     /// <summary>Over the selection when there is one, else the whole recording.</summary>
     private TimeRange DefaultShown() =>
@@ -471,7 +472,8 @@ internal sealed partial class VideoEditorViewModel
         // A close-up is seen as it will be saved while watching; while drawing or adjusting, the whole picture shows.
         var zoom = PictureMode == PictureEditMode.None && SelectedLookId == null ? edits.Looks.ZoomWindowAt(resultMs, edits) : null;
         var poses = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.For(edits, resultMs) : null;
-        return new PictureMoment(edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses);
+        var cards = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.CardLevels(edits, resultMs) : null;
+        return new PictureMoment(edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses, CardLevels: cards);
     }
 
     /// <summary>What the preview draws at a moment, as one number: when it differs, the picture is drawn again.</summary>
@@ -496,6 +498,7 @@ internal sealed partial class VideoEditorViewModel
         {
             key.Add(caption.Id);
             key.Add(PoseKey(moment, caption.Id));
+            key.Add((int)Math.Round((moment.CardLevels?.Invoke(caption.Id) ?? 1) * POSE_STEPS));
         }
 
         foreach (var mark in edits.Looks.MarksAt(moment.SourceMs))
@@ -550,6 +553,7 @@ internal sealed partial class VideoEditorViewModel
         StartHidingCommand.NotifyCanExecuteChanged();
         StartCropCommand.NotifyCanExecuteChanged();
         AddCaptionCommand.NotifyCanExecuteChanged();
+        RaiseCardsChanged();
         RaiseAttentionChanged();
         RedrawPreview();
     }
@@ -584,6 +588,8 @@ internal sealed partial class VideoEditorViewModel
     partial void OnSelectedLookIdChanged(Guid? value)
     {
         SelectedCaptionText = SelectedCaption?.Text ?? string.Empty;
+        SelectedCaptionSubtitle = SelectedCaption?.Subtitle ?? string.Empty;
+        OnPropertyChanged(nameof(IsSelectedCard));
         OnPropertyChanged(nameof(AnimationTargetText));
 
         // A selected close-up shows the whole picture with its box on it, so the picture is drawn again.
@@ -648,12 +654,12 @@ internal sealed partial class VideoEditorViewModel
 
         foreach (var caption in looks.Captions)
         {
-            var where = _placementChoices.First(choice => choice.Value == caption.Placement).Label;
+            var where = caption.IsCard ? CardStyleLabel(caption.Card) : _placementChoices.First(choice => choice.Value == caption.Placement).Label;
             yield return new EditorChange(
                 EditorChangeKind.Text,
                 caption.Shown.StartMs,
                 caption.Shown.EndMs,
-                TextTitle(caption),
+                caption.IsCard ? CardChangeTitle(caption) : TextTitle(caption),
                 LookDetail(where, caption.Shown, edits) + MotionSuffix(caption.Motion),
                 REMOVE_TEXT_TIP,
                 caption.Id);

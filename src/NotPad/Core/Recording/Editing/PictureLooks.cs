@@ -26,6 +26,19 @@ internal enum CaptionSize
     Large,
 }
 
+/// <summary>Whether words are a caption over the picture or a whole-picture card, such as a title, and what is behind a card.</summary>
+internal enum CaptionCard
+{
+    /// <summary>Words on a dark box over the picture.</summary>
+    None,
+
+    /// <summary>A card filling the picture: a plain dark background with big words in the middle.</summary>
+    Solid,
+
+    /// <summary>A card over the picture blurred and darkened, with big words in the middle.</summary>
+    Blurred,
+}
+
 /// <summary>A box on the picture hidden over <paramref name="Shown"/> (source time), for privacy.</summary>
 /// <param name="Id">Which one it is, so it can be moved or removed whatever else has changed.</param>
 /// <param name="Area">Where, as fractions of the picture.</param>
@@ -34,8 +47,20 @@ internal enum CaptionSize
 internal sealed record HiddenArea(Guid Id, PictureRect Area, HideStyle Style, TimeRange Shown);
 
 /// <summary>Words over the picture over <paramref name="Shown"/> (source time).</summary>
+/// <param name="Card">A caption, or a card filling the picture (a title or end card); a card ignores place and size.</param>
+/// <param name="Subtitle">A card's smaller second line, or empty.</param>
 internal sealed record Caption(
-    Guid Id, string Text, CaptionPlacement Placement, CaptionSize Size, TimeRange Shown, LookMotion Motion = default);
+    Guid Id,
+    string Text,
+    CaptionPlacement Placement,
+    CaptionSize Size,
+    TimeRange Shown,
+    LookMotion Motion = default,
+    CaptionCard Card = CaptionCard.None,
+    string Subtitle = "")
+{
+    public bool IsCard => Card != CaptionCard.None;
+}
 
 /// <summary>What a mark drawn to draw attention looks like.</summary>
 internal enum MarkShape
@@ -121,6 +146,12 @@ internal sealed class PictureLooks
 
     /// <summary>The closest a close-up goes: a tenth of the picture across, ten times as big.</summary>
     public const double MIN_ZOOM_SIDE = 0.1;
+
+    /// <summary>How long a title or end card shows, unless the result is shorter.</summary>
+    public const long CARD_MS = 3_000;
+
+    /// <summary>How long a card's background takes to come and go where it meets the picture.</summary>
+    public const long CARD_FADE_MS = 500;
 
     internal const string EMPTY_CAPTION_MESSAGE = "Type the words to show first.";
     internal const string ZOOM_OVERLAP_MESSAGE = "Another zoom already covers part of that time. Pick a different stretch, or remove that zoom first.";
@@ -218,7 +249,8 @@ internal sealed class PictureLooks
             throw new RecordingEditException(EMPTY_CAPTION_MESSAGE);
         }
 
-        return Copy(captions: [.. Replace(Captions, caption with { Text = text }, item => item.Id)]);
+        var subtitle = caption.IsCard ? CleanCaption(caption.Subtitle) : string.Empty;
+        return Copy(captions: [.. Replace(Captions, caption with { Text = text, Subtitle = subtitle }, item => item.Id)]);
     }
 
     public PictureLooks WithoutCaption(Guid id) => Copy(captions: [.. Captions.Where(item => item.Id != id)]);
@@ -349,6 +381,31 @@ internal sealed class PictureLooks
         return new PictureRect(
             frame.X + (target.X * frame.Width), frame.Y + (target.Y * frame.Height), target.Width * frame.Width, target.Height * frame.Height);
     }
+
+    /// <summary>
+    /// How much of a card's background shows at <paramref name="resultMs"/> when the card runs over
+    /// <paramref name="shown"/> (result time) of a result <paramref name="resultDurationMs"/> long: it comes and goes
+    /// over <see cref="CARD_FADE_MS"/> where it meets the picture, and is there at once at the very start or end.
+    /// </summary>
+    public static double CardLevelAt(double resultMs, TimeRange shown, long resultDurationMs)
+    {
+        var length = CardFadeMs(shown);
+        var level = 1d;
+        if (shown.StartMs > 0)
+        {
+            level = Math.Min(level, (resultMs - shown.StartMs) / length);
+        }
+
+        if (shown.EndMs < resultDurationMs)
+        {
+            level = Math.Min(level, (shown.EndMs - resultMs) / length);
+        }
+
+        return Math.Clamp(level, 0, 1);
+    }
+
+    /// <summary>How long a card's background takes to come or go when shown over <paramref name="shown"/>: at most a quarter of it.</summary>
+    public static long CardFadeMs(TimeRange shown) => Math.Max(1, Math.Min(CARD_FADE_MS, (shown.EndMs - shown.StartMs) / 4));
 
     /// <summary>Slow at both ends, quick in the middle: a close-up glides rather than jumps.</summary>
     public static double Ease(double amount) => amount * amount * (3 - (2 * amount));

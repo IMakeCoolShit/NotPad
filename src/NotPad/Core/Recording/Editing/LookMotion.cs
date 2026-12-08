@@ -127,6 +127,33 @@ internal static class LookPoses
         return poses.Count == 0 ? null : id => poses.TryGetValue(id, out var pose) ? pose : LookPose.Still;
     }
 
+    /// <summary>
+    /// How much of each card's background shows at <paramref name="resultMs"/>, by id
+    /// (<see cref="PictureLooks.CardLevelAt"/>); null when no card comes or goes then, so each shows in full.
+    /// </summary>
+    public static Func<Guid, double>? CardLevels(EditDecisionList edits, long? resultMs)
+    {
+        if (resultMs is not { } at)
+        {
+            return null;
+        }
+
+        Dictionary<Guid, double> levels = [];
+        foreach (var card in edits.Looks.Captions.Where(caption => caption.IsCard))
+        {
+            if (ShownInResult(edits, card.Shown) is { } range && at >= range.StartMs && at < range.EndMs)
+            {
+                var level = PictureLooks.CardLevelAt(at, range, edits.ResultDurationMs);
+                if (level < 1)
+                {
+                    levels[card.Id] = level;
+                }
+            }
+        }
+
+        return levels.Count == 0 ? null : id => levels.TryGetValue(id, out var level) ? level : 1;
+    }
+
     /// <summary>When <paramref name="shown"/> (source time) runs in the result, first kept moment to last; null when all of it is cut.</summary>
     public static TimeRange? ShownInResult(EditDecisionList edits, TimeRange shown)
     {

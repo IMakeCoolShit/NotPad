@@ -68,6 +68,13 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>The blur's reach against the picture's height: twenty pixels on a 1080-line picture.</summary>
     private const int BLUR_HEIGHT_DIVISOR = 54;
     private const int MIN_BLUR_RADIUS = 4;
+
+    /// <summary>A card's background: its blur against the picture's height (and without a size), how dark, and the plain fill.</summary>
+    private const int CARD_BLUR_HEIGHT_DIVISOR = 45;
+    private const int CARD_BLUR_RADIUS = 12;
+    private const string CARD_SHADE = "0.55";
+    private const string CARD_COLOR = "0x242935";
+    private const string CARD_VIGNETTE = "PI/4";
     private const string CAPTION_FOLDER = "notpad-captions";
     private const string CAPTION_FILE_FORMAT = "caption-{0}.png";
     private const string MARK_FILE_FORMAT = "mark-{0}.png";
@@ -556,6 +563,18 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
         }
 
+        // Cards' backgrounds first, under every caption's words, as the preview draws them.
+        for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
+        {
+            if (looks.Captions[index] is { IsCard: true } card && edits.InResult(card.Shown) is { Count: > 0 } shown)
+            {
+                var frame = sourceWidth is > 0 && sourceHeight is > 0
+                    ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
+                    : ((int Width, int Height)?)null;
+                picture = AppendCardBackground(graph, picture, card.Card, shown, edits.ResultDurationMs, frame, index, Next);
+            }
+        }
+
         for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
         {
             var shown = edits.InResult(looks.Captions[index].Shown);
@@ -565,7 +584,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
 
             var caption = looks.Captions[index];
-            picture = AppendOverlay(graph, picture, index + 1, caption.Motion, shown, LookMotion.CentreOf(caption.Placement), Next);
+            var centre = LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
+            picture = AppendOverlay(graph, picture, index + 1, caption.Motion, shown, centre, Next);
         }
 
         var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
@@ -667,6 +687,59 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         var laid = next();
         graph.Append(moving).Append(';').Append(picture).Append(moving)
             .Append(CultureInfo.InvariantCulture, $"overlay=x={x}:y={y}:enable='{Enable(shown)}'{laid}");
+        return laid;
+    }
+
+    /// <summary>
+    /// A card's background laid over <paramref name="picture"/> while <paramref name="shown"/> (result time): a dark
+    /// fill lighter in the middle, or the picture blurred and darkened; it comes and goes as
+    /// <see cref="PictureLooks.CardLevelAt"/> says. Returns the new label.
+    /// </summary>
+    private static string AppendCardBackground(
+        StringBuilder graph,
+        string picture,
+        CaptionCard card,
+        IReadOnlyList<TimeRange> shown,
+        long resultDurationMs,
+        (int Width, int Height)? frame,
+        int index,
+        Func<string> next)
+    {
+        var range = new TimeRange(shown[0].StartMs, shown[^1].EndMs);
+        string look;
+        if (card == CaptionCard.Blurred)
+        {
+            var luma = frame is { } size ? Math.Max(1, Math.Min((Math.Min(size.Width, size.Height) / 2) - 1, size.Height / CARD_BLUR_HEIGHT_DIVISOR)) : CARD_BLUR_RADIUS;
+            var chroma = Math.Max(1, frame is { } half ? Math.Min(luma / 2, (Math.Min(half.Width, half.Height) / 4) - 1) : luma / 2);
+            look = string.Create(
+                CultureInfo.InvariantCulture,
+                $"boxblur=luma_radius={luma}:luma_power=2:chroma_radius={chroma}:chroma_power=2,drawbox=x=0:y=0:w=iw:h=ih:color=black@{CARD_SHADE}:t=fill");
+        }
+        else
+        {
+            look = $"drawbox=x=0:y=0:w=iw:h=ih:color={CARD_COLOR}:t=fill,vignette=angle={CARD_VIGNETTE}";
+        }
+
+        List<string> fades = [];
+        var fadeMs = PictureLooks.CardFadeMs(range);
+        if (range.StartMs > 0)
+        {
+            fades.Add($"fade=t=in:st={FfmpegProcess.Seconds(range.StartMs)}:d={FfmpegProcess.Seconds(fadeMs)}:alpha=1");
+        }
+
+        if (range.EndMs < resultDurationMs)
+        {
+            fades.Add($"fade=t=out:st={FfmpegProcess.Seconds(range.EndMs - fadeMs)}:d={FfmpegProcess.Seconds(fadeMs)}:alpha=1");
+        }
+
+        var laid = next();
+        graph.Append(';').Append(picture).Append(CultureInfo.InvariantCulture, $"split=2[kb{index}][ks{index}];[ks{index}]{look},format=yuva420p");
+        foreach (var fade in fades)
+        {
+            graph.Append(',').Append(fade);
+        }
+
+        graph.Append(CultureInfo.InvariantCulture, $"[kz{index}];[kb{index}][kz{index}]overlay=0:0:enable='{Enable(shown)}'{laid}");
         return laid;
     }
 

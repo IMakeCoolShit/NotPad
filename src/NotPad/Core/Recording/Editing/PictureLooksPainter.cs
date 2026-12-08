@@ -16,8 +16,18 @@ namespace NotPad.Core.Recording.Editing;
 /// (<see cref="PictureLooks.ZoomWindowAt"/>); null for none.
 /// </param>
 /// <param name="Poses">How each animated caption or mark shows at this moment, by id; null draws every one still.</param>
+/// <param name="CardLevels">
+/// How much of each card's background shows at this moment, by id (<see cref="PictureLooks.CardLevelAt"/>); null shows
+/// every one in full.
+/// </param>
 internal readonly record struct PictureMoment(
-    PictureLooks Looks, long SourceMs, double Level, bool ApplyCrop, PictureRect? ZoomWindow = null, Func<Guid, LookPose>? Poses = null);
+    PictureLooks Looks,
+    long SourceMs,
+    double Level,
+    bool ApplyCrop,
+    PictureRect? ZoomWindow = null,
+    Func<Guid, LookPose>? Poses = null,
+    Func<Guid, double>? CardLevels = null);
 
 /// <summary>
 /// Draws the looks onto pictures with SkiaSharp: hidden areas blurred or covered, the crop, marks, a close-up, captions
@@ -48,6 +58,16 @@ internal static class PictureLooksPainter
     private const int BGRA_BYTES_PER_PIXEL = 4;
     private const string ELLIPSIS = "…";
 
+    /// <summary>A card's words: the title and second line against the picture's height, and the gaps between them.</summary>
+    private const float CARD_TITLE = 0.1f;
+    private const float CARD_SUBTITLE = 0.042f;
+    private const float CARD_MAX_WIDTH = 0.86f;
+    private const float CARD_BAR_WIDTH = 0.06f;
+    private const float CARD_BAR_HEIGHT = 0.008f;
+    private const float CARD_GAP = 0.035f;
+    private const float CARD_BLUR_PER_HEIGHT = 1f / 40;
+    private const byte CARD_BLUR_SHADE_ALPHA = 0x8C;
+
     /// <summary>How thick a mark's lines are against the picture's height, and never thinner than two pixels.</summary>
     private const float THIN_MARK = 0.004f;
     private const float MEDIUM_MARK = 0.007f;
@@ -63,6 +83,12 @@ internal static class PictureLooksPainter
     private static readonly SKSamplingOptions _zoomSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
 
     private static readonly SKColor _captionBox = new(0, 0, 0, CAPTION_BOX_ALPHA);
+
+    /// <summary>A plain card's background: lighter in the middle, darker at the edges, as ffmpeg's vignette draws it.</summary>
+    private static readonly SKColor _cardCentre = new(0x24, 0x29, 0x35);
+    private static readonly SKColor _cardEdge = new(0x0E, 0x10, 0x15);
+    private static readonly SKColor _cardSubtitle = new(0xB9, 0xC3, 0xD6);
+    private static readonly SKColor _cardAccent = new(0x4D, 0x9D, 0xFF);
     private static readonly Lazy<SKTypeface> _captionTypeface =
         new(() => SKTypeface.FromFamilyName(null, SKFontStyle.Bold) ?? SKTypeface.Default);
 
@@ -293,9 +319,15 @@ internal static class PictureLooksPainter
                 ZoomInto(canvas, bitmap, frame, closeUp);
             }
 
+            // Cards' backgrounds first, under every caption's words.
+            foreach (var card in captions.Where(item => item.IsCard))
+            {
+                DrawCardBackground(canvas, bitmap, frame, card.Card, moment.CardLevels?.Invoke(card.Id) ?? 1);
+            }
+
             foreach (var caption in captions)
             {
-                var (x, y) = LookMotion.CentreOf(caption.Placement);
+                var (x, y) = LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
                 using (Posed(canvas, moment, caption.Id, new SKPoint(frame.Left + (float)(x * frame.Width), frame.Top + (float)(y * frame.Height)), frame))
                 {
                     DrawCaption(canvas, frame, caption);
@@ -337,6 +369,49 @@ internal static class PictureLooksPainter
         }
 
         return restore;
+    }
+
+    /// <summary>
+    /// A card's background over <paramref name="frame"/>: plain and dark, or the picture blurred and darkened;
+    /// <paramref name="level"/> of it, so it can come and go.
+    /// </summary>
+    private static void DrawCardBackground(SKCanvas canvas, SKBitmap bitmap, SKRectI frame, CaptionCard card, double level)
+    {
+        if (level <= 0 || frame.Width <= 0 || frame.Height <= 0)
+        {
+            return;
+        }
+
+        using SKAutoCanvasRestore restore = new(canvas, true);
+        if (level < 1)
+        {
+            using SKPaint layer = new() { Color = new SKColor(0, 0, 0, (byte)Math.Round(level * byte.MaxValue)) };
+            canvas.SaveLayer(layer);
+        }
+
+        var area = SKRect.Create(frame.Left, frame.Top, frame.Width, frame.Height);
+        canvas.ClipRect(area);
+        if (card == CaptionCard.Blurred)
+        {
+            using SKBitmap region = new();
+            if (bitmap.ExtractSubset(region, frame))
+            {
+                using var copy = SKImage.FromPixelCopy(region.Info, region.GetPixels(), region.RowBytes);
+                var sigma = Math.Max(MIN_BLUR_SIGMA, frame.Height * CARD_BLUR_PER_HEIGHT);
+                using var blur = SKImageFilter.CreateBlur(sigma, sigma, SKShaderTileMode.Clamp);
+                using SKPaint blurred = new() { ImageFilter = blur };
+                canvas.DrawImage(copy, frame.Left, frame.Top, blurred);
+            }
+
+            using SKPaint shade = new() { Color = new SKColor(0, 0, 0, CARD_BLUR_SHADE_ALPHA) };
+            canvas.DrawRect(area, shade);
+            return;
+        }
+
+        var radius = (float)Math.Sqrt(((double)frame.Width * frame.Width) + ((double)frame.Height * frame.Height)) / 2;
+        using var shader = SKShader.CreateRadialGradient(new SKPoint(area.MidX, area.MidY), radius, [_cardCentre, _cardEdge], SKShaderTileMode.Clamp);
+        using SKPaint fill = new() { Shader = shader, IsAntialias = true };
+        canvas.DrawRect(area, fill);
     }
 
     /// <summary>Fills <paramref name="frame"/> with the <paramref name="window"/> of it, scaled up smoothly.</summary>
@@ -437,6 +512,21 @@ internal static class PictureLooksPainter
     /// </summary>
     public static PictureRect? CaptionArea(Caption caption, int frameWidth, int frameHeight)
     {
+        if (caption.IsCard)
+        {
+            if (frameWidth <= 0 || frameHeight <= 0 || CardLayoutOf(caption, new SKRectI(0, 0, frameWidth, frameHeight)) is not { } card)
+            {
+                return null;
+            }
+
+            using (card.Title)
+            using (card.Subtitle)
+            {
+                var block = card.Block;
+                return new PictureRect(block.Left / frameWidth, block.Top / frameHeight, block.Width / frameWidth, block.Height / frameHeight);
+            }
+        }
+
         if (frameWidth <= 0 || frameHeight <= 0 || Layout(caption, new SKRectI(0, 0, frameWidth, frameHeight)) is not { } layout)
         {
             return null;
@@ -452,6 +542,12 @@ internal static class PictureLooksPainter
     /// <summary>One caption: white words on a dark rounded box, centred across the frame at its place.</summary>
     private static void DrawCaption(SKCanvas canvas, SKRectI frame, Caption caption)
     {
+        if (caption.IsCard)
+        {
+            DrawCardWords(canvas, frame, caption);
+            return;
+        }
+
         if (Layout(caption, frame) is not { } layout)
         {
             return;
@@ -514,6 +610,80 @@ internal static class PictureLooksPainter
         return new CaptionLayout(text, font, SKRect.Create(left, top, boxWidth, boxHeight), new SKPoint(left + padX, top + padY - metrics.Ascent));
     }
 
+    /// <summary>A card's words: a short accent bar, the big title and the smaller second line, centred on the frame.</summary>
+    private static void DrawCardWords(SKCanvas canvas, SKRectI frame, Caption caption)
+    {
+        if (CardLayoutOf(caption, frame) is not { } layout)
+        {
+            return;
+        }
+
+        using var title = layout.Title;
+        using var subtitle = layout.Subtitle;
+        using SKPaint accent = new() { Color = _cardAccent, IsAntialias = true };
+        var corner = layout.Bar.Height / 2;
+        canvas.DrawRoundRect(layout.Bar, corner, corner, accent);
+        using SKPaint words = new() { Color = SKColors.White, IsAntialias = true };
+        canvas.DrawText(layout.TitleText, layout.TitleOrigin.X, layout.TitleOrigin.Y, SKTextAlign.Left, title, words);
+        if (layout.SubtitleText.Length > 0)
+        {
+            using SKPaint second = new() { Color = _cardSubtitle, IsAntialias = true };
+            canvas.DrawText(layout.SubtitleText, layout.SubtitleOrigin.X, layout.SubtitleOrigin.Y, SKTextAlign.Left, subtitle, second);
+        }
+    }
+
+    /// <summary>Where a card's bar, title and second line go on <paramref name="frame"/>; the caller disposes the fonts. Null with no words.</summary>
+    private static CardLayout? CardLayoutOf(Caption caption, SKRectI frame)
+    {
+        var text = PictureLooks.CleanCaption(caption.Text);
+        if (text.Length == 0 || frame.Width <= 0 || frame.Height <= 0)
+        {
+            return null;
+        }
+
+        var room = frame.Width * CARD_MAX_WIDTH;
+        var (titleText, title) = Fitted(text, Math.Max(MIN_CAPTION_PIXELS, frame.Height * CARD_TITLE), room);
+        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, frame.Height * CARD_SUBTITLE), room);
+        var gap = frame.Height * CARD_GAP;
+        var barHeight = Math.Max(MIN_MARK_PIXELS, frame.Height * CARD_BAR_HEIGHT);
+        var titleHeight = title.Metrics.Descent - title.Metrics.Ascent;
+        var subtitleHeight = subtitleText.Length > 0 ? gap + subtitle.Metrics.Descent - subtitle.Metrics.Ascent : 0;
+        var blockHeight = barHeight + gap + titleHeight + subtitleHeight;
+        var top = frame.Top + ((frame.Height - blockHeight) / 2);
+        var middle = frame.Left + (frame.Width / 2f);
+        var titleWidth = title.MeasureText(titleText);
+        var subtitleWidth = subtitleText.Length > 0 ? subtitle.MeasureText(subtitleText) : 0;
+        var barWidth = frame.Width * CARD_BAR_WIDTH;
+        var blockWidth = Math.Max(barWidth, Math.Max(titleWidth, subtitleWidth));
+        var titleTop = top + barHeight + gap;
+        return new CardLayout(
+            titleText,
+            title,
+            new SKPoint(middle - (titleWidth / 2), titleTop - title.Metrics.Ascent),
+            subtitleText,
+            subtitle,
+            new SKPoint(middle - (subtitleWidth / 2), titleTop + titleHeight + gap - subtitle.Metrics.Ascent),
+            SKRect.Create(middle - (barWidth / 2), top, barWidth, barHeight),
+            SKRect.Create(middle - (blockWidth / 2), top, blockWidth, blockHeight));
+    }
+
+    /// <summary>Words in a bold font of <paramref name="size"/>, made smaller (then cut short) to fit across <paramref name="room"/>.</summary>
+    private static (string Text, SKFont Font) Fitted(string text, float size, float room)
+    {
+        SKFont font = new(_captionTypeface.Value, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
+        var width = font.MeasureText(text);
+        if (width > room && width > 0)
+        {
+            font.Size = Math.Max(MIN_CAPTION_PIXELS, size * Math.Max(0.1f, room / width));
+            while (font.MeasureText(text) > room && text.Length > 1)
+            {
+                text = text[..^2].TrimEnd() + ELLIPSIS;
+            }
+        }
+
+        return (text, font);
+    }
+
     private static float SizeOf(CaptionSize size) => size switch
     {
         CaptionSize.Small => SMALL_CAPTION,
@@ -550,6 +720,10 @@ internal static class PictureLooksPainter
 
     /// <summary>A caption laid out on a frame: its words as drawn, their font, the box behind them and where they start.</summary>
     private sealed record CaptionLayout(string Text, SKFont Font, SKRect Box, SKPoint Origin);
+
+    /// <summary>A card laid out on a frame: its title and second line with their fonts and starts, the accent bar, and all of it together.</summary>
+    private sealed record CardLayout(
+        string TitleText, SKFont Title, SKPoint TitleOrigin, string SubtitleText, SKFont Subtitle, SKPoint SubtitleOrigin, SKRect Bar, SKRect Block);
 
     private static void CopyRegion(byte[] source, int sourceStride, int x, int y, int width, int height, byte[] target, int targetStride)
     {

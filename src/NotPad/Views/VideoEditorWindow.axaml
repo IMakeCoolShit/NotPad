@@ -1243,6 +1243,14 @@
                              MaxLength="120"
                              KeyDown="OnCaptionTextKeyDown"
                              AutomationProperties.Name="Words shown" />
+                    <TextBox x:Name="CaptionSubtitleBox"
+                             Width="170"
+                             IsVisible="{Binding IsSelectedCard}"
+                             Text="{Binding SelectedCaptionSubtitle, Mode=TwoWay}"
+                             PlaceholderText="Second line (optional)"
+                             MaxLength="120"
+                             KeyDown="OnCaptionTextKeyDown"
+                             AutomationProperties.Name="Card's second line" />
                     <Button Classes="ed outline"
                             Content="Update"
                             Command="{Binding UpdateCaptionTextCommand}"
@@ -1250,6 +1258,7 @@
                   </StackPanel>
                   <ListBox x:Name="CaptionPlacements"
                            Classes="segments"
+                           IsVisible="{Binding !IsSelectedCard}"
                            ItemsSource="{Binding CaptionPlacementChoices}"
                            SelectedItem="{Binding SelectedCaptionPlacementChoice, Mode=TwoWay}"
                            SelectionMode="Single,AlwaysSelected"
@@ -1262,6 +1271,7 @@
                   </ListBox>
                   <ListBox x:Name="CaptionSizes"
                            Classes="segments"
+                           IsVisible="{Binding !IsSelectedCard}"
                            ItemsSource="{Binding CaptionSizeChoices}"
                            SelectedItem="{Binding SelectedCaptionSizeChoice, Mode=TwoWay}"
                            SelectionMode="Single,AlwaysSelected"
@@ -2171,6 +2181,45 @@
                       ToolTip.Tip="{Binding AddCaptionToolTip}"
                       ToolTip.ShowOnDisabled="True"
                       Content="Add text" />
+
+              <TextBlock Classes="popHeading" Text="Title and end cards" />
+              <TextBlock Classes="pageHelp" Text="Big words filling the picture over the first or last three seconds. They use the words typed above, or words to change later." />
+              <TextBox x:Name="NewCardSubtitleBox"
+                       Text="{Binding NewCardSubtitle, Mode=TwoWay}"
+                       PlaceholderText="Second line (optional)"
+                       MaxLength="120"
+                       AutomationProperties.Name="Card's second line" />
+              <ListBox x:Name="NewCardStyles"
+                       Classes="segments"
+                       ItemsSource="{Binding CardStyleChoices}"
+                       SelectedItem="{Binding NewCardStyle, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       AutomationProperties.Name="Card background">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <Grid ColumnDefinitions="*,6,*">
+                <Button x:Name="AddTitleCardButton"
+                        Classes="ed outline"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding AddTitleCardCommand}"
+                        AutomationProperties.Name="Add title card"
+                        ToolTip.Tip="{Binding AddTitleCardToolTip}"
+                        Content="Add title card" />
+                <Button x:Name="AddEndCardButton"
+                        Grid.Column="2"
+                        Classes="ed outline"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding AddEndCardCommand}"
+                        AutomationProperties.Name="Add end card"
+                        ToolTip.Tip="{Binding AddEndCardToolTip}"
+                        Content="Add end card" />
+              </Grid>
             </StackPanel>
           </ScrollViewer>
 
