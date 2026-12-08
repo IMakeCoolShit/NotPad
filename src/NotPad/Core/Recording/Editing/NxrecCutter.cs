@@ -16,10 +16,15 @@ internal readonly record struct NxrecCutResult(int FrameCount, int DurationMs, i
 /// show the wrong picture until the next change.
 /// </para>
 /// <para>
-/// When the edit changes the picture (hidden areas, a crop, captions, fades) the frames are drawn on instead
-/// (<see cref="PictureLooksPainter"/>) and encoded again in the source's own format. The frame on screen is also
-/// written again wherever something starts or stops showing, and every <see cref="FADE_STEP_MS"/> through a fade, so a
-/// still picture still fades and a caption appears on time.
+/// When the edit changes the picture (hidden areas, a crop, marks, close-ups, captions, fades) the frames are drawn
+/// on instead (<see cref="PictureLooksPainter"/>) and encoded again in the source's own format. The frame on screen is
+/// also written again wherever something starts or stops showing, and every <see cref="FADE_STEP_MS"/> through a fade
+/// or a close-up's easing, so a still picture still fades, glides in and out, and a caption appears on time.
+/// </para>
+/// <para>
+/// A sped-up part is retimed: its frames are stamped closer together, and where they would come closer than
+/// <see cref="MIN_SPED_FRAME_GAP_MS"/> only the later one is kept, so a part sped up eight times does not write eight
+/// times the frames.
 /// </para>
 /// </remarks>
 internal static class NxrecCutter
@@ -37,6 +42,9 @@ internal static class NxrecCutter
 
     /// <summary>The JPEG quality of a frame drawn on: high, as it is a second generation of the picture.</summary>
     internal const int DRAWN_JPEG_QUALITY = 90;
+
+    /// <summary>The closest two frames of a sped-up part are written: sixty a second, as smooth as any screen shows.</summary>
+    internal const int MIN_SPED_FRAME_GAP_MS = 16;
 
     /// <summary>
     /// Copies <paramref name="edits"/>' kept ranges of <paramref name="source"/> into <paramref name="destination"/>,
@@ -98,7 +106,8 @@ internal static class NxrecCutter
     private static byte[] Draw(IImageCodec codec, RecordingCodec format, byte[] payload, EditDecisionList edits, int resultMs)
     {
         var sourceMs = edits.ToSourceMs(resultMs);
-        PictureMoment moment = new(edits.Looks, sourceMs, edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), ApplyCrop: true);
+        PictureMoment moment = new(
+            edits.Looks, sourceMs, edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(resultMs, edits));
         using var decoded = codec.Decode(payload);
         using var drawn = PictureLooksPainter.Apply(decoded, moment);
         return format == RecordingCodec.Png
@@ -113,13 +122,37 @@ internal static class NxrecCutter
     private static List<(int Index, int TimestampMs)> AddLookMoments(List<(int Index, int TimestampMs)> plan, EditDecisionList edits)
     {
         SortedSet<long> moments = [];
-        foreach (var shown in edits.Looks.Hidden.Select(area => area.Shown).Concat(edits.Looks.Captions.Select(caption => caption.Shown)))
+        foreach (var shown in edits.Looks.Hidden.Select(area => area.Shown)
+            .Concat(edits.Looks.Captions.Select(caption => caption.Shown))
+            .Concat(edits.Looks.Marks.Select(mark => mark.Shown)))
         {
             foreach (var range in edits.InResult(shown))
             {
                 moments.Add(range.StartMs);
                 moments.Add(range.EndMs);
             }
+        }
+
+        foreach (var zoom in edits.Looks.Zooms)
+        {
+            if (PictureLooks.ZoomTiming(zoom, edits) is not { } timing)
+            {
+                continue;
+            }
+
+            // Through the easing in and out, step by step; held in between, where the picture itself changes.
+            for (var at = timing.StartMs; at < timing.StartMs + timing.RampMs; at += FADE_STEP_MS)
+            {
+                moments.Add(at);
+            }
+
+            moments.Add(timing.StartMs + timing.RampMs);
+            for (var at = timing.EndMs - timing.RampMs; at < timing.EndMs; at += FADE_STEP_MS)
+            {
+                moments.Add(at);
+            }
+
+            moments.Add(timing.EndMs);
         }
 
         var resultMs = edits.ResultDurationMs;
@@ -166,25 +199,40 @@ internal static class NxrecCutter
         return [.. byTime.OrderBy(entry => entry.Key).Select(entry => (entry.Value, entry.Key))];
     }
 
-    /// <summary>Which source frame goes out at which result timestamp, in order.</summary>
+    /// <summary>Which source frame goes out at which result timestamp, in order, each timestamp later than the last.</summary>
     private static List<(int Index, int TimestampMs)> PlanFrames(RecordingReader source, EditDecisionList edits)
     {
         List<(int Index, int TimestampMs)> plan = [];
-        long offset = 0;
-        foreach (var range in edits.Kept)
+        foreach (var piece in edits.Pieces)
         {
+            var range = piece.Source;
+            var gap = piece.Factor > 1 ? MIN_SPED_FRAME_GAP_MS : 1;
+
             // FindFrameIndexAt gives the frame on screen at the cut-in, which may be stamped well before it.
             var first = source.FindFrameIndexAt((int)range.StartMs);
-            plan.Add((first, (int)offset));
+            Add(plan, first, (int)Math.Round(piece.ResultStartMs), 1);
 
             for (var index = first + 1; index < source.FrameCount && source.Frames[index].TimestampMs < range.EndMs; index++)
             {
-                plan.Add((index, (int)(offset + source.Frames[index].TimestampMs - range.StartMs)));
+                Add(plan, index, (int)Math.Round(piece.ToResult(source.Frames[index].TimestampMs)), gap);
             }
-
-            offset += range.LengthMs;
         }
 
         return plan;
+    }
+
+    /// <summary>
+    /// Plans <paramref name="index"/> at <paramref name="timestampMs"/>; closer than <paramref name="gap"/> to the frame
+    /// planned last, it takes that frame's place instead, so the later picture shows and the times keep rising.
+    /// </summary>
+    private static void Add(List<(int Index, int TimestampMs)> plan, int index, int timestampMs, int gap)
+    {
+        if (plan.Count > 0 && timestampMs - plan[^1].TimestampMs < gap)
+        {
+            plan[^1] = (index, plan[^1].TimestampMs);
+            return;
+        }
+
+        plan.Add((index, timestampMs));
     }
 }

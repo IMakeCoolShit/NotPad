@@ -1,0 +1,205 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.Input;
+using NotPad.Core.Recording.Editing;
+
+namespace NotPad.ViewModels;
+
+/// <summary>
+/// Speeding a boring stretch up (2, 4 or 8 times) and cleaning the sound up (less background noise, an even volume).
+/// A sped-up part plays faster in the preview, shortens the result and its readouts, and is saved faster; its sound
+/// keeps its pitch up to four times as fast and is silent past that. The sound clean-up applies when saved: the
+/// preview plays the sound as recorded, and says so.
+/// </summary>
+internal sealed partial class VideoEditorViewModel
+{
+    internal const string SPED_UP_TITLE_FORMAT = "Sped up {0}x";
+    internal const string NORMAL_SPEED_TITLE = "Normal speed";
+    internal const string NOISE_TITLE = "Less background noise";
+    internal const string EVEN_VOLUME_TITLE = "Even volume";
+    private const string SPED_UP_DETAIL_FORMAT = "{0} · now {1}";
+    private const string SILENT_DETAIL_SUFFIX = " · silent";
+    private const string REMOVE_SPEED_TIP = "Play this part at normal speed again";
+    private const string REMOVE_NOISE_TIP = "Keep the background noise as recorded";
+    private const string REMOVE_EVEN_TIP = "Keep the volume as recorded";
+    private const string SOUND_FIX_DETAIL = "Applies when saved";
+    private const string SPEED_UP_TIP = "Play the selected part faster: for a boring stretch, like waiting for something to load";
+    private const string NO_SELECTION_FOR_SPEED_TIP =
+        "Select a part of the timeline first (click a part, or use Mark start and Mark end), then speed it up";
+    private const string SPEED_TARGET_FORMAT = "The selection, {0} ({1}).";
+    private const string SPEED_RESULT_FORMAT = "{0}x makes it {1}.";
+    private const string CLEAN_UP_TIP = "Make the sound clearer: less background noise, an even volume";
+    private const string NO_CLEAN_UP_TIP = "This recording has no sound to clean up";
+    private const string NO_CLEAN_UP_RECORDING_TIP = "A screen recording without sound has nothing to clean up";
+
+    private static readonly IReadOnlyList<EditorChoice<int>> _speedUpChoices =
+    [
+        new(2, "2x faster", "Twice as fast. The sound is kept, at its own pitch."),
+        new(4, "4x faster", "Four times as fast. The sound is kept, at its own pitch."),
+        new(8, "8x faster", "Eight times as fast. Too quick to follow, so it plays silent."),
+    ];
+
+    /// <summary>The speeds offered for a part.</summary>
+    public IReadOnlyList<EditorChoice<int>> SpeedUpChoices => _speedUpChoices;
+
+    public bool CanSpeedUp => !IsSaving && HasSelection;
+
+    public string SpeedUpToolTip => HasSelection ? SPEED_UP_TIP : NO_SELECTION_FOR_SPEED_TIP;
+
+    /// <summary>"The selection, 0:02.0 – 0:06.0 (4.0 s)." over the speed choices.</summary>
+    public string SpeedUpTargetText => HasSelection
+        ? string.Format(CultureInfo.CurrentCulture, SPEED_TARGET_FORMAT, Range(InMs!.Value, OutMs!.Value), FormatLength(OutMs!.Value - InMs!.Value))
+        : NO_SELECTION_FOR_SPEED_TIP;
+
+    /// <summary>True when part of the selection plays faster, so it can be put back to normal speed.</summary>
+    public bool SelectionIsSpedUp =>
+        HasSelection && Edits is { } edits && edits.SpedUp.Any(speed => speed.Range.StartMs < OutMs!.Value && InMs!.Value < speed.Range.EndMs);
+
+    /// <summary>Where the result plays faster, for the timeline to show.</summary>
+    public IReadOnlyList<SpeedRange> SpedUpRanges => Edits?.SpedUp ?? [];
+
+    /// <summary>True when the recording has sound a save can clean up: an MP4 whose sound has been found.</summary>
+    public bool CanCleanUpSound => !IsSaving && IsVideoSource && CanMute;
+
+    public string CleanUpSoundToolTip => CanCleanUpSound ? CLEAN_UP_TIP : IsVideoSource ? NO_CLEAN_UP_TIP : NO_CLEAN_UP_RECORDING_TIP;
+
+    /// <summary>True once the saved sound will be cleaned up in some way, so the button shows it.</summary>
+    public bool IsSoundCleanedUp => Edits is { Sound.IsEmpty: false };
+
+    /// <summary>Takes steady background noise down when saved; one undo step either way.</summary>
+    public bool ReduceNoise
+    {
+        get => Edits?.Sound.ReduceNoise ?? false;
+        set => SetSoundCleanup(Edits is { } edits ? edits.Sound with { ReduceNoise = value } : null, NOISE_TITLE, value);
+    }
+
+    /// <summary>Evens the volume out when saved; one undo step either way.</summary>
+    public bool EvenVolume
+    {
+        get => Edits?.Sound.EvenVolume ?? false;
+        set => SetSoundCleanup(Edits is { } edits ? edits.Sound with { EvenVolume = value } : null, EVEN_VOLUME_TITLE, value);
+    }
+
+    /// <summary>Plays the selection <paramref name="factor"/> times faster: one undo step, one row in Changes.</summary>
+    [RelayCommand(CanExecute = nameof(CanSpeedUpBy))]
+    private void SpeedUpSelection(int factor)
+    {
+        if (!HasSelection)
+        {
+            return;
+        }
+
+        var (start, end) = (InMs!.Value, OutMs!.Value);
+        Apply(string.Format(CultureInfo.CurrentCulture, SPED_UP_TITLE_FORMAT, factor), edits => edits.SpeedUp(start, end, factor));
+    }
+
+    /// <summary>Plays the selection as recorded again.</summary>
+    [RelayCommand(CanExecute = nameof(CanNormalSpeed))]
+    private void NormalSpeedSelection()
+    {
+        if (HasSelection)
+        {
+            var (start, end) = (InMs!.Value, OutMs!.Value);
+            Apply(NORMAL_SPEED_TITLE, edits => edits.NormalSpeed(start, end));
+        }
+    }
+
+    /// <summary>The lane menu's Speed up: the selection the menu was opened in, or the part under the pointer.</summary>
+    [RelayCommand(CanExecute = nameof(CanSpeedUpHere))]
+    private void SpeedUpHere(int factor)
+    {
+        if (MenuPart() is { } part)
+        {
+            Apply(string.Format(CultureInfo.CurrentCulture, SPED_UP_TITLE_FORMAT, factor), edits => edits.SpeedUp(part.StartMs, part.EndMs, factor));
+        }
+    }
+
+    private bool CanSpeedUpBy(int factor) => CanSpeedUp && SpeedRange.Factors.Contains(factor);
+
+    private bool CanNormalSpeed() => !IsSaving && SelectionIsSpedUp;
+
+    private bool CanSpeedUpHere(int factor) => CanEditPartHere() && SpeedRange.Factors.Contains(factor);
+
+    /// <summary>"4.0 s → 1.0 s" in words for the speed choices: what the chosen speed does to the selection.</summary>
+    public static string SpeedResultText(long lengthMs, int factor) =>
+        string.Format(CultureInfo.CurrentCulture, SPEED_RESULT_FORMAT, factor, FormatLength(lengthMs / factor));
+
+    private void SetSoundCleanup(SoundCleanup? sound, string title, bool on)
+    {
+        if (sound != null && Edits is { } edits && edits.Sound != sound)
+        {
+            Apply(on ? title : Removing(title), current => current.WithSound(sound));
+        }
+
+        // A refused change (while saving) must put the box back as it was.
+        OnPropertyChanged(nameof(ReduceNoise));
+        OnPropertyChanged(nameof(EvenVolume));
+    }
+
+    /// <summary>The sped-up parts and the sound clean-up as Changes lists them.</summary>
+    private static IEnumerable<EditorChange> ToSpeedAndSoundChanges(EditDecisionList edits)
+    {
+        foreach (var speed in edits.SpedUp)
+        {
+            var (start, end) = (speed.Range.StartMs, speed.Range.EndMs);
+            var detail = string.Format(
+                CultureInfo.CurrentCulture, SPED_UP_DETAIL_FORMAT, Range(start, end), FormatLength((end - start) / speed.Factor));
+            yield return new EditorChange(
+                EditorChangeKind.SpedUp,
+                start,
+                end,
+                string.Format(CultureInfo.CurrentCulture, SPED_UP_TITLE_FORMAT, speed.Factor),
+                SpeedRange.KeepsSound(speed.Factor) ? detail : detail + SILENT_DETAIL_SUFFIX,
+                REMOVE_SPEED_TIP);
+        }
+
+        if (edits.Sound.ReduceNoise)
+        {
+            yield return new EditorChange(EditorChangeKind.NoiseReduced, 0, edits.SourceDurationMs, NOISE_TITLE, SOUND_FIX_DETAIL, REMOVE_NOISE_TIP);
+        }
+
+        if (edits.Sound.EvenVolume)
+        {
+            yield return new EditorChange(EditorChangeKind.VolumeEvened, 0, edits.SourceDurationMs, EVEN_VOLUME_TITLE, SOUND_FIX_DETAIL, REMOVE_EVEN_TIP);
+        }
+    }
+
+    /// <summary>Takes back a sped-up part or a sound clean-up from Changes, or returns false when it is neither.</summary>
+    private bool RemoveSpeedOrSoundChange(EditorChange change)
+    {
+        Func<EditDecisionList, EditDecisionList>? operation = change.Kind switch
+        {
+            EditorChangeKind.SpedUp => edits => edits.NormalSpeed(change.StartMs, change.EndMs),
+            EditorChangeKind.NoiseReduced => edits => edits.WithSound(edits.Sound with { ReduceNoise = false }),
+            EditorChangeKind.VolumeEvened => edits => edits.WithSound(edits.Sound with { EvenVolume = false }),
+            _ => null
+        };
+        if (operation == null)
+        {
+            return false;
+        }
+
+        Apply(Removing(change.Title), operation);
+        return true;
+    }
+
+    private void RaiseSpeedAndSoundChanged()
+    {
+        OnPropertyChanged(nameof(CanSpeedUp));
+        OnPropertyChanged(nameof(SpeedUpToolTip));
+        OnPropertyChanged(nameof(SpeedUpTargetText));
+        OnPropertyChanged(nameof(SelectionIsSpedUp));
+        OnPropertyChanged(nameof(SpedUpRanges));
+        OnPropertyChanged(nameof(CanCleanUpSound));
+        OnPropertyChanged(nameof(CleanUpSoundToolTip));
+        OnPropertyChanged(nameof(IsSoundCleanedUp));
+        OnPropertyChanged(nameof(ReduceNoise));
+        OnPropertyChanged(nameof(EvenVolume));
+        SpeedUpSelectionCommand.NotifyCanExecuteChanged();
+        NormalSpeedSelectionCommand.NotifyCanExecuteChanged();
+        SpeedUpHereCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>The speed the clock runs at for <paramref name="sourceMs"/>: the speed chosen, times the part's own.</summary>
+    private double ClockSpeedAt(long sourceMs) => SelectedSpeed.Value * (Edits?.SpeedAt(sourceMs) ?? 1);
+
+}

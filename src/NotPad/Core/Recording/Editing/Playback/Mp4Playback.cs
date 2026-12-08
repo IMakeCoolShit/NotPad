@@ -15,6 +15,9 @@ internal sealed record Mp4PlaybackRequest(
     /// <summary>Where the edit mutes the sound, in source time: played as silence, as the saved result will be.</summary>
     public IReadOnlyList<TimeRange> Muted { get; init; } = [];
 
+    /// <summary>Where the edit plays faster, in source time: played faster again on top of <see cref="Speed"/>, as saved.</summary>
+    public IReadOnlyList<SpeedRange> SpedUp { get; init; } = [];
+
     /// <summary>The speed asked for, within what the decoders can do.</summary>
     public double ClampedSpeed => Math.Clamp(Speed, Mp4Playback.MIN_SPEED, Mp4Playback.MAX_SPEED);
 }
@@ -40,7 +43,8 @@ internal readonly record struct PlaybackFrame(double PlayedMs, double SourceMs, 
 /// <para>
 /// At another speed the decoders do the work: pictures are retimed with <c>setpts</c> and the sound with
 /// <c>atempo</c>, which keeps its pitch. Played time is then shorter or longer than the source it covers, by exactly
-/// the speed, so <see cref="SourcePositionMs"/> is the played time times the speed.
+/// the speed, so <see cref="SourcePositionMs"/> is the played time times the speed. A part the edit speeds up plays
+/// faster again, as it is saved; past <see cref="SpeedRange.MAX_SOUND_FACTOR"/> times, silent.
 /// </para>
 /// <para>
 /// A speaker lost mid-play (unplugged, reset, or simply no longer playing what it has been given for
@@ -99,7 +103,7 @@ internal sealed class Mp4Playback : IDisposable
         _time = time;
         _log = log;
         Speed = request.ClampedSpeed;
-        TotalMs = PlaybackSegments.TotalMs(request.Segments) / Speed;
+        TotalMs = PlaybackSegments.PlayedMs(request.Segments, request.SpedUp, Speed);
         _frames = Channel.CreateBounded<PlaybackFrame>(new BoundedChannelOptions(QUEUED_FRAMES)
         {
             SingleReader = true,
@@ -137,7 +141,7 @@ internal sealed class Mp4Playback : IDisposable
     }
 
     /// <summary>The source moment on screen now, or null once everything has played.</summary>
-    public double? SourcePositionMs => PlaybackSegments.SourceAt(_request.Segments, PlayedMs * Speed);
+    public double? SourcePositionMs => PlaybackSegments.SourceAt(_request.Segments, _request.SpedUp, Speed, PlayedMs);
 
     public bool IsEnded => PlayedMs >= TotalMs;
 
@@ -180,7 +184,7 @@ internal sealed class Mp4Playback : IDisposable
         if (speed != 1)
         {
             // atempo keeps the pitch, so faster speech is still readable rather than chipmunked.
-            arguments.AddRange(["-af", string.Create(CultureInfo.InvariantCulture, $"atempo={speed}")]);
+            arguments.AddRange(["-af", Mp4Cutter.AtempoChain(speed)]);
         }
 
         arguments.AddRange(
@@ -295,8 +299,9 @@ internal sealed class Mp4Playback : IDisposable
             foreach (var segment in _request.Segments)
             {
                 var frames = 0;
-                var playedLength = segment.LengthMs / Speed;
-                using (var pipe = FfmpegPipe.Start(_request.FfmpegPath, VideoArguments(_request.SourcePath, segment, _request.Size, Speed)))
+                var rate = RateOf(segment);
+                var playedLength = segment.LengthMs / rate;
+                using (var pipe = FfmpegPipe.Start(_request.FfmpegPath, VideoArguments(_request.SourcePath, segment, _request.Size, rate)))
                 using (token.Register(pipe.Dispose))
                 {
                     for (var offset = 0d; offset < playedLength; offset = ++frames * FRAME_MS)
@@ -309,7 +314,7 @@ internal sealed class Mp4Playback : IDisposable
                         }
 
                         MarkWallClockStarted();
-                        PlaybackFrame frame = new(playedBase + offset, segment.StartMs + (offset * Speed), pixels);
+                        PlaybackFrame frame = new(playedBase + offset, segment.StartMs + (offset * rate), pixels);
                         if (!_frames.Writer.TryWrite(frame))
                         {
                             try
@@ -376,8 +381,12 @@ internal sealed class Mp4Playback : IDisposable
         {
             foreach (var segment in _request.Segments)
             {
-                var expected = AudioBytesFor(segment.LengthMs / Speed, audio.SampleRate, audio.Channels);
-                var written = await StreamSegmentAsync(audio, segment, buffer, expected, token);
+                var expected = AudioBytesFor(segment.LengthMs / RateOf(segment), audio.SampleRate, audio.Channels);
+
+                // Sped up past what can be followed, the part plays silent, as it is saved.
+                var written = SpeedRange.KeepsSound(PlaybackSegments.FactorOf(segment, _request.SpedUp))
+                    ? await StreamSegmentAsync(audio, segment, buffer, expected, token)
+                    : 0;
 
                 // Short (the sound ended early, or there is none): silence keeps the clock running the span's length.
                 while (written < expected)
@@ -406,10 +415,11 @@ internal sealed class Mp4Playback : IDisposable
     private async Task<long> StreamSegmentAsync(IPcmOutput audio, TimeRange segment, byte[] buffer, long expected, CancellationToken token)
     {
         long written = 0;
+        var rate = RateOf(segment);
         try
         {
             using var pipe = FfmpegPipe.Start(
-                _request.FfmpegPath, AudioArguments(_request.SourcePath, segment, audio.SampleRate, audio.Channels, Speed));
+                _request.FfmpegPath, AudioArguments(_request.SourcePath, segment, audio.SampleRate, audio.Channels, rate));
             using var stopping = token.Register(pipe.Dispose);
             while (written < expected)
             {
@@ -426,7 +436,7 @@ internal sealed class Mp4Playback : IDisposable
 
                 if (_request.Muted.Count > 0)
                 {
-                    SilenceMuted(buffer.AsSpan(0, read), written, segment, _request.Muted, audio.SampleRate, audio.Channels, Speed);
+                    SilenceMuted(buffer.AsSpan(0, read), written, segment, _request.Muted, audio.SampleRate, audio.Channels, rate);
                 }
 
                 Feed(audio, buffer, read);
@@ -546,6 +556,9 @@ internal sealed class Mp4Playback : IDisposable
             return _speakerLostAt != NOT_STARTED;
         }
     }
+
+    /// <summary>How fast <paramref name="segment"/> plays: the speed chosen, times its own when it is sped up.</summary>
+    private double RateOf(TimeRange segment) => Speed * PlaybackSegments.FactorOf(segment, _request.SpedUp);
 
     private void MarkWallClockStarted() => Interlocked.CompareExchange(ref _wallStartedAt, _time.GetTimestamp(), NOT_STARTED);
 }

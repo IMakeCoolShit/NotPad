@@ -67,7 +67,7 @@ internal sealed partial class VideoEditorViewModel
 
         // A hidden area or caption already showing at the playhead stays where it is: the picture shows it selected.
         var showing = change.LookId != null && PositionMs >= change.StartMs && PositionMs < change.EndMs;
-        if (change.Kind != EditorChangeKind.Crop && !showing)
+        if (change.Kind is not (EditorChangeKind.Crop or EditorChangeKind.NoiseReduced or EditorChangeKind.VolumeEvened) && !showing)
         {
             JumpTo(change.StartMs);
         }
@@ -88,7 +88,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanRemoveChange))]
     private void RemoveChange(EditorChange? change)
     {
-        if (change == null || IsSaving || RemovePictureChange(change))
+        if (change == null || IsSaving || RemovePictureChange(change) || RemoveSpeedOrSoundChange(change))
         {
             return;
         }
@@ -174,6 +174,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         changes.AddRange(ToPictureChanges(edits, pictureSize));
+        changes.AddRange(ToSpeedAndSoundChanges(edits));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
 

@@ -22,9 +22,17 @@ namespace NotPad.Core.Recording.Editing;
 /// </para>
 /// <para>
 /// The picture's looks follow the join, in result time: each hidden area is blurred (a copy of the box, blurred and
-/// laid back over it) or covered (<c>drawbox</c>) while it shows, then the crop, then each caption, drawn beforehand
-/// by <see cref="PictureLooksPainter"/> as a transparent picture the size of the cropped frame and laid over it while
-/// it shows, so no font or text escaping is left to ffmpeg. The fades come last, picture and sound together.
+/// laid back over it) or covered (<c>drawbox</c>) while it shows, then the crop, then the marks, then the close-ups
+/// (<c>zoompan</c>, its zoom and place worked out frame by frame from the output frame count at a steady
+/// <see cref="ZOOM_FPS"/>), then each caption. Marks and captions are drawn beforehand by
+/// <see cref="PictureLooksPainter"/> as transparent pictures the size of the cropped frame and laid over it while they
+/// show, so no font or text escaping is left to ffmpeg. The fades come last, picture and sound together.
+/// </para>
+/// <para>
+/// A sped-up part is its own piece of the join: its picture retimed with <c>setpts</c> and its sound with
+/// <c>atempo</c> (the pitch kept), up to <see cref="SpeedRange.MAX_SOUND_FACTOR"/> times; faster than that it is
+/// silent. Its sound is padded or trimmed to the picture's exact length, so later parts stay in step. Cleaning the
+/// sound up (<c>afftdn</c> for noise, <c>dynaudnorm</c> for an even volume) runs on the joined sound.
 /// </para>
 /// <para>
 /// The result is checked by reading its boxes, not the exit code. A failed cut may leave a partial file at the
@@ -57,6 +65,19 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     private const int MIN_BLUR_RADIUS = 4;
     private const string CAPTION_FOLDER = "notpad-captions";
     private const string CAPTION_FILE_FORMAT = "caption-{0}.png";
+    private const string MARK_FILE_FORMAT = "mark-{0}.png";
+
+    /// <summary>The frame rate a close-up is worked out at: the recorder's own.</summary>
+    internal const int ZOOM_FPS = 30;
+
+    /// <summary>Takes steady background noise down by up to 12 dB, the noise floor guessed at -25 dB: hiss and fans, not speech.</summary>
+    internal const string NOISE_FILTER = "afftdn=nr=12:nf=-25";
+
+    /// <summary>Evens the loudness out over a few seconds at a time, so a quiet voice comes up and a loud one comes down.</summary>
+    internal const string EVEN_VOLUME_FILTER = "dynaudnorm=f=150:g=9:m=20:p=0.9";
+
+    /// <summary>One <c>atempo</c> doubles at most, in older ffmpeg builds: faster is done in steps of two.</summary>
+    private const double ATEMPO_STEP = 2;
 
     /// <summary>Writes the kept ranges of <paramref name="sourcePath"/> to <paramref name="destinationPath"/> (an MP4, whatever its extension).</summary>
     public async Task<Mp4CutResult> CutAsync(
@@ -87,14 +108,14 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 return Mp4CutResult.Failed(Mp4CutFailure.FfmpegFailed, NO_PICTURE_SIZE_MESSAGE);
             }
 
-            var captionFolder = edits.Looks.Captions.Count > 0
+            var captionFolder = edits.Looks.Captions.Count > 0 || edits.Looks.Marks.Count > 0
                 ? Path.Combine(Path.GetTempPath(), CAPTION_FOLDER, Guid.NewGuid().ToString("N"))
                 : null;
             Mp4CutResult result;
             try
             {
-                var captions = captionFolder == null ? [] : await WriteCaptionsAsync(edits, info, captionFolder, cancellationToken);
-                var cut = new CutJob(ffmpegPath, sourcePath, edits, options, info, destinationPath, progress, captions);
+                var (captions, marks) = captionFolder == null ? ([], []) : await WriteOverlaysAsync(edits, info, captionFolder, cancellationToken);
+                var cut = new CutJob(ffmpegPath, sourcePath, edits, options, info, destinationPath, progress, captions, marks);
 
                 result = await RunAsync(cut, encoder, cancellationToken);
                 if (result.Failure == Mp4CutFailure.FfmpegFailed && encoder != FfmpegArgumentsBuilder.LIBX264)
@@ -114,7 +135,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             log.Info(
                 $"Mp4Cutter - Cut - Ranges={edits.Kept.Count} ResultMs={edits.ResultDurationMs} Encoder={encoder} "
                 + $"Audio={info.HasAudio} Muted={edits.Muted.Count} Hidden={edits.Looks.Hidden.Count} Cropped={edits.Looks.Crop != null} "
-                + $"Captions={edits.Looks.Captions.Count} FadeIn={edits.Looks.FadeIn} FadeOut={edits.Looks.FadeOut} Quality={options.Quality} Size={options.Size} WithoutSound={options.WithoutSound} "
+                + $"Captions={edits.Looks.Captions.Count} Marks={edits.Looks.Marks.Count} Zooms={edits.Looks.Zooms.Count} SpedUp={edits.SpedUp.Count} "
+                + $"ReduceNoise={edits.Sound.ReduceNoise} EvenVolume={edits.Sound.EvenVolume} "
+                + $"FadeIn={edits.Looks.FadeIn} FadeOut={edits.Looks.FadeOut} Quality={options.Quality} Size={options.Size} WithoutSound={options.WithoutSound} "
                 + $"Outcome={result.Failure} ElapsedMs={(long)clock.Elapsed.TotalMilliseconds}");
             return result;
         }
@@ -135,23 +158,29 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         VideoSaveOptions? options = null,
         int? sourceHeight = null,
         int? sourceWidth = null,
-        IReadOnlyList<string>? captionImages = null)
+        IReadOnlyList<string>? captionImages = null,
+        IReadOnlyList<string>? markImages = null)
     {
         var choices = options ?? VideoSaveOptions.Default;
         var withAudio = hasAudio && !choices.WithoutSound;
         StringBuilder graph = new();
         StringBuilder concatInputs = new();
-        for (var index = 0; index < edits.Kept.Count; index++)
+        for (var index = 0; index < edits.Pieces.Count; index++)
         {
-            var range = edits.Kept[index];
+            var piece = edits.Pieces[index];
+            var range = piece.Source;
             var start = FfmpegProcess.Seconds(range.StartMs);
             var end = FfmpegProcess.Seconds(range.EndMs);
-            graph.Append(CultureInfo.InvariantCulture, $"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS[v{index}];");
+            var retime = piece.Factor == 1
+                ? "PTS-STARTPTS"
+                : string.Create(CultureInfo.InvariantCulture, $"(PTS-STARTPTS)/{piece.Factor}");
+            graph.Append(CultureInfo.InvariantCulture, $"[0:v]trim=start={start}:end={end},setpts={retime}[v{index}];");
             concatInputs.Append(CultureInfo.InvariantCulture, $"[v{index}]");
             if (withAudio)
             {
                 graph.Append(CultureInfo.InvariantCulture, $"[0:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS")
-                    .Append(Fades(range, edits.SourceDurationMs))
+                    .Append(Retime(piece))
+                    .Append(Fades(piece, edits))
                     .Append(CultureInfo.InvariantCulture, $"[a{index}];");
                 concatInputs.Append(CultureInfo.InvariantCulture, $"[a{index}]");
             }
@@ -161,7 +190,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         var audioAfter = withAudio ? AudioAfterJoin(edits) : [];
         var audio = withAudio ? 1 : 0;
         graph.Append(concatInputs)
-            .Append(CultureInfo.InvariantCulture, $"concat=n={edits.Kept.Count}:v=1:a={audio}[vc]")
+            .Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=1:a={audio}[vc]")
             .Append(!withAudio ? string.Empty : audioAfter.Count > 0 ? "[ac]" : "[a]");
         if (audioAfter.Count > 0)
         {
@@ -169,7 +198,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         }
 
         var captions = captionImages ?? [];
-        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count);
+        var marks = markImages ?? [];
+        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count);
         var shownHeight = edits.Looks.Crop is { } crop && sourceWidth is > 0 && sourceHeight is > 0
             ? crop.ToPixels(sourceWidth.Value, sourceHeight.Value, even: true).Height
             : sourceHeight;
@@ -182,7 +212,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         graph.Append(FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER).Append("[v]");
 
         List<string> inputs = ["-y", "-i", sourcePath];
-        foreach (var image in captions)
+        foreach (var image in captions.Concat(marks))
         {
             inputs.AddRange(["-i", image]);
         }
@@ -212,12 +242,14 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>
-    /// The fades on one kept part's sound: in at its start unless it starts the recording, out at its end unless it ends
-    /// it. Each is at most half the part, so a very short part still fades both ways.
+    /// The fades on one piece's sound where it meets a cut: in at the start of a kept part unless it starts the
+    /// recording, out at the end of one unless it ends it; a change of speed inside a kept part is not a join. Each is at
+    /// most half the piece, so a very short piece still fades both ways.
     /// </summary>
-    private static string Fades(TimeRange range, long sourceDurationMs)
+    private static string Fades(KeptPiece piece, EditDecisionList edits)
     {
-        var fadeMs = Math.Min(FADE_MS, range.LengthMs / 2);
+        var lengthMs = (long)Math.Round(piece.ResultLengthMs);
+        var fadeMs = Math.Min(FADE_MS, lengthMs / 2);
         if (fadeMs <= 0)
         {
             return string.Empty;
@@ -225,23 +257,85 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         StringBuilder fades = new();
         var length = FfmpegProcess.Seconds(fadeMs);
-        if (range.StartMs > 0)
+        var range = piece.Source;
+        if (range.StartMs > 0 && edits.Kept.Any(kept => kept.StartMs == range.StartMs))
         {
             fades.Append(CultureInfo.InvariantCulture, $",afade=t=in:st=0:d={length}");
         }
 
-        if (range.EndMs < sourceDurationMs)
+        if (range.EndMs < edits.SourceDurationMs && edits.Kept.Any(kept => kept.EndMs == range.EndMs))
         {
-            fades.Append(CultureInfo.InvariantCulture, $",afade=t=out:st={FfmpegProcess.Seconds(range.LengthMs - fadeMs)}:d={length}");
+            fades.Append(CultureInfo.InvariantCulture, $",afade=t=out:st={FfmpegProcess.Seconds(lengthMs - fadeMs)}:d={length}");
         }
 
         return fades.ToString();
     }
 
-    /// <summary>What the joined sound goes through: silence over the muted stretches, then the fades in and out.</summary>
+    /// <summary>
+    /// A sped-up piece's sound: faster with its pitch kept, silent past <see cref="SpeedRange.MAX_SOUND_FACTOR"/>, and
+    /// made exactly as long as its picture. Nothing for a piece at normal speed.
+    /// </summary>
+    private static string Retime(KeptPiece piece)
+    {
+        if (piece.Factor == 1)
+        {
+            return string.Empty;
+        }
+
+        var length = FfmpegProcess.Seconds((long)Math.Round(piece.ResultLengthMs));
+        StringBuilder filters = new(",");
+        filters.Append(AtempoChain(piece.Factor));
+        if (!SpeedRange.KeepsSound(piece.Factor))
+        {
+            filters.Append(",volume=volume=0");
+        }
+
+        filters.Append(CultureInfo.InvariantCulture, $",apad=whole_dur={length},atrim=end={length}");
+        return filters.ToString();
+    }
+
+    /// <summary><c>atempo</c> steps that together play <paramref name="speed"/> times faster, each within what one can do.</summary>
+    internal static string AtempoChain(double speed)
+    {
+        List<string> steps = [];
+        var left = speed;
+        while (left > ATEMPO_STEP + 1e-9)
+        {
+            steps.Add(string.Create(CultureInfo.InvariantCulture, $"atempo={ATEMPO_STEP}"));
+            left /= ATEMPO_STEP;
+        }
+
+        while (left < (1 / ATEMPO_STEP) - 1e-9)
+        {
+            steps.Add(string.Create(CultureInfo.InvariantCulture, $"atempo={1 / ATEMPO_STEP}"));
+            left *= ATEMPO_STEP;
+        }
+
+        if (Math.Abs(left - 1) > 1e-9)
+        {
+            steps.Add(string.Create(CultureInfo.InvariantCulture, $"atempo={left}"));
+        }
+
+        return string.Join(',', steps);
+    }
+
+    /// <summary>
+    /// What the joined sound goes through: the clean-up asked for, silence over the muted stretches, then the fades in
+    /// and out.
+    /// </summary>
     private static List<string> AudioAfterJoin(EditDecisionList edits)
     {
         List<string> filters = [];
+        if (edits.Sound.ReduceNoise)
+        {
+            filters.Add(NOISE_FILTER);
+        }
+
+        if (edits.Sound.EvenVolume)
+        {
+            filters.Add(EVEN_VOLUME_FILTER);
+        }
+
         var muted = edits.MutedInResult();
         if (muted.Count > 0)
         {
@@ -263,10 +357,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>
-    /// The picture's looks, after the join: hidden areas, the crop, captions (inputs 1, 2… in order), then the fades.
-    /// Returns the label of the picture they leave, <c>[vc]</c> itself when there are none.
+    /// The picture's looks, after the join: hidden areas, the crop, the marks (inputs after the captions), the
+    /// close-ups, captions (inputs 1, 2… in order), then the fades. Returns the label of the picture they leave,
+    /// <c>[vc]</c> itself when there are none.
     /// </summary>
-    private static string AppendLooks(StringBuilder graph, EditDecisionList edits, int? sourceWidth, int? sourceHeight, int captionImages)
+    private static string AppendLooks(
+        StringBuilder graph, EditDecisionList edits, int? sourceWidth, int? sourceHeight, int captionImages, int markImages)
     {
         var looks = edits.Looks;
         var picture = "[vc]";
@@ -312,6 +408,27 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 graph.Append(';').Append(picture).Append(CultureInfo.InvariantCulture, $"crop={w}:{h}:{x}:{y}{next}");
                 picture = next;
             }
+
+            for (var index = 0; index < Math.Min(markImages, looks.Marks.Count); index++)
+            {
+                var shown = edits.InResult(looks.Marks[index].Shown);
+                if (shown.Count == 0)
+                {
+                    continue;
+                }
+
+                var next = Next();
+                graph.Append(';').Append(picture)
+                    .Append(CultureInfo.InvariantCulture, $"[{captionImages + index + 1}:v]overlay=0:0:enable='{Enable(shown)}'{next}");
+                picture = next;
+            }
+
+            if (ZoomFilter(edits, width, height) is { } zoom)
+            {
+                var next = Next();
+                graph.Append(';').Append(picture).Append(zoom).Append(next);
+                picture = next;
+            }
         }
 
         for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
@@ -350,6 +467,44 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         return picture;
     }
 
+    /// <summary>
+    /// The close-ups as one <c>zoompan</c> on a steady <see cref="ZOOM_FPS"/>: its zoom and place are worked out for
+    /// every frame from the frame count, each close-up easing in and out (<see cref="PictureLooks.Ease"/>) over its time
+    /// in the result. Null when there are none in the result.
+    /// </summary>
+    private static string? ZoomFilter(EditDecisionList edits, int sourceWidth, int sourceHeight)
+    {
+        var looks = edits.Looks;
+        List<(string Amount, PictureRect Target)> zooms = [];
+        foreach (var zoom in looks.Zooms)
+        {
+            if (PictureLooks.ZoomTiming(zoom, edits) is not { } timing)
+            {
+                continue;
+            }
+
+            var t = string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})");
+            var start = FfmpegProcess.Seconds(timing.StartMs);
+            var end = FfmpegProcess.Seconds(timing.EndMs);
+            var ramp = FfmpegProcess.Seconds(timing.RampMs);
+            var u = string.Create(CultureInfo.InvariantCulture, $"clip(min({t}-{start},{end}-{t})/{ramp},0,1)");
+            zooms.Add(($"({u}*{u}*(3-2*{u}))", PictureLooks.ZoomTarget(zoom.Area, looks.Crop)));
+        }
+
+        if (zooms.Count == 0)
+        {
+            return null;
+        }
+
+        var (width, height) = PictureLooksPainter.CroppedSize(sourceWidth, sourceHeight, looks, even: true);
+        var shrink = string.Join('+', zooms.Select(zoom => string.Create(CultureInfo.InvariantCulture, $"{zoom.Amount}*{1 - zoom.Target.Width:0.######}")));
+        var x = string.Join('+', zooms.Select(zoom => string.Create(CultureInfo.InvariantCulture, $"{zoom.Amount}*{zoom.Target.X:0.######}*iw")));
+        var y = string.Join('+', zooms.Select(zoom => string.Create(CultureInfo.InvariantCulture, $"{zoom.Amount}*{zoom.Target.Y:0.######}*ih")));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"fps={ZOOM_FPS},zoompan=z='1/(1-({shrink}))':x='{x}':y='{y}':d=1:s={width}x{height}:fps={ZOOM_FPS}");
+    }
+
     /// <summary>An ffmpeg <c>enable</c> expression true over <paramref name="ranges"/> (result time): their <c>between</c>s added up.</summary>
     private static string Enable(IReadOnlyList<TimeRange> ranges)
     {
@@ -368,25 +523,40 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>True when the looks need the picture's size in pixels: anything but the fades.</summary>
-    private static bool NeedsPictureSize(PictureLooks looks) => looks.Hidden.Count > 0 || looks.Crop != null || looks.Captions.Count > 0;
+    private static bool NeedsPictureSize(PictureLooks looks) =>
+        looks.Hidden.Count > 0 || looks.Crop != null || looks.Captions.Count > 0 || looks.Marks.Count > 0 || looks.Zooms.Count > 0;
 
-    /// <summary>Draws each caption to a picture the size of the cropped frame, in <paramref name="folder"/>, in order.</summary>
-    private static async Task<IReadOnlyList<string>> WriteCaptionsAsync(
+    /// <summary>
+    /// Draws each caption, then each mark, to a picture the size of the cropped frame, in <paramref name="folder"/>, in
+    /// order.
+    /// </summary>
+    private static async Task<(IReadOnlyList<string> Captions, IReadOnlyList<string> Marks)> WriteOverlaysAsync(
         EditDecisionList edits, Mp4StreamInfo info, string folder, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(folder);
         var (width, height) = PictureLooksPainter.CroppedSize(info.Width!.Value, info.Height!.Value, edits.Looks, even: true);
-        List<string> paths = [];
+        List<string> captions = [];
         for (var index = 0; index < edits.Looks.Captions.Count; index++)
         {
             var caption = edits.Looks.Captions[index];
             var png = await Task.Run(() => PictureLooksPainter.RenderCaptionPng(caption, width, height), cancellationToken).ConfigureAwait(false);
             var path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, CAPTION_FILE_FORMAT, index));
             await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
-            paths.Add(path);
+            captions.Add(path);
         }
 
-        return paths;
+        List<string> marks = [];
+        var region = edits.Looks.Crop ?? PictureRect.Whole;
+        for (var index = 0; index < edits.Looks.Marks.Count; index++)
+        {
+            var mark = edits.Looks.Marks[index];
+            var png = await Task.Run(() => PictureLooksPainter.RenderMarkPng(mark, width, height, region), cancellationToken).ConfigureAwait(false);
+            var path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, MARK_FILE_FORMAT, index));
+            await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
+            marks.Add(path);
+        }
+
+        return (captions, marks);
     }
 
     private void DeleteCaptions(string? folder)
@@ -418,7 +588,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             run = await FfmpegProcess.RunAsync(
                 cut.FfmpegPath,
                 BuildArguments(
-                    cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions),
+                    cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions, cut.Marks),
                 TimeSpan.FromMinutes(TIMEOUT_MINUTES),
                 null,
                 FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,
@@ -504,5 +674,6 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         Mp4StreamInfo Info,
         string DestinationPath,
         IProgress<double>? Progress,
-        IReadOnlyList<string> Captions);
+        IReadOnlyList<string> Captions,
+        IReadOnlyList<string> Marks);
 }

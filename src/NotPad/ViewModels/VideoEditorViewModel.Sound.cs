@@ -180,6 +180,7 @@ internal sealed partial class VideoEditorViewModel
             AudioPeaksOutcome.NoAudio => NO_SOUND_TEXT,
             _ => SOUND_FAILED_TEXT
         };
+        RaiseSpeedAndSoundChanged();
     }
 
     /// <summary>Starts streaming an MP4 from the playhead; does nothing for a .nxrec.</summary>
@@ -201,7 +202,8 @@ internal sealed partial class VideoEditorViewModel
         Mp4PlaybackRequest request = new(
             mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), _soundOutcome != AudioPeaksOutcome.NoAudio, SelectedSpeed.Value)
         {
-            Muted = Edits.Muted
+            Muted = Edits.Muted,
+            SpedUp = Edits.SpedUp
         };
         var edits = Edits;
         if (!request.WithAudio)
@@ -315,7 +317,8 @@ internal sealed partial class VideoEditorViewModel
         if (!ReferenceEquals(_streamEdits, Edits))
         {
             // A split changes the parts, not what plays: only a change to what is kept, or muted, starts it again.
-            if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept) || !_streamEdits.Muted.SequenceEqual(Edits.Muted))
+            if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
+                || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp))
             {
                 RestartStream();
                 return;

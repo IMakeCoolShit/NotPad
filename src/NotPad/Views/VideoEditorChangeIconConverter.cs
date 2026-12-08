@@ -31,6 +31,18 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
 
     public Geometry? FadeOut { get; set; }
 
+    public Geometry? SpedUp { get; set; }
+
+    public Geometry? Arrow { get; set; }
+
+    public Geometry? Box { get; set; }
+
+    public Geometry? Zoom { get; set; }
+
+    public Geometry? NoiseReduced { get; set; }
+
+    public Geometry? VolumeEvened { get; set; }
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value switch
         {
@@ -44,6 +56,12 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
             EditorChangeKind.Text => Text,
             EditorChangeKind.FadeIn => FadeIn,
             EditorChangeKind.FadeOut => FadeOut,
+            EditorChangeKind.SpedUp => SpedUp,
+            EditorChangeKind.Arrow => Arrow,
+            EditorChangeKind.Box => Box,
+            EditorChangeKind.Zoom => Zoom,
+            EditorChangeKind.NoiseReduced => NoiseReduced,
+            EditorChangeKind.VolumeEvened => VolumeEvened,
             _ => null
         };
 

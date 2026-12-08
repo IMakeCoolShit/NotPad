@@ -167,7 +167,14 @@ internal sealed partial class VideoEditorViewModel
 }
 
 /// <summary>One choice in the save options, as the list shows it: its name, and a line saying what it means.</summary>
-internal abstract record EditorChoice(string Label, string Description);
+internal abstract record EditorChoice(string Label, string Description)
+{
+    /// <summary>The value it stands for, for a list item that hands it to a command or a converter.</summary>
+    public abstract object? Choice { get; }
+}
 
 /// <summary>One choice in the save options, with the value it stands for.</summary>
-internal sealed record EditorChoice<T>(T Value, string Label, string Description) : EditorChoice(Label, Description);
+internal sealed record EditorChoice<T>(T Value, string Label, string Description) : EditorChoice(Label, Description)
+{
+    public override object? Choice => Value;
+}

@@ -1484,6 +1484,182 @@ public sealed class VideoEditorViewModelTests
     public void FrameName_NamesTheRecordingAndTheMoment(string source, long positionMs, string expected) =>
         Assert.Equal(expected, VideoEditorViewModel.FrameName(source, positionMs));
 
+    [Fact]
+    public Task SpeedUp_TheSelection_ShortensTheResult_IsOneChange_UndoableAndRemovableAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.SpeedUpSelectionCommand.CanExecute(4));
+        Assert.StartsWith("Select a part of the timeline first", editor.SpeedUpToolTip, StringComparison.Ordinal);
+
+        Mark(editor, 1_000, 3_000);
+        Assert.True(editor.SpeedUpSelectionCommand.CanExecute(4));
+        Assert.False(editor.SpeedUpSelectionCommand.CanExecute(3));
+        editor.SpeedUpSelectionCommand.Execute(4);
+
+        Assert.Equal([new SpeedRange(new TimeRange(1_000, 3_000), 4)], editor.SpedUpRanges);
+        Assert.Equal(1_500, editor.Edits!.ResultDurationMs);
+        Assert.True(editor.SelectionIsSpedUp);
+        var change = Assert.Single(editor.Changes);
+        Assert.Equal((EditorChangeKind.SpedUp, "Sped up 4x"), (change.Kind, change.Title));
+        Assert.EndsWith("now 0.5 s", change.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("silent", change.Detail, StringComparison.Ordinal);
+        Assert.True(editor.CanSave);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Empty(editor.SpedUpRanges);
+        Assert.Equal(DURATION_MS, editor.Edits.ResultDurationMs);
+        editor.RedoCommand.Execute(null);
+        Assert.Single(editor.SpedUpRanges);
+
+        editor.RemoveChangeCommand.Execute(editor.Changes[0]);
+        Assert.Empty(editor.SpedUpRanges);
+        Assert.Empty(editor.Changes);
+
+        Mark(editor, 1_000, 2_000);
+        editor.SpeedUpSelectionCommand.Execute(8);
+        Assert.EndsWith("silent", Assert.Single(editor.Changes).Detail, StringComparison.Ordinal);
+        editor.NormalSpeedSelectionCommand.Execute(null);
+        Assert.Empty(editor.SpedUpRanges);
+        Assert.False(editor.NormalSpeedSelectionCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public Task SpeedUp_PlaysThatPartFaster_AndTheSaveCarriesItAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 1_000, 3_000);
+        editor.SpeedUpSelectionCommand.Execute(4);
+        editor.ClearMarksCommand.Execute(null);
+        editor.SeekTo(0);
+        List<double> seen = [];
+        editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(VideoEditorViewModel.PositionMs))
+            {
+                seen.Add(editor.PositionMs);
+            }
+        };
+        await PlayToTheEndAsync(editor, service);
+
+        // A tick a tenth of a second: 1 s at normal speed is ten ticks, then 2 s at four times is five, against 30 before.
+        Assert.InRange(seen.Count, 14, 17);
+        Assert.Contains(1_400, seen);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+        Assert.Equal([new SpeedRange(new TimeRange(1_000, 3_000), 4)], Assert.Single(service.Saves).Edits.SpedUp);
+    });
+
+    [Fact]
+    public Task CleanUpSound_OnlyWithSound_AppliesWhenSaved_AndEachToggleIsAChangeAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            await LoadAsync(editor);
+            Assert.False(editor.CanCleanUpSound);
+
+            editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween()));
+            Assert.True(editor.CanCleanUpSound);
+            editor.ReduceNoise = true;
+            editor.EvenVolume = true;
+            Assert.True(editor.IsSoundCleanedUp);
+            Assert.Equal([EditorChangeKind.NoiseReduced, EditorChangeKind.VolumeEvened], editor.Changes.Select(change => change.Kind));
+            Assert.All(editor.Changes, change => Assert.Equal("Applies when saved", change.Detail));
+
+            editor.RemoveChangeCommand.Execute(editor.Changes[0]);
+            Assert.False(editor.ReduceNoise);
+            Assert.True(editor.EvenVolume);
+            editor.UndoCommand.Execute(null);
+            Assert.True(editor.ReduceNoise);
+
+            await editor.SaveCommand.ExecuteAsync(null);
+            Assert.Equal(new SoundCleanup(ReduceNoise: true, EvenVolume: true), Assert.Single(service.Saves).Edits.Sound);
+        },
+        mp4: true);
+
+    [Fact]
+    public Task CleanUpSound_RecordingWithoutSound_IsOffAndSaysWhyAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.CanCleanUpSound);
+        Assert.Equal("A screen recording without sound has nothing to clean up", editor.CleanUpSoundToolTip);
+    });
+
+    [Fact]
+    public Task Arrow_DrawnByDragging_IsSelected_Recoloured_Moved_AndItsXRemovesOnlyItAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.StartArrowCommand.Execute(null);
+        Assert.Equal(PictureEditMode.Arrow, editor.PictureMode);
+        Assert.True(editor.IsDrawing);
+        Assert.Equal(VideoEditorViewModel.ARROW_HINT, editor.HintText);
+        Assert.False(editor.ShowPictureTools);
+
+        editor.AddDrawn(new PictureRect(0.2, 0.2, 0.3, 0.3), ArrowTip.TopLeft);
+        var mark = Assert.Single(editor.Marks);
+        Assert.Equal((MarkShape.Arrow, ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium), (mark.Shape, mark.Tip, mark.Color, mark.Thickness));
+        Assert.Equal(new TimeRange(0, DURATION_MS), mark.Shown);
+        Assert.Equal(PictureEditMode.None, editor.PictureMode);
+        Assert.Equal(mark.Id, editor.SelectedLookId);
+        Assert.True(editor.HasSelectedMark);
+        Assert.False(editor.ShowPictureTools);
+        Assert.Equal("Arrow", editor.SelectedMarkTitle);
+
+        editor.SelectedMarkColorChoice = editor.MarkColorChoices.First(choice => choice.Value == MarkColor.Yellow);
+        editor.SelectedMarkThicknessChoice = editor.MarkThicknessChoices.First(choice => choice.Value == MarkThickness.Thick);
+        editor.MoveLook(mark.Id, new PictureRect(0.5, 0.5, 0.3, 0.3));
+        var changed = Assert.Single(editor.Marks);
+        Assert.Equal((MarkColor.Yellow, MarkThickness.Thick, new PictureRect(0.5, 0.5, 0.3, 0.3)), (changed.Color, changed.Thickness, changed.Area));
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(new PictureRect(0.2, 0.2, 0.3, 0.3), Assert.Single(editor.Marks).Area);
+
+        editor.DeselectLookCommand.Execute(null);
+        Assert.True(editor.ShowPictureTools);
+        editor.NewMarkColor = editor.MarkColorChoices.First(choice => choice.Value == MarkColor.Blue);
+        editor.StartBoxCommand.Execute(null);
+        editor.AddDrawn(new PictureRect(0.6, 0.1, 0.2, 0.2), ArrowTip.BottomRight);
+        Assert.Equal([EditorChangeKind.Arrow, EditorChangeKind.Box], editor.Changes.Select(change => change.Kind).Order());
+        Assert.Equal(MarkColor.Blue, editor.Marks.Single(item => item.Shape == MarkShape.Box).Color);
+
+        editor.RemoveChangeCommand.Execute(editor.Changes.First(change => change.Kind == EditorChangeKind.Arrow));
+        Assert.Equal(MarkShape.Box, Assert.Single(editor.Marks).Shape);
+        editor.RemoveSelectedLookCommand.Execute(null);
+        Assert.Empty(editor.Marks);
+        Assert.Empty(editor.Changes);
+    });
+
+    [Fact]
+    public Task Zoom_OverTheSelection_IsAChange_CannotOverlapAnother_AndIsSavedAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 500, 2_000);
+        editor.StartZoomCommand.Execute(null);
+        Assert.True(editor.IsZooming);
+        Assert.Equal(VideoEditorViewModel.ZOOM_HINT, editor.HintText);
+        editor.AddDrawn(new PictureRect(0.5, 0.5, 0.25, 0.25), ArrowTip.BottomRight);
+
+        var zoom = Assert.Single(editor.Zooms);
+        Assert.Equal(new TimeRange(500, 2_000), zoom.Shown);
+        Assert.True(editor.HasSelectedZoom);
+        Assert.EndsWith("x closer", editor.SelectedZoomText, StringComparison.Ordinal);
+        var change = Assert.Single(editor.Changes);
+        Assert.Equal((EditorChangeKind.Zoom, VideoEditorViewModel.ZOOM_TITLE), (change.Kind, change.Title));
+
+        editor.DeselectLookCommand.Execute(null);
+        Mark(editor, 1_000, 2_500);
+        editor.StartZoomCommand.Execute(null);
+        editor.AddDrawn(new PictureRect(0.1, 0.1, 0.3, 0.3), ArrowTip.BottomRight);
+        Assert.Single(editor.Zooms);
+        Assert.Equal(PictureLooks.ZOOM_OVERLAP_MESSAGE, editor.ErrorText);
+        editor.FinishPictureModeCommand.Execute(null);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(zoom.Id, Assert.Single(Assert.Single(service.Saves).Edits.Looks.Zooms).Id);
+
+        editor.SelectLook(zoom.Id);
+        editor.RemoveSelectedLookCommand.Execute(null);
+        Assert.Empty(editor.Zooms);
+    });
+
     /// <summary>A trim at each end, a cut, a muted stretch and a split: one of every change the panel lists.</summary>
     private static void MakeOneOfEachChange(VideoEditorViewModel editor)
     {

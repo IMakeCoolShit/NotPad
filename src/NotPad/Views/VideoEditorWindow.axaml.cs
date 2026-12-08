@@ -19,7 +19,7 @@ public partial class VideoEditorWindow : Window
     internal const double COMPACT_WIDTH = 900;
 
     /// <summary>Below this width undo and redo show their arrows only, and the volume drops its number.</summary>
-    internal const double MEDIUM_WIDTH = 1000;
+    internal const double MEDIUM_WIDTH = 1100;
 
     private const string COMPACT_CLASS = "compact";
     private const string MEDIUM_CLASS = "medium";
@@ -229,13 +229,13 @@ public partial class VideoEditorWindow : Window
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
-    private void OnAreaDrawn(object? sender, PictureAreaEventArgs e) => _editor?.AddHiddenArea(e.Area);
+    private void OnAreaDrawn(object? sender, PictureAreaEventArgs e) => _editor?.AddDrawn(e.Area, e.Tip);
 
     private void OnAreaMoved(object? sender, PictureAreaEventArgs e)
     {
         if (e.Id is { } id)
         {
-            _editor?.MoveHiddenArea(id, e.Area);
+            _editor?.MoveLook(id, e.Area);
         }
     }
 
@@ -245,6 +245,12 @@ public partial class VideoEditorWindow : Window
 
     /// <summary>The words are on the picture: the popover has done its job.</summary>
     private void OnAddCaptionClick(object? sender, RoutedEventArgs e) => AddTextButton.Flyout?.Hide();
+
+    /// <summary>A speed picked: the drop-down closes, so the timeline shows the part played faster.</summary>
+    private void OnSpeedChoiceClick(object? sender, RoutedEventArgs e) => SpeedUpButton.Flyout?.Hide();
+
+    /// <summary>Arrow or Box picked: the drop-down closes, so the picture is free to draw on.</summary>
+    private void OnDrawChoiceClick(object? sender, RoutedEventArgs e) => DrawButton.Flyout?.Hide();
 
     /// <summary>Enter in the selected caption's box applies the words typed.</summary>
     private void OnCaptionTextKeyDown(object? sender, KeyEventArgs e)

@@ -30,24 +30,45 @@ internal sealed class EditDecisionList
     internal const string SPLIT_IN_CUT_MESSAGE = "The playhead is on a part that is cut: move it onto a kept part to split there.";
 
     private EditDecisionList(
-        long sourceDurationMs, List<TimeRange> kept, IEnumerable<long>? splitPoints = null, List<TimeRange>? muted = null, PictureLooks? looks = null)
+        long sourceDurationMs,
+        List<TimeRange> kept,
+        IEnumerable<long>? splitPoints = null,
+        List<TimeRange>? muted = null,
+        PictureLooks? looks = null,
+        IEnumerable<SpeedRange>? spedUp = null,
+        SoundCleanup? sound = null)
     {
         SourceDurationMs = sourceDurationMs;
         Kept = Normalise(kept, sourceDurationMs);
-        ResultDurationMs = Kept.Sum(range => range.LengthMs);
         IsUnchanged = Kept.Count == 1 && Kept[0].StartMs == 0 && Kept[0].EndMs == sourceDurationMs;
         SplitPoints = KeepInside(splitPoints, Kept);
         Segments = Divide(Kept, SplitPoints);
         Muted = muted == null ? [] : Normalise(muted, sourceDurationMs);
         Looks = looks ?? PictureLooks.None;
+        SpedUp = spedUp == null ? [] : NormaliseSpeeds(spedUp, sourceDurationMs);
+        Sound = sound ?? SoundCleanup.None;
+        Pieces = CutIntoPieces(Kept, SpedUp);
+        ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
     }
 
     public long SourceDurationMs { get; }
 
     public IReadOnlyList<TimeRange> Kept { get; }
 
-    /// <summary>Total kept length: the edited recording's duration.</summary>
+    /// <summary>The edited recording's duration: what is kept, the sped-up parts counting for less.</summary>
     public long ResultDurationMs { get; }
+
+    /// <summary>Where the result plays faster, in source time: sorted, never overlapping, each at one speed.</summary>
+    public IReadOnlyList<SpeedRange> SpedUp { get; }
+
+    /// <summary>What a save does to clean the sound up.</summary>
+    public SoundCleanup Sound { get; }
+
+    /// <summary>
+    /// The kept ranges cut where their speed changes, each with where it starts in the result: what a save writes and
+    /// playback plays, in order.
+    /// </summary>
+    public IReadOnlyList<KeptPiece> Pieces { get; }
 
     /// <summary>True when nothing has been removed; split points alone change nothing, and mutes are not removals.</summary>
     public bool IsUnchanged { get; }
@@ -59,7 +80,7 @@ internal sealed class EditDecisionList
     public PictureLooks Looks { get; }
 
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
-    public bool HasChanges => !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty;
+    public bool HasChanges => !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -97,7 +118,7 @@ internal sealed class EditDecisionList
     public bool IsSameEdit(EditDecisionList other) =>
         ReferenceEquals(this, other)
         || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted)
-            && Looks.IsSame(other.Looks));
+            && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound);
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -223,7 +244,7 @@ internal sealed class EditDecisionList
 
         return sourceMs == range.StartMs || SplitPoints.Contains(sourceMs)
             ? this
-            : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Append(sourceMs), [.. Muted], Looks);
+            : Copy(splitPoints: SplitPoints.Append(sourceMs));
     }
 
     /// <summary>
@@ -232,7 +253,7 @@ internal sealed class EditDecisionList
     /// </summary>
     public EditDecisionList Join(long splitMs) =>
         SplitPoints.Contains(splitMs)
-            ? new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Where(point => point != splitMs), [.. Muted], Looks)
+            ? Copy(splitPoints: SplitPoints.Where(point => point != splitMs))
             : this;
 
     /// <summary>
@@ -265,14 +286,14 @@ internal sealed class EditDecisionList
     public EditDecisionList Mute(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
-        return start == end ? this : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints, [.. Muted, new TimeRange(start, end)], Looks);
+        return start == end ? this : Copy(muted: [.. Muted, new TimeRange(start, end)]);
     }
 
     /// <summary>Brings the sound back over [startMs, endMs): the muted ranges lose whatever of them lies inside it.</summary>
     public EditDecisionList Unmute(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
-        return start == end ? this : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints, Subtract(Muted, start, end), Looks);
+        return start == end ? this : Copy(muted: Subtract(Muted, start, end));
     }
 
     /// <summary>The muted range containing <paramref name="sourceMs"/>, or null where the sound plays.</summary>
@@ -318,43 +339,88 @@ internal sealed class EditDecisionList
     public IReadOnlyList<TimeRange> InResult(TimeRange source)
     {
         List<TimeRange> result = [];
-        long offset = 0;
-        foreach (var kept in Kept)
+        foreach (var piece in Pieces)
         {
-            var from = Math.Max(kept.StartMs, source.StartMs);
-            var to = Math.Min(kept.EndMs, source.EndMs);
+            var from = Math.Max(piece.Source.StartMs, source.StartMs);
+            var to = Math.Min(piece.Source.EndMs, source.EndMs);
             if (to > from)
             {
-                result.Add(new TimeRange(offset + (from - kept.StartMs), offset + (to - kept.StartMs)));
+                result.Add(new TimeRange((long)Math.Round(piece.ToResult(from)), (long)Math.Round(piece.ToResult(to))));
             }
-
-            offset += kept.LengthMs;
         }
 
         return Normalise(result, ResultDurationMs);
     }
 
     /// <summary>The same cuts, splits and mutes with <paramref name="looks"/> done to the picture.</summary>
-    public EditDecisionList WithLooks(PictureLooks looks) =>
-        new(SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], looks);
+    public EditDecisionList WithLooks(PictureLooks looks) => Copy(looks: looks);
+
+    /// <summary>The same edit with <paramref name="sound"/> done to the sound when saved.</summary>
+    public EditDecisionList WithSound(SoundCleanup sound) => Copy(sound: sound);
+
+    /// <summary>
+    /// Plays [startMs, endMs) <paramref name="factor"/> times faster; whatever speed it had before gives way. A factor
+    /// of 1 plays it as recorded again.
+    /// </summary>
+    /// <exception cref="RecordingEditException">The factor is not 1 or one of <see cref="SpeedRange.Factors"/>.</exception>
+    public EditDecisionList SpeedUp(long startMs, long endMs, int factor)
+    {
+        if (factor != 1 && !SpeedRange.Factors.Contains(factor))
+        {
+            throw new RecordingEditException(SpeedRange.NOT_A_FACTOR_MESSAGE);
+        }
+
+        var (start, end) = Order(startMs, endMs);
+        if (start == end)
+        {
+            return this;
+        }
+
+        List<SpeedRange> speeds = [];
+        foreach (var speed in SpedUp)
+        {
+            speeds.AddRange(Subtract([speed.Range], start, end).Select(range => speed with { Range = range }));
+        }
+
+        if (factor > 1)
+        {
+            speeds.Add(new SpeedRange(new TimeRange(start, end), factor));
+        }
+
+        return Copy(spedUp: speeds);
+    }
+
+    /// <summary>Plays [startMs, endMs) as recorded again: the sped-up ranges lose whatever of them lies inside it.</summary>
+    public EditDecisionList NormalSpeed(long startMs, long endMs) => SpeedUp(startMs, endMs, 1);
+
+    /// <summary>How many times faster <paramref name="sourceMs"/> plays: 1 where it plays as recorded.</summary>
+    public int SpeedAt(long sourceMs)
+    {
+        foreach (var speed in SpedUp)
+        {
+            if (speed.Range.Contains(sourceMs))
+            {
+                return speed.Factor;
+            }
+        }
+
+        return 1;
+    }
 
     /// <summary>Source time to edited (result) time; null when the source moment was cut or is past the end.</summary>
     public long? ToResultMs(long sourceMs)
     {
-        long offset = 0;
-        foreach (var range in Kept)
+        foreach (var piece in Pieces)
         {
-            if (range.Contains(sourceMs))
+            if (piece.Source.Contains(sourceMs))
             {
-                return offset + (sourceMs - range.StartMs);
+                return (long)Math.Round(piece.ToResult(sourceMs));
             }
 
-            if (sourceMs < range.StartMs)
+            if (sourceMs < piece.Source.StartMs)
             {
                 return null;
             }
-
-            offset += range.LengthMs;
         }
 
         return null;
@@ -364,15 +430,13 @@ internal sealed class EditDecisionList
     public long ToSourceMs(long resultMs)
     {
         var wanted = Math.Clamp(resultMs, 0, ResultDurationMs);
-        long offset = 0;
-        foreach (var range in Kept)
+        foreach (var piece in Pieces)
         {
-            if (wanted < offset + range.LengthMs)
+            if (wanted < piece.ResultEndMs)
             {
-                return range.StartMs + (wanted - offset);
+                var into = Math.Max(0, wanted - piece.ResultStartMs) * piece.Factor;
+                return Math.Min(piece.Source.EndMs - 1, piece.Source.StartMs + (long)Math.Round(into));
             }
-
-            offset += range.LengthMs;
         }
 
         return Kept[^1].EndMs;
@@ -479,13 +543,96 @@ internal sealed class EditDecisionList
 
     private EditDecisionList WithKept(List<TimeRange> kept)
     {
-        EditDecisionList next = new(SourceDurationMs, kept, SplitPoints, [.. Muted], Looks);
+        var next = Copy(kept: kept);
         if (next.Kept.Count == 0)
         {
             throw new RecordingEditException(NOTHING_LEFT_MESSAGE);
         }
 
         return next;
+    }
+
+    /// <summary>This edit with the parts named changed and the rest as they are.</summary>
+    private EditDecisionList Copy(
+        List<TimeRange>? kept = null,
+        IEnumerable<long>? splitPoints = null,
+        List<TimeRange>? muted = null,
+        PictureLooks? looks = null,
+        IEnumerable<SpeedRange>? spedUp = null,
+        SoundCleanup? sound = null) =>
+        new(SourceDurationMs, kept ?? [.. Kept], splitPoints ?? SplitPoints, muted ?? [.. Muted], looks ?? Looks, spedUp ?? SpedUp, sound ?? Sound);
+
+    /// <summary>The speeds inside the source, sorted, without overlaps; touching ranges at one speed are joined.</summary>
+    private static List<SpeedRange> NormaliseSpeeds(IEnumerable<SpeedRange> speeds, long sourceDurationMs)
+    {
+        List<SpeedRange> result = [];
+        foreach (var speed in speeds
+            .Where(speed => speed.Factor > 1)
+            .Select(speed => speed with
+            {
+                Range = new TimeRange(Math.Clamp(speed.Range.StartMs, 0, sourceDurationMs), Math.Clamp(speed.Range.EndMs, 0, sourceDurationMs))
+            })
+            .Where(speed => speed.Range.LengthMs > 0)
+            .OrderBy(speed => speed.Range.StartMs))
+        {
+            if (result.Count > 0 && speed.Range.StartMs < result[^1].Range.EndMs)
+            {
+                // Overlapping (SpeedUp never makes these): the later one starts where the earlier ends.
+                var start = result[^1].Range.EndMs;
+                if (speed.Range.EndMs > start)
+                {
+                    result.Add(speed with { Range = new TimeRange(start, speed.Range.EndMs) });
+                }
+            }
+            else if (result.Count > 0 && speed.Range.StartMs == result[^1].Range.EndMs && speed.Factor == result[^1].Factor)
+            {
+                result[^1] = result[^1] with { Range = new TimeRange(result[^1].Range.StartMs, speed.Range.EndMs) };
+            }
+            else
+            {
+                result.Add(speed);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>The kept ranges cut at every edge of a sped-up range, each piece with its speed and place in the result.</summary>
+    private static List<KeptPiece> CutIntoPieces(IReadOnlyList<TimeRange> kept, IReadOnlyList<SpeedRange> speeds)
+    {
+        List<KeptPiece> pieces = [];
+        double resultMs = 0;
+        foreach (var range in kept)
+        {
+            var at = range.StartMs;
+            while (at < range.EndMs)
+            {
+                var factor = 1;
+                var next = range.EndMs;
+                foreach (var speed in speeds)
+                {
+                    if (speed.Range.Contains(at))
+                    {
+                        factor = speed.Factor;
+                        next = Math.Min(next, speed.Range.EndMs);
+                        break;
+                    }
+
+                    if (speed.Range.StartMs > at)
+                    {
+                        next = Math.Min(next, speed.Range.StartMs);
+                        break;
+                    }
+                }
+
+                KeptPiece piece = new(new TimeRange(at, next), factor, resultMs);
+                pieces.Add(piece);
+                resultMs = piece.ResultEndMs;
+                at = next;
+            }
+        }
+
+        return pieces;
     }
 
     private (long Start, long End) Order(long startMs, long endMs)

@@ -36,13 +36,70 @@ internal sealed record HiddenArea(Guid Id, PictureRect Area, HideStyle Style, Ti
 /// <summary>Words over the picture over <paramref name="Shown"/> (source time).</summary>
 internal sealed record Caption(Guid Id, string Text, CaptionPlacement Placement, CaptionSize Size, TimeRange Shown);
 
+/// <summary>What a mark drawn to draw attention looks like.</summary>
+internal enum MarkShape
+{
+    /// <summary>An arrow from one corner of its box to the opposite one, pointing at something.</summary>
+    Arrow,
+
+    /// <summary>A rectangle's outline around something.</summary>
+    Box,
+}
+
+/// <summary>Which corner of its box an arrow points at; its tail is the opposite corner.</summary>
+internal enum ArrowTip
+{
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// <summary>A mark's colour: a few that stand out on any screen.</summary>
+internal enum MarkColor
+{
+    Red,
+    Yellow,
+    Green,
+    Blue,
+    White,
+}
+
+/// <summary>How thick a mark's lines are, against the picture's height.</summary>
+internal enum MarkThickness
+{
+    Thin,
+    Medium,
+    Thick,
+}
+
 /// <summary>
-/// What a save does to the picture besides cutting it: hidden areas, a crop, captions and fades. Immutable, like the
-/// edit it belongs to; every change returns a new one.
+/// An arrow or a box outline drawn on the picture over <paramref name="Shown"/> (source time), to draw attention to
+/// something. Drawn under any zoom, so it stays on what it points at.
+/// </summary>
+/// <param name="Area">Its box, as fractions of the source picture: the outline, or the arrow's corners.</param>
+/// <param name="Tip">Where an arrow points; a box ignores it.</param>
+internal sealed record PictureMark(
+    Guid Id, MarkShape Shape, PictureRect Area, ArrowTip Tip, MarkColor Color, MarkThickness Thickness, TimeRange Shown);
+
+/// <summary>
+/// A close-up: over <paramref name="Shown"/> (source time) the result eases in to fill the picture with
+/// <paramref name="Area"/>, and eases back out at its end.
+/// </summary>
+/// <param name="Area">
+/// What fills the picture, as fractions of the source picture. Kept to the shape of the (cropped) picture, so nothing
+/// is stretched.
+/// </param>
+internal sealed record PictureZoom(Guid Id, PictureRect Area, TimeRange Shown);
+
+/// <summary>
+/// What a save does to the picture besides cutting it: hidden areas, a crop, marks, close-ups, captions and fades.
+/// Immutable, like the edit it belongs to; every change returns a new one.
 /// </summary>
 /// <remarks>
-/// Hidden areas are in the source picture's fractions and are applied before the crop; captions are placed on the
-/// cropped picture. Fades are in result time: from black over the result's first moments, to black over its last.
+/// Hidden areas and marks are in the source picture's fractions; hidden areas are applied before the crop, marks after
+/// it and before a close-up, so a mark stays on what it points at. Captions are placed on the cropped picture after a
+/// close-up, so they stay put. Fades and close-ups run in result time.
 /// </remarks>
 internal sealed class PictureLooks
 {
@@ -52,19 +109,35 @@ internal sealed class PictureLooks
     /// <summary>How long a fade lasts, unless the result is so short that it would take more than a third of it.</summary>
     public const long FADE_MS = 1_000;
 
-    internal const string EMPTY_CAPTION_MESSAGE = "Type the words to show first.";
+    /// <summary>How long a close-up takes to ease in, and out again, unless it is too short for that.</summary>
+    public const long ZOOM_EASE_MS = 400;
 
-    private PictureLooks(IReadOnlyList<HiddenArea> hidden, PictureRect? crop, IReadOnlyList<Caption> captions, bool fadeIn, bool fadeOut)
+    /// <summary>The closest a close-up goes: a tenth of the picture across, ten times as big.</summary>
+    public const double MIN_ZOOM_SIDE = 0.1;
+
+    internal const string EMPTY_CAPTION_MESSAGE = "Type the words to show first.";
+    internal const string ZOOM_OVERLAP_MESSAGE = "Another zoom already covers part of that time. Pick a different stretch, or remove that zoom first.";
+
+    private PictureLooks(
+        IReadOnlyList<HiddenArea> hidden,
+        PictureRect? crop,
+        IReadOnlyList<Caption> captions,
+        bool fadeIn,
+        bool fadeOut,
+        IReadOnlyList<PictureMark> marks,
+        IReadOnlyList<PictureZoom> zooms)
     {
         Hidden = hidden;
         Crop = crop is { } rect && !rect.IsWhole ? rect.Inside() : null;
         Captions = captions;
         FadeIn = fadeIn;
         FadeOut = fadeOut;
+        Marks = marks;
+        Zooms = zooms;
     }
 
     /// <summary>Nothing done to the picture.</summary>
-    public static PictureLooks None { get; } = new([], null, [], fadeIn: false, fadeOut: false);
+    public static PictureLooks None { get; } = new([], null, [], fadeIn: false, fadeOut: false, [], []);
 
     public IReadOnlyList<HiddenArea> Hidden { get; }
 
@@ -77,23 +150,51 @@ internal sealed class PictureLooks
 
     public bool FadeOut { get; }
 
+    /// <summary>Arrows and box outlines drawing attention to things.</summary>
+    public IReadOnlyList<PictureMark> Marks { get; }
+
+    /// <summary>Close-ups, never two at once.</summary>
+    public IReadOnlyList<PictureZoom> Zooms { get; }
+
     /// <summary>True when nothing is done to the picture, so a save can copy it as it is.</summary>
-    public bool IsEmpty => Hidden.Count == 0 && Crop == null && Captions.Count == 0 && !FadeIn && !FadeOut;
+    public bool IsEmpty =>
+        Hidden.Count == 0 && Crop == null && Captions.Count == 0 && !FadeIn && !FadeOut && Marks.Count == 0 && Zooms.Count == 0;
 
     /// <summary>True when this and <paramref name="other"/> do the same to the picture.</summary>
     public bool IsSame(PictureLooks other) =>
         ReferenceEquals(this, other)
         || (Hidden.SequenceEqual(other.Hidden) && Crop == other.Crop && Captions.SequenceEqual(other.Captions)
-            && FadeIn == other.FadeIn && FadeOut == other.FadeOut);
+            && FadeIn == other.FadeIn && FadeOut == other.FadeOut && Marks.SequenceEqual(other.Marks) && Zooms.SequenceEqual(other.Zooms));
 
     /// <summary>Adds <paramref name="area"/>, or puts it in place of the one with its id.</summary>
-    public PictureLooks WithHidden(HiddenArea area) =>
-        new([.. Replace(Hidden, area, item => item.Id)], Crop, Captions, FadeIn, FadeOut);
+    public PictureLooks WithHidden(HiddenArea area) => Copy(hidden: [.. Replace(Hidden, area, item => item.Id)]);
 
-    public PictureLooks WithoutHidden(Guid id) => new([.. Hidden.Where(item => item.Id != id)], Crop, Captions, FadeIn, FadeOut);
+    public PictureLooks WithoutHidden(Guid id) => Copy(hidden: [.. Hidden.Where(item => item.Id != id)]);
 
     /// <summary>Keeps only <paramref name="crop"/> of the picture; null (or the whole picture) keeps all of it.</summary>
-    public PictureLooks WithCrop(PictureRect? crop) => new(Hidden, crop, Captions, FadeIn, FadeOut);
+    public PictureLooks WithCrop(PictureRect? crop) => new(Hidden, crop, Captions, FadeIn, FadeOut, Marks, Zooms);
+
+    /// <summary>Adds <paramref name="mark"/>, or puts it in place of the one with its id.</summary>
+    public PictureLooks WithMark(PictureMark mark) => Copy(marks: [.. Replace(Marks, mark with { Area = mark.Area.Inside() }, item => item.Id)]);
+
+    public PictureLooks WithoutMark(Guid id) => Copy(marks: [.. Marks.Where(item => item.Id != id)]);
+
+    /// <summary>Adds <paramref name="zoom"/>, or puts it in place of the one with its id.</summary>
+    /// <exception cref="RecordingEditException">Another close-up shows over part of the same time.</exception>
+    public PictureLooks WithZoom(PictureZoom zoom)
+    {
+        if (Zooms.Any(other => other.Id != zoom.Id && other.Shown.StartMs < zoom.Shown.EndMs && zoom.Shown.StartMs < other.Shown.EndMs))
+        {
+            throw new RecordingEditException(ZOOM_OVERLAP_MESSAGE);
+        }
+
+        return Copy(zooms: [.. Replace(Zooms, zoom with { Area = zoom.Area.Inside() }, item => item.Id).OrderBy(item => item.Shown.StartMs)]);
+    }
+
+    public PictureLooks WithoutZoom(Guid id) => Copy(zooms: [.. Zooms.Where(item => item.Id != id)]);
+
+    /// <summary>The marks showing at <paramref name="sourceMs"/>.</summary>
+    public IEnumerable<PictureMark> MarksAt(long sourceMs) => Marks.Where(item => item.Shown.Contains(sourceMs));
 
     /// <summary>Adds <paramref name="caption"/>, or puts it in place of the one with its id.</summary>
     /// <exception cref="RecordingEditException">It has no words.</exception>
@@ -105,12 +206,12 @@ internal sealed class PictureLooks
             throw new RecordingEditException(EMPTY_CAPTION_MESSAGE);
         }
 
-        return new PictureLooks(Hidden, Crop, [.. Replace(Captions, caption with { Text = text }, item => item.Id)], FadeIn, FadeOut);
+        return Copy(captions: [.. Replace(Captions, caption with { Text = text }, item => item.Id)]);
     }
 
-    public PictureLooks WithoutCaption(Guid id) => new(Hidden, Crop, [.. Captions.Where(item => item.Id != id)], FadeIn, FadeOut);
+    public PictureLooks WithoutCaption(Guid id) => Copy(captions: [.. Captions.Where(item => item.Id != id)]);
 
-    public PictureLooks WithFades(bool fadeIn, bool fadeOut) => new(Hidden, Crop, Captions, fadeIn, fadeOut);
+    public PictureLooks WithFades(bool fadeIn, bool fadeOut) => new(Hidden, Crop, Captions, fadeIn, fadeOut, Marks, Zooms);
 
     /// <summary>The hidden areas showing at <paramref name="sourceMs"/>.</summary>
     public IEnumerable<HiddenArea> HiddenAt(long sourceMs) => Hidden.Where(item => item.Shown.Contains(sourceMs));
@@ -158,6 +259,91 @@ internal sealed class PictureLooks
         var oneLine = string.Join(' ', text.Split((char[])['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         return oneLine.Length <= MAX_CAPTION_LENGTH ? oneLine : oneLine[..MAX_CAPTION_LENGTH].TrimEnd();
     }
+
+    /// <summary>
+    /// The part of the frame (the picture as cropped) shown at <paramref name="resultMs"/>, as fractions of it: a square
+    /// in fractions, so the frame's own shape is kept; null when no close-up is under way.
+    /// </summary>
+    public PictureRect? ZoomWindowAt(long? resultMs, EditDecisionList edits)
+    {
+        if (resultMs is not { } at || Zooms.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var zoom in Zooms)
+        {
+            if (ZoomTiming(zoom, edits) is not { } timing || at < timing.StartMs || at > timing.EndMs)
+            {
+                continue;
+            }
+
+            var amount = Ease(Math.Clamp(Math.Min(at - timing.StartMs, timing.EndMs - at) / (double)timing.RampMs, 0, 1));
+            if (amount <= 0)
+            {
+                return null;
+            }
+
+            var target = ZoomTarget(zoom.Area, Crop);
+            var side = 1 + ((target.Width - 1) * amount);
+            return new PictureRect(target.X * amount, target.Y * amount, side, side);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// When a close-up runs in the result: from the start of its first kept moment to the end of its last, and how long
+    /// it takes to ease in and out. Null when all of it is cut.
+    /// </summary>
+    public static (long StartMs, long EndMs, long RampMs)? ZoomTiming(PictureZoom zoom, EditDecisionList edits)
+    {
+        var shown = edits.InResult(zoom.Shown);
+        if (shown.Count == 0)
+        {
+            return null;
+        }
+
+        var (start, end) = (shown[0].StartMs, shown[^1].EndMs);
+        return (start, end, Math.Max(1, Math.Min(ZOOM_EASE_MS, (end - start) / 2)));
+    }
+
+    /// <summary>
+    /// What a close-up on <paramref name="area"/> (source fractions) fills the frame with, as fractions of the frame (the
+    /// <paramref name="crop"/>'s part of the picture, or all of it): the smallest square in fractions around the area,
+    /// no smaller than <see cref="MIN_ZOOM_SIDE"/>, inside the frame.
+    /// </summary>
+    public static PictureRect ZoomTarget(PictureRect area, PictureRect? crop)
+    {
+        var frame = crop ?? PictureRect.Whole;
+        var x = (area.X - frame.X) / frame.Width;
+        var y = (area.Y - frame.Y) / frame.Height;
+        var width = area.Width / frame.Width;
+        var height = area.Height / frame.Height;
+        var side = Math.Clamp(Math.Max(width, height), MIN_ZOOM_SIDE, 1);
+        var left = Math.Clamp(x + ((width - side) / 2), 0, 1 - side);
+        var top = Math.Clamp(y + ((height - side) / 2), 0, 1 - side);
+        return new PictureRect(left, top, side, side);
+    }
+
+    /// <summary><see cref="ZoomTarget"/> as source fractions again: what the box on the picture shows a close-up will fill it with.</summary>
+    public static PictureRect ZoomArea(PictureRect drawn, PictureRect? crop)
+    {
+        var frame = crop ?? PictureRect.Whole;
+        var target = ZoomTarget(drawn, crop);
+        return new PictureRect(
+            frame.X + (target.X * frame.Width), frame.Y + (target.Y * frame.Height), target.Width * frame.Width, target.Height * frame.Height);
+    }
+
+    /// <summary>Slow at both ends, quick in the middle: a close-up glides rather than jumps.</summary>
+    public static double Ease(double amount) => amount * amount * (3 - (2 * amount));
+
+    private PictureLooks Copy(
+        IReadOnlyList<HiddenArea>? hidden = null,
+        IReadOnlyList<Caption>? captions = null,
+        IReadOnlyList<PictureMark>? marks = null,
+        IReadOnlyList<PictureZoom>? zooms = null) =>
+        new(hidden ?? Hidden, Crop, captions ?? Captions, FadeIn, FadeOut, marks ?? Marks, zooms ?? Zooms);
 
     private static List<T> Replace<T>(IReadOnlyList<T> items, T item, Func<T, Guid> idOf)
     {

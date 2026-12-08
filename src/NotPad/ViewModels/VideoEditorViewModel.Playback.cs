@@ -78,7 +78,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        _clock.Speed = value.Value;
+        _clock.Speed = ClockSpeedAt((long)PositionMs);
         if (IsStreaming)
         {
             RestartStream();
@@ -313,6 +313,13 @@ internal sealed partial class VideoEditorViewModel
             // Jumped a cut: carry on from the far side of it.
             _clock.MoveTo(next.Value);
             elapsed = next.Value;
+        }
+
+        // A sped-up part runs the clock faster through it, as the saved result plays it.
+        var speed = ClockSpeedAt((long)elapsed);
+        if (_clock.Speed != speed)
+        {
+            _clock.Speed = speed;
         }
 
         PositionMs = elapsed;

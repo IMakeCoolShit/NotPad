@@ -94,6 +94,10 @@ internal sealed class EditTimeline : Control
     private const double LABEL_GAP = 3;
     private const double LABEL_PADDING = 4;
     private const double CUT_LABEL_MIN_WIDTH = 40;
+    private const double SPEED_BAND_HEIGHT = 14;
+    private const byte SPEED_BAND_ALPHA = 0xD8;
+    private const string SPEED_LABEL_FORMAT = "» {0}x faster";
+    private const string SPEED_SHORT_LABEL_FORMAT = "{0}x";
     private const double DRAG_THRESHOLD = 3;
     private const long WHOLE_SECOND_MS = 1000;
     private const string CUT_LABEL_FORMAT = "Cut {0}";
@@ -138,6 +142,9 @@ internal sealed class EditTimeline : Control
     public static readonly StyledProperty<EditorFilmstrip?> FilmstripProperty =
         AvaloniaProperty.Register<EditTimeline, EditorFilmstrip?>(nameof(Filmstrip));
 
+    public static readonly StyledProperty<IReadOnlyList<SpeedRange>?> SpedUpRangesProperty =
+        AvaloniaProperty.Register<EditTimeline, IReadOnlyList<SpeedRange>?>(nameof(SpedUpRanges));
+
     private readonly Cursor _scrubCursor = new(StandardCursorType.Hand);
     private readonly Cursor _resizeCursor = new(StandardCursorType.SizeWestEast);
     private readonly List<RulerTick> _ruler = [];
@@ -160,7 +167,7 @@ internal sealed class EditTimeline : Control
 
     static EditTimeline()
     {
-        AffectsRender<EditTimeline>(DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty);
+        AffectsRender<EditTimeline>(DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty, SpedUpRangesProperty);
         MinHeightProperty.OverrideDefaultValue<EditTimeline>(MIN_HEIGHT);
     }
 
@@ -263,6 +270,13 @@ internal sealed class EditTimeline : Control
     {
         get => GetValue(FilmstripProperty);
         set => SetValue(FilmstripProperty, value);
+    }
+
+    /// <summary>The parts played faster, drawn as a labelled band along the bottom of the track.</summary>
+    public IReadOnlyList<SpeedRange>? SpedUpRanges
+    {
+        get => GetValue(SpedUpRangesProperty);
+        set => SetValue(SpedUpRangesProperty, value);
     }
 
     /// <summary>Scrolls a zoomed view while a drag is at its edge; for tests to step by hand.</summary>
@@ -553,6 +567,7 @@ internal sealed class EditTimeline : Control
             DrawFilmstrip(context, palette, trackRect, width, duration);
             DrawCuts(context, palette, trackRect, kept, width, duration);
             DrawParts(context, palette, shapes, trackRect, kept, width);
+            DrawSpeeds(context, palette, trackRect, width);
         }
 
         DrawSelection(context, palette, trackRect, width);
@@ -1128,6 +1143,34 @@ internal sealed class EditTimeline : Control
         }
     }
 
+    /// <summary>A band along the bottom of each sped-up part, "» 4x faster" on it where there is room.</summary>
+    private void DrawSpeeds(DrawingContext context, Palette palette, Rect trackRect, double width)
+    {
+        if (SpedUpRanges is not { Count: > 0 } speeds)
+        {
+            return;
+        }
+
+        var height = Math.Min(SPEED_BAND_HEIGHT, trackRect.Height / 2);
+        foreach (var speed in speeds)
+        {
+            var left = XAt(speed.Range.StartMs, width);
+            var right = XAt(speed.Range.EndMs, width);
+            if (right <= left)
+            {
+                continue;
+            }
+
+            var band = new Rect(left, trackRect.Bottom - height, right - left, height);
+            context.DrawRectangle(palette.SpeedBand, null, band);
+            var label = palette.SpeedLabel(speed.Factor, band.Width - (2 * LABEL_PADDING));
+            if (label != null)
+            {
+                context.DrawText(label, new Point(band.Left + ((band.Width - label.Width) / 2), band.Top + ((band.Height - label.Height) / 2)));
+            }
+        }
+    }
+
     private void DrawSelection(DrawingContext context, Palette palette, Rect trackRect, double width)
     {
         if (InMs is { } inMs && OutMs is { } outMs && outMs > inMs)
@@ -1303,6 +1346,7 @@ internal sealed class EditTimeline : Control
     private sealed class Palette
     {
         private readonly Dictionary<int, FormattedText> _cutLabels = [];
+        private readonly Dictionary<(int Factor, bool Short), FormattedText> _speedLabels = [];
 
         public Palette(EditTimeline owner)
         {
@@ -1331,9 +1375,36 @@ internal sealed class EditTimeline : Control
             TileSeparatorPen = new Pen(WithAlpha(Track, TILE_SEPARATOR_ALPHA), TILE_SEPARATOR);
             JoinCrossPen = new Pen(owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20)), JOIN_CROSS_THICKNESS, lineCap: PenLineCap.Round);
             JoinCrossHotPen = new Pen(LabelBackground, JOIN_CROSS_THICKNESS, lineCap: PenLineCap.Round);
+            SpeedBand = WithAlpha(Accent, SPEED_BAND_ALPHA);
+            OnSpeedBand = owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20));
         }
 
         public Pen JoinCrossPen { get; }
+
+        public IBrush SpeedBand { get; }
+
+        public IBrush OnSpeedBand { get; }
+
+        /// <summary>"» 4x faster", or "4x" where that is too wide, or null where neither fits in <paramref name="room"/>.</summary>
+        public FormattedText? SpeedLabel(int factor, double room)
+        {
+            foreach (var isShort in (bool[])[false, true])
+            {
+                if (!_speedLabels.TryGetValue((factor, isShort), out var label))
+                {
+                    var format = isShort ? SPEED_SHORT_LABEL_FORMAT : SPEED_LABEL_FORMAT;
+                    label = MakeText(string.Format(CultureInfo.CurrentCulture, format, factor), OnSpeedBand);
+                    _speedLabels[(factor, isShort)] = label;
+                }
+
+                if (label.Width <= room)
+                {
+                    return label;
+                }
+            }
+
+            return null;
+        }
 
         public Pen JoinCrossHotPen { get; }
 

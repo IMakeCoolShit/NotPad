@@ -25,6 +25,24 @@ internal enum EditorChangeKind
 
     FadeIn,
     FadeOut,
+
+    /// <summary>A part played faster.</summary>
+    SpedUp,
+
+    /// <summary>An arrow pointing at something.</summary>
+    Arrow,
+
+    /// <summary>An outline drawn round something.</summary>
+    Box,
+
+    /// <summary>The picture zoomed in on an area for a while.</summary>
+    Zoom,
+
+    /// <summary>Background noise taken down when saved.</summary>
+    NoiseReduced,
+
+    /// <summary>The volume evened out when saved.</summary>
+    VolumeEvened,
 }
 
 /// <summary>

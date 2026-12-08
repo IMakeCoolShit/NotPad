@@ -16,6 +16,15 @@ internal enum PictureEditMode
 
     /// <summary>The whole picture shows, with the crop's frame on it to drag.</summary>
     Crop,
+
+    /// <summary>A drag draws an arrow, pointing where the drag ends.</summary>
+    Arrow,
+
+    /// <summary>A drag draws an outline round something.</summary>
+    Box,
+
+    /// <summary>A drag chooses an area to zoom in on.</summary>
+    Zoom,
 }
 
 /// <summary>
@@ -98,6 +107,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>What a drag on the picture does: draw a box to hide, move the crop's frame, or select and adjust.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsHiding), nameof(IsCropping), nameof(IsPictureModeOn), nameof(PictureRegion), nameof(HintText), nameof(ShowPictureTools))]
+    [NotifyCanExecuteChangedFor(nameof(StartArrowCommand), nameof(StartBoxCommand), nameof(StartZoomCommand))]
     public partial PictureEditMode PictureMode { get; set; }
 
     /// <summary>The hidden area or caption selected on the picture or in Changes, or null.</summary>
@@ -105,6 +115,8 @@ internal sealed partial class VideoEditorViewModel
     [NotifyPropertyChangedFor(nameof(SelectedHiddenArea), nameof(SelectedCaption), nameof(HasSelectedHiddenArea), nameof(HasSelectedCaption), nameof(HasSelectedLook))]
     [NotifyPropertyChangedFor(nameof(SelectedLookShownText), nameof(IsSelectedBlur), nameof(IsSelectedSolid))]
     [NotifyPropertyChangedFor(nameof(SelectedHideStyleChoice), nameof(SelectedCaptionPlacementChoice), nameof(SelectedCaptionSizeChoice))]
+    [NotifyPropertyChangedFor(nameof(SelectedMark), nameof(SelectedZoom), nameof(HasSelectedMark), nameof(HasSelectedZoom), nameof(SelectedMarkTitle))]
+    [NotifyPropertyChangedFor(nameof(SelectedMarkColorChoice), nameof(SelectedMarkThicknessChoice), nameof(SelectedZoomText), nameof(ShowPictureTools))]
     [NotifyCanExecuteChangedFor(nameof(RemoveSelectedLookCommand))]
     public partial Guid? SelectedLookId { get; set; }
 
@@ -184,7 +196,7 @@ internal sealed partial class VideoEditorViewModel
     public bool IsPictureModeOn => PictureMode != PictureEditMode.None;
 
     /// <summary>The picture tools' buttons, in place of which a mode shows what to do and how to finish.</summary>
-    public bool ShowPictureTools => HasRecording && PictureMode == PictureEditMode.None;
+    public bool ShowPictureTools => HasRecording && PictureMode == PictureEditMode.None && !HasSelectedLook;
 
     public IReadOnlyList<HiddenArea> HiddenAreas => Edits?.Looks.Hidden ?? [];
 
@@ -212,14 +224,14 @@ internal sealed partial class VideoEditorViewModel
 
     public bool HasSelectedCaption => SelectedCaption != null;
 
-    public bool HasSelectedLook => HasSelectedHiddenArea || HasSelectedCaption;
+    public bool HasSelectedLook => HasSelectedHiddenArea || HasSelectedCaption || HasSelectedMark || HasSelectedZoom;
 
     public bool IsSelectedBlur => SelectedHiddenArea?.Style == HideStyle.Blur;
 
     public bool IsSelectedSolid => SelectedHiddenArea?.Style == HideStyle.Solid;
 
     /// <summary>"Shown 0:02.0 – 0:05.0", or for the whole recording.</summary>
-    public string SelectedLookShownText => (SelectedHiddenArea?.Shown ?? SelectedCaption?.Shown) is { } shown ? ShownText(shown) : string.Empty;
+    public string SelectedLookShownText => (SelectedHiddenArea?.Shown ?? SelectedCaption?.Shown ?? SelectedMark?.Shown ?? SelectedZoom?.Shown) is { } shown ? ShownText(shown) : string.Empty;
 
     /// <summary>Says when a new caption will show: over the selection, or the whole recording.</summary>
     public string NewCaptionWhenText => HasSelection
@@ -356,6 +368,14 @@ internal sealed partial class VideoEditorViewModel
         {
             Apply(Removing(TextTitle(caption)), edits => edits.WithLooks(edits.Looks.WithoutCaption(caption.Id)));
         }
+        else if (SelectedMark is { } mark)
+        {
+            Apply(Removing(mark.Shape == MarkShape.Box ? BOX_TITLE : ARROW_TITLE), edits => edits.WithLooks(edits.Looks.WithoutMark(mark.Id)));
+        }
+        else if (SelectedZoom is { } zoom)
+        {
+            Apply(Removing(ZOOM_TITLE), edits => edits.WithLooks(edits.Looks.WithoutZoom(zoom.Id)));
+        }
 
         SelectedLookId = null;
     }
@@ -418,6 +438,14 @@ internal sealed partial class VideoEditorViewModel
         {
             ChangeCaption(caption with { Shown = shown });
         }
+        else if (SelectedMark is { } mark && mark.Shown != shown)
+        {
+            ChangeMark(mark with { Shown = shown }, CHANGE_MARK_TITLE);
+        }
+        else if (SelectedZoom is { } zoom && zoom.Shown != shown)
+        {
+            Apply(CHANGE_ZOOM_TITLE, edits => edits.WithLooks(edits.Looks.WithZoom(zoom with { Shown = shown })));
+        }
     }
 
     private void SetFades(bool fadeIn, bool fadeOut, string title)
@@ -437,8 +465,12 @@ internal sealed partial class VideoEditorViewModel
     private PictureMoment PreviewMoment(EditDecisionList edits, long sourceMs)
     {
         var at = Math.Clamp(sourceMs, 0, Math.Max(0, edits.SourceDurationMs - 1));
-        var level = edits.Looks.LevelAt(edits.ToResultMs(at), edits.ResultDurationMs);
-        return new PictureMoment(edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop);
+        var resultMs = edits.ToResultMs(at);
+        var level = edits.Looks.LevelAt(resultMs, edits.ResultDurationMs);
+
+        // A close-up is seen as it will be saved while watching; while drawing or adjusting, the whole picture shows.
+        var zoom = PictureMode == PictureEditMode.None && SelectedLookId == null ? edits.Looks.ZoomWindowAt(resultMs, edits) : null;
+        return new PictureMoment(edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom);
     }
 
     /// <summary>What the preview draws at a moment, as one number: when it differs, the picture is drawn again.</summary>
@@ -464,12 +496,21 @@ internal sealed partial class VideoEditorViewModel
             key.Add(caption.Id);
         }
 
+        foreach (var mark in edits.Looks.MarksAt(moment.SourceMs))
+        {
+            key.Add(mark.Id);
+        }
+
+        key.Add(moment.ZoomWindow);
+        key.Add(SelectedLookId);
+
         return key.ToHashCode();
     }
 
     private void RaisePictureChanged()
     {
-        if (SelectedLookId is { } id && !HiddenAreas.Any(area => area.Id == id) && !Captions.Any(caption => caption.Id == id))
+        if (SelectedLookId is { } id && !HiddenAreas.Any(area => area.Id == id) && !Captions.Any(caption => caption.Id == id)
+            && !Marks.Any(mark => mark.Id == id) && !Zooms.Any(zoom => zoom.Id == id))
         {
             SelectedLookId = null;
         }
@@ -498,6 +539,7 @@ internal sealed partial class VideoEditorViewModel
         StartHidingCommand.NotifyCanExecuteChanged();
         StartCropCommand.NotifyCanExecuteChanged();
         AddCaptionCommand.NotifyCanExecuteChanged();
+        RaiseAttentionChanged();
         RedrawPreview();
     }
 
@@ -518,10 +560,17 @@ internal sealed partial class VideoEditorViewModel
             DismissGuide();
         }
 
+        RaiseDrawingModeChanged();
         RedrawPreview();
     }
 
-    partial void OnSelectedLookIdChanged(Guid? value) => SelectedCaptionText = SelectedCaption?.Text ?? string.Empty;
+    partial void OnSelectedLookIdChanged(Guid? value)
+    {
+        SelectedCaptionText = SelectedCaption?.Text ?? string.Empty;
+
+        // A selected close-up shows the whole picture with its box on it, so the picture is drawn again.
+        RedrawPreview();
+    }
 
     partial void OnSelectedCropShapeChanged(EditorChoice<double> value)
     {
@@ -591,6 +640,11 @@ internal sealed partial class VideoEditorViewModel
                 caption.Id);
         }
 
+        foreach (var change in ToAttentionChanges(edits))
+        {
+            yield return change;
+        }
+
         var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs);
         if (looks.FadeIn)
         {
@@ -627,6 +681,8 @@ internal sealed partial class VideoEditorViewModel
             EditorChangeKind.Crop => edits => edits.WithLooks(edits.Looks.WithCrop(null)),
             EditorChangeKind.FadeIn => edits => edits.WithLooks(edits.Looks.WithFades(false, edits.Looks.FadeOut)),
             EditorChangeKind.FadeOut => edits => edits.WithLooks(edits.Looks.WithFades(edits.Looks.FadeIn, false)),
+            EditorChangeKind.Arrow or EditorChangeKind.Box when change.LookId is { } id => edits => edits.WithLooks(edits.Looks.WithoutMark(id)),
+            EditorChangeKind.Zoom when change.LookId is { } id => edits => edits.WithLooks(edits.Looks.WithoutZoom(id)),
             _ => null
         };
         if (operation == null)
@@ -643,7 +699,7 @@ internal sealed partial class VideoEditorViewModel
     {
         switch (change.Kind)
         {
-            case EditorChangeKind.HiddenArea or EditorChangeKind.Text:
+            case EditorChangeKind.HiddenArea or EditorChangeKind.Text or EditorChangeKind.Arrow or EditorChangeKind.Box or EditorChangeKind.Zoom:
                 PictureMode = PictureEditMode.None;
                 SelectedLookId = change.LookId;
                 break;

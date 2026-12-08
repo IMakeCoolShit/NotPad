@@ -65,6 +65,14 @@
     <StreamGeometry x:Key="EditorTextIcon">M3,4.5 V3 H13 V4.5 M8,3 V13 M6,13 H10</StreamGeometry>
     <StreamGeometry x:Key="EditorFadeIcon">M2,12.5 H14 M4,12.5 A4,4 0 0 1 12,12.5 M8,3.2 V5.2 M3.4,5.6 L4.8,7 M12.6,5.6 L11.2,7</StreamGeometry>
     <StreamGeometry x:Key="EditorFadeOutIcon">M2,12.5 H14 M4,12.5 A4,4 0 0 1 12,12.5 M8,3.2 V7.6 M6.3,5.9 L8,7.6 L9.7,5.9</StreamGeometry>
+    <StreamGeometry x:Key="EditorFastIcon">M2.5,4 L7,8 L2.5,12 M8.5,4 L13,8 L8.5,12</StreamGeometry>
+    <StreamGeometry x:Key="EditorArrowIcon">M3,13 L12.5,3.5 M6.8,3.5 H12.5 V9.2</StreamGeometry>
+    <StreamGeometry x:Key="EditorBoxIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="EditorDrawIcon">M2.5,13.5 L3.2,10.6 L10.8,3 C11.4,2.4 12.2,2.4 12.8,3 L13,3.2 C13.6,3.8 13.6,4.6 13,5.2 L5.4,12.8 Z M9.6,4.2 L11.8,6.4</StreamGeometry>
+    <StreamGeometry x:Key="EditorNoiseIcon">M1.5,8 C2.6,5 3.6,11 4.7,8 C5.8,5 6.8,11 7.9,8 M10.3,5.5 L14,10.5 M14,5.5 L10.3,10.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorEvenIcon">M2,5.5 H14 M2,10.5 H14 M4.5,6.5 V9.5 M8,6.5 V9.5 M11.5,6.5 V9.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorCleanSoundIcon">M2,6.2 H4.3 L7.6,3.3 V12.7 L4.3,9.8 H2 Z M11.5,3 V5.4 M10.3,4.2 H12.7 M12.3,8.6 V11.4 M10.9,10 H13.7</StreamGeometry>
+    <views:VideoEditorMarkColorConverter x:Key="MarkColorBrush" />
     <views:VideoEditorChangeIconConverter x:Key="ChangeIcon"
                                           TrimmedStart="{StaticResource EditorHandlesIcon}"
                                           TrimmedEnd="{StaticResource EditorHandlesIcon}"
@@ -75,7 +83,13 @@
                                           Crop="{StaticResource EditorCropIcon}"
                                           Text="{StaticResource EditorTextIcon}"
                                           FadeIn="{StaticResource EditorFadeIcon}"
-                                          FadeOut="{StaticResource EditorFadeOutIcon}" />
+                                          FadeOut="{StaticResource EditorFadeOutIcon}"
+                                          SpedUp="{StaticResource EditorFastIcon}"
+                                          Arrow="{StaticResource EditorArrowIcon}"
+                                          Box="{StaticResource EditorBoxIcon}"
+                                          Zoom="{StaticResource EditorZoomInIcon}"
+                                          NoiseReduced="{StaticResource EditorNoiseIcon}"
+                                          VolumeEvened="{StaticResource EditorEvenIcon}" />
   </Window.Resources>
 
   <Window.Styles>
@@ -684,6 +698,10 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
     </Style>
+    <!-- The picture tools wrap onto a second row in a narrow window rather than running off its edge. -->
+    <Style Selector="WrapPanel#PictureTools > Button">
+      <Setter Property="Margin" Value="3,0,3,4" />
+    </Style>
     <Style Selector="Button.ed.pictureTool /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
     </Style>
@@ -746,18 +764,45 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
     </Style>
 
-    <!-- The selected hidden area or caption: what it is, its choices, and a way to remove it. -->
+    <!-- The selected hidden area, caption, mark or zoom: what it is, its choices, and a way to remove it, docked as one
+         strip above the picture (in place of the picture tools) so it never covers what is being adjusted. -->
     <Style Selector="Border.lookCard">
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="12,8,8,10" />
-      <Setter Property="Margin" Value="12,12,12,30" />
-      <Setter Property="Width" Value="290" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Bottom" />
-      <Setter Property="BoxShadow" Value="0 6 20 0 #40000000" />
+      <Setter Property="Padding" Value="10,4,6,4" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.lookCard WrapPanel > :is(Control)">
+      <Setter Property="Margin" Value="0,2,8,2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.lookCard TextBlock.stripTitle">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.lookCard TextBlock.stripNote">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.lookCard Button.ed">
+      <Setter Property="Height" Value="28" />
+    </Style>
+    <!-- A colour to pick for an arrow or box: a round swatch. -->
+    <Style Selector="Ellipse.swatch">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Stroke" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="StrokeThickness" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- A big labelled choice in a drop-down, like Arrow and Box under Draw, or 2x faster under Speed up. -->
+    <Style Selector="Button.ed.choiceButton">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Padding" Value="8,6" />
     </Style>
     <Style Selector="Button.ed.danger /template/ ContentPresenter">
       <Setter Property="Foreground" Value="{DynamicResource RecordingBrush}" />
@@ -834,6 +879,54 @@
                     <Path Classes="icon" Data="{StaticResource EditorRestoreIcon}" />
                     <TextBlock Classes="label toolLabel" Text="Restore" />
                   </StackPanel>
+                </Button>
+                <Button x:Name="SpeedUpButton"
+                        Classes="ed"
+                        Classes.active="{Binding SelectionIsSpedUp}"
+                        IsEnabled="{Binding !IsSaving}"
+                        AutomationProperties.Name="Speed up"
+                        ToolTip.Tip="{Binding SpeedUpToolTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorFastIcon}" />
+                    <TextBlock Classes="label toolLabel" Text="Speed up" />
+                    <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
+                  </StackPanel>
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <StackPanel x:Name="SpeedUpPanel" Width="300" Spacing="4" Margin="4,2">
+                        <TextBlock Classes="popTitle" Text="Speed up a part" />
+                        <TextBlock Classes="popHelp" TextWrapping="Wrap" Text="{Binding SpeedUpTargetText}" />
+                        <ItemsControl x:Name="SpeedUpChoices" ItemsSource="{Binding SpeedUpChoices}" Margin="0,4,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EditorChoice">
+                              <Button Classes="ed choiceButton"
+                                      Margin="0,1"
+                                      Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).SpeedUpSelectionCommand}"
+                                      CommandParameter="{Binding Choice}"
+                                      Click="OnSpeedChoiceClick"
+                                      AutomationProperties.Name="{Binding Label}"
+                                      ToolTip.Tip="{Binding Description}">
+                                <StackPanel Spacing="1">
+                                  <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
+                                  <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="{Binding Description}" />
+                                </StackPanel>
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button x:Name="NormalSpeedButton"
+                                Classes="ed outline"
+                                HorizontalAlignment="Left"
+                                Margin="0,4,0,0"
+                                Content="Back to normal speed"
+                                Command="{Binding NormalSpeedSelectionCommand}"
+                                Click="OnSpeedChoiceClick"
+                                AutomationProperties.Name="Normal speed"
+                                ToolTip.Tip="Play the selected part as it was recorded"
+                                ToolTip.ShowOnDisabled="True" />
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
                 </Button>
               </StackPanel>
             </Border>
@@ -1024,11 +1117,10 @@
         <Grid RowDefinitions="Auto,*">
           <Border Grid.Row="0" Classes="pictureBar" IsVisible="{Binding HasRecording}">
             <Panel>
-              <StackPanel x:Name="PictureTools"
-                          Orientation="Horizontal"
-                          Spacing="6"
-                          HorizontalAlignment="Center"
-                          IsVisible="{Binding ShowPictureTools}">
+              <WrapPanel x:Name="PictureTools"
+                         Orientation="Horizontal"
+                         HorizontalAlignment="Center"
+                         IsVisible="{Binding ShowPictureTools}">
                 <Button x:Name="HideAreaButton"
                         Classes="ed pictureTool"
                         Command="{Binding StartHidingCommand}"
@@ -1049,6 +1141,94 @@
                     <Path Classes="icon" Data="{StaticResource EditorCropIcon}" />
                     <TextBlock Classes="label" Text="Crop" />
                   </StackPanel>
+                </Button>
+                <Button x:Name="ZoomPictureButton"
+                        Classes="ed pictureTool"
+                        Command="{Binding StartZoomCommand}"
+                        AutomationProperties.Name="Zoom in"
+                        ToolTip.Tip="{Binding ZoomToolTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
+                    <TextBlock Classes="label" Text="Zoom in" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="DrawButton"
+                        Classes="ed pictureTool"
+                        IsEnabled="{Binding !IsSaving}"
+                        AutomationProperties.Name="Draw"
+                        ToolTip.Tip="{Binding DrawToolTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorDrawIcon}" />
+                    <TextBlock Classes="label" Text="Draw" />
+                    <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
+                  </StackPanel>
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <StackPanel x:Name="DrawPanel" Width="290" Spacing="6" Margin="4,2">
+                        <TextBlock Classes="popTitle" Text="Point something out" />
+                        <TextBlock Classes="popHeading" Text="Colour" />
+                        <ListBox x:Name="NewMarkColors"
+                                 Classes="segments"
+                                 ItemsSource="{Binding MarkColorChoices}"
+                                 SelectedItem="{Binding NewMarkColor, Mode=TwoWay}"
+                                 SelectionMode="Single,AlwaysSelected"
+                                 AutomationProperties.Name="Colour">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EditorChoice">
+                              <Ellipse Classes="swatch"
+                                       Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                                       AutomationProperties.Name="{Binding Label}"
+                                       ToolTip.Tip="{Binding Description}" />
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Classes="popHeading" Text="Line" />
+                        <ListBox x:Name="NewMarkThicknesses"
+                                 Classes="segments"
+                                 ItemsSource="{Binding MarkThicknessChoices}"
+                                 SelectedItem="{Binding NewMarkThickness, Mode=TwoWay}"
+                                 SelectionMode="Single,AlwaysSelected"
+                                 AutomationProperties.Name="Line">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EditorChoice">
+                              <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Classes="popHelp" Margin="0,4,0,0" TextWrapping="Wrap" Text="Then pick what to draw, and drag on the picture:" />
+                        <Grid ColumnDefinitions="*,6,*">
+                          <Button x:Name="DrawArrowButton"
+                                  Classes="ed outline"
+                                  HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Center"
+                                  Command="{Binding StartArrowCommand}"
+                                  Click="OnDrawChoiceClick"
+                                  AutomationProperties.Name="Arrow"
+                                  ToolTip.Tip="Draw an arrow: drag from where it starts to what it points at">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <Path Classes="icon" Data="{StaticResource EditorArrowIcon}" />
+                              <TextBlock Classes="label" Text="Arrow" />
+                            </StackPanel>
+                          </Button>
+                          <Button x:Name="DrawBoxButton"
+                                  Grid.Column="2"
+                                  Classes="ed outline"
+                                  HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Center"
+                                  Command="{Binding StartBoxCommand}"
+                                  Click="OnDrawChoiceClick"
+                                  AutomationProperties.Name="Box"
+                                  ToolTip.Tip="Draw a box around something: drag over it">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <Path Classes="icon" Data="{StaticResource EditorBoxIcon}" />
+                              <TextBlock Classes="label" Text="Box" />
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+                        <TextBlock Classes="popHelp" TextWrapping="Wrap" Text="{Binding NewCaptionWhenText}" />
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
                 </Button>
                 <Button x:Name="AddTextButton"
                         Classes="ed pictureTool"
@@ -1140,21 +1320,19 @@
                     </Flyout>
                   </Button.Flyout>
                 </Button>
-              </StackPanel>
+              </WrapPanel>
 
-              <!-- Hide: one line on what to do, and a way out. -->
-              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" IsVisible="{Binding IsHiding}">
+              <!-- Hide, Arrow, Box or Zoom in: one line on what to do, and a way out. -->
+              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" IsVisible="{Binding IsDrawing}">
                 <Border Classes="modeHint">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
-                    <TextBlock Text="Drag a box over what you want to hide" />
-                  </StackPanel>
+                  <TextBlock x:Name="DrawingModeHint" Text="{Binding DrawingModeText}" />
                 </Border>
                 <Button x:Name="CancelHideButton"
                         Classes="ed pictureTool"
                         Content="Cancel"
                         Command="{Binding FinishPictureModeCommand}"
-                        ToolTip.Tip="Stop without hiding anything (Esc)" />
+                        AutomationProperties.Name="Cancel"
+                        ToolTip.Tip="Stop without drawing anything (Esc)" />
               </StackPanel>
 
               <!-- Crop: the frame's shape, no crop at all, and Done. -->
@@ -1185,6 +1363,230 @@
                         Command="{Binding FinishPictureModeCommand}"
                         ToolTip.Tip="Finish cropping (Esc)" />
               </StackPanel>
+
+              <!-- The selected hidden area: blurred or covered, when it shows, and a way to remove it. -->
+              <Border x:Name="HiddenAreaCard" Classes="lookCard" IsVisible="{Binding HasSelectedHiddenArea}">
+                <WrapPanel Orientation="Horizontal">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
+                    <TextBlock Classes="stripTitle" Text="Hidden area" />
+                  </StackPanel>
+                  <ListBox x:Name="HideStyles"
+                           Classes="segments"
+                           ItemsSource="{Binding HideStyleChoices}"
+                           SelectedItem="{Binding SelectedHideStyleChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="How to hide it">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
+                  <Button Classes="ed outline"
+                          Content="Only the selection"
+                          Command="{Binding ShowSelectedOverSelectionCommand}"
+                          IsEnabled="{Binding HasSelection}"
+                          ToolTip.Tip="{Binding UseSelectionToolTip}"
+                          ToolTip.ShowOnDisabled="True" />
+                  <Button Classes="ed outline"
+                          Content="Whole recording"
+                          Command="{Binding ShowSelectedOverWholeCommand}"
+                          ToolTip.Tip="Show it from the start to the end" />
+                  <Button x:Name="RemoveHiddenButton"
+                          Classes="ed danger"
+                          Command="{Binding RemoveSelectedLookCommand}"
+                          AutomationProperties.Name="Remove"
+                          ToolTip.Tip="Show this part of the picture again (Delete)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                      <TextBlock Classes="label" Text="Remove" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ed pictureTool primary"
+                          Padding="14,0"
+                          Content="Done"
+                          Command="{Binding DeselectLookCommand}"
+                          AutomationProperties.Name="Done"
+                          ToolTip.Tip="Done with this hidden area (Esc). Drag it, or its edges, on the picture to move or resize it." />
+                </WrapPanel>
+              </Border>
+
+              <!-- The selected caption: its words, where, how big, when, and a way to remove it. -->
+              <Border x:Name="CaptionCard" Classes="lookCard" IsVisible="{Binding HasSelectedCaption}">
+                <WrapPanel Orientation="Horizontal">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorTextIcon}" />
+                    <TextBlock Classes="stripTitle" Text="Text" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBox x:Name="CaptionTextBox"
+                             Width="170"
+                             Text="{Binding SelectedCaptionText, Mode=TwoWay}"
+                             MaxLength="120"
+                             KeyDown="OnCaptionTextKeyDown"
+                             AutomationProperties.Name="Words shown" />
+                    <Button Classes="ed outline"
+                            Content="Update"
+                            Command="{Binding UpdateCaptionTextCommand}"
+                            ToolTip.Tip="Show these words instead (Enter)" />
+                  </StackPanel>
+                  <ListBox x:Name="CaptionPlacements"
+                           Classes="segments"
+                           ItemsSource="{Binding CaptionPlacementChoices}"
+                           SelectedItem="{Binding SelectedCaptionPlacementChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Where">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <ListBox x:Name="CaptionSizes"
+                           Classes="segments"
+                           ItemsSource="{Binding CaptionSizeChoices}"
+                           SelectedItem="{Binding SelectedCaptionSizeChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Size">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
+                  <Button Classes="ed outline"
+                          Content="Only the selection"
+                          Command="{Binding ShowSelectedOverSelectionCommand}"
+                          IsEnabled="{Binding HasSelection}"
+                          ToolTip.Tip="{Binding UseSelectionToolTip}"
+                          ToolTip.ShowOnDisabled="True" />
+                  <Button Classes="ed outline"
+                          Content="Whole recording"
+                          Command="{Binding ShowSelectedOverWholeCommand}"
+                          ToolTip.Tip="Show it from the start to the end" />
+                  <Button x:Name="RemoveCaptionButton"
+                          Classes="ed danger"
+                          Command="{Binding RemoveSelectedLookCommand}"
+                          AutomationProperties.Name="Remove"
+                          ToolTip.Tip="Take these words off the picture (Delete)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                      <TextBlock Classes="label" Text="Remove" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ed pictureTool primary"
+                          Padding="14,0"
+                          Content="Done"
+                          Command="{Binding DeselectLookCommand}"
+                          AutomationProperties.Name="Done"
+                          ToolTip.Tip="Done with this text (Esc)" />
+                </WrapPanel>
+              </Border>
+
+              <!-- The selected arrow or box: its colour, its line, when it shows, and a way to remove it. -->
+              <Border x:Name="MarkCard" Classes="lookCard" IsVisible="{Binding HasSelectedMark}">
+                <WrapPanel Orientation="Horizontal">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorDrawIcon}" />
+                    <TextBlock Classes="stripTitle" Text="{Binding SelectedMarkTitle}" />
+                  </StackPanel>
+                  <ListBox x:Name="MarkColors"
+                           Classes="segments"
+                           ItemsSource="{Binding MarkColorChoices}"
+                           SelectedItem="{Binding SelectedMarkColorChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Colour">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <Ellipse Classes="swatch"
+                                 Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                                 AutomationProperties.Name="{Binding Label}"
+                                 ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <ListBox x:Name="MarkThicknesses"
+                           Classes="segments"
+                           ItemsSource="{Binding MarkThicknessChoices}"
+                           SelectedItem="{Binding SelectedMarkThicknessChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Line">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
+                  <Button Classes="ed outline"
+                          Content="Only the selection"
+                          Command="{Binding ShowSelectedOverSelectionCommand}"
+                          IsEnabled="{Binding HasSelection}"
+                          ToolTip.Tip="{Binding UseSelectionToolTip}"
+                          ToolTip.ShowOnDisabled="True" />
+                  <Button Classes="ed outline"
+                          Content="Whole recording"
+                          Command="{Binding ShowSelectedOverWholeCommand}"
+                          ToolTip.Tip="Show it from the start to the end" />
+                  <Button x:Name="RemoveMarkButton"
+                          Classes="ed danger"
+                          Command="{Binding RemoveSelectedLookCommand}"
+                          AutomationProperties.Name="Remove"
+                          ToolTip.Tip="Take this off the picture (Delete)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                      <TextBlock Classes="label" Text="Remove" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ed pictureTool primary"
+                          Padding="14,0"
+                          Content="Done"
+                          Command="{Binding DeselectLookCommand}"
+                          AutomationProperties.Name="Done"
+                          ToolTip.Tip="Done with this (Esc). Drag it, or its edges, on the picture to move or resize it." />
+                </WrapPanel>
+              </Border>
+
+              <!-- The selected zoom: how close, when, and a way to remove it; its box is dragged on the whole picture. -->
+              <Border x:Name="ZoomCard" Classes="lookCard" IsVisible="{Binding HasSelectedZoom}">
+                <WrapPanel Orientation="Horizontal">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
+                    <TextBlock Classes="stripTitle" Text="Zoom in" />
+                  </StackPanel>
+                  <TextBlock Classes="stripNote" Text="{Binding SelectedZoomText}" ToolTip.Tip="Drag the box, or its corners, on the picture to choose what to zoom in on" />
+                  <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
+                  <Button Classes="ed outline"
+                          Content="Only the selection"
+                          Command="{Binding ShowSelectedOverSelectionCommand}"
+                          IsEnabled="{Binding HasSelection}"
+                          ToolTip.Tip="{Binding UseSelectionToolTip}"
+                          ToolTip.ShowOnDisabled="True" />
+                  <Button Classes="ed outline"
+                          Content="Whole recording"
+                          Command="{Binding ShowSelectedOverWholeCommand}"
+                          ToolTip.Tip="Show it from the start to the end" />
+                  <Button x:Name="RemoveZoomButton"
+                          Classes="ed danger"
+                          Command="{Binding RemoveSelectedLookCommand}"
+                          AutomationProperties.Name="Remove"
+                          ToolTip.Tip="Stop zooming in here (Delete)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                      <TextBlock Classes="label" Text="Remove" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ed pictureTool primary"
+                          Padding="14,0"
+                          Content="Done"
+                          Command="{Binding DeselectLookCommand}"
+                          AutomationProperties.Name="Done"
+                          ToolTip.Tip="Done (Esc): the picture shows the zoom again" />
+                </WrapPanel>
+              </Border>
             </Panel>
           </Border>
           <Panel Grid.Row="1">
@@ -1206,6 +1608,8 @@
                                          Region="{Binding PictureRegion}"
                                          HiddenAreas="{Binding HiddenAreas}"
                                          Captions="{Binding Captions}"
+                                         Marks="{Binding Marks}"
+                                         Zooms="{Binding Zooms}"
                                          SelectedId="{Binding SelectedLookId}"
                                          CropRect="{Binding CropRect}"
                                          CropRatio="{Binding CropRatio}"
@@ -1261,149 +1665,6 @@
               </Grid>
             </Border>
 
-            <!-- The selected hidden area: blurred or covered, when it shows, and a way to remove it. -->
-            <Border x:Name="HiddenAreaCard" Classes="lookCard" IsVisible="{Binding HasSelectedHiddenArea}">
-              <StackPanel Spacing="7">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                  <Path Grid.Column="0" Classes="laneIcon" Margin="0,0,8,0" VerticalAlignment="Center" Data="{StaticResource EditorHideIcon}" />
-                  <TextBlock Grid.Column="1" Classes="popTitle" VerticalAlignment="Center" Text="Hidden area" />
-                  <Button Grid.Column="2"
-                          Classes="ed square muted"
-                          Height="24"
-                          Width="24"
-                          MinWidth="24"
-                          Content="&#215;"
-                          FontSize="14"
-                          AutomationProperties.Name="Close"
-                          Command="{Binding DeselectLookCommand}"
-                          ToolTip.Tip="Done with this hidden area (Esc)" />
-                </Grid>
-                <TextBlock Classes="popHelp" Text="Drag it, or its edges, on the picture to move or resize it." />
-                <ListBox x:Name="HideStyles"
-                         Classes="segments"
-                         ItemsSource="{Binding HideStyleChoices}"
-                         SelectedItem="{Binding SelectedHideStyleChoice, Mode=TwoWay}"
-                         SelectionMode="Single,AlwaysSelected"
-                         AutomationProperties.Name="How to hide it">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:EditorChoice">
-                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock FontSize="12" Text="{Binding SelectedLookShownText}" />
-                <WrapPanel Orientation="Horizontal">
-                  <Button Classes="ed outline"
-                          HorizontalAlignment="Left"
-                          Margin="0,0,6,0"
-                          Content="Only over the selection"
-                          Command="{Binding ShowSelectedOverSelectionCommand}"
-                          IsEnabled="{Binding HasSelection}"
-                          ToolTip.Tip="{Binding UseSelectionToolTip}"
-                          ToolTip.ShowOnDisabled="True" />
-                  <Button Classes="ed outline"
-                          HorizontalAlignment="Left"
-                          Content="Whole recording"
-                          Command="{Binding ShowSelectedOverWholeCommand}"
-                          ToolTip.Tip="Show it from the start to the end" />
-                </WrapPanel>
-                <Button x:Name="RemoveHiddenButton"
-                        Classes="ed danger"
-                        HorizontalAlignment="Left"
-                        Command="{Binding RemoveSelectedLookCommand}"
-                        AutomationProperties.Name="Remove"
-                        ToolTip.Tip="Show this part of the picture again (Delete)">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                    <TextBlock Classes="label" Text="Remove" />
-                  </StackPanel>
-                </Button>
-              </StackPanel>
-            </Border>
-
-            <!-- The selected caption: its words, where, how big, when, and a way to remove it. -->
-            <Border x:Name="CaptionCard" Classes="lookCard" IsVisible="{Binding HasSelectedCaption}">
-              <StackPanel Spacing="7">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                  <Path Grid.Column="0" Classes="laneIcon" Margin="0,0,8,0" VerticalAlignment="Center" Data="{StaticResource EditorTextIcon}" />
-                  <TextBlock Grid.Column="1" Classes="popTitle" VerticalAlignment="Center" Text="Text" />
-                  <Button Grid.Column="2"
-                          Classes="ed square muted"
-                          Height="24"
-                          Width="24"
-                          MinWidth="24"
-                          Content="&#215;"
-                          FontSize="14"
-                          AutomationProperties.Name="Close"
-                          Command="{Binding DeselectLookCommand}"
-                          ToolTip.Tip="Done with this text (Esc)" />
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBox x:Name="CaptionTextBox"
-                           Text="{Binding SelectedCaptionText, Mode=TwoWay}"
-                           MaxLength="120"
-                           KeyDown="OnCaptionTextKeyDown"
-                           AutomationProperties.Name="Words shown" />
-                  <Button Grid.Column="1"
-                          Classes="ed outline"
-                          Margin="6,0,0,0"
-                          Content="Update"
-                          Command="{Binding UpdateCaptionTextCommand}"
-                          ToolTip.Tip="Show these words instead (Enter)" />
-                </Grid>
-                <ListBox x:Name="CaptionPlacements"
-                         Classes="segments"
-                         ItemsSource="{Binding CaptionPlacementChoices}"
-                         SelectedItem="{Binding SelectedCaptionPlacementChoice, Mode=TwoWay}"
-                         SelectionMode="Single,AlwaysSelected"
-                         AutomationProperties.Name="Where">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:EditorChoice">
-                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <ListBox x:Name="CaptionSizes"
-                         Classes="segments"
-                         ItemsSource="{Binding CaptionSizeChoices}"
-                         SelectedItem="{Binding SelectedCaptionSizeChoice, Mode=TwoWay}"
-                         SelectionMode="Single,AlwaysSelected"
-                         AutomationProperties.Name="Size">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:EditorChoice">
-                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock FontSize="12" Text="{Binding SelectedLookShownText}" />
-                <WrapPanel Orientation="Horizontal">
-                  <Button Classes="ed outline"
-                          HorizontalAlignment="Left"
-                          Margin="0,0,6,0"
-                          Content="Only over the selection"
-                          Command="{Binding ShowSelectedOverSelectionCommand}"
-                          IsEnabled="{Binding HasSelection}"
-                          ToolTip.Tip="{Binding UseSelectionToolTip}"
-                          ToolTip.ShowOnDisabled="True" />
-                  <Button Classes="ed outline"
-                          HorizontalAlignment="Left"
-                          Content="Whole recording"
-                          Command="{Binding ShowSelectedOverWholeCommand}"
-                          ToolTip.Tip="Show it from the start to the end" />
-                </WrapPanel>
-                <Button x:Name="RemoveCaptionButton"
-                        Classes="ed danger"
-                        HorizontalAlignment="Left"
-                        Command="{Binding RemoveSelectedLookCommand}"
-                        AutomationProperties.Name="Remove"
-                        ToolTip.Tip="Take these words off the picture (Delete)">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                    <TextBlock Classes="label" Text="Remove" />
-                  </StackPanel>
-                </Button>
-              </StackPanel>
-            </Border>
 
             <!-- Getting started: a few steps, until the first change; the ? button brings it back. -->
             <Border x:Name="Guide" Classes="guide" IsVisible="{Binding ShowGuide}">
@@ -1421,7 +1682,7 @@
                   <Border Classes="guideNumber"><TextBlock Text="3" /></Border>
                   <TextBlock Grid.Column="1"
                              Classes="guideStep"
-                             Text="To hide something private, crop the picture, add words or fade in and out, use the buttons above the picture." />
+                             Text="To hide something private, crop, zoom in, draw an arrow, add words or fade, use the buttons above the picture." />
                 </Grid>
                 <Grid ColumnDefinitions="Auto,*">
                   <Border Classes="guideNumber"><TextBlock Text="4" /></Border>
@@ -1703,6 +1964,11 @@
             <Separator IsVisible="{Binding !MenuOnCut}" />
             <MenuItem Header="{Binding DeleteHereText}" InputGesture="Delete" IsVisible="{Binding !MenuOnCut}" Command="{Binding DeleteHereCommand}" />
             <MenuItem Header="{Binding KeepHereText}" InputGesture="T" IsVisible="{Binding !MenuOnCut}" Command="{Binding KeepHereCommand}" />
+            <MenuItem Header="Speed up this part" IsVisible="{Binding !MenuOnCut}">
+              <MenuItem Header="2x faster" Command="{Binding SpeedUpHereCommand}" CommandParameter="2" />
+              <MenuItem Header="4x faster" Command="{Binding SpeedUpHereCommand}" CommandParameter="4" />
+              <MenuItem Header="8x faster (silent)" Command="{Binding SpeedUpHereCommand}" CommandParameter="8" />
+            </MenuItem>
             <MenuItem Header="Mute this part" IsVisible="{Binding MenuOffersMute}" Command="{Binding MuteHereCommand}" />
             <MenuItem Header="Turn the sound back on here" IsVisible="{Binding MenuOnMuted}" Command="{Binding UnmuteHereCommand}" />
             <Separator />
@@ -1749,6 +2015,44 @@
                   <Path Classes="icon" Data="{StaticResource EditorMutePartIcon}" />
                   <TextBlock Classes="label toolLabel" Text="{Binding MutePartText}" />
                 </StackPanel>
+              </Button>
+              <Button x:Name="CleanUpSoundButton"
+                      Classes="ed laneTool"
+                      Classes.active="{Binding IsSoundCleanedUp}"
+                      IsEnabled="{Binding CanCleanUpSound}"
+                      AutomationProperties.Name="Clean up sound"
+                      ToolTip.Tip="{Binding CleanUpSoundToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon" Data="{StaticResource EditorCleanSoundIcon}" />
+                  <TextBlock Classes="label toolLabel" Text="Clean up sound" />
+                </StackPanel>
+                <Button.Flyout>
+                  <Flyout Placement="TopEdgeAlignedRight">
+                    <StackPanel x:Name="CleanUpSoundPanel" Width="310" Spacing="6" Margin="4,2">
+                      <TextBlock Classes="popTitle" Text="Clean up sound" />
+                      <CheckBox x:Name="ReduceNoiseBox"
+                                Margin="2,4,0,0"
+                                IsChecked="{Binding ReduceNoise, Mode=TwoWay}"
+                                AutomationProperties.Name="Reduce background noise">
+                        <StackPanel Spacing="1">
+                          <TextBlock Classes="choiceTitle" Text="Reduce background noise" />
+                          <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Takes down a steady hum or hiss, like a fan." />
+                        </StackPanel>
+                      </CheckBox>
+                      <CheckBox x:Name="EvenVolumeBox"
+                                Margin="2,0,0,0"
+                                IsChecked="{Binding EvenVolume, Mode=TwoWay}"
+                                AutomationProperties.Name="Even out volume">
+                        <StackPanel Spacing="1">
+                          <TextBlock Classes="choiceTitle" Text="Even out volume" />
+                          <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Quiet parts louder, loud parts softer." />
+                        </StackPanel>
+                      </CheckBox>
+                      <TextBlock Classes="popHelp" Margin="0,4,0,0" TextWrapping="Wrap" Text="Applies when saved: the preview plays the sound as recorded." />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
               </Button>
               <Button x:Name="FindQuietButton"
                       Classes="ed laneTool"
@@ -1915,7 +2219,8 @@
                                  InMs="{Binding InMs, Mode=TwoWay}"
                                  OutMs="{Binding OutMs, Mode=TwoWay}"
                                  KeptRanges="{Binding KeptRanges}"
-                                 Segments="{Binding Segments}" />
+                                 Segments="{Binding Segments}"
+                                 SpedUpRanges="{Binding SpedUpRanges}" />
           <Panel Grid.Row="2" Grid.Column="0" Margin="0,6,0,0">
             <Path Classes="laneIcon solid" Data="{StaticResource EditorSpeakerIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip.Tip="Sound" />
             <Path Classes="laneIcon" Data="{StaticResource EditorSoundWavesIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" />

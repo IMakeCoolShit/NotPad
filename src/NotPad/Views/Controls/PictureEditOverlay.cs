@@ -8,12 +8,15 @@ using NotPad.ViewModels;
 
 namespace NotPad.Views.Controls;
 
-/// <summary>A box on the picture, as fractions of the source picture, and which hidden area or caption it is.</summary>
-internal sealed class PictureAreaEventArgs(Guid? id, PictureRect area) : EventArgs
+/// <summary>A box on the picture, as fractions of the source picture, and which hidden area, mark, close-up or caption it is.</summary>
+internal sealed class PictureAreaEventArgs(Guid? id, PictureRect area, ArrowTip tip = ArrowTip.BottomRight) : EventArgs
 {
     public Guid? Id { get; } = id;
 
     public PictureRect Area { get; } = area;
+
+    /// <summary>For a drawn arrow: the corner of <see cref="Area"/> the drag ended at, which it points to.</summary>
+    public ArrowTip Tip { get; } = tip;
 }
 
 /// <summary>
@@ -48,6 +51,8 @@ internal sealed class PictureEditOverlay : Control
     private const byte DRAFT_FILL_ALPHA = 0x33;
     private const byte THIRDS_ALPHA = 0x66;
     private const string ACCENT_BRUSH_KEY = "AccentForegroundBrush";
+    private const double ARROW_WING = 14;
+    private const double ARROW_WING_ANGLE = Math.PI / 7;
 
     private static readonly IImmutableSolidColorBrush _white = new ImmutableSolidColorBrush(Colors.White);
     private static readonly IImmutableSolidColorBrush _shadow = new ImmutableSolidColorBrush(Color.FromArgb(0xB0, 0, 0, 0));
@@ -72,6 +77,12 @@ internal sealed class PictureEditOverlay : Control
 
     public static readonly StyledProperty<IReadOnlyList<Caption>?> CaptionsProperty =
         AvaloniaProperty.Register<PictureEditOverlay, IReadOnlyList<Caption>?>(nameof(Captions));
+
+    public static readonly StyledProperty<IReadOnlyList<PictureMark>?> MarksProperty =
+        AvaloniaProperty.Register<PictureEditOverlay, IReadOnlyList<PictureMark>?>(nameof(Marks));
+
+    public static readonly StyledProperty<IReadOnlyList<PictureZoom>?> ZoomsProperty =
+        AvaloniaProperty.Register<PictureEditOverlay, IReadOnlyList<PictureZoom>?>(nameof(Zooms));
 
     public static readonly StyledProperty<Guid?> SelectedIdProperty =
         AvaloniaProperty.Register<PictureEditOverlay, Guid?>(nameof(SelectedId));
@@ -101,6 +112,7 @@ internal sealed class PictureEditOverlay : Control
 
     private Grip _grip;
     private Point _pressAt;
+    private Point _lastAt;
     private PictureRect _pressRect;
     private PictureRect? _draft;
     private Guid? _dragId;
@@ -112,7 +124,8 @@ internal sealed class PictureEditOverlay : Control
     static PictureEditOverlay()
     {
         AffectsRender<PictureEditOverlay>(
-            ModeProperty, RegionProperty, HiddenAreasProperty, CaptionsProperty, SelectedIdProperty, CropRectProperty, PositionMsProperty);
+            ModeProperty, RegionProperty, HiddenAreasProperty, CaptionsProperty, MarksProperty, ZoomsProperty, SelectedIdProperty, CropRectProperty,
+            PositionMsProperty);
     }
 
     public PictureEditOverlay()
@@ -126,10 +139,10 @@ internal sealed class PictureEditOverlay : Control
         };
     }
 
-    /// <summary>A box was drawn in Hide mode: the area to hide.</summary>
+    /// <summary>A box was drawn in a drawing mode: the area to hide, mark or zoom in on (and, for an arrow, its tip).</summary>
     public event EventHandler<PictureAreaEventArgs>? AreaDrawn;
 
-    /// <summary>A hidden area was dragged to a new place or size and let go.</summary>
+    /// <summary>A hidden area, mark or close-up was dragged to a new place or size and let go.</summary>
     public event EventHandler<PictureAreaEventArgs>? AreaMoved;
 
     /// <summary>A click on the picture: the hidden area or caption under it, or none (an empty part of the picture).</summary>
@@ -137,6 +150,9 @@ internal sealed class PictureEditOverlay : Control
 
     /// <summary>The crop's frame was dragged and let go in Crop mode.</summary>
     public event EventHandler<PictureAreaEventArgs>? CropChanged;
+
+    /// <summary>A box that can be selected, moved and resized, whatever it is.</summary>
+    private readonly record struct EditBox(Guid Id, PictureRect Area, TimeRange Shown, bool IsZoom);
 
     /// <summary>What a press has hold of.</summary>
     private enum Grip
@@ -184,6 +200,18 @@ internal sealed class PictureEditOverlay : Control
     {
         get => GetValue(CaptionsProperty);
         set => SetValue(CaptionsProperty, value);
+    }
+
+    public IReadOnlyList<PictureMark>? Marks
+    {
+        get => GetValue(MarksProperty);
+        set => SetValue(MarksProperty, value);
+    }
+
+    public IReadOnlyList<PictureZoom>? Zooms
+    {
+        get => GetValue(ZoomsProperty);
+        set => SetValue(ZoomsProperty, value);
     }
 
     public Guid? SelectedId
@@ -294,12 +322,23 @@ internal sealed class PictureEditOverlay : Control
                 case PictureEditMode.Crop:
                     DrawCrop(context, bounds);
                     break;
-                case PictureEditMode.Hide:
+                case PictureEditMode.Hide or PictureEditMode.Box or PictureEditMode.Zoom:
                     if (_draft is { } drawing)
                     {
-                        var rect = ToScreen(drawing, bounds, Region);
-                        context.FillRectangle(new ImmutableSolidColorBrush(AccentColor, DRAFT_FILL_ALPHA / 255d), rect);
+                        var rect = ToScreen(Mode == PictureEditMode.Zoom ? FitZoom(drawing) : drawing, bounds, Region);
+                        if (Mode != PictureEditMode.Box)
+                        {
+                            context.FillRectangle(new ImmutableSolidColorBrush(AccentColor, DRAFT_FILL_ALPHA / 255d), rect);
+                        }
+
                         DrawOutline(context, rect, selected: true);
+                    }
+
+                    break;
+                case PictureEditMode.Arrow:
+                    if (_grip == Grip.Draw && _moved)
+                    {
+                        DrawDraftArrow(context, _pressAt, _lastAt);
                     }
 
                     break;
@@ -326,7 +365,7 @@ internal sealed class PictureEditOverlay : Control
         _dragId = null;
         switch (Mode)
         {
-            case PictureEditMode.Hide:
+            case PictureEditMode.Hide or PictureEditMode.Arrow or PictureEditMode.Box or PictureEditMode.Zoom:
                 if (bounds.Contains(point.Position))
                 {
                     _grip = Grip.Draw;
@@ -374,13 +413,14 @@ internal sealed class PictureEditOverlay : Control
         }
 
         _moved = true;
+        _lastAt = position;
         var start = ToPicture(_pressAt, bounds, Region);
         var now = ToPicture(position, bounds, Region);
         _draft = _grip switch
         {
             Grip.Draw => PictureRect.FromCorners(start.X, start.Y, now.X, now.Y),
             Grip.Move => Move(_pressRect, now.X - start.X, now.Y - start.Y),
-            _ => Resize(_pressRect, _grip, now, Mode == PictureEditMode.Crop ? FractionRatio() : null)
+            _ => Resize(_pressRect, _grip, now, Mode == PictureEditMode.Crop ? FractionRatio() : IsZoom(_dragId) ? ZoomRatio() : null)
         };
         InvalidateVisual();
         e.Handled = true;
@@ -398,6 +438,7 @@ internal sealed class PictureEditOverlay : Control
         var draft = _draft;
         var id = _dragId;
         var moved = _moved;
+        var tip = TipOf(_pressAt, _lastAt);
         var bounds = PictureBounds;
         CancelDrag();
         e.Pointer.Capture(null);
@@ -421,7 +462,7 @@ internal sealed class PictureEditOverlay : Control
             }
             else
             {
-                AreaDrawn?.Invoke(this, new PictureAreaEventArgs(null, area));
+                AreaDrawn?.Invoke(this, new PictureAreaEventArgs(null, Mode == PictureEditMode.Zoom ? FitZoom(area) : area, tip));
             }
 
             return;
@@ -452,6 +493,16 @@ internal sealed class PictureEditOverlay : Control
             InvalidateVisual();
         }
     }
+
+    /// <summary>The corner an arrow dragged from <paramref name="from"/> to <paramref name="to"/> points at.</summary>
+    internal static ArrowTip TipOf(Point from, Point to) =>
+        (to.X >= from.X, to.Y >= from.Y) switch
+        {
+            (true, true) => ArrowTip.BottomRight,
+            (true, false) => ArrowTip.TopRight,
+            (false, true) => ArrowTip.BottomLeft,
+            _ => ArrowTip.TopLeft
+        };
 
     /// <summary>Moves <paramref name="rect"/> by the given fractions, kept inside the picture.</summary>
     internal static PictureRect Move(PictureRect rect, double dx, double dy) =>
@@ -533,7 +584,7 @@ internal sealed class PictureEditOverlay : Control
     /// <summary>A press with no mode: a handle of the selected area, a showing area or caption, or nothing.</summary>
     private void PressOnLooks(PointerPressedEventArgs e, Point point, Rect bounds)
     {
-        if (SelectedArea() is { } selected)
+        if (SelectedBox() is { } selected)
         {
             var grip = GripAt(point, ToScreen(selected.Area, bounds, Region), bounds.Contains(point));
             if (grip != Grip.None)
@@ -543,7 +594,15 @@ internal sealed class PictureEditOverlay : Control
             }
         }
 
-        if (AreaAt(point, bounds) is { } area)
+        // Zoomed in, the picture shows only the close-up: a click on it picks the close-up, to adjust on the whole picture.
+        if (SelectedId == null && ZoomShowing() is { } zoom && bounds.Contains(point))
+        {
+            LookClicked?.Invoke(this, new PictureAreaEventArgs(zoom.Id, zoom.Area));
+            e.Handled = true;
+            return;
+        }
+
+        if (BoxAt(point, bounds) is { } area)
         {
             LookClicked?.Invoke(this, new PictureAreaEventArgs(area.Id, area.Area));
             StartAreaDrag(e, area, Grip.Move);
@@ -564,7 +623,7 @@ internal sealed class PictureEditOverlay : Control
         }
     }
 
-    private void StartAreaDrag(PointerPressedEventArgs e, HiddenArea area, Grip grip)
+    private void StartAreaDrag(PointerPressedEventArgs e, EditBox area, Grip grip)
     {
         _grip = grip;
         _dragId = area.Id;
@@ -584,19 +643,26 @@ internal sealed class PictureEditOverlay : Control
         Guid? hover = null;
         switch (Mode)
         {
-            case PictureEditMode.Hide:
+            case PictureEditMode.Hide or PictureEditMode.Arrow or PictureEditMode.Box or PictureEditMode.Zoom:
                 Cursor = bounds.Contains(point) ? _drawCursor : null;
                 return;
             case PictureEditMode.Crop:
                 grip = GripAt(point, ToScreen(CropRect, bounds, Region), bounds.Contains(point));
                 break;
             default:
-                if (SelectedArea() is { } selected)
+                if (SelectedBox() is { } selected)
                 {
                     grip = GripAt(point, ToScreen(selected.Area, bounds, Region), bounds.Contains(point));
                 }
 
-                if (grip == Grip.None && AreaAt(point, bounds) is { } area)
+                if (grip == Grip.None && SelectedId == null && ZoomShowing() != null && bounds.Contains(point))
+                {
+                    SetHover(null);
+                    Cursor = _pickCursor;
+                    return;
+                }
+
+                if (grip == Grip.None && BoxAt(point, bounds) is { } area)
                 {
                     hover = area.Id;
                     grip = Grip.Move;
@@ -633,7 +699,7 @@ internal sealed class PictureEditOverlay : Control
             Grip.Top or Grip.Bottom => _upDownCursor,
             Grip.TopLeft or Grip.BottomRight => _diagonalCursor,
             Grip.TopRight or Grip.BottomLeft => _otherDiagonalCursor,
-            _ => Mode == PictureEditMode.Hide ? _drawCursor : null
+            _ => Mode is PictureEditMode.Hide or PictureEditMode.Arrow or PictureEditMode.Box or PictureEditMode.Zoom ? _drawCursor : null
         };
 
     private void CancelDrag()
@@ -659,22 +725,41 @@ internal sealed class PictureEditOverlay : Control
 
     private long LookMs => (long)Math.Clamp(PositionMs, 0, Math.Max(0, DurationMs - 1));
 
-    private HiddenArea? SelectedArea() => SelectedId is { } id ? HiddenAreas?.FirstOrDefault(area => area.Id == id) : null;
+    /// <summary>The boxes that can be selected, moved and resized: hidden areas, then marks (drawn over them), then close-ups.</summary>
+    private IEnumerable<EditBox> Boxes() =>
+        (HiddenAreas ?? []).Select(area => new EditBox(area.Id, area.Area, area.Shown, false))
+            .Concat((Marks ?? []).Select(mark => new EditBox(mark.Id, mark.Area, mark.Shown, false)))
+            .Concat((Zooms ?? []).Select(zoom => new EditBox(zoom.Id, zoom.Area, zoom.Shown, true)));
 
-    /// <summary>The topmost hidden area showing at the playhead under <paramref name="point"/>.</summary>
-    private HiddenArea? AreaAt(Point point, Rect bounds)
+    private EditBox? SelectedBox()
     {
-        if (HiddenAreas is not { } areas)
+        foreach (var box in Boxes())
         {
-            return null;
+            if (box.Id == SelectedId)
+            {
+                return box;
+            }
         }
 
-        for (var index = areas.Count - 1; index >= 0; index--)
+        return null;
+    }
+
+    /// <summary>The close-up the preview is zoomed into at the playhead, when nothing is selected.</summary>
+    private PictureZoom? ZoomShowing() => Zooms?.FirstOrDefault(zoom => zoom.Shown.Contains(LookMs));
+
+    private bool IsZoom(Guid? id) => id is { } zoomId && Zooms?.Any(zoom => zoom.Id == zoomId) == true;
+
+    /// <summary>The topmost hidden area or mark showing at the playhead under <paramref name="point"/>; a close-up only once selected.</summary>
+    private EditBox? BoxAt(Point point, Rect bounds)
+    {
+        var boxes = Boxes().ToList();
+        for (var index = boxes.Count - 1; index >= 0; index--)
         {
-            var area = areas[index];
-            if ((area.Shown.Contains(LookMs) || area.Id == SelectedId) && ToScreen(area.Area, bounds, Region).Contains(point))
+            var box = boxes[index];
+            var showing = box.IsZoom ? box.Id == SelectedId : box.Shown.Contains(LookMs) || box.Id == SelectedId;
+            if (showing && ToScreen(box.Area, bounds, Region).Contains(point))
             {
-                return area;
+                return box;
             }
         }
 
@@ -721,7 +806,7 @@ internal sealed class PictureEditOverlay : Control
 
     private void DrawLooks(DrawingContext context, Rect bounds)
     {
-        foreach (var area in HiddenAreas ?? [])
+        foreach (var area in Boxes())
         {
             var selected = area.Id == SelectedId;
             var rect = ToScreen(selected && _draft is { } draft ? draft : area.Area, bounds, Region);
@@ -730,7 +815,7 @@ internal sealed class PictureEditOverlay : Control
                 DrawOutline(context, rect, selected: true);
                 DrawHandles(context, rect);
             }
-            else if (area.Id == _hoverId && area.Shown.Contains(LookMs))
+            else if (area.Id == _hoverId && area.Shown.Contains(LookMs) && !area.IsZoom)
             {
                 DrawOutline(context, rect, selected: false);
             }
@@ -807,6 +892,26 @@ internal sealed class PictureEditOverlay : Control
             context.DrawRectangle(_white, AccentPen, handle);
         }
     }
+
+    /// <summary>An arrow from <paramref name="from"/> to <paramref name="to"/> while it is being drawn.</summary>
+    private void DrawDraftArrow(DrawingContext context, Point from, Point to)
+    {
+        var pen = new ImmutablePen(new ImmutableSolidColorBrush(AccentColor), OUTLINE + 1, lineCap: PenLineCap.Round);
+        context.DrawLine(_shadowPen, from, to);
+        context.DrawLine(pen, from, to);
+        var angle = Math.Atan2(to.Y - from.Y, to.X - from.X);
+        foreach (var side in (double[])[-1, 1])
+        {
+            var wing = angle + Math.PI + (side * ARROW_WING_ANGLE);
+            context.DrawLine(pen, to, new Point(to.X + (ARROW_WING * Math.Cos(wing)), to.Y + (ARROW_WING * Math.Sin(wing))));
+        }
+    }
+
+    /// <summary><paramref name="drawn"/> made the picture's shape, as the close-up it will be.</summary>
+    private PictureRect FitZoom(PictureRect drawn) => PictureLooks.ZoomArea(drawn, CropRect.IsWhole ? null : CropRect);
+
+    /// <summary>A close-up's shape in fractions of the source picture: that of the part shown, so it fills it.</summary>
+    private double ZoomRatio() => Region.Height > 0 ? Region.Width / Region.Height : 1;
 
     /// <summary>The crop's kept shape as a width over height in fractions of the picture, or null for any shape.</summary>
     private double? FractionRatio() => CropRatio is > 0 && PictureAspect > 0 ? CropRatio.Value / PictureAspect : null;

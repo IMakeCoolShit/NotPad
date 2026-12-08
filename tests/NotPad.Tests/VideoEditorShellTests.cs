@@ -689,6 +689,97 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
+    public Task Nxrec_SmallWindow_ArrowZoomAndSpeedUp_FromTheButtons_StripsNeverCoverThePicture_AndSaveAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 760;
+            window.Height = 540;
+            await HeadlessShell.PumpAsync(50);
+            var image = window.FindControl<Image>("PreviewImage")!;
+            Point At(double x, double y) => image.TranslatePoint(new Point(image.Bounds.Width * x, image.Bounds.Height * y), window)!.Value;
+            Rect OnWindow(Control control) => new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
+            void Drag(Point from, Point to)
+            {
+                window.MouseDown(from, MouseButton.Left, RawInputModifiers.None);
+                window.MouseMove(new Point((from.X + to.X) / 2, (from.Y + to.Y) / 2), RawInputModifiers.LeftMouseButton);
+                window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
+            }
+
+            // Draw, then Arrow in its drop-down; a drag up and to the left points the arrow there.
+            var draw = window.FindControl<Button>("DrawButton")!;
+            Assert.True(draw.IsEffectivelyVisible);
+            Click(window, draw);
+            await HeadlessShell.PumpAsync(50);
+            var arrow = ((Flyout)draw.Flyout!).Content is Control panel
+                ? panel.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "DrawArrowButton")
+                : throw new InvalidOperationException("No Draw panel.");
+            arrow.Command!.Execute(null);
+            draw.Flyout!.Hide();
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(window.FindControl<TextBlock>("DrawingModeHint")!.IsEffectivelyVisible);
+            Drag(At(0.7, 0.7), At(0.3, 0.3));
+            await HeadlessShell.PumpAsync(50);
+
+            var mark = Assert.Single(editor.Marks);
+            Assert.Equal((MarkShape.Arrow, ArrowTip.TopLeft), (mark.Shape, mark.Tip));
+            var card = window.FindControl<Border>("MarkCard")!;
+            Assert.True(card.IsEffectivelyVisible);
+            Assert.False(OnWindow(card).Intersects(OnWindow(image)), "The arrow's strip covers the picture");
+            Click(window, window.FindControl<Button>("RemoveMarkButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Empty(editor.Marks);
+            HeadlessShell.Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Single(editor.Marks);
+            editor.DeselectLookCommand.Execute(null);
+
+            // A hidden area's strip, too, sits above the picture at this size.
+            Click(window, window.FindControl<Button>("HideAreaButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Drag(At(0.1, 0.1), At(0.3, 0.3));
+            await HeadlessShell.PumpAsync(50);
+            var hiddenCard = window.FindControl<Border>("HiddenAreaCard")!;
+            Assert.True(hiddenCard.IsEffectivelyVisible);
+            Assert.False(OnWindow(hiddenCard).Intersects(OnWindow(image)), "The hidden area's strip covers the picture");
+            editor.DeselectLookCommand.Execute(null);
+
+            // Zoom in over the first half: the drawn box is kept to the picture's shape.
+            Mark(window, editor, 0, DURATION_MS / 2);
+            Click(window, window.FindControl<Button>("ZoomPictureButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(PictureEditMode.Zoom, editor.PictureMode);
+            Drag(At(0.5, 0.5), At(0.9, 0.7));
+            await HeadlessShell.PumpAsync(50);
+            var zoom = Assert.Single(editor.Zooms);
+            Assert.Equal(new TimeRange(0, DURATION_MS / 2), zoom.Shown);
+            Assert.True(window.FindControl<Border>("ZoomCard")!.IsEffectivelyVisible);
+            editor.DeselectLookCommand.Execute(null);
+
+            // Speed up the second half four times: three quarters of that half come off the result.
+            Mark(window, editor, DURATION_MS / 2, DURATION_MS);
+            var speedUp = window.FindControl<Button>("SpeedUpButton")!;
+            Click(window, speedUp);
+            await HeadlessShell.PumpAsync(50);
+            editor.SpeedUpSelectionCommand.Execute(4);
+            speedUp.Flyout!.Hide();
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal((DURATION_MS / 2) + (DURATION_MS / 8), editor.Edits!.ResultDurationMs);
+            Assert.Single(window.FindControl<EditTimeline>("Timeline")!.SpedUpRanges!);
+
+            PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
+            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
+            using var reader = RecordingReader.OpenFile(services.FileStore.GetFullPath(saved.FileName));
+            Assert.InRange(reader.DurationMs, (DURATION_MS / 2) + (DURATION_MS / 8) - FRAME_SPACING_MS, (DURATION_MS / 2) + (DURATION_MS / 8) + FRAME_SPACING_MS);
+        });
+
+    [Fact]
     public Task Mp4_CaptionAndFades_FromTheButtons_SaveAndTypingInTheTextBoxIsNotAToolKeyAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {

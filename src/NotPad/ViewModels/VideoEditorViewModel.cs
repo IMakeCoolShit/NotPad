@@ -243,6 +243,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : Edits == null ? string.Empty
         : PictureMode == PictureEditMode.Hide ? HIDE_HINT
         : PictureMode == PictureEditMode.Crop ? CROP_HINT
+        : PictureMode == PictureEditMode.Arrow ? ARROW_HINT
+        : PictureMode == PictureEditMode.Box ? BOX_HINT
+        : PictureMode == PictureEditMode.Zoom ? ZOOM_HINT
         : !Edits.IsUnchanged && Edits.WhyNotSavable is { } whyNot ? whyNot
         : HasSelection ? SELECTION_HINT
         : InMs.HasValue ? MARK_OUT_HINT
@@ -429,10 +432,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         RefreshActionsAtPlayhead(always: true);
         RefreshQuietParts();
         RaisePictureChanged();
+        RaiseSpeedAndSoundChanged();
     }
 
     partial void OnIsSavingChanged(bool value)
     {
+        RaiseSpeedAndSoundChanged();
         RaiseHistoryChanged();
         RefreshActionsAtPlayhead(always: true);
         RaiseSoundEditsChanged();
@@ -460,12 +465,14 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     {
         Notice = string.Empty;
         RefreshActionsAtPlayhead();
+        RaiseSpeedAndSoundChanged();
     }
 
     partial void OnOutMsChanged(long? value)
     {
         Notice = string.Empty;
         RefreshActionsAtPlayhead();
+        RaiseSpeedAndSoundChanged();
     }
 
     partial void OnPositionMsChanged(double value)

@@ -5,16 +5,21 @@ namespace NotPad.Core.Recording.Editing;
 
 /// <summary>What is done to the picture at one moment: the looks, when, how faded, and whether the crop is applied.</summary>
 /// <param name="Looks">The edit's looks.</param>
-/// <param name="SourceMs">The moment, in source time: which hidden areas and captions show.</param>
+/// <param name="SourceMs">The moment, in source time: which hidden areas, marks and captions show.</param>
 /// <param name="Level">How much of the picture shows: 1 in full, 0 black (a fade).</param>
 /// <param name="ApplyCrop">
 /// True to cut the picture down to the crop, as saved; false to keep all of it (the editor's crop mode), with the
 /// captions placed on the cropped part.
 /// </param>
-internal readonly record struct PictureMoment(PictureLooks Looks, long SourceMs, double Level, bool ApplyCrop);
+/// <param name="ZoomWindow">
+/// The part of the frame a close-up fills it with at this moment, as fractions of the frame
+/// (<see cref="PictureLooks.ZoomWindowAt"/>); null for none.
+/// </param>
+internal readonly record struct PictureMoment(PictureLooks Looks, long SourceMs, double Level, bool ApplyCrop, PictureRect? ZoomWindow = null);
 
 /// <summary>
-/// Draws the looks onto pictures with SkiaSharp: hidden areas blurred or covered, captions, fades, the crop. The
+/// Draws the looks onto pictures with SkiaSharp: hidden areas blurred or covered, the crop, marks, a close-up, captions
+/// and fades. The
 /// editor's preview and a .nxrec save draw with this, and an MP4 save overlays its captions, so all three agree.
 /// </summary>
 /// <remarks>
@@ -41,6 +46,20 @@ internal static class PictureLooksPainter
     private const int BGRA_BYTES_PER_PIXEL = 4;
     private const string ELLIPSIS = "…";
 
+    /// <summary>How thick a mark's lines are against the picture's height, and never thinner than two pixels.</summary>
+    private const float THIN_MARK = 0.004f;
+    private const float MEDIUM_MARK = 0.007f;
+    private const float THICK_MARK = 0.012f;
+    private const float MIN_MARK_PIXELS = 2;
+
+    /// <summary>An arrow's head: how long against the line's thickness, and how wide it opens.</summary>
+    private const float ARROW_HEAD_PER_THICKNESS = 4.5f;
+    private const float MIN_ARROW_HEAD = 10;
+    private const double ARROW_HEAD_ANGLE = Math.PI / 7;
+    private const byte MARK_SHADOW_ALPHA = 0x70;
+
+    private static readonly SKSamplingOptions _zoomSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
+
     private static readonly SKColor _captionBox = new(0, 0, 0, CAPTION_BOX_ALPHA);
     private static readonly Lazy<SKTypeface> _captionTypeface =
         new(() => SKTypeface.FromFamilyName(null, SKFontStyle.Bold) ?? SKTypeface.Default);
@@ -49,7 +68,9 @@ internal static class PictureLooksPainter
     public static bool Changes(PictureMoment moment) =>
         moment.Level < 1
         || (moment.ApplyCrop && moment.Looks.Crop != null)
+        || moment.ZoomWindow is { IsWhole: false }
         || moment.Looks.HiddenAt(moment.SourceMs).Any()
+        || moment.Looks.MarksAt(moment.SourceMs).Any()
         || moment.Looks.CaptionsAt(moment.SourceMs).Any();
 
     /// <summary>The picture's size once cropped as <paramref name="looks"/> says (unchanged without a crop).</summary>
@@ -78,7 +99,7 @@ internal static class PictureLooksPainter
         PaintHidden(image.Bgra, image.Width, image.Height, image.Stride, moment);
         if (!moment.ApplyCrop || moment.Looks.Crop is not { } crop)
         {
-            PaintOver(image.Bgra, image.Width, image.Height, image.Stride, moment, FrameOf(image.Width, image.Height, moment));
+            PaintOver(image.Bgra, image.Width, image.Height, image.Stride, moment, FrameOf(image.Width, image.Height, moment), RegionOf(moment));
             return image;
         }
 
@@ -98,7 +119,7 @@ internal static class PictureLooksPainter
         }
 
         image.Dispose();
-        PaintOver(cropped.Bgra, width, height, stride, moment, new SKRectI(0, 0, width, height));
+        PaintOver(cropped.Bgra, width, height, stride, moment, new SKRectI(0, 0, width, height), crop);
         return cropped;
     }
 
@@ -118,7 +139,7 @@ internal static class PictureLooksPainter
         PaintHidden(pixels, width, height, stride, moment);
         if (!moment.ApplyCrop || moment.Looks.Crop is not { } crop)
         {
-            PaintOver(pixels, width, height, stride, moment, FrameOf(width, height, moment));
+            PaintOver(pixels, width, height, stride, moment, FrameOf(width, height, moment), RegionOf(moment));
             return (pixels, width, height);
         }
 
@@ -130,7 +151,7 @@ internal static class PictureLooksPainter
         }
 
         CopyRegion(pixels, stride, x, y, croppedWidth, croppedHeight, cropBuffer, croppedStride);
-        PaintOver(cropBuffer, croppedWidth, croppedHeight, croppedStride, moment, new SKRectI(0, 0, croppedWidth, croppedHeight));
+        PaintOver(cropBuffer, croppedWidth, croppedHeight, croppedStride, moment, new SKRectI(0, 0, croppedWidth, croppedHeight), crop);
         return (cropBuffer, croppedWidth, croppedHeight);
     }
 
@@ -197,11 +218,55 @@ internal static class PictureLooksPainter
         }
     }
 
-    /// <summary>Draws the captions showing at the moment, then the fade, inside <paramref name="frame"/>.</summary>
-    private static unsafe void PaintOver(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame)
+    /// <summary>
+    /// A transparent <paramref name="width"/> by <paramref name="height"/> PNG with <paramref name="mark"/> drawn on it,
+    /// the frame showing <paramref name="region"/> of the source picture (the crop, or all of it), for ffmpeg to lay over
+    /// a video.
+    /// </summary>
+    public static byte[] RenderMarkPng(PictureMark mark, int width, int height, PictureRect region)
     {
+        SKImageInfo info = new(Math.Max(1, width), Math.Max(1, height), SKColorType.Bgra8888, SKAlphaType.Premul);
+        using SKBitmap bitmap = new(info);
+        using (SKCanvas canvas = new(bitmap))
+        {
+            canvas.Clear(SKColors.Transparent);
+            DrawMark(canvas, new SKRectI(0, 0, info.Width, info.Height), region, mark);
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    /// <summary>A mark's colour as drawn.</summary>
+    public static SKColor ColorOf(MarkColor color) => color switch
+    {
+        MarkColor.Yellow => new SKColor(0xFF, 0xD0, 0x1A),
+        MarkColor.Green => new SKColor(0x2E, 0xCC, 0x5A),
+        MarkColor.Blue => new SKColor(0x2F, 0x8C, 0xFF),
+        MarkColor.White => SKColors.White,
+        _ => new SKColor(0xF0, 0x3A, 0x3A)
+    };
+
+    /// <summary>How thick a mark's lines are on a picture <paramref name="frameHeight"/> pixels tall.</summary>
+    public static float LineWidthOf(MarkThickness thickness, int frameHeight) =>
+        Math.Max(MIN_MARK_PIXELS, frameHeight * thickness switch
+        {
+            MarkThickness.Thin => THIN_MARK,
+            MarkThickness.Thick => THICK_MARK,
+            _ => MEDIUM_MARK
+        });
+
+    /// <summary>
+    /// Draws the marks showing at the moment, then the close-up, then the captions and the fade, inside
+    /// <paramref name="frame"/>, which shows <paramref name="region"/> of the source picture.
+    /// </summary>
+    private static unsafe void PaintOver(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame, PictureRect region)
+    {
+        var marks = moment.Looks.MarksAt(moment.SourceMs).ToList();
         var captions = moment.Looks.CaptionsAt(moment.SourceMs).ToList();
-        if (captions.Count == 0 && moment.Level >= 1)
+        var zoom = moment.ZoomWindow is { IsWhole: false } window ? window : (PictureRect?)null;
+        if (captions.Count == 0 && marks.Count == 0 && zoom == null && moment.Level >= 1)
         {
             return;
         }
@@ -210,6 +275,16 @@ internal static class PictureLooksPainter
         {
             using var bitmap = Install(pixels, width, height, stride);
             using SKCanvas canvas = new(bitmap);
+            foreach (var mark in marks)
+            {
+                DrawMark(canvas, frame, region, mark);
+            }
+
+            if (zoom is { } closeUp)
+            {
+                ZoomInto(canvas, bitmap, frame, closeUp);
+            }
+
             foreach (var caption in captions)
             {
                 DrawCaption(canvas, frame, caption);
@@ -222,6 +297,98 @@ internal static class PictureLooksPainter
                 canvas.DrawRect(SKRect.Create(0, 0, width, height), veil);
             }
         }
+    }
+
+    /// <summary>Fills <paramref name="frame"/> with the <paramref name="window"/> of it, scaled up smoothly.</summary>
+    private static void ZoomInto(SKCanvas canvas, SKBitmap bitmap, SKRectI frame, PictureRect window)
+    {
+        var source = SKRectI.Create(
+            frame.Left + (int)Math.Round(window.X * frame.Width),
+            frame.Top + (int)Math.Round(window.Y * frame.Height),
+            Math.Max(1, (int)Math.Round(window.Width * frame.Width)),
+            Math.Max(1, (int)Math.Round(window.Height * frame.Height)));
+        source.Intersect(frame);
+        using SKBitmap region = new();
+        if (source.Width <= 0 || source.Height <= 0 || !bitmap.ExtractSubset(region, source))
+        {
+            return;
+        }
+
+        using var copy = SKImage.FromPixelCopy(region.Info, region.GetPixels(), region.RowBytes);
+        canvas.DrawImage(copy, SKRect.Create(0, 0, source.Width, source.Height), SKRect.Create(frame.Left, frame.Top, frame.Width, frame.Height), _zoomSampling);
+    }
+
+    /// <summary>One mark: an arrow or a box outline in its colour, with a soft shadow so it shows on light and dark alike.</summary>
+    private static void DrawMark(SKCanvas canvas, SKRectI frame, PictureRect region, PictureMark mark)
+    {
+        var left = frame.Left + (float)((mark.Area.X - region.X) / region.Width * frame.Width);
+        var top = frame.Top + (float)((mark.Area.Y - region.Y) / region.Height * frame.Height);
+        var right = frame.Left + (float)((mark.Area.Right - region.X) / region.Width * frame.Width);
+        var bottom = frame.Top + (float)((mark.Area.Bottom - region.Y) / region.Height * frame.Height);
+        var thickness = LineWidthOf(mark.Thickness, frame.Height);
+        using SKPaint shadow = new()
+        {
+            Color = new SKColor(0, 0, 0, MARK_SHADOW_ALPHA),
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = thickness + 2,
+            StrokeCap = SKStrokeCap.Round,
+            StrokeJoin = SKStrokeJoin.Round
+        };
+        using SKPaint pen = new()
+        {
+            Color = ColorOf(mark.Color),
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = thickness,
+            StrokeCap = SKStrokeCap.Round,
+            StrokeJoin = SKStrokeJoin.Round
+        };
+
+        canvas.Save();
+        canvas.ClipRect(SKRect.Create(frame.Left, frame.Top, frame.Width, frame.Height));
+        if (mark.Shape == MarkShape.Box)
+        {
+            var box = SKRect.Create(left, top, right - left, bottom - top);
+            box.Inflate(-thickness / 2, -thickness / 2);
+            canvas.DrawRect(box, shadow);
+            canvas.DrawRect(box, pen);
+        }
+        else
+        {
+            using var arrow = ArrowPath(mark.Tip, left, top, right, bottom, thickness);
+            canvas.DrawPath(arrow, shadow);
+            canvas.DrawPath(arrow, pen);
+        }
+
+        canvas.Restore();
+    }
+
+    /// <summary>An arrow's line from its tail corner to its tip corner, with a head of two strokes at the tip.</summary>
+    private static SKPath ArrowPath(ArrowTip tip, float left, float top, float right, float bottom, float thickness)
+    {
+        var to = tip switch
+        {
+            ArrowTip.TopLeft => new SKPoint(left, top),
+            ArrowTip.TopRight => new SKPoint(right, top),
+            ArrowTip.BottomLeft => new SKPoint(left, bottom),
+            _ => new SKPoint(right, bottom)
+        };
+        var from = new SKPoint(left + right - to.X, top + bottom - to.Y);
+        var angle = Math.Atan2(to.Y - from.Y, to.X - from.X);
+        var length = Math.Sqrt(Math.Pow(to.X - from.X, 2) + Math.Pow(to.Y - from.Y, 2));
+        var head = (float)Math.Min(length * 0.45, Math.Max(MIN_ARROW_HEAD, thickness * ARROW_HEAD_PER_THICKNESS));
+
+        // The tip pulled in by half a line, so the rounded end lands on the point rather than past it.
+        var tipX = to.X - (float)(Math.Cos(angle) * thickness / 2);
+        var tipY = to.Y - (float)(Math.Sin(angle) * thickness / 2);
+        SKPath path = new();
+        path.MoveTo(from);
+        path.LineTo(tipX, tipY);
+        path.MoveTo(tipX - (float)(Math.Cos(angle - ARROW_HEAD_ANGLE) * head), tipY - (float)(Math.Sin(angle - ARROW_HEAD_ANGLE) * head));
+        path.LineTo(tipX, tipY);
+        path.LineTo(tipX - (float)(Math.Cos(angle + ARROW_HEAD_ANGLE) * head), tipY - (float)(Math.Sin(angle + ARROW_HEAD_ANGLE) * head));
+        return path;
     }
 
     /// <summary>
@@ -325,6 +492,9 @@ internal static class PictureLooksPainter
         var (x, y, croppedWidth, croppedHeight) = crop.ToPixels(width, height, even: false);
         return SKRectI.Create(x, y, croppedWidth, croppedHeight);
     }
+
+    /// <summary>The part of the source picture <see cref="FrameOf"/> covers: the crop, or all of it.</summary>
+    private static PictureRect RegionOf(PictureMoment moment) => moment.Looks.Crop ?? PictureRect.Whole;
 
     private static unsafe SKBitmap Install(byte* pixels, int width, int height, int stride)
     {
