@@ -137,14 +137,40 @@ public sealed class AppWindowRecordingTests
             CancellationToken.None);
 
     [Fact]
-    public void FrameSize_IsAtLeastFullHd_AndAWindowIsDrawnAtTheSizeItFills()
+    public void FrameSize_IsAtLeastFullHd()
     {
         Assert.Equal(new PixelSize(1920, 1080), AppWindowCaptureFactory.FrameSizeFor(new PixelSize(1280, 720)));
         Assert.Equal(new PixelSize(2560, 1440), AppWindowCaptureFactory.FrameSizeFor(new PixelSize(2560, 1440)));
-        Assert.Equal(1.5, AppWindowFrameRenderer.UpscaleFor(new PixelSize(1280, 720), new PixelSize(1920, 1080)));
-        Assert.Equal(1, AppWindowFrameRenderer.UpscaleFor(new PixelSize(2560, 1440), new PixelSize(1920, 1080)));
-        Assert.Equal(2, AppWindowFrameRenderer.UpscaleFor(new PixelSize(400, 540), new PixelSize(1920, 1080)));
     }
+
+    [Fact]
+    public Task TextDrawnAfterAClip_ReachesAnEnlargedFrameOnItsLineAsync() =>
+        _session.Value.Dispatch(
+            () =>
+            {
+                // The note editor clips each line, pops the clip, then draws the line's text. Drawn into a bitmap of a
+                // higher DPI, that text came out twice as large and off its line, so recordings showed every note empty.
+                Window window = new() { Width = 200, Height = 100, Background = Brushes.White, Content = new ClipThenText() };
+                window.Show();
+                try
+                {
+                    using AppWindowFrameRenderer renderer = new(() => window, new PixelSize(600, 300));
+                    using CapturedFrame frame = new(600, 300, 600 * CapturedFrame.BYTES_PER_PIXEL);
+                    renderer.RenderInto(frame);
+
+                    // The text's band (y 10 to 30 in the window, so 30 to 90 in the frame) has black glyph pixels;
+                    // the band below it, where text scaled twice would land, stays white.
+                    Assert.True(CountDarkPixels(frame, 0, 600, 30, 90) > 100, "The text never reached the frame.");
+                    Assert.Equal(0, CountDarkPixels(frame, 0, 600, 120, 300));
+                }
+                finally
+                {
+                    window.Close();
+                }
+
+                return true;
+            },
+            CancellationToken.None);
 
     [Fact]
     public Task ASmallWindow_IsDrawnSharp_NotStretchedAsync() =>
@@ -196,6 +222,38 @@ public sealed class AppWindowRecordingTests
                 Assert.Same(window, window.PickRecordedWindow(stranger));
                 return Task.CompletedTask;
             });
+
+    private static int CountDarkPixels(CapturedFrame frame, int left, int right, int top, int bottom)
+    {
+        var dark = 0;
+        for (var y = top; y < bottom; y++)
+        {
+            for (var x = left; x < right; x++)
+            {
+                if ((ReadPixel(frame, x, y) & 0xFF) < 0x80)
+                {
+                    dark++;
+                }
+            }
+        }
+
+        return dark;
+    }
+
+    /// <summary>Draws like the note editor: a line's clip pushed and popped, then the line's text.</summary>
+    private sealed class ClipThenText : Control
+    {
+        public override void Render(DrawingContext context)
+        {
+            using (context.PushClip(new Rect(0, 0, Bounds.Width, 30)))
+            {
+                context.FillRectangle(Brushes.White, new Rect(0, 0, 4, 4));
+            }
+
+            FormattedText text = new("Ship the beta", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 16, Brushes.Black);
+            context.DrawText(text, new Point(10, 10));
+        }
+    }
 
     private static uint ReadPixel(CapturedFrame frame, int x, int y) =>
         BitConverter.ToUInt32(frame.ReadOnlySpan.Slice((y * frame.Stride) + (x * CapturedFrame.BYTES_PER_PIXEL), 4));

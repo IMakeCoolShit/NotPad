@@ -20,6 +20,12 @@ namespace NotPad.Services;
 /// first frame. A window of another size (the editor, or the shell after a resize) is scaled to fit and
 /// centred on <see cref="BACKGROUND_COLOR"/> rather than cropped.
 /// </para>
+/// <para>
+/// The window is drawn through a <see cref="VisualBrush"/> under a scale, straight into the frame, so a window smaller
+/// than the frame stays sharp. It is never rendered into a bitmap of a higher DPI: there, text a control draws after
+/// it pops a clip (every line of the note editor) comes out scaled twice and lands off its line, so the frame would
+/// show the editor empty.
+/// </para>
 /// </remarks>
 internal sealed class AppWindowFrameRenderer(Func<TopLevel?> pickWindow, PixelSize frameSize) : IDisposable
 {
@@ -30,9 +36,7 @@ internal sealed class AppWindowFrameRenderer(Func<TopLevel?> pickWindow, PixelSi
     private static readonly IImmutableSolidColorBrush _background = new ImmutableSolidColorBrush(Color.FromUInt32(BACKGROUND_COLOR));
 
     private RenderTargetBitmap? _frameTarget;
-    private RenderTargetBitmap? _windowTarget;
-    private PixelSize _windowTargetSize;
-    private double _windowTargetScaling;
+    private VisualBrush? _windowBrush;
     private bool _disposed;
 
     public PixelSize FrameSize => frameSize;
@@ -55,11 +59,9 @@ internal sealed class AppWindowFrameRenderer(Func<TopLevel?> pickWindow, PixelSi
             Rect full = new(0, 0, frameSize.Width, frameSize.Height);
             context.FillRectangle(_background, full);
 
-            var windowImage = window == null ? null : RenderWindow(window);
-            if (windowImage != null)
+            if (window != null)
             {
-                Rect source = new(0, 0, windowImage.PixelSize.Width, windowImage.PixelSize.Height);
-                context.DrawImage(windowImage, source, Fit(source.Size, full.Size));
+                DrawWindow(context, window, full.Size);
             }
         }
 
@@ -77,14 +79,7 @@ internal sealed class AppWindowFrameRenderer(Func<TopLevel?> pickWindow, PixelSi
 
         _disposed = true;
         _frameTarget?.Dispose();
-        _windowTarget?.Dispose();
     }
-
-    /// <summary>How much larger than its own <paramref name="window"/> pixels a window is drawn to fill <paramref name="frame"/>: 1 or more.</summary>
-    internal static double UpscaleFor(PixelSize window, PixelSize frame) =>
-        window.Width <= 0 || window.Height <= 0
-            ? 1
-            : Math.Max(1, Math.Min((double)frame.Width / window.Width, (double)frame.Height / window.Height));
 
     /// <summary>The largest rectangle of <paramref name="content"/>'s shape that fits <paramref name="area"/>, centred.</summary>
     internal static Rect Fit(Size content, Size area)
@@ -100,32 +95,29 @@ internal sealed class AppWindowFrameRenderer(Func<TopLevel?> pickWindow, PixelSi
         return new Rect((area.Width - width) / 2, (area.Height - height) / 2, width, height);
     }
 
-    /// <summary>
-    /// The window drawn at the size it fills the frame (never smaller than its own pixels), so a window smaller than
-    /// the frame is drawn sharp rather than stretched; null when it has no size to draw.
-    /// </summary>
-    private RenderTargetBitmap? RenderWindow(TopLevel window)
+    /// <summary>Draws <paramref name="window"/> scaled to fit <paramref name="area"/> and centred, as shapes and text rather than stretched pixels.</summary>
+    private void DrawWindow(DrawingContext context, TopLevel window, Size area)
     {
-        var scaling = window.RenderScaling * UpscaleFor(PixelSize.FromSize(window.ClientSize, window.RenderScaling), frameSize);
-        var pixels = PixelSize.FromSize(window.ClientSize, scaling);
-        if (pixels.Width <= 0 || pixels.Height <= 0)
-        {
-            return null;
-        }
-
-        if (_windowTarget == null || pixels != _windowTargetSize || Math.Abs(scaling - _windowTargetScaling) > double.Epsilon)
-        {
-            _windowTarget?.Dispose();
-            _windowTarget = new RenderTargetBitmap(pixels, _dpi * scaling);
-            _windowTargetSize = pixels;
-            _windowTargetScaling = scaling;
-        }
-
         // Layout first: a recording ticks between the dispatcher's own passes, and a half-measured window
         // would show controls stacked at the origin for a frame.
         window.UpdateLayout();
-        _windowTarget.Render(window);
-        return _windowTarget;
+        var size = window.ClientSize;
+        var fitted = Fit(size, area);
+        if (fitted.Width <= 0 || fitted.Height <= 0)
+        {
+            return;
+        }
+
+        if (_windowBrush?.Visual != window)
+        {
+            _windowBrush = new VisualBrush(window) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+        }
+
+        var scale = fitted.Width / size.Width;
+        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(fitted.X, fitted.Y)))
+        {
+            context.DrawRectangle(_windowBrush, null, new Rect(size));
+        }
     }
 
     /// <summary>The captured frame's pooled buffer, presented to Avalonia as a BGRA framebuffer to copy into.</summary>
