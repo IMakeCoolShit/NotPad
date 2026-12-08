@@ -495,6 +495,117 @@ public sealed class VideoEditorShellTests
             window.CloseWithoutAsking();
         });
 
+    [Fact]
+    public Task HistoryPanel_ClickAStep_GoesBackToIt_AndANarrowWindowFoldsItAwayAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 1_000;
+            await HeadlessShell.PumpAsync(50);
+            var panel = window.FindControl<Border>("HistoryPanel")!;
+            var list = window.FindControl<ListBox>("HistoryList")!;
+            Assert.True(panel.IsEffectivelyVisible);
+            Assert.Equal(1, list.ItemCount);
+
+            Mark(window, editor, 400, 800);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            Mark(window, editor, 1_200, 1_600);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(3, list.ItemCount);
+            Assert.Equal(2, list.SelectedIndex);
+
+            // A click on the first cut's step: the second cut is undone, and stays in the list, greyed.
+            var step = list.ContainerFromIndex(1)!;
+            var onStep = step.TranslatePoint(new Point(step.Bounds.Width / 2, step.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(onStep, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(onStep, MouseButton.Left, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(1, editor.HistoryIndex);
+            Assert.Single(editor.Cuts);
+            Assert.True(editor.History[2].IsAhead);
+            Assert.True(window.FindControl<Button>("RedoButton")!.IsEffectivelyEnabled);
+
+            // Undo with the key moves the highlight too.
+            HeadlessShell.Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+            Assert.Equal(0, list.SelectedIndex);
+
+            window.Width = window.MinWidth;
+            await HeadlessShell.PumpAsync(50);
+            Assert.False(panel.IsEffectivelyVisible);
+            var historyButton = window.FindControl<Button>("HistoryButton")!;
+            var onButton = historyButton.TranslatePoint(new Point(historyButton.Bounds.Width / 2, historyButton.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(onButton, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(onButton, MouseButton.Left, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(panel.IsEffectivelyVisible);
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task Guide_ShowsOnOpening_GoesAtTheFirstEdit_AndTheHelpButtonBringsItBackAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            var guide = window.FindControl<Border>("Guide")!;
+            Assert.True(guide.IsEffectivelyVisible);
+            Assert.False(window.FindControl<TextBlock>("HintLine")!.IsEffectivelyVisible);
+
+            // The Split button, clicked: an edit, so the guide goes.
+            editor.SeekTo(1_000);
+            var split = window.FindControl<Button>("SplitButton")!;
+            var onSplit = split.TranslatePoint(new Point(split.Bounds.Width / 2, split.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(onSplit, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(onSplit, MouseButton.Left, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(2, editor.Segments.Count);
+            Assert.False(guide.IsEffectivelyVisible);
+
+            window.FindControl<Button>("HelpButton")!.Command!.Execute(null);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(guide.IsEffectivelyVisible);
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task Toolbar_ToolsHaveWordsNotKeyBadges_AndSayWhyTheyAreOffAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 1_100;
+            await HeadlessShell.PumpAsync(50);
+
+            foreach (var (name, label) in new[]
+            {
+                ("SplitButton", "Split"), ("DeletePartButton", "Delete part"), ("KeepOnlyButton", "Keep only"), ("JoinButton", "Join"),
+                ("RestoreButton", "Restore"), ("MarkInButton", "Mark start"), ("MarkOutButton", "Mark end"), ("HistoryButton", "History"),
+            })
+            {
+                var button = window.FindControl<Button>(name)!;
+                var words = button.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).Select(text => text.Text).ToList();
+                Assert.Equal([label], words);
+                Assert.True(ToolTip.GetShowOnDisabled(button) || button.IsEffectivelyEnabled, name);
+            }
+
+            // Nothing is selected, so Delete part is off, and its tooltip says how to select.
+            var delete = window.FindControl<Button>("DeletePartButton")!;
+            Assert.False(delete.IsEffectivelyEnabled);
+            Assert.Contains("click a part", ToolTip.GetTip(delete) as string, StringComparison.Ordinal);
+            window.Close();
+        });
+
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>
     private static void PressClosingKey(Window window, PhysicalKey key, RawInputModifiers modifiers)
     {

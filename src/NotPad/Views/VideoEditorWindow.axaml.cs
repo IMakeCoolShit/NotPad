@@ -18,7 +18,11 @@ public partial class VideoEditorWindow : Window
     /// <summary>Below this width the toolbar's tools show their icons only.</summary>
     internal const double COMPACT_WIDTH = 900;
 
+    /// <summary>Below this width undo and redo show their arrows only, and the volume drops its number.</summary>
+    internal const double MEDIUM_WIDTH = 1000;
+
     private const string COMPACT_CLASS = "compact";
+    private const string MEDIUM_CLASS = "medium";
     private const double BASE_WINDOW_HEIGHT = 640;
     private const double MIN_TIMELINE_HEIGHT = 76;
     private const double MAX_TIMELINE_HEIGHT = 112;
@@ -49,6 +53,7 @@ public partial class VideoEditorWindow : Window
         Timeline.JoinRequested += OnJoinRequested;
         Timeline.MenuRequested += OnLaneMenuRequested;
         SoundLane.Waveform.MenuRequested += OnLaneMenuRequested;
+        HistoryList.SizeChanged += OnHistoryListSizeChanged;
     }
 
     /// <summary>
@@ -107,6 +112,9 @@ public partial class VideoEditorWindow : Window
         {
             _editor.Saved += OnSaved;
             _editor.CloseRequested += OnCloseRequested;
+
+            // The history panel starts open on a roomy window; the size it opens at decides until it is resized.
+            _editor.FitHistoryToWidth((Bounds.Width > 0 ? Bounds.Width : Width) >= COMPACT_WIDTH);
         }
     }
 
@@ -117,6 +125,8 @@ public partial class VideoEditorWindow : Window
         Timeline.Height = timeline;
         SoundLane.Waveform.Height = sound;
         Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
+        Root.Classes.Set(MEDIUM_CLASS, e.NewSize.Width < MEDIUM_WIDTH);
+        _editor?.FitHistoryToWidth(e.NewSize.Width >= COMPACT_WIDTH);
     }
 
     protected override void OnOpened(EventArgs e)
@@ -152,6 +162,7 @@ public partial class VideoEditorWindow : Window
         Timeline.JoinRequested -= OnJoinRequested;
         Timeline.MenuRequested -= OnLaneMenuRequested;
         SoundLane.Waveform.MenuRequested -= OnLaneMenuRequested;
+        HistoryList.SizeChanged -= OnHistoryListSizeChanged;
         var editor = _editor;
         DataContext = null;
         editor?.Dispose();
@@ -211,6 +222,15 @@ public partial class VideoEditorWindow : Window
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+
+    /// <summary>The panel opened or resized: the current step is brought into sight, as a new step is when it is added.</summary>
+    private void OnHistoryListSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (HistoryList.SelectedIndex >= 0)
+        {
+            HistoryList.ScrollIntoView(HistoryList.SelectedIndex);
+        }
+    }
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {

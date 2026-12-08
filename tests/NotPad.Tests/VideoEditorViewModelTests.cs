@@ -1002,6 +1002,286 @@ public sealed class VideoEditorViewModelTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task History_NamesEveryStepInPlainWords_FromOpenedRecordingAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.Equal([VideoEditorViewModel.OPENED_TITLE], editor.History.Select(entry => entry.Title));
+
+        editor.TrimEnds(500, DURATION_MS);
+        editor.TrimEnds(500, 2_800);
+        editor.SeekTo(1_200);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.SeekTo(2_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.SelectPartAt(1_500);
+        editor.CutSelectionCommand.Execute(null);
+        Mark(editor, 600, 800);
+        editor.CutSelectionCommand.Execute(null);
+        editor.RestoreCutCommand.Execute(editor.Cuts.Single(cut => cut.StartMs == 1_200));
+        editor.SeekTo(1_500);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        editor.JoinAt(1_500);
+        Mark(editor, 2_100, 2_500);
+        editor.TrimToSelectionCommand.Execute(null);
+
+        Assert.Equal(
+            [
+                "Opened recording",
+                "Trimmed start to 0:00.5",
+                "Trimmed end to 0:02.8",
+                "Split at 0:01.2",
+                "Split at 0:02.0",
+                "Deleted part 0:01.2 – 0:02.0",
+                "Cut 0:00.6 – 0:00.8",
+                "Restored Cut 2",
+                "Split at 0:01.5",
+                "Joined parts at 0:01.5",
+                "Kept only 0:02.1 – 0:02.5",
+            ],
+            editor.History.Select(entry => entry.Title));
+        Assert.Equal("Result 0:00.4", editor.History[^1].Detail);
+        Assert.Equal(editor.History.Count - 1, editor.HistoryIndex);
+        Assert.True(editor.History[^1].IsCurrent);
+    });
+
+    [Fact]
+    public Task History_ClickAnEntry_GoesToExactlyThatState_LaterOnesGreyedButReachableAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 500, 1_000);
+        editor.CutSelectionCommand.Execute(null);
+        Mark(editor, 2_000, 2_500);
+        editor.CutSelectionCommand.Execute(null);
+        var afterFirst = editor.History[1];
+        var last = editor.History[2];
+
+        editor.GoToHistoryCommand.Execute(afterFirst);
+
+        Assert.Same(afterFirst.Edits, editor.Edits);
+        Assert.Equal([new TimeRange(0, 500), new TimeRange(1_000, DURATION_MS)], editor.KeptRanges);
+        Assert.Equal(1, editor.HistoryIndex);
+        Assert.Equal([false, true, false], editor.History.Select(entry => entry.IsCurrent));
+        Assert.Equal([false, false, true], editor.History.Select(entry => entry.IsAhead));
+        Assert.True(editor.HasStepsAhead);
+        Assert.Contains("replaces", last.ToolTip, StringComparison.Ordinal);
+        Assert.True(editor.CanUndo && editor.CanRedo);
+
+        // Forward again by clicking the greyed step, and right back to the start by clicking the first.
+        editor.GoToHistoryCommand.Execute(last);
+        Assert.Same(last.Edits, editor.Edits);
+        Assert.False(editor.HasStepsAhead);
+        editor.HistoryIndex = 0;
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.False(editor.CanUndo);
+        Assert.Equal(3, editor.History.Count);
+    });
+
+    [Fact]
+    public Task History_UndoAndRedo_MoveTheCurrentEntry_AndSayWhatTheyWouldDoAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.Equal("Nothing to undo yet", editor.UndoToolTip);
+        editor.SeekTo(1_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        Assert.Equal("Undo “Split at 0:01.0” (Ctrl+Z)", editor.UndoToolTip);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(0, editor.HistoryIndex);
+        Assert.True(editor.History[1].IsAhead);
+        Assert.Equal("Redo “Split at 0:01.0” (Ctrl+Y)", editor.RedoToolTip);
+
+        editor.RedoCommand.Execute(null);
+        Assert.Equal(1, editor.HistoryIndex);
+        Assert.False(editor.History[1].IsAhead);
+        Assert.Equal("Nothing to redo", editor.RedoToolTip);
+    });
+
+    [Fact]
+    public Task History_ANewChangeAfterSteppingBack_DropsTheGreyedStepsAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 500, 1_000);
+        editor.CutSelectionCommand.Execute(null);
+        Mark(editor, 2_000, 2_500);
+        editor.CutSelectionCommand.Execute(null);
+
+        editor.HistoryIndex = 1;
+        editor.SeekTo(1_500);
+        editor.SplitAtPlayheadCommand.Execute(null);
+
+        Assert.Equal(["Opened recording", "Cut 0:00.5 – 0:01.0", "Split at 0:01.5"], editor.History.Select(entry => entry.Title));
+        Assert.False(editor.HasStepsAhead);
+        Assert.False(editor.CanRedo);
+        Assert.DoesNotContain(editor.History, entry => entry.IsAhead);
+    });
+
+    [Fact]
+    public Task History_WhileSaving_ClicksDoNotMoveTheEditAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 500, 1_000);
+        editor.CutSelectionCommand.Execute(null);
+        service.HoldSave = new TaskCompletionSource();
+        var saving = editor.SaveCommand.ExecuteAsync(null);
+        await TestWait.UntilAsync(() => editor.IsSaving);
+
+        editor.HistoryIndex = 0;
+
+        Assert.Equal(1, editor.HistoryIndex);
+        Assert.False(editor.Edits!.IsUnchanged);
+        service.HoldSave.SetResult();
+        await saving;
+    });
+
+    [Fact]
+    public Task StartOver_AsksFirst_ThenGoesBackToTheOriginalAsAStepThatCanBeUndoneAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.StartOverCommand.CanExecute(null));
+        editor.SeekTo(1_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        Mark(editor, 2_000, 2_500);
+        editor.CutSelectionCommand.Execute(null);
+        Assert.True(editor.StartOverCommand.CanExecute(null));
+
+        await editor.StartOverCommand.ExecuteAsync(null);
+        Assert.Single(service.Dialogs.Confirms);
+        Assert.Equal(3, editor.History.Count);
+        Assert.False(editor.Edits!.IsUnchanged);
+
+        service.Dialogs.ConfirmAnswer = true;
+        await editor.StartOverCommand.ExecuteAsync(null);
+        Assert.Equal(VideoEditorViewModel.STARTED_OVER_TITLE, editor.History[^1].Title);
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.Single(editor.Segments);
+        Assert.False(editor.StartOverCommand.CanExecute(null));
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(3, editor.Segments.Count);
+    });
+
+    [Fact]
+    public Task Guide_ShowsWhenOpened_GoesAtTheFirstChange_AndTheHelpButtonBringsItBackAsync() => RunAsync(async (editor, _) =>
+    {
+        Assert.False(editor.ShowGuide);
+        await LoadAsync(editor);
+        Assert.True(editor.ShowGuide);
+
+        editor.SeekTo(1_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        Assert.False(editor.ShowGuide);
+        editor.UndoCommand.Execute(null);
+        Assert.False(editor.ShowGuide);
+
+        editor.ToggleGuideCommand.Execute(null);
+        Assert.True(editor.ShowGuide);
+        editor.ToggleGuideCommand.Execute(null);
+        Assert.False(editor.ShowGuide);
+
+        editor.ToggleGuideCommand.Execute(null);
+        editor.RedoCommand.Execute(null);
+        Assert.True(editor.ShowGuide);
+        editor.SeekTo(2_000);
+        editor.SplitAtPlayheadCommand.Execute(null);
+        Assert.False(editor.ShowGuide);
+    });
+
+    [Fact]
+    public Task Guide_GotIt_HidesItBeforeAnyChangeAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        editor.DismissGuideCommand.Execute(null);
+
+        Assert.False(editor.ShowGuide);
+        Assert.Single(editor.History);
+    });
+
+    [Fact]
+    public Task HistoryPanel_OpensOnARoomyWindow_FoldsOnANarrowOne_AndTheButtonTogglesItAsync() => RunAsync(async (editor, _) =>
+    {
+        Assert.False(editor.ShowHistoryPanel);
+        editor.FitHistoryToWidth(roomy: true);
+        Assert.True(editor.IsHistoryOpen);
+        Assert.False(editor.ShowHistoryPanel);
+        await LoadAsync(editor);
+        Assert.True(editor.ShowHistoryPanel);
+
+        // The button's choice holds while the window stays roomy.
+        editor.ToggleHistoryCommand.Execute(null);
+        Assert.False(editor.IsHistoryOpen);
+        editor.FitHistoryToWidth(roomy: true);
+        Assert.False(editor.IsHistoryOpen);
+
+        // Crossing to narrow folds it away; it can still be opened there; back to roomy opens it.
+        editor.ToggleHistoryCommand.Execute(null);
+        editor.FitHistoryToWidth(roomy: false);
+        Assert.False(editor.IsHistoryOpen);
+        editor.ToggleHistoryCommand.Execute(null);
+        Assert.True(editor.IsHistoryOpen);
+        editor.ToggleHistoryCommand.Execute(null);
+        editor.FitHistoryToWidth(roomy: true);
+        Assert.True(editor.IsHistoryOpen);
+    });
+
+    [Fact]
+    public Task Toolbar_SplitJoinAndRestore_WorkOnWhatIsAtThePlayhead_AndSayWhyWhenOffAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.JoinAtPlayheadCommand.CanExecute(null));
+        Assert.Contains("Nothing to join", editor.JoinToolTip, StringComparison.Ordinal);
+        Assert.False(editor.RestoreAtPlayheadCommand.CanExecute(null));
+        Assert.Contains("Nothing to bring back", editor.RestoreToolTip, StringComparison.Ordinal);
+        Assert.False(editor.SplitAtPlayheadCommand.CanExecute(null));
+
+        // Split at the playhead, and Join is offered right there; Split is not, as it is already split.
+        editor.SeekTo(1_000);
+        Assert.True(editor.SplitAtPlayheadCommand.CanExecute(null));
+        editor.SplitAtPlayheadCommand.Execute(null);
+        Assert.False(editor.SplitAtPlayheadCommand.CanExecute(null));
+        Assert.True(editor.JoinAtPlayheadCommand.CanExecute(null));
+        Assert.Equal("Join the two parts at 0:01.0 back into one", editor.JoinToolTip);
+
+        // Away from the split, selecting a part beside it is what offers Join.
+        editor.SeekTo(2_500);
+        Assert.False(editor.JoinAtPlayheadCommand.CanExecute(null));
+        editor.SelectPartAt(500);
+        Assert.True(editor.JoinAtPlayheadCommand.CanExecute(null));
+        editor.JoinAtPlayheadCommand.Execute(null);
+        Assert.Single(editor.Segments);
+        Assert.Equal("Joined parts at 0:01.0", editor.History[^1].Title);
+
+        // On a removed part, Restore brings it back and Split says why it is off.
+        Mark(editor, 1_000, 2_000);
+        editor.CutSelectionCommand.Execute(null);
+        editor.SeekTo(1_500);
+        Assert.False(editor.SplitAtPlayheadCommand.CanExecute(null));
+        Assert.Contains("removed part", editor.SplitToolTip, StringComparison.Ordinal);
+        Assert.Equal("Bring back Cut 1 (0:01.0 – 0:02.0)", editor.RestoreToolTip);
+        editor.RestoreAtPlayheadCommand.Execute(null);
+        Assert.True(editor.Edits!.IsUnchanged);
+        Assert.Equal("Restored Cut 1", editor.History[^1].Title);
+    });
+
+    [Fact]
+    public Task History_PastItsLimit_DropsTheOldestStepsButKeepsOpenedRecordingAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+
+        for (var ms = 1; ms <= VideoEditorViewModel.MAX_HISTORY + 10; ms++)
+        {
+            editor.SeekTo(ms * 5);
+            editor.SplitAtPlayheadCommand.Execute(null);
+        }
+
+        Assert.Equal(VideoEditorViewModel.MAX_HISTORY, editor.History.Count);
+        Assert.Equal(VideoEditorViewModel.OPENED_TITLE, editor.History[0].Title);
+        Assert.Equal(VideoEditorViewModel.MAX_HISTORY - 1, editor.HistoryIndex);
+        editor.HistoryIndex = 0;
+        Assert.Single(editor.Segments);
+    });
+
     private static string SelectionAfter(VideoEditorViewModel editor, long inMs, long outMs)
     {
         Mark(editor, inMs, outMs);

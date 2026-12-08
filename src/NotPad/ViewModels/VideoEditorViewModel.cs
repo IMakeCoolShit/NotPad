@@ -24,16 +24,16 @@ namespace NotPad.ViewModels;
 internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 {
     private const string TITLE_PREFIX = "Edit recording — ";
-    private const string FIRST_USE_HINT = "Drag the blue ends to trim · S splits at the playhead · I and O mark a part to cut · right-click for more";
-    private const string MARK_OUT_HINT = "Now set the end of the part: move the playhead and press O.";
-    private const string SELECTION_HINT = "Delete removes the selection · T keeps only it · Z zooms to it · Esc lets go";
-    private const string PARTS_HINT = "Click a part to select it, then Delete removes it · the × on a split joins it · right-click for more";
-    private const string EDITED_HINT = "Save as new writes a copy beside the original, which stays as it is.";
+    private const string FIRST_USE_HINT = "Drag the blue handles at either end of the timeline to trim, or press Split to cut the recording into parts.";
+    private const string MARK_OUT_HINT = "Now move the playhead to where the part ends and press Mark end.";
+    private const string SELECTION_HINT = "Press Delete part to remove the selection, or Keep only to keep just that.";
+    private const string PARTS_HINT = "Click a part to select it, then press Delete part. Right-click the timeline for more.";
+    private const string EDITED_HINT = "When you're happy, press Save as new. Your original recording stays as it is.";
     private const string SELECTION_FORMAT = "Selection {0}";
-    private const string TRIM_TIP = "Keep only the selection (T)";
-    private const string CUT_TIP = "Remove the selection (Delete)";
-    private const string NO_SELECTION_TIP = "Mark a part first: I and O, or Shift-drag on the timeline";
-    private const string PLAY_TIP = "Play the kept parts or pause (Space) · L plays, again faster · K pauses · J goes back";
+    private const string TRIM_TIP = "Keep only the selected part and remove the rest (T)";
+    private const string CUT_TIP = "Remove the selected part (Delete)";
+    private const string NO_SELECTION_TIP = "Nothing is selected yet. Split the recording, then click a part, or use Mark start and Mark end";
+    private const string PLAY_TIP = "Play or pause (Space)";
     private const string NO_PLAY_TIP = "Play works once the recording has opened";
     private const string PLAY_TEXT = "Play";
     private const string PAUSE_TEXT = "Pause";
@@ -57,8 +57,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly PlaybackClock _clock;
     private readonly LatestOnlyLoader<double> _preview;
-    private readonly Stack<EditDecisionList> _undo = [];
-    private readonly Stack<EditDecisionList> _redo = [];
 
     private IVideoFrameSource? _frames;
     private bool _disposed;
@@ -140,7 +138,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave), nameof(NeedsCloseConfirmation), nameof(ShowCutNotice))]
+    [NotifyPropertyChangedFor(nameof(CanSave), nameof(NeedsCloseConfirmation), nameof(ShowCutNotice), nameof(ShowGuide))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     public partial bool IsSaving { get; set; }
 
@@ -176,9 +174,10 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits),
         nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText),
         nameof(SaveToolTip), nameof(ResultText), nameof(Segments), nameof(Cuts), nameof(HasCuts), nameof(CutsSummaryText), nameof(CutsCountText),
-        nameof(ResultPositionText), nameof(ShowResultPosition))]
+        nameof(ResultPositionText), nameof(ShowResultPosition), nameof(ShowGuide), nameof(MarkInToolTip), nameof(MarkOutToolTip),
+        nameof(ShowHistoryPanel))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand))]
-    public partial EditDecisionList? Edits { get; set; }
+    public partial EditDecisionList? Edits { get; private set; }
 
     /// <summary>True once the recording is open: a .nxrec plays from its frames, an MP4 streams with its sound.</summary>
     [ObservableProperty]
@@ -259,11 +258,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Play's tooltip, which says why it is off before the recording has opened.</summary>
     public string PlayToolTip => CanPlay ? PLAY_TIP : NO_PLAY_TIP;
 
-    /// <summary>Off while saving: the edit being written must not change under the save.</summary>
-    public bool CanUndo => _undo.Count > 0 && !IsSaving;
-
-    public bool CanRedo => _redo.Count > 0 && !IsSaving;
-
     public bool CanSave => !IsSaving && !IsSaved && Edits != null && !Edits.IsUnchanged && Edits.IsSavable;
 
     /// <summary>True when the playhead is on a part that has been cut, so the preview can say so.</summary>
@@ -312,7 +306,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 }
 
                 Filmstrip = new EditorFilmstrip(frames, Log);
-                Edits = EditDecisionList.Whole(frames.DurationMs);
+                StartHistory(EditDecisionList.Whole(frames.DurationMs));
                 Viewport.Reset(frames.DurationMs);
                 CanPlay = frames.CanPlay || CanStream(frames);
                 SetPosition(0);
@@ -373,13 +367,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private void DismissError() => ErrorText = string.Empty;
 
     /// <summary>Moves the outer ends of what is kept, as dragging the timeline's end handles does: one undo step.</summary>
-    public void TrimEnds(long startMs, long endMs) => Apply(edits => edits.Reframe(startMs, endMs));
+    public void TrimEnds(long startMs, long endMs) => Apply(EditorHistoryKind.Trimmed, DescribeTrim(startMs, endMs), edits => edits.Reframe(startMs, endMs));
 
     /// <summary>Keeps only the marked part: both ends trimmed in one step.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void TrimToSelection()
     {
-        if (Apply(edits => edits.Trim(InMs!.Value, OutMs!.Value)))
+        if (Apply(EditorHistoryKind.KeptOnly, DescribeKeep(InMs!.Value, OutMs!.Value), edits => edits.Trim(InMs!.Value, OutMs!.Value)))
         {
             ClearMarks();
         }
@@ -389,71 +383,11 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void CutSelection()
     {
-        if (Apply(edits => edits.Cut(InMs!.Value, OutMs!.Value)))
+        var (kind, title) = DescribeRemoval(InMs!.Value, OutMs!.Value);
+        if (Apply(kind, title, edits => edits.Cut(InMs!.Value, OutMs!.Value)))
         {
             ClearMarks();
         }
-    }
-
-    [RelayCommand(CanExecute = nameof(CanUndo))]
-    private void Undo() => Step(_undo, _redo);
-
-    [RelayCommand(CanExecute = nameof(CanRedo))]
-    private void Redo() => Step(_redo, _undo);
-
-    /// <summary>Moves one edit from <paramref name="from"/> into place, keeping the current one on <paramref name="to"/>.</summary>
-    private void Step(Stack<EditDecisionList> from, Stack<EditDecisionList> to)
-    {
-        if (Edits == null || from.Count == 0)
-        {
-            return;
-        }
-
-        to.Push(Edits);
-        Edits = from.Pop();
-        ErrorText = string.Empty;
-        RaiseHistoryChanged();
-    }
-
-    /// <summary>Runs one edit as an undoable step; false when it was refused (its reason is in <see cref="ErrorText"/>).</summary>
-    private bool Apply(Func<EditDecisionList, EditDecisionList> operation)
-    {
-        if (Edits == null)
-        {
-            return false;
-        }
-
-        EditDecisionList next;
-        try
-        {
-            next = operation(Edits);
-        }
-        catch (RecordingEditException exception)
-        {
-            ErrorText = exception.Message;
-            return false;
-        }
-
-        // A cut or trim inside a part already cut changes nothing, and must not leave an undo step that does nothing.
-        if (next.IsSameEdit(Edits))
-        {
-            return false;
-        }
-
-        _undo.Push(Edits);
-        _redo.Clear();
-        Edits = next;
-        ErrorText = string.Empty;
-        RaiseHistoryChanged();
-        return true;
-    }
-
-    private void RaiseHistoryChanged()
-    {
-        OnPropertyChanged(nameof(CanUndo));
-        OnPropertyChanged(nameof(CanRedo));
-        UndoCommand.NotifyCanExecuteChanged();
-        RedoCommand.NotifyCanExecuteChanged();
     }
 
     // Any change after a save is a new edit, which can be saved in its turn; a passing notice was about the old one.
@@ -461,9 +395,14 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     {
         IsSaved = false;
         Notice = string.Empty;
+        RefreshActionsAtPlayhead(always: true);
     }
 
-    partial void OnIsSavingChanged(bool value) => RaiseHistoryChanged();
+    partial void OnIsSavingChanged(bool value)
+    {
+        RaiseHistoryChanged();
+        RefreshActionsAtPlayhead(always: true);
+    }
 
     // Thumbnails wait while playing: the decoder playing the video comes first.
     partial void OnIsPlayingChanged(bool value)
@@ -474,9 +413,17 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         }
     }
 
-    partial void OnInMsChanged(long? value) => Notice = string.Empty;
+    partial void OnInMsChanged(long? value)
+    {
+        Notice = string.Empty;
+        RefreshActionsAtPlayhead();
+    }
 
-    partial void OnOutMsChanged(long? value) => Notice = string.Empty;
+    partial void OnOutMsChanged(long? value)
+    {
+        Notice = string.Empty;
+        RefreshActionsAtPlayhead();
+    }
 
     partial void OnPositionMsChanged(double value)
     {
@@ -485,6 +432,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
         Viewport.Reveal(value, IsPlaying);
+        RefreshActionsAtPlayhead();
     }
 
     public void Dispose()

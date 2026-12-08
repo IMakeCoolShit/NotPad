@@ -11,7 +11,6 @@ namespace NotPad.ViewModels;
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
-    private const string SPLIT_TIP = "Split the part under the playhead in two, so either side can be selected and removed (S)";
     private const string ONE_CUT_TEXT = "1 cut";
     private const string CUTS_FORMAT = "{0} cuts";
     private const string ONE_TRIM_TEXT = "1 trim";
@@ -44,11 +43,10 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>"2 cuts": the button's words on a narrow window.</summary>
     public string CutsCountText => Edits is { IsUnchanged: false } edits ? CountText(edits) : string.Empty;
 
-    public string SplitToolTip => SPLIT_TIP;
-
     /// <summary>S: divides the part under the playhead there, so each side can be clicked and removed on its own.</summary>
-    [RelayCommand(CanExecute = nameof(HasRecording))]
-    private void SplitAtPlayhead() => Apply(edits => edits.Split((long)PositionMs));
+    [RelayCommand(CanExecute = nameof(CanSplitAtPlayhead))]
+    private void SplitAtPlayhead() =>
+        Apply(EditorHistoryKind.Split, At(SPLIT_FORMAT, (long)PositionMs), edits => edits.Split((long)PositionMs));
 
     /// <summary>
     /// A click on the timeline (not a drag): selects the part under it once the recording has been divided, so Delete
@@ -90,7 +88,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (cut != null)
         {
-            Apply(edits => edits.Restore(cut.StartMs, cut.EndMs));
+            Apply(EditorHistoryKind.Restored, DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs));
         }
     }
 

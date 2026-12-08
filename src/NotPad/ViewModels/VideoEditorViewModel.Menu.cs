@@ -67,18 +67,24 @@ internal sealed partial class VideoEditorViewModel
     {
         if (!IsSaving)
         {
-            Apply(edits => edits.Join(splitMs));
+            Apply(EditorHistoryKind.Joined, At(JOINED_FORMAT, splitMs), edits => edits.Join(splitMs));
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanSplitHere))]
-    private void SplitHere() => Apply(edits => edits.Split(MenuMs!.Value));
+    private void SplitHere() => Apply(EditorHistoryKind.Split, At(SPLIT_FORMAT, MenuMs!.Value), edits => edits.Split(MenuMs!.Value));
 
     /// <summary>Removes the selection, if the menu was opened inside it, or else the part under the pointer.</summary>
     [RelayCommand(CanExecute = nameof(CanEditPartHere))]
     private void DeleteHere()
     {
-        if (MenuPart() is { } part && Apply(edits => edits.Cut(part.StartMs, part.EndMs)))
+        if (MenuPart() is not { } part)
+        {
+            return;
+        }
+
+        var (kind, title) = DescribeRemoval(part.StartMs, part.EndMs);
+        if (Apply(kind, title, edits => edits.Cut(part.StartMs, part.EndMs)))
         {
             ClearMarks();
         }
@@ -88,7 +94,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanEditPartHere))]
     private void KeepHere()
     {
-        if (MenuPart() is { } part && Apply(edits => edits.Trim(part.StartMs, part.EndMs)))
+        if (MenuPart() is { } part && Apply(EditorHistoryKind.KeptOnly, DescribeKeep(part.StartMs, part.EndMs), edits => edits.Trim(part.StartMs, part.EndMs)))
         {
             ClearMarks();
         }
@@ -119,7 +125,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (MenuCut() is { } cut)
         {
-            Apply(edits => edits.Restore(cut.StartMs, cut.EndMs));
+            Apply(EditorHistoryKind.Restored, DescribeRestore(cut.StartMs, cut.EndMs), edits => edits.Restore(cut.StartMs, cut.EndMs));
         }
     }
 
