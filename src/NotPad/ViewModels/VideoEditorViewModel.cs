@@ -252,12 +252,15 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : PictureMode == PictureEditMode.Box ? BOX_HINT
         : PictureMode == PictureEditMode.Zoom ? (_zoomEndFor != null ? ZOOM_END_HINT : ZOOM_HINT)
         : Edits.HasChanges && Edits.WhyNotSavable is { } whyNot ? whyNot
-        : HasSelection ? (IsNarrow ? NARROW_SELECTION_HINT : SELECTION_HINT)
+        : HasSelection ? (ToolsFolded ? NARROW_SELECTION_HINT : SELECTION_HINT)
         : InMs.HasValue ? MARK_OUT_HINT
         : QuietParts.Count > 0 ? QUIET_HINT
-        : Edits.Segments.Count > Edits.Kept.Count ? (IsNarrow ? NARROW_PARTS_HINT : PARTS_HINT)
+        : Edits.Segments.Count > Edits.Kept.Count ? (ToolsFolded ? NARROW_PARTS_HINT : PARTS_HINT)
         : !Edits.HasChanges ? FIRST_USE_HINT
         : EDITED_HINT;
+
+    /// <summary>True when Delete part and Keep only are out of sight: a narrow window with Tools put away. The hints say to open it.</summary>
+    private bool ToolsFolded => IsNarrow && !ShowChangesPanel;
 
     /// <summary>True when a moment of the result is not the same moment of the recording: a part is cut or plays faster.</summary>
     private static bool ResultTimeDiffers(EditDecisionList edits) => !edits.IsUnchanged || edits.SpedUp.Count > 0;

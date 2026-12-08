@@ -34,7 +34,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>True when the Changes panel is showing; see <see cref="FitChangesToWidth"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowChangesPanel))]
+    [NotifyPropertyChangedFor(nameof(ShowChangesPanel), nameof(HintText))]
     public partial bool IsChangesOpen { get; set; }
 
     /// <summary>The panel shows once there is a recording to change.</summary>

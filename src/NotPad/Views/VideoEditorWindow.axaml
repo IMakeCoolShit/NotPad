@@ -588,13 +588,15 @@
       <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
     </Style>
 
-    <!-- What to do next: one quiet line under the picture, wide enough at any window size. -->
+    <!-- What to do next reads in full in a small window: two lines rather than an ellipsis. -->
     <Style Selector="TextBlock.hint">
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Bottom" />
       <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="MaxLines" Value="2" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
       <Setter Property="Margin" Value="14,0,14,7" />
     </Style>
