@@ -37,6 +37,21 @@ public sealed class CaptionStyleTests
         Assert.False(new Caption(Guid.Empty, "x", default, default, default, Card: CaptionCard.Label).HasSubtitle);
     }
 
+    [Theory]
+    [InlineData("Record your screen", 102f, 742f)]
+    [InlineData("Any line becomes a todo, all in one panel", 63f, 742f)]
+    [InlineData("Jump to any note in a keystroke", 63f, 400f)]
+    public void Fitted_TooWide_ShrinksToFit_RatherThanCuttingTheWordsShort(string text, float size, float room)
+    {
+        var (fitted, font) = PictureLooksPainter.Fitted(text, size, room);
+        using (font)
+        {
+            Assert.Equal(text, fitted);
+            Assert.True(font.MeasureText(fitted) <= room, $"{font.MeasureText(fitted)} > {room}");
+            Assert.True(font.Size < size);
+        }
+    }
+
     [Fact]
     public void Words_OnATallPicture_AreAsBigAsOnAWideOne()
     {

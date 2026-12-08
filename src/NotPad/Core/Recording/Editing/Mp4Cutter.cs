@@ -99,6 +99,17 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>One <c>atempo</c> doubles at most, in older ffmpeg builds: faster is done in steps of two.</summary>
     private const double ATEMPO_STEP = 2;
 
+    // A command line longer than Windows allows (32,767 characters, the program's path included) does not start at
+    // all; a rich edit (many captions, eased speeds, a following crop) gets there, so its filter graph goes in a file.
+    internal const int MAX_COMMAND_CHARS = 30_000;
+    internal const string FILTER_GRAPH_OPTION = "-filter_complex";
+
+    // ffmpeg 7 and later read an option's value from a file with a leading slash; older ones only know the script option.
+    internal const string GRAPH_FILE_OPTION = "-/filter_complex";
+    internal const string OLD_GRAPH_FILE_OPTION = "-filter_complex_script";
+    private const string UNRECOGNIZED_OPTION = "Unrecognized option";
+    private const string GRAPH_FILE_FORMAT = "graph-{0:N}.txt";
+
     /// <summary>Writes the kept ranges of <paramref name="sourcePath"/> to <paramref name="destinationPath"/> (an MP4, whatever its extension).</summary>
     public async Task<Mp4CutResult> CutAsync(
         string ffmpegPath,
@@ -968,27 +979,70 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>The written picture size: the source's, grown to even by the pad filter.</summary>
     private static int EvenUp(int? pixels) => pixels is { } value ? (value + 1) / 2 * 2 : 0;
 
+    /// <summary>True when <paramref name="arguments"/> would make a command line too long to start on Windows.</summary>
+    internal static bool IsTooLongForCommandLine(string ffmpegPath, IReadOnlyList<string> arguments) =>
+        ffmpegPath.Length + arguments.Sum(argument => argument.Length + 3) > MAX_COMMAND_CHARS;
+
+    /// <summary>
+    /// The same arguments with the filter graph read from <paramref name="graphPath"/> (which the caller writes the graph
+    /// to) instead of given inline; <paramref name="oldSyntax"/> for an ffmpeg older than 7.
+    /// </summary>
+    internal static IReadOnlyList<string> WithGraphFromFile(IReadOnlyList<string> arguments, string graphPath, bool oldSyntax)
+    {
+        List<string> changed = [.. arguments];
+        var at = changed.IndexOf(FILTER_GRAPH_OPTION);
+        if (at < 0 || at + 1 >= changed.Count)
+        {
+            return arguments;
+        }
+
+        changed[at] = oldSyntax ? OLD_GRAPH_FILE_OPTION : GRAPH_FILE_OPTION;
+        changed[at + 1] = graphPath;
+        return changed;
+    }
+
     private async Task<Mp4CutResult> RunAsync(CutJob cut, string encoder, CancellationToken cancellationToken)
     {
         var edits = cut.Edits;
-        FfmpegProgressParser parser = new();
+        var arguments = BuildArguments(
+            cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions, cut.Marks);
+        string? graphPath = null;
         FfmpegRunResult run;
         try
         {
-            run = await FfmpegProcess.RunAsync(
-                cut.FfmpegPath,
-                BuildArguments(
-                    cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions, cut.Marks),
-                TimeSpan.FromMinutes(TIMEOUT_MINUTES),
-                null,
-                FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,
-                cancellationToken,
-                line => ReportProgress(parser.Accept(line), edits.ResultDurationMs, cut.Progress));
+            if (IsTooLongForCommandLine(cut.FfmpegPath, arguments))
+            {
+                var graph = arguments[arguments.ToList().IndexOf(FILTER_GRAPH_OPTION) + 1];
+                var folder = Path.Combine(Path.GetTempPath(), CAPTION_FOLDER);
+                Directory.CreateDirectory(folder);
+                graphPath = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, GRAPH_FILE_FORMAT, Guid.NewGuid()));
+                await File.WriteAllTextAsync(graphPath, graph, cancellationToken).ConfigureAwait(false);
+                log.Info($"Mp4Cutter - filter graph passed in a file. GraphChars={graph.Length}");
+                run = await RunFfmpegAsync(cut, WithGraphFromFile(arguments, graphPath, oldSyntax: false), cancellationToken);
+                if (!run.Succeeded && !run.Cancelled && run.StderrTail.Contains(UNRECOGNIZED_OPTION, StringComparison.Ordinal))
+                {
+                    log.Info("Mp4Cutter - an ffmpeg older than 7: the filter graph file passed the old way.");
+                    run = await RunFfmpegAsync(cut, WithGraphFromFile(arguments, graphPath, oldSyntax: true), cancellationToken);
+                }
+            }
+            else
+            {
+                run = await RunFfmpegAsync(cut, arguments, cancellationToken);
+            }
         }
         catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"Mp4Cutter - ffmpeg could not start. Reason={exception.Message}");
             return Mp4CutResult.Failed(Mp4CutFailure.NoFfmpeg, exception.Message);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"Mp4Cutter - the filter graph file could not be written. Reason={exception.Message}");
+            return Mp4CutResult.Failed(Mp4CutFailure.FileError, exception.Message);
+        }
+        finally
+        {
+            DeleteGraph(graphPath);
         }
 
         if (run.Cancelled)
@@ -1039,6 +1093,36 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         {
             log.Warn($"Mp4Cutter - output unreadable. Reason={exception.Message}");
             return Mp4CutResult.Failed(Mp4CutFailure.FileError, exception.Message);
+        }
+    }
+
+    private Task<FfmpegRunResult> RunFfmpegAsync(CutJob cut, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        FfmpegProgressParser parser = new();
+        return FfmpegProcess.RunAsync(
+            cut.FfmpegPath,
+            arguments,
+            TimeSpan.FromMinutes(TIMEOUT_MINUTES),
+            null,
+            FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,
+            cancellationToken,
+            line => ReportProgress(parser.Accept(line), cut.Edits.ResultDurationMs, cut.Progress));
+    }
+
+    private void DeleteGraph(string? path)
+    {
+        if (path == null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"Mp4Cutter - filter graph file left behind. Path={path} Reason={exception.Message}");
         }
     }
 

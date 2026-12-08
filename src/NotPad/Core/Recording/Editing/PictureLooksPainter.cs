@@ -115,6 +115,7 @@ internal static class PictureLooksPainter
     private const float LINE_SPACING = 1.08f;
     private const float OUTLINE_WIDTH = 0.14f;
     private const float SHRINK_STEP = 0.92f;
+    private const float SHRINK_STEP_FINE = 0.98f;
     private const float SHADOW_OFFSET = 0.06f;
     private const float SHADOW_BLUR = 0.09f;
     private const double LIGHT_BACKGROUND = 160;
@@ -1105,13 +1106,20 @@ internal static class PictureLooksPainter
         _ => MEDIUM_STATEMENT
     };
     /// <summary>Words in a bold font of <paramref name="size"/>, made smaller (then cut short) to fit across <paramref name="room"/>.</summary>
-    private static (string Text, SKFont Font) Fitted(string text, float size, float room)
+    internal static (string Text, SKFont Font) Fitted(string text, float size, float room)
     {
         SKFont font = new(_captionTypeface.Value, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
         var width = font.MeasureText(text);
         if (width > room && width > 0)
         {
             font.Size = Math.Max(MIN_CAPTION_PIXELS, size * Math.Max(0.1f, room / width));
+
+            // Text does not measure exactly in proportion to its size: a hair too wide still shrinks, it is not cut short.
+            while (font.MeasureText(text) > room && font.Size > MIN_CAPTION_PIXELS)
+            {
+                font.Size = Math.Max(MIN_CAPTION_PIXELS, font.Size * SHRINK_STEP_FINE);
+            }
+
             while (font.MeasureText(text) > room && text.Length > 1)
             {
                 text = text[..^2].TrimEnd() + ELLIPSIS;
