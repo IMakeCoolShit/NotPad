@@ -39,7 +39,8 @@ internal sealed class EditDecisionList
         SoundCleanup? sound = null,
         IEnumerable<VolumeRange>? volumes = null,
         IEnumerable<PartSoundFade>? partFades = null,
-        IEnumerable<JoinTransition>? transitions = null)
+        IEnumerable<JoinTransition>? transitions = null,
+        IEnumerable<TimeRange>? order = null)
     {
         SourceDurationMs = sourceDurationMs;
         Kept = Normalise(kept, sourceDurationMs);
@@ -52,8 +53,11 @@ internal sealed class EditDecisionList
         Sound = sound ?? SoundCleanup.None;
         Volumes = volumes == null ? [] : NormaliseVolumes(volumes, sourceDurationMs);
         PartFades = partFades == null ? [] : NormaliseFades(partFades, Segments);
-        Transitions = transitions == null ? [] : NormaliseTransitions(transitions, Kept, SpedUp);
-        Pieces = CutIntoPieces(Kept, SpedUp, Transitions);
+        PartOrder = order == null ? Segments : NormaliseOrder(order, Segments);
+        IsReordered = !PartOrder.SequenceEqual(Segments);
+        Runs = IsReordered ? Merge(PartOrder) : Kept;
+        Transitions = transitions == null ? [] : NormaliseTransitions(transitions, Runs, SpedUp);
+        Pieces = CutIntoPieces(Runs, SpedUp, Transitions);
         ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
     }
 
@@ -82,8 +86,23 @@ internal sealed class EditDecisionList
     /// </summary>
     public IReadOnlyList<JoinTransition> Transitions { get; }
 
-    /// <summary>Where one kept range follows another in the result: the start of every kept range but the first.</summary>
-    public IEnumerable<long> JoinPoints => Kept.Skip(1).Select(range => range.StartMs);
+    /// <summary>Where one stretch follows another in the result: the start of every run but the first.</summary>
+    public IEnumerable<long> JoinPoints => Runs.Skip(1).Select(range => range.StartMs);
+
+    /// <summary>
+    /// The parts (<see cref="Segments"/>) in the order the result plays them: the same as <see cref="Segments"/> until a
+    /// part is moved.
+    /// </summary>
+    public IReadOnlyList<TimeRange> PartOrder { get; }
+
+    /// <summary>True when a part has been moved, so the result plays the parts in another order than recorded.</summary>
+    public bool IsReordered { get; }
+
+    /// <summary>
+    /// What the result plays, in order: the parts as <see cref="PartOrder"/> puts them, those that follow on in the
+    /// recording run together. The same as <see cref="Kept"/> until a part is moved.
+    /// </summary>
+    public IReadOnlyList<TimeRange> Runs { get; }
 
     /// <summary>
     /// The kept ranges cut where their speed changes, each with where it starts in the result: what a save writes and
@@ -103,7 +122,7 @@ internal sealed class EditDecisionList
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
     public bool HasChanges =>
         !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0
-        || Transitions.Count > 0;
+        || Transitions.Count > 0 || IsReordered;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -143,7 +162,7 @@ internal sealed class EditDecisionList
         || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted)
             && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound
             && Volumes.SequenceEqual(other.Volumes) && PartFades.SequenceEqual(other.PartFades)
-            && Transitions.SequenceEqual(other.Transitions));
+            && Transitions.SequenceEqual(other.Transitions) && PartOrder.SequenceEqual(other.PartOrder));
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -524,11 +543,6 @@ internal sealed class EditDecisionList
             {
                 return (long)Math.Round(piece.ToResult(sourceMs));
             }
-
-            if (sourceMs < piece.Source.StartMs)
-            {
-                return null;
-            }
         }
 
         return null;
@@ -547,7 +561,7 @@ internal sealed class EditDecisionList
             }
         }
 
-        return Kept[^1].EndMs;
+        return Runs[^1].EndMs;
     }
 
     /// <summary>The kept moment at or after <paramref name="sourceMs"/> (so playback skips a cut), or null past the end.</summary>
@@ -568,6 +582,152 @@ internal sealed class EditDecisionList
 
         return null;
     }
+
+    /// <summary>
+    /// Where playing goes on from, the clock having moved from <paramref name="fromMs"/> to <paramref name="elapsedMs"/>
+    /// in source time: still in the same run, the clock; past its end, the start of the run the result plays next. Null
+    /// once the last run has played. From a cut, the next kept moment.
+    /// </summary>
+    public long? NextPlayedMs(long fromMs, long elapsedMs)
+    {
+        var index = RunIndexAt(fromMs);
+        if (index < 0)
+        {
+            return NextKeptMs(elapsedMs) is { } next ? NextPlayedMs(next, next) : null;
+        }
+
+        var run = Runs[index];
+        if (elapsedMs >= run.StartMs && elapsedMs < run.EndMs)
+        {
+            return elapsedMs;
+        }
+
+        return index + 1 < Runs.Count ? Runs[index + 1].StartMs : null;
+    }
+
+    /// <summary>Which of <see cref="Runs"/> <paramref name="sourceMs"/> is in, or -1 in a cut.</summary>
+    public int RunIndexAt(long sourceMs)
+    {
+        for (var index = 0; index < Runs.Count; index++)
+        {
+            if (Runs[index].Contains(sourceMs))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Where <paramref name="part"/> plays among the parts: 0 first, -1 when it is not a part.</summary>
+    public int PlaceOf(TimeRange part)
+    {
+        for (var index = 0; index < PartOrder.Count; index++)
+        {
+            if (PartOrder[index] == part)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Plays <paramref name="part"/> at place <paramref name="place"/> among the parts (0 first, clamped), the others
+    /// keeping their order around it. A range that is not a part changes nothing.
+    /// </summary>
+    public EditDecisionList MovePart(TimeRange part, int place)
+    {
+        var from = PlaceOf(part);
+        if (from < 0)
+        {
+            return this;
+        }
+
+        List<TimeRange> order = [.. PartOrder];
+        order.RemoveAt(from);
+        order.Insert(Math.Clamp(place, 0, order.Count), part);
+        return Copy(order: order);
+    }
+
+    /// <summary>
+    /// The parts that have been moved: those outside the longest run of parts still playing in their recorded order, in
+    /// the order they play. Empty until a part is moved.
+    /// </summary>
+    public IReadOnlyList<TimeRange> MovedParts
+    {
+        get
+        {
+            if (!IsReordered)
+            {
+                return [];
+            }
+
+            // The longest increasing run of starts (patience sorting), traced back through each part's predecessor.
+            var count = PartOrder.Count;
+            var previous = new int[count];
+            List<int> tails = [];
+            for (var index = 0; index < count; index++)
+            {
+                var start = PartOrder[index].StartMs;
+                var low = 0;
+                var high = tails.Count;
+                while (low < high)
+                {
+                    var middle = (low + high) / 2;
+                    if (PartOrder[tails[middle]].StartMs < start)
+                    {
+                        low = middle + 1;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+
+                previous[index] = low > 0 ? tails[low - 1] : -1;
+                if (low == tails.Count)
+                {
+                    tails.Add(index);
+                }
+                else
+                {
+                    tails[low] = index;
+                }
+            }
+
+            HashSet<int> inOrder = [];
+            for (var at = tails.Count > 0 ? tails[^1] : -1; at >= 0; at = previous[at])
+            {
+                inOrder.Add(at);
+            }
+
+            return [.. PartOrder.Where((_, index) => !inOrder.Contains(index))];
+        }
+    }
+
+    /// <summary>
+    /// Puts a moved <paramref name="part"/> back among the parts still in their recorded order, where it was recorded;
+    /// the other moved parts stay where they are.
+    /// </summary>
+    public EditDecisionList PutBack(TimeRange part)
+    {
+        var moved = MovedParts;
+        if (!moved.Contains(part))
+        {
+            return this;
+        }
+
+        List<TimeRange> order = [.. PartOrder.Where(other => other != part)];
+        var before = order.FindIndex(other => !moved.Contains(other) && other.StartMs > part.StartMs);
+        order.Insert(before < 0 ? order.Count : before, part);
+        return Copy(order: order);
+    }
+
+    /// <summary>Plays the parts in the order they were recorded again.</summary>
+    public EditDecisionList InRecordedOrder() => IsReordered ? new EditDecisionList(
+        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions) : this;
 
     /// <summary>Why this list cannot be saved, in words for the user, or null when it can.</summary>
     public string? WhyNotSavable =>
@@ -649,6 +809,61 @@ internal sealed class EditDecisionList
         return left;
     }
 
+    /// <summary>
+    /// The parts in the order asked for, as far as they still are parts: a part matches the range asked for that it
+    /// shares the most with, a part made since (split off, brought back) goes after the part before it in the recording,
+    /// and parts matching the same range keep their recorded order.
+    /// </summary>
+    private static IReadOnlyList<TimeRange> NormaliseOrder(IEnumerable<TimeRange> order, IReadOnlyList<TimeRange> segments)
+    {
+        var wanted = order as IReadOnlyList<TimeRange> ?? [.. order];
+        if (wanted.Count == 0)
+        {
+            return segments;
+        }
+
+        List<(TimeRange Part, int Place)> placed = [];
+        var previous = -1;
+        foreach (var segment in segments)
+        {
+            var place = previous;
+            var most = 0L;
+            for (var index = 0; index < wanted.Count; index++)
+            {
+                var shared = Math.Min(segment.EndMs, wanted[index].EndMs) - Math.Max(segment.StartMs, wanted[index].StartMs);
+                if (shared > most)
+                {
+                    most = shared;
+                    place = index;
+                }
+            }
+
+            placed.Add((segment, place));
+            previous = place;
+        }
+
+        return [.. placed.OrderBy(entry => entry.Place).ThenBy(entry => entry.Part.StartMs).Select(entry => entry.Part)];
+    }
+
+    /// <summary>Ranges in order with those that follow on (one ends where the next starts) joined into one.</summary>
+    private static List<TimeRange> Merge(IReadOnlyList<TimeRange> ranges)
+    {
+        List<TimeRange> merged = [];
+        foreach (var range in ranges)
+        {
+            if (merged.Count > 0 && merged[^1].EndMs == range.StartMs)
+            {
+                merged[^1] = new TimeRange(merged[^1].StartMs, range.EndMs);
+            }
+            else
+            {
+                merged.Add(range);
+            }
+        }
+
+        return merged;
+    }
+
     private EditDecisionList WithKept(List<TimeRange> kept)
     {
         var next = Copy(kept: kept);
@@ -670,7 +885,8 @@ internal sealed class EditDecisionList
         SoundCleanup? sound = null,
         IEnumerable<VolumeRange>? volumes = null,
         IEnumerable<PartSoundFade>? partFades = null,
-        IEnumerable<JoinTransition>? transitions = null) =>
+        IEnumerable<JoinTransition>? transitions = null,
+        IEnumerable<TimeRange>? order = null) =>
         new(
             SourceDurationMs,
             kept ?? [.. Kept],
@@ -681,7 +897,8 @@ internal sealed class EditDecisionList
             sound ?? Sound,
             volumes ?? Volumes,
             partFades ?? PartFades,
-            transitions ?? Transitions);
+            transitions ?? Transitions,
+            order ?? (IsReordered ? PartOrder : null));
 
     /// <summary>
     /// The transitions still at a join, none of them plain cuts, each no longer than half the result's share of either

@@ -325,8 +325,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>
-    /// The fades on one piece's sound where it meets a cut: in at the start of a kept part unless it starts the
-    /// recording, out at the end of one unless it ends it; a change of speed inside a kept part is not a join. Each is at
+    /// The fades on one piece's sound where it meets a cut: in at the start of a run unless the result opens on the
+    /// recording's start, out at the end of one unless the result closes on the recording's end; a change of speed
+    /// inside a run is not a join. Each is at
     /// most half the piece, so a very short piece still fades both ways.
     /// </summary>
     private static string Fades(KeptPiece piece, EditDecisionList edits)
@@ -341,12 +342,13 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         StringBuilder fades = new();
         var length = FfmpegProcess.Seconds(fadeMs);
         var range = piece.Source;
-        if (range.StartMs > 0 && edits.Kept.Any(kept => kept.StartMs == range.StartMs))
+        var runs = edits.Runs;
+        if (runs.Any(run => run.StartMs == range.StartMs) && !(range.StartMs == 0 && runs[0].StartMs == 0))
         {
             fades.Append(CultureInfo.InvariantCulture, $",afade=t=in:st=0:d={length}");
         }
 
-        if (range.EndMs < edits.SourceDurationMs && edits.Kept.Any(kept => kept.EndMs == range.EndMs))
+        if (runs.Any(run => run.EndMs == range.EndMs) && !(range.EndMs == edits.SourceDurationMs && runs[^1].EndMs == range.EndMs))
         {
             fades.Append(CultureInfo.InvariantCulture, $",afade=t=out:st={FfmpegProcess.Seconds(lengthMs - fadeMs)}:d={length}");
         }

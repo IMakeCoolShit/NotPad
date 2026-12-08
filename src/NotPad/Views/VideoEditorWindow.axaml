@@ -50,6 +50,9 @@
     <StreamGeometry x:Key="EditorFilmIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z M5.5,3.5 V12.5 M10.5,3.5 V12.5 M2.5,8 H5.5 M10.5,8 H13.5</StreamGeometry>
     <StreamGeometry x:Key="EditorSpeedIcon">M2.6,11.8 A5.6,5.6 0 1 1 13.4,11.8 M8,11 L10.8,7.2</StreamGeometry>
     <StreamGeometry x:Key="EditorWarningIcon">M8,2 L14.5,13.5 H1.5 Z M8,6.5 V9.3 M8,11.4 V11.5</StreamGeometry>
+    <StreamGeometry x:Key="EditorMovePartIcon">M2.5,5 H13.5 M10.5,2 L13.5,5 L10.5,8 M13.5,11 H2.5 M5.5,8 L2.5,11 L5.5,14</StreamGeometry>
+    <StreamGeometry x:Key="EditorMoveEarlierIcon">M13.5,8 H3 M7,4 L3,8 L7,12</StreamGeometry>
+    <StreamGeometry x:Key="EditorMoveLaterIcon">M2.5,8 H13 M9,4 L13,8 L9,12</StreamGeometry>
     <StreamGeometry x:Key="EditorJoinIcon">M8,2.5 V13.5 M2.5,5.5 L5,8 L2.5,10.5 M13.5,5.5 L11,8 L13.5,10.5</StreamGeometry>
     <StreamGeometry x:Key="EditorRestoreIcon">M2.5,4.5 H13.5 V11.5 H2.5 Z M8,6 V10 M6,8 H10</StreamGeometry>
     <StreamGeometry x:Key="EditorDeleteIcon">M3,4.5 H13 M6.5,4.5 V2.8 H9.5 V4.5 M4.5,4.5 L5.2,13.5 H10.8 L11.5,4.5 M7,7 V11 M9,7 V11</StreamGeometry>
@@ -91,7 +94,8 @@
                                           Box="{StaticResource EditorBoxIcon}"
                                           Zoom="{StaticResource EditorZoomInIcon}"
                                           NoiseReduced="{StaticResource EditorNoiseIcon}"
-                                          VolumeEvened="{StaticResource EditorEvenIcon}" />
+                                          VolumeEvened="{StaticResource EditorEvenIcon}"
+                                          MovedPart="{StaticResource EditorMovePartIcon}" />
   </Window.Resources>
 
   <Window.Styles>
@@ -1655,6 +1659,43 @@
                   </StackPanel>
                 </Grid>
               </Button>
+              <TextBlock Classes="sectionTitle" Text="Change the order" />
+              <TextBlock x:Name="ArrangeTargetText" Classes="pageHelp" Text="{Binding ArrangeTargetText}" />
+              <Grid ColumnDefinitions="*,6,*">
+                <Button x:Name="MoveEarlierButton"
+                        Classes="ed outline"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding MovePartEarlierCommand}"
+                        AutomationProperties.Name="Move earlier"
+                        ToolTip.Tip="{Binding MoveEarlierToolTip}"
+                        ToolTip.ShowOnDisabled="True">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorMoveEarlierIcon}" />
+                    <TextBlock Classes="label" Text="Move earlier" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="MoveLaterButton"
+                        Grid.Column="2"
+                        Classes="ed outline"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding MovePartLaterCommand}"
+                        AutomationProperties.Name="Move later"
+                        ToolTip.Tip="{Binding MoveLaterToolTip}"
+                        ToolTip.ShowOnDisabled="True">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="label" Text="Move later" />
+                    <Path Classes="icon" Data="{StaticResource EditorMoveLaterIcon}" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <TextBlock Classes="pageHelp" IsVisible="{Binding CanArrangeParts}" Text="Or drag the selected part's ⇄ handle along the timeline and let go where it should play. Once the order changes, each part shows its number." />
+              <Button x:Name="RecordedOrderButton"
+                      Classes="ed outline"
+                      Content="Play in recorded order"
+                      IsVisible="{Binding IsReordered}"
+                      Command="{Binding PlayInRecordedOrderCommand}"
+                      AutomationProperties.Name="Play in recorded order"
+                      ToolTip.Tip="Put every part back in the order it was recorded" />
               <TextBlock Classes="sectionTitle" Text="Speed up a part" />
               <TextBlock Classes="pageHelp" Text="{Binding SpeedUpTargetText}" />
               <ItemsControl x:Name="SpeedUpChoices" ItemsSource="{Binding SpeedUpChoices}">
@@ -2503,6 +2544,7 @@
                                  OutMs="{Binding OutMs, Mode=TwoWay}"
                                  KeptRanges="{Binding KeptRanges}"
                                  Segments="{Binding Segments}"
+                                 PartOrder="{Binding PartOrder}"
                                  SpedUpRanges="{Binding SpedUpRanges}" />
           <Panel Grid.Row="2" Grid.Column="0" Margin="0,6,0,0">
             <Path Classes="laneIcon solid" Data="{StaticResource EditorSpeakerIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip.Tip="Sound" />

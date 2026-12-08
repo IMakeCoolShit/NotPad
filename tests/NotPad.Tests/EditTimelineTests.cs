@@ -430,6 +430,57 @@ public sealed class EditTimelineTests
         Assert.True(Math.Abs(wanted[0] - 5_000) <= Math.Abs(wanted[^1] - 5_000));
     });
 
+    [Fact]
+    public Task SelectedPart_HasAMoveHandle_DraggedToTheStart_AsksToPlayItFirstAsync() => RunAsync((window, timeline) =>
+    {
+        timeline.Segments = [new TimeRange(0, 4_000), new TimeRange(6_000, 8_000), new TimeRange(8_000, 10_000)];
+        timeline.PartOrder = timeline.Segments;
+        timeline.InMs = 8_000;
+        timeline.OutMs = 10_000;
+        Dispatcher.UIThread.RunJobs();
+        PartMoveRequestedEventArgs? asked = null;
+        timeline.PartMoveRequested += (_, e) => asked = e;
+        var before = timeline.PositionMs;
+
+        var grip = timeline.TranslatePoint(Assert.NotNull(timeline.MoveGripCentre), window)!.Value;
+        window.MouseMove(grip, RawInputModifiers.None);
+        window.MouseDown(grip, MouseButton.Left, RawInputModifiers.None);
+        var target = At(window, timeline, 200);
+        window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+        Assert.Equal(new TimeRange(8_000, 10_000), timeline.MovingPart);
+        window.MouseUp(target, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.NotNull(asked);
+        Assert.Equal(new TimeRange(8_000, 10_000), asked.Part);
+        Assert.Equal(new TimeRange(0, 4_000), asked.Before);
+        Assert.Null(timeline.MovingPart);
+        Assert.Equal(before, timeline.PositionMs);
+    });
+
+    [Fact]
+    public Task MoveHandle_LetGoWhereItWas_AsksNothing_AndNoHandleWithoutASelectedPartAsync() => RunAsync((window, timeline) =>
+    {
+        timeline.Segments = [new TimeRange(0, 4_000), new TimeRange(6_000, 10_000)];
+        timeline.PartOrder = timeline.Segments;
+        timeline.InMs = 1_000;
+        timeline.OutMs = 3_000;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(timeline.MoveGripCentre);
+
+        timeline.InMs = 0;
+        timeline.OutMs = 4_000;
+        Dispatcher.UIThread.RunJobs();
+        var asked = 0;
+        timeline.PartMoveRequested += (_, _) => asked++;
+        var grip = timeline.TranslatePoint(Assert.NotNull(timeline.MoveGripCentre), window)!.Value;
+        window.MouseDown(grip, MouseButton.Left, RawInputModifiers.None);
+        var near = At(window, timeline, 300);
+        window.MouseMove(near, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(near, MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal(0, asked);
+    });
+
     /// <summary>Gives <paramref name="timeline"/> a viewport showing <paramref name="lengthMs"/> from <paramref name="startMs"/>.</summary>
     private static TimelineViewport ZoomTo(EditTimeline timeline, double startMs, double lengthMs)
     {

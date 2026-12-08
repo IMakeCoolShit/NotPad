@@ -8,19 +8,28 @@ internal static class PlaybackSegments
 {
     /// <summary>
     /// The kept source spans from <paramref name="fromMs"/> on: the rest of the kept part it is in (or the next kept
-    /// part, from a cut), then every later kept part, each cut where its speed changes so a span plays at one speed.
+    /// part, from a cut), then every part the result plays after it, in the result's order, each cut where its speed
+    /// changes so a span plays at one speed.
     /// Empty when nothing is kept after it.
     /// </summary>
     public static IReadOnlyList<TimeRange> From(EditDecisionList edits, long fromMs)
     {
         List<TimeRange> segments = [];
+        if (edits.NextKeptMs(fromMs) is not { } start)
+        {
+            return segments;
+        }
+
+        // In the result's order: the piece the start is in, then every piece the result plays after it.
         foreach (var piece in edits.Pieces)
         {
-            var range = piece.Source;
-            var start = Math.Max(range.StartMs, fromMs);
-            if (range.EndMs > start)
+            if (segments.Count > 0)
             {
-                segments.Add(new TimeRange(start, range.EndMs));
+                segments.Add(piece.Source);
+            }
+            else if (piece.Source.Contains(start))
+            {
+                segments.Add(new TimeRange(start, piece.Source.EndMs));
             }
         }
 

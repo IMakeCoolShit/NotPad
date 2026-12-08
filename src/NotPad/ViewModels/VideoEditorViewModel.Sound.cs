@@ -324,7 +324,7 @@ internal sealed partial class VideoEditorViewModel
         {
             // A split changes the parts, not what plays: only a change to what is kept, muted, sped up or cleaned up starts
             // it again.
-            if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
+            if (_streamEdits == null || !_streamEdits.Runs.SequenceEqual(Edits.Runs) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
                 || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp) || _streamEdits.Sound != Edits.Sound
                 || !_streamEdits.Volumes.SequenceEqual(Edits.Volumes) || !_streamEdits.PartFades.SequenceEqual(Edits.PartFades))
             {
@@ -351,7 +351,7 @@ internal sealed partial class VideoEditorViewModel
         {
             // The end of the last kept part: stop on its final moment, as the saved result ends there.
             Pause();
-            SetPosition(LastShownMs(Edits.Kept[^1], Edits.SourceDurationMs));
+            SetPosition(LastShownMs(Edits.Runs[^1], Edits.SourceDurationMs));
             return;
         }
 

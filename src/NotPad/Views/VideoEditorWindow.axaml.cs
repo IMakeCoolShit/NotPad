@@ -51,6 +51,7 @@ public partial class VideoEditorWindow : Window
         Timeline.TrimRequested += OnTrimRequested;
         Timeline.PartClicked += OnPartClicked;
         Timeline.JoinRequested += OnJoinRequested;
+        Timeline.PartMoveRequested += OnPartMoveRequested;
         Timeline.MenuRequested += OnLaneMenuRequested;
         SoundLane.Waveform.MenuRequested += OnLaneMenuRequested;
         PictureOverlay.AreaDrawn += OnAreaDrawn;
@@ -163,6 +164,7 @@ public partial class VideoEditorWindow : Window
         Timeline.TrimRequested -= OnTrimRequested;
         Timeline.PartClicked -= OnPartClicked;
         Timeline.JoinRequested -= OnJoinRequested;
+        Timeline.PartMoveRequested -= OnPartMoveRequested;
         Timeline.MenuRequested -= OnLaneMenuRequested;
         SoundLane.Waveform.MenuRequested -= OnLaneMenuRequested;
         PictureOverlay.AreaDrawn -= OnAreaDrawn;
@@ -210,6 +212,8 @@ public partial class VideoEditorWindow : Window
     private void OnPartClicked(object? sender, PartClickedEventArgs e) => _editor?.SelectPartAt(e.SourceMs);
 
     private void OnJoinRequested(object? sender, PartClickedEventArgs e) => _editor?.JoinAt(e.SourceMs);
+
+    private void OnPartMoveRequested(object? sender, PartMoveRequestedEventArgs e) => _editor?.MovePartBefore(e.Part, e.Before);
 
     private void OnLaneMenuRequested(object? sender, PartClickedEventArgs e)
     {

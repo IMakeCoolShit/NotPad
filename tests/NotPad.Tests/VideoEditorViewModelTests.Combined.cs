@@ -34,7 +34,13 @@ public sealed partial class VideoEditorViewModelTests
                 editor.RemoveChangeCommand.Execute(removing);
                 steps++;
 
-                Assert.True(editor.Changes.Count == before.Count - 1, $"Removing {Describe(removing)} left {string.Join(" | ", editor.Changes.Select(Describe))}.");
+                // A cut brought back or a split joined makes the parts either side one part, which plays in one place:
+                // a move of one of them goes with it. Nothing else may go.
+                var joinsParts = removing.Kind is EditorChangeKind.Cut or EditorChangeKind.Split;
+                var movesGone = before.Count(change => change.Kind == EditorChangeKind.MovedPart)
+                    - editor.Changes.Count(change => change.Kind == EditorChangeKind.MovedPart);
+                var expectedCount = before.Count - 1 - (joinsParts ? movesGone : 0);
+                Assert.True(editor.Changes.Count == expectedCount, $"Removing {Describe(removing)} left {string.Join(" | ", editor.Changes.Select(Describe))}.");
                 Assert.Equal(
                     before.Count(change => change.Kind == removing.Kind) - 1,
                     editor.Changes.Count(change => change.Kind == removing.Kind));
@@ -262,6 +268,8 @@ public sealed partial class VideoEditorViewModelTests
         editor.SeekTo(1_600);
         editor.FadeSoundInCommand.Execute(300L);
         editor.FadeSoundOutCommand.Execute(300L);
+        editor.SeekTo(2_600);
+        editor.MovePartEarlierCommand.Execute(null);
     }
 
     private static string Describe(EditorChange change) => $"{change.Kind} {change.StartMs}-{change.EndMs} {change.Title}: {change.Detail}";

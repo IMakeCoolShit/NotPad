@@ -157,14 +157,14 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     internal static double DipLevelAt(EditDecisionList edits, long sourceMs)
     {
-        for (var index = 1; index < edits.Kept.Count; index++)
+        for (var index = 1; index < edits.Runs.Count; index++)
         {
-            if (edits.TransitionAt(edits.Kept[index].StartMs) is not { Kind: TransitionKind.DipToBlack } dip)
+            if (edits.TransitionAt(edits.Runs[index].StartMs) is not { Kind: TransitionKind.DipToBlack } dip)
             {
                 continue;
             }
 
-            var (before, after) = (edits.Kept[index - 1], edits.Kept[index]);
+            var (before, after) = (edits.Runs[index - 1], edits.Runs[index]);
             var reach = dip.LengthMs * edits.SpeedAt(sourceMs);
             if (sourceMs >= before.EndMs - reach && sourceMs < before.EndMs)
             {

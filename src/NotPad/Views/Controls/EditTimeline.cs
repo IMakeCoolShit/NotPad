@@ -42,7 +42,7 @@ namespace NotPad.Views.Controls;
 /// the cut parts veiled and hatched over their pictures. The playhead is haloed so it shows over any picture.
 /// </para>
 /// </remarks>
-internal sealed class EditTimeline : Control
+internal sealed partial class EditTimeline : Control
 {
     /// <summary>Space left and right of the track, so the handles at either end are not clipped.</summary>
     internal const double TRACK_PADDING = 8;
@@ -172,7 +172,8 @@ internal sealed class EditTimeline : Control
 
     static EditTimeline()
     {
-        AffectsRender<EditTimeline>(DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty, SpedUpRangesProperty);
+        AffectsRender<EditTimeline>(
+            DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty, SpedUpRangesProperty, PartOrderProperty);
         MinHeightProperty.OverrideDefaultValue<EditTimeline>(MIN_HEIGHT);
     }
 
@@ -223,7 +224,8 @@ internal sealed class EditTimeline : Control
         MoveIn,
         MoveOut,
         TrimStart,
-        TrimEnd
+        TrimEnd,
+        MovePart
     }
 
     public double DurationMs
@@ -451,6 +453,12 @@ internal sealed class EditTimeline : Control
             return;
         }
 
+        if (MoveGripAt(point.Position) is { } moving)
+        {
+            StartMove(moving, x, e.Pointer);
+            return;
+        }
+
         if (e.ClickCount == 2 && SegmentAt((long)MsAt(x, Bounds.Width)) is { } block)
         {
             InMs = block.StartMs;
@@ -483,7 +491,8 @@ internal sealed class EditTimeline : Control
         _hoverGrab = HitTest(x);
         _hoverSplitMs = _hoverGrab is DragKind.Scrub ? SplitPointNear(x, JOIN_REACH) : null;
         _hoverOnJoin = JoinButtonAt(e.GetPosition(this)) != null;
-        Cursor = _hoverGrab is DragKind.Scrub ? _scrubCursor : _resizeCursor;
+        _hoverOnGrip = MoveGripAt(e.GetPosition(this)) != null;
+        Cursor = _hoverOnGrip ? _moveCursor : _hoverGrab is DragKind.Scrub ? _scrubCursor : _resizeCursor;
         InvalidateVisual();
     }
 
@@ -494,6 +503,7 @@ internal sealed class EditTimeline : Control
         _hoverGrab = DragKind.None;
         _hoverSplitMs = null;
         _hoverOnJoin = false;
+        _hoverOnGrip = false;
         InvalidateVisual();
     }
 
@@ -518,6 +528,10 @@ internal sealed class EditTimeline : Control
         else if (_drag is DragKind.TrimStart or DragKind.TrimEnd && DraggedFrame() is { } frame && frame != CurrentFrame())
         {
             TrimRequested?.Invoke(this, new TrimRequestedEventArgs(frame));
+        }
+        else if (_drag == DragKind.MovePart && _moved)
+        {
+            FinishMove();
         }
 
         e.Pointer.Capture(null);
@@ -573,12 +587,14 @@ internal sealed class EditTimeline : Control
             DrawCuts(context, palette, trackRect, kept, width, duration);
             DrawParts(context, palette, shapes, trackRect, kept, width);
             DrawSpeeds(context, palette, trackRect, width);
+            DrawOrder(context, palette, trackRect, width);
         }
 
         DrawSelection(context, palette, trackRect, width);
         DrawEndHandles(context, palette, trackRect, kept, width);
         DrawMarks(context, palette, shapes, trackRect, width);
         DrawJoinButton(context, palette, trackRect);
+        DrawMoving(context, palette, trackRect, width);
         if (pointer is { } shown)
         {
             DrawPointerTime(context, palette, trackRect, shown);
@@ -781,6 +797,10 @@ internal sealed class EditTimeline : Control
                 // Never past the shortest result, but a frame already shorter than that is not pushed outwards.
                 _trimDragMs = Math.Clamp(ms, 0, Math.Max(frame.StartMs, frame.EndMs - EditDecisionList.MIN_RESULT_MS));
                 PositionMs = _trimDragMs;
+                break;
+
+            case DragKind.MovePart:
+                _moveX = x;
                 break;
 
             case DragKind.TrimEnd when CurrentFrame() is { } frame:
@@ -1286,6 +1306,12 @@ internal sealed class EditTimeline : Control
     {
         double ms;
         double? hoverLineX = null;
+        if (_drag == DragKind.MovePart)
+        {
+            // The part being moved has its own label, where it will play.
+            return null;
+        }
+
         if (_drag != DragKind.None)
         {
             ms = DraggedFrame() is { } frame ? (_drag == DragKind.TrimStart ? frame.StartMs : frame.EndMs) : PositionMs;
@@ -1410,7 +1436,11 @@ internal sealed class EditTimeline : Control
             JoinCrossHotPen = new Pen(LabelBackground, JOIN_CROSS_THICKNESS, lineCap: PenLineCap.Round);
             SpeedBand = WithAlpha(Accent, SPEED_BAND_ALPHA);
             OnSpeedBand = owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20));
+            DropPen = new Pen(Foreground, DROP_LINE);
         }
+
+        /// <summary>The line where a part being moved will go.</summary>
+        public Pen DropPen { get; }
 
         public Pen JoinCrossPen { get; }
 

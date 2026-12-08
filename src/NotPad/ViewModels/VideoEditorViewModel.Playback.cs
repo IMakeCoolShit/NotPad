@@ -132,9 +132,9 @@ internal sealed partial class VideoEditorViewModel
 
         // From a cut, or the very end, start at the next kept moment, or back at the start of the result.
         var from = Edits.NextKeptMs((long)PositionMs);
-        if (from == null || from >= LastShownMs(Edits.Kept[^1], Edits.SourceDurationMs))
+        if (from == null || from >= LastShownMs(Edits.Runs[^1], Edits.SourceDurationMs))
         {
-            from = Edits.Kept[0].StartMs;
+            from = Edits.Runs[0].StartMs;
         }
 
         SetPosition(from.Value);
@@ -299,18 +299,18 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var elapsed = _clock.PositionMs;
-        var next = Edits.NextKeptMs((long)elapsed);
+        var next = Edits.NextPlayedMs((long)PositionMs, (long)elapsed);
         if (next == null)
         {
-            // Past the last kept part: stop on its final moment, as the saved result ends there.
+            // Past the last part the result plays: stop on its final moment, as the saved result ends there.
             Pause();
-            SetPosition(LastShownMs(Edits.Kept[^1], Edits.SourceDurationMs));
+            SetPosition(LastShownMs(Edits.Runs[^1], Edits.SourceDurationMs));
             return;
         }
 
-        if (next.Value > elapsed)
+        if (next.Value != (long)elapsed)
         {
-            // Jumped a cut: carry on from the far side of it.
+            // Jumped a cut, or on to the part the result plays next: carry on from there.
             _clock.MoveTo(next.Value);
             elapsed = next.Value;
         }

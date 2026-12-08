@@ -55,6 +55,9 @@ internal enum EditorChangeKind
 
     /// <summary>A crossfade, dip to black or slide at a join.</summary>
     Transition,
+
+    /// <summary>A part played at another place in the result than where it was recorded.</summary>
+    MovedPart,
 }
 
 /// <summary>

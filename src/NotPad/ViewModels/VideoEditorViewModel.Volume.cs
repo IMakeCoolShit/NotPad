@@ -280,6 +280,7 @@ internal sealed partial class VideoEditorViewModel
         ResetVolumeCommand.NotifyCanExecuteChanged();
         FadeSoundInCommand.NotifyCanExecuteChanged();
         FadeSoundOutCommand.NotifyCanExecuteChanged();
+        RaiseArrangeChanged();
     }
 
     /// <summary>The playhead moved: the fade words follow only when it crossed into another part.</summary>

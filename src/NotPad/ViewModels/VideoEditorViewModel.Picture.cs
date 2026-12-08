@@ -667,7 +667,7 @@ internal sealed partial class VideoEditorViewModel
         var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
         if (looks.FadeIn)
         {
-            var start = edits.Kept[0].StartMs;
+            var start = edits.Runs[0].StartMs;
             yield return new EditorChange(
                 EditorChangeKind.FadeIn,
                 start,
@@ -682,7 +682,7 @@ internal sealed partial class VideoEditorViewModel
             yield return new EditorChange(
                 EditorChangeKind.FadeOut,
                 edits.ToSourceMs(edits.ResultDurationMs - fadeMs),
-                edits.Kept[^1].EndMs,
+                edits.Runs[^1].EndMs,
                 FADE_OUT_TITLE,
                 string.Format(CultureInfo.CurrentCulture, FADE_OUT_DETAIL_FORMAT, FormatLength(fadeMs)),
                 REMOVE_FADE_OUT_TIP);
