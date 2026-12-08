@@ -36,6 +36,7 @@ internal static class FfmpegProcess
     /// <summary>
     /// As above, keeping the last <paramref name="stderrTailChars"/> of stderr, for listings ffmpeg prints there. When
     /// <paramref name="onStdoutLine"/> is given, stdout is read as text and each line handed to it instead of the sink.
+    /// ffmpeg runs in <paramref name="workingDirectory"/> when given, so files there can be named short.
     /// </summary>
     public static async Task<FfmpegRunResult> RunAsync(
         string ffmpegPath,
@@ -44,7 +45,8 @@ internal static class FfmpegProcess
         Stream? stdoutSink,
         int stderrTailChars,
         CancellationToken cancellationToken,
-        Action<string>? onStdoutLine = null)
+        Action<string>? onStdoutLine = null,
+        string? workingDirectory = null)
     {
         var clock = Stopwatch.StartNew();
         if (cancellationToken.IsCancellationRequested)
@@ -58,7 +60,8 @@ internal static class FfmpegProcess
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-            CreateNoWindow = true
+            CreateNoWindow = true,
+            WorkingDirectory = workingDirectory ?? string.Empty
         };
         foreach (var argument in arguments)
         {

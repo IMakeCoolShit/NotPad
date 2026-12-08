@@ -416,20 +416,20 @@ internal static class PictureLooksPainter
     /// A transparent <paramref name="width"/> by <paramref name="height"/> PNG with <paramref name="caption"/> drawn on it,
     /// for ffmpeg to lay over a video: the same words, box and place as the preview shows.
     /// </summary>
-    public static byte[] RenderCaptionPng(Caption caption, int width, int height)
-    {
-        SKImageInfo info = new(Math.Max(1, width), Math.Max(1, height), SKColorType.Bgra8888, SKAlphaType.Premul);
-        using SKBitmap bitmap = new(info);
-        using (SKCanvas canvas = new(bitmap))
-        {
-            canvas.Clear(SKColors.Transparent);
-            DrawCaption(canvas, new SKRectI(0, 0, info.Width, info.Height), caption);
-        }
+    public static byte[] RenderCaptionPng(Caption caption, int width, int height) => RenderCaptionsPng([caption], width, height);
 
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        return data.ToArray();
-    }
+    /// <summary>
+    /// <paramref name="captions"/> drawn in order on one transparent picture, as they look laid over each other: where
+    /// they show together in a save. None makes a clear picture.
+    /// </summary>
+    public static byte[] RenderCaptionsPng(IReadOnlyList<Caption> captions, int width, int height) =>
+        RenderPng(width, height, (canvas, frame) =>
+        {
+            foreach (var caption in captions)
+            {
+                DrawCaption(canvas, frame, caption);
+            }
+        });
 
     /// <summary>Blurs or covers the hidden areas showing at the moment, in place.</summary>
     private static unsafe void PaintHidden(byte[] bgra, int width, int height, int stride, PictureMoment moment)
@@ -503,14 +503,46 @@ internal static class PictureLooksPainter
     /// the frame showing <paramref name="region"/> of the source picture (the crop, or all of it), for ffmpeg to lay over
     /// a video.
     /// </summary>
-    public static byte[] RenderMarkPng(PictureMark mark, int width, int height, PictureRect region)
+    public static byte[] RenderMarkPng(PictureMark mark, int width, int height, PictureRect region) => RenderMarksPng([mark], width, height, region);
+
+    /// <summary><paramref name="marks"/> drawn in order on one transparent picture, as <see cref="RenderMarkPng"/> draws each.</summary>
+    public static byte[] RenderMarksPng(IReadOnlyList<PictureMark> marks, int width, int height, PictureRect region) =>
+        RenderPng(width, height, (canvas, frame) =>
+        {
+            foreach (var mark in marks)
+            {
+                DrawMark(canvas, frame, region, mark);
+            }
+        });
+
+    /// <summary>
+    /// Boxes in pixels on a <paramref name="width"/> by <paramref name="height"/> PNG: black on clear, to cover what is
+    /// under them, or (<paramref name="mask"/>) white on black, to say where a blurred copy shows through.
+    /// </summary>
+    public static byte[] RenderBoxesPng(IReadOnlyList<(int X, int Y, int Width, int Height)> boxes, int width, int height, bool mask) =>
+        RenderPng(width, height, (canvas, _) =>
+        {
+            if (mask)
+            {
+                canvas.Clear(SKColors.Black);
+            }
+
+            using SKPaint paint = new() { Color = mask ? SKColors.White : SKColors.Black, IsAntialias = false, Style = SKPaintStyle.Fill };
+            foreach (var (x, y, w, h) in boxes)
+            {
+                canvas.DrawRect(SKRect.Create(x, y, w, h), paint);
+            }
+        });
+
+    /// <summary>A transparent <paramref name="width"/> by <paramref name="height"/> PNG with <paramref name="draw"/> drawn on it.</summary>
+    private static byte[] RenderPng(int width, int height, Action<SKCanvas, SKRectI> draw)
     {
         SKImageInfo info = new(Math.Max(1, width), Math.Max(1, height), SKColorType.Bgra8888, SKAlphaType.Premul);
         using SKBitmap bitmap = new(info);
         using (SKCanvas canvas = new(bitmap))
         {
             canvas.Clear(SKColors.Transparent);
-            DrawMark(canvas, new SKRectI(0, 0, info.Width, info.Height), region, mark);
+            draw(canvas, new SKRectI(0, 0, info.Width, info.Height));
         }
 
         using var image = SKImage.FromBitmap(bitmap);

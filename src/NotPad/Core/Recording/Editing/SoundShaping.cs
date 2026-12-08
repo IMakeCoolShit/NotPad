@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace NotPad.Core.Recording.Editing;
 
@@ -130,9 +129,8 @@ internal static class SoundShaping
             return null;
         }
 
-        StringBuilder filter = new("volume=volume='");
-        filter.AppendJoin('*', terms).Append("':eval=frame");
-        return filter.ToString();
+        // Multiplied in halves (FfmpegExpression), so hundreds of stretches stay within ffmpeg's nesting limit.
+        return $"volume=volume='{FfmpegExpression.Product(terms)}':eval=frame";
     }
 
     /// <summary>Multiplies float PCM by the gain at each sample, given the source moment of its first sample and how fast it plays.</summary>

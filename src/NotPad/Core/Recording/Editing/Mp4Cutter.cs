@@ -83,6 +83,13 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     private const string CAPTION_FOLDER = "notpad-captions";
     private const string CAPTION_FILE_FORMAT = "caption-{0}.png";
     private const string MARK_FILE_FORMAT = "mark-{0}.png";
+    private const string CAPTION_PREFIX = "caption";
+    private const string MARK_PREFIX = "mark";
+
+    /// <summary>A track's list, a picture of the items showing together in one of its stretches, and the clear picture between them.</summary>
+    private const string TRACK_LIST_FORMAT = "{0}-track-{1}.ffconcat";
+    private const string TRACK_PICTURE_FORMAT = "{0}-track-{1}-{2}.png";
+    private const string CLEAR_PICTURE_FORMAT = "{0}-clear.png";
 
     /// <summary>The frame rate a close-up is worked out at: the recorder's own.</summary>
     internal const int ZOOM_FPS = 30;
@@ -95,6 +102,18 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
     /// <summary>Evens the loudness out over a few seconds at a time, so a quiet voice comes up and a loud one comes down.</summary>
     internal const string EVEN_VOLUME_FILTER = "dynaudnorm=f=150:g=9:m=20:p=0.9";
+
+    /// <summary>Frames held past a retimed piece's end, so cutting it at its exact count never runs short.</summary>
+    private const int HELD_FRAMES = 2;
+
+    /// <summary>
+    /// More hidden areas than this are laid over in groups (<see cref="PlanHidden"/>): a filter or two each would make the
+    /// chain hundreds long, which ffmpeg runs many times slower than the picture plays.
+    /// </summary>
+    internal const int MAX_SEPARATE_HIDDEN = 8;
+    private const string HIDDEN_LIST_FORMAT = "hidden-track-{0}.ffconcat";
+    private const string HIDDEN_PICTURE_FORMAT = "hidden-track-{0}-{1}.png";
+    private const string HIDDEN_CLEAR_FORMAT = "hidden-track-{0}-clear.png";
 
     /// <summary>One <c>atempo</c> doubles at most, in older ffmpeg builds: faster is done in steps of two.</summary>
     private const double ATEMPO_STEP = 2;
@@ -149,14 +168,21 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 return Mp4CutResult.Failed(Mp4CutFailure.FfmpegFailed, NO_PICTURE_SIZE_MESSAGE);
             }
 
-            var captionFolder = edits.Looks.Captions.Count > 0 || edits.Looks.Marks.Count > 0
+            var hiddenGroups = info is { Width: > 0, Height: > 0 } ? PlanHidden(edits, info.Width.Value, info.Height.Value) : null;
+            var captionFolder = edits.Looks.Captions.Count > 0 || edits.Looks.Marks.Count > 0 || hiddenGroups != null
                 ? Path.Combine(Path.GetTempPath(), CAPTION_FOLDER, Guid.NewGuid().ToString("N"))
                 : null;
             Mp4CutResult result;
             try
             {
                 var (captions, marks) = captionFolder == null ? ([], []) : await WriteOverlaysAsync(edits, info, options, captionFolder, cancellationToken);
-                var cut = new CutJob(ffmpegPath, sourcePath, edits, options, info, destinationPath, progress, captions, marks);
+                if (hiddenGroups != null)
+                {
+                    await WriteHiddenAsync(captionFolder!, edits, hiddenGroups, info.Width!.Value, info.Height!.Value, cancellationToken);
+                }
+
+                var cut = new CutJob(
+                    ffmpegPath, Path.GetFullPath(sourcePath), edits, options, info, Path.GetFullPath(destinationPath), progress, captions, marks, captionFolder);
 
                 result = await RunAsync(cut, encoder, cancellationToken);
                 if (result.Failure == Mp4CutFailure.FfmpegFailed && encoder != FfmpegArgumentsBuilder.LIBX264)
@@ -220,7 +246,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             var retime = piece.Factor == 1
                 ? "PTS-STARTPTS"
                 : string.Create(CultureInfo.InvariantCulture, $"(PTS-STARTPTS)/{piece.Factor}");
-            graph.Append(CultureInfo.InvariantCulture, $"[0:v]trim=start={start}:end={end},setpts={retime}[v{index}];");
+            graph.Append(CultureInfo.InvariantCulture, $"[0:v]trim=start={start}:end={end},setpts={retime}")
+                .Append(edits.SpedUp.Count > 0 ? ExactFrames(piece) : string.Empty)
+                .Append(CultureInfo.InvariantCulture, $"[v{index}];");
             concatInputs.Append(CultureInfo.InvariantCulture, $"[v{index}]");
             if (withAudio)
             {
@@ -239,6 +267,24 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         {
             AppendTransitions(graph, edits, withAudio, audioAfter.Count > 0 ? "[ac]" : soundLabel);
         }
+        else if (withAudio && edits.SpedUp.Count > 0)
+        {
+            // Every piece is already its exact length (ExactFrames, Retime), so picture and sound are joined apart: one
+            // concat of both pads each piece to the longer of its two by its own reckoning, and a few dozen speed
+            // changes ran the save most of a second long.
+            for (var index = 0; index < edits.Pieces.Count; index++)
+            {
+                graph.Append(CultureInfo.InvariantCulture, $"[v{index}]");
+            }
+
+            graph.Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=1:a=0[vc];");
+            for (var index = 0; index < edits.Pieces.Count; index++)
+            {
+                graph.Append(CultureInfo.InvariantCulture, $"[a{index}]");
+            }
+
+            graph.Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=0:a=1").Append(audioAfter.Count > 0 ? "[ac]" : soundLabel);
+        }
         else
         {
             graph.Append(concatInputs)
@@ -253,18 +299,21 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         var captions = captionImages ?? [];
         var marks = markImages ?? [];
+        var (captionLayers, markLayers) = PlanOverlays(edits, captions.Count, marks.Count);
+        var hiddenGroups = sourceWidth is > 0 && sourceHeight is > 0 ? PlanHidden(edits, sourceWidth.Value, sourceHeight.Value) : null;
+        var overlayInputs = captionLayers.Count + markLayers.Count + (hiddenGroups?.Count ?? 0);
         // What is said: the recording's own sound and the voice-overs over it, which the music is lowered under.
         var speech = withAudio ? soundLabel : null;
         if (voices.Count > 0)
         {
-            var firstVoice = 1 + captions.Count + marks.Count + (music != null ? 1 : 0);
+            var firstVoice = 1 + overlayInputs + (music != null ? 1 : 0);
             speech = AppendVoices(graph, voices, firstVoice, edits.ResultDurationMs, speech);
         }
 
         if (music != null)
         {
             // The music is the input after every picture; looped by -stream_loop, then cut to the result's length.
-            var input = 1 + captions.Count + marks.Count;
+            var input = 1 + overlayInputs;
             var musicLabel = speech != null ? "[mus]" : "[a]";
             graph.Append(CultureInfo.InvariantCulture, $";[{input}:a]").Append(music.Filters(edits.ResultDurationMs)).Append(musicLabel);
             if (speech != null)
@@ -277,7 +326,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             graph.Append(';').Append(speech).Append("anull[a]");
         }
 
-        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count, choices);
+        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, new OverlayPlan(captionLayers, markLayers, hiddenGroups), choices);
         var shownHeight = edits.Looks.Crop is { } crop && sourceWidth is > 0 && sourceHeight is > 0
             ? crop.ToPixels(sourceWidth.Value, sourceHeight.Value, even: true).Height
             : sourceHeight;
@@ -298,18 +347,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         }
 
         List<string> inputs = ["-y", "-i", sourcePath];
-        // An animated caption or mark is a stream of its still picture, so each frame can be faded, moved or scaled.
-        var motions = edits.Looks.Captions.Take(captions.Count).Select(caption => caption.Motion)
-            .Concat(edits.Looks.Marks.Take(marks.Count).Select(mark => mark.Motion)).ToList();
-        var images = captions.Concat(marks).ToList();
-        for (var index = 0; index < images.Count; index++)
+        AddOverlayInputs(inputs, captionLayers, captions, CAPTION_PREFIX, [.. edits.Looks.Captions.Select(caption => caption.Motion)], edits.ResultDurationMs);
+        AddOverlayInputs(inputs, markLayers, marks, MARK_PREFIX, [.. edits.Looks.Marks.Select(mark => mark.Motion)], edits.ResultDurationMs);
+        for (var group = 0; group < (hiddenGroups?.Count ?? 0); group++)
         {
-            if (index < motions.Count && !motions[index].IsNone)
-            {
-                inputs.AddRange(["-loop", "1", "-framerate", TRANSITION_FPS.ToString(CultureInfo.InvariantCulture), "-t", FfmpegProcess.Seconds(edits.ResultDurationMs)]);
-            }
-
-            inputs.AddRange(["-i", images[index]]);
+            inputs.AddRange(["-f", "concat", "-safe", "0", "-i", string.Format(CultureInfo.InvariantCulture, HIDDEN_LIST_FORMAT, group)]);
         }
 
         if (music != null)
@@ -511,6 +553,19 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         return filters.ToString();
     }
 
+    /// <summary>
+    /// A retimed piece made exactly the frames it covers on the result's steady <see cref="ZOOM_FPS"/>: its frames
+    /// picked at that rate, the last held, cut at the count. Each piece would otherwise round up to its own whole frames
+    /// (a quarter-second stretch at twice the speed is 4.5 frames), and a few dozen speed changes ran the picture
+    /// seconds longer than the sound.
+    /// </summary>
+    private static string ExactFrames(KeptPiece piece)
+    {
+        static long FrameAt(double ms) => (long)Math.Round(ms * ZOOM_FPS / 1_000);
+        var frames = Math.Max(1, FrameAt(piece.ResultEndMs) - FrameAt(piece.ResultStartMs));
+        return string.Create(CultureInfo.InvariantCulture, $",fps={ZOOM_FPS},tpad=stop_mode=clone:stop={HELD_FRAMES},trim=end_frame={frames}");
+    }
+
     /// <summary><c>atempo</c> steps that together play <paramref name="speed"/> times faster, each within what one can do.</summary>
     internal static string AtempoChain(double speed)
     {
@@ -589,8 +644,15 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <c>[vc]</c> itself when there are none.
     /// </summary>
     private static string AppendLooks(
-        StringBuilder graph, EditDecisionList edits, int? sourceWidth, int? sourceHeight, int captionImages, int markImages, VideoSaveOptions choices)
+        StringBuilder graph,
+        EditDecisionList edits,
+        int? sourceWidth,
+        int? sourceHeight,
+        int captionImages,
+        OverlayPlan overlays,
+        VideoSaveOptions choices)
     {
+        var (captionLayers, markLayers, hiddenGroups) = overlays;
         var looks = edits.Looks;
         var picture = "[vc]";
         var step = 0;
@@ -608,7 +670,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         if (sourceWidth is > 0 && sourceHeight is > 0)
         {
             var (width, height) = (sourceWidth.Value, sourceHeight.Value);
-            for (var index = 0; index < looks.Hidden.Count; index++)
+            if (hiddenGroups != null)
+            {
+                picture = AppendHiddenGroups(graph, picture, hiddenGroups, 1 + captionLayers.Count + markLayers.Count, Next);
+            }
+
+            for (var index = 0; index < (hiddenGroups == null ? looks.Hidden.Count : 0); index++)
             {
                 var area = looks.Hidden[index];
                 var shown = edits.InResult(area.Shown);
@@ -621,16 +688,14 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 var enable = Enable(shown);
                 var next = Next();
                 graph.Append(';').Append(picture);
-                if (area.Style == HideStyle.Solid || Math.Min(w, h) < MIN_BLUR_PIXELS)
+                if (BlurOf(area, width, height) is not { } blur)
                 {
                     graph.Append(CultureInfo.InvariantCulture, $"drawbox=x={x}:y={y}:w={w}:h={h}:color=black:t=fill:enable='{enable}'{next}");
                 }
                 else
                 {
-                    var luma = Math.Max(1, Math.Min((Math.Min(w, h) / 2) - 1, Math.Max(MIN_BLUR_RADIUS, height / BLUR_HEIGHT_DIVISOR)));
-                    var chroma = Math.Max(1, Math.Min(luma, (Math.Min(w, h) / 4) - 1));
                     graph.Append(CultureInfo.InvariantCulture, $"split=2[hb{index}][hs{index}];[hs{index}]crop={w}:{h}:{x}:{y},")
-                        .Append(CultureInfo.InvariantCulture, $"boxblur=luma_radius={luma}:luma_power=3:chroma_radius={chroma}:chroma_power=3[hz{index}];")
+                        .Append(CultureInfo.InvariantCulture, $"boxblur=luma_radius={blur.Luma}:luma_power=3:chroma_radius={blur.Chroma}:chroma_power=3[hz{index}];")
                         .Append(CultureInfo.InvariantCulture, $"[hb{index}][hz{index}]overlay={x}:{y}:enable='{enable}'{next}");
                 }
 
@@ -645,18 +710,14 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 picture = next;
             }
 
-            for (var index = 0; index < Math.Min(markImages, looks.Marks.Count); index++)
+            for (var layer = 0; layer < markLayers.Count; layer++)
             {
-                var shown = edits.InResult(looks.Marks[index].Shown);
-                if (shown.Count == 0)
-                {
-                    continue;
-                }
-
-                var mark = looks.Marks[index];
+                // A track of still marks is laid over as one picture that changes; an animated mark moves about its middle.
+                var mark = looks.Marks[markLayers[layer].Items[0]];
+                var motion = markLayers[layer].IsTrack ? LookMotion.None : mark.Motion;
                 var region = looks.Crop ?? PictureRect.Whole;
                 var centre = (((mark.Area.X + (mark.Area.Width / 2)) - region.X) / region.Width, ((mark.Area.Y + (mark.Area.Height / 2)) - region.Y) / region.Height);
-                picture = AppendOverlay(graph, picture, captionImages + index + 1, mark.Motion, shown, centre, Next);
+                picture = AppendOverlay(graph, picture, 1 + captionLayers.Count + layer, motion, markLayers[layer].Shown, centre, Next);
             }
 
             if (ZoomFilter(edits) is { } zoom)
@@ -689,20 +750,15 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
         }
 
-        for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
+        for (var layer = 0; layer < captionLayers.Count; layer++)
         {
-            var shown = edits.InResult(looks.Captions[index].Shown);
-            if (shown.Count == 0)
-            {
-                continue;
-            }
-
-            var caption = looks.Captions[index];
+            var caption = looks.Captions[captionLayers[layer].Items[0]];
+            var motion = captionLayers[layer].IsTrack ? LookMotion.None : caption.Motion;
             var frame = wordFrame ?? (Width: 0, Height: 0);
             var centre = frame.Width > 0
                 ? PictureLooksPainter.MotionCentre(caption, frame.Width, frame.Height)
                 : LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
-            picture = AppendOverlay(graph, picture, index + 1, caption.Motion, shown, centre, Next);
+            picture = AppendOverlay(graph, picture, 1 + layer, motion, captionLayers[layer].Shown, centre, Next);
         }
 
         var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
@@ -743,7 +799,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 continue;
             }
 
-            var t = string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})");
+            var t = FrameSeconds();
             var start = FfmpegProcess.Seconds(timing.StartMs);
             var end = FfmpegProcess.Seconds(timing.EndMs);
             var ramp = FfmpegProcess.Seconds(timing.RampMs);
@@ -772,9 +828,10 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         // The window shown, as fractions of the frame: its left, top and side. perspective maps it onto the whole frame at
         // sub-pixel precision; zoompan rounds the window to whole pixels every frame, which shakes a slow glide.
-        var side = $"(1-({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*(1-{zoom.Side})"))}))";
-        var left = $"({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.X}"))})*W";
-        var top = $"({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.Y}"))})*H";
+        // Each a sum over the close-ups, in halves (FfmpegExpression), so hundreds of them stay within ffmpeg's nesting limit.
+        var side = $"(1-({FfmpegExpression.Sum([.. zooms.Select(zoom => $"{zoom.Amount}*(1-{zoom.Side})")])}))";
+        var left = $"({FfmpegExpression.Sum([.. zooms.Select(zoom => $"{zoom.Amount}*{zoom.X}")])})*W";
+        var top = $"({FfmpegExpression.Sum([.. zooms.Select(zoom => $"{zoom.Amount}*{zoom.Y}")])})*H";
         var right = $"{left}+{side}*W";
         var bottom = $"{top}+{side}*H";
         return string.Create(
@@ -782,6 +839,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             $"fps={ZOOM_FPS},perspective=x0='{left}':y0='{top}':x1='{right}':y1='{top}':x2='{left}':y2='{bottom}':x3='{right}':y3='{bottom}'")
             + ZOOM_SAMPLING;
     }
+
+    /// <summary>
+    /// The moment of the frame <c>perspective</c> is working on, in seconds, on the steady <see cref="ZOOM_FPS"/>: its
+    /// frame count starts at 1, so the count itself put the camera a frame ahead of the preview.
+    /// </summary>
+    private static string FrameSeconds() => string.Create(CultureInfo.InvariantCulture, $"((on-1)/{ZOOM_FPS})");
 
     private static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
@@ -800,7 +863,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         // The window is the shape's width at the picture's full height; its middle follows the focus, kept inside the picture.
         var share = Number(width);
-        var focus = Reframe.Expression(Reframe.FocusTrack(edits, width), string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})"));
+        var focus = Reframe.Expression(Reframe.FocusTrack(edits, width), FrameSeconds());
         var left = $"clip(({focus})-{share}/2,0,1-{share})*W";
         var right = $"{left}+{share}*W";
         return string.Create(
@@ -903,22 +966,148 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         return laid;
     }
 
-    /// <summary>An ffmpeg <c>enable</c> expression true over <paramref name="ranges"/> (result time): their <c>between</c>s added up.</summary>
-    private static string Enable(IReadOnlyList<TimeRange> ranges)
+    /// <summary>
+    /// An ffmpeg <c>enable</c> expression true over <paramref name="ranges"/> (result time): their <c>between</c>s added
+    /// up, in halves when there are many (<see cref="FfmpegExpression"/>), so any number of them saves.
+    /// </summary>
+    internal static string Enable(IReadOnlyList<TimeRange> ranges) => FfmpegExpression.Sum(
+        [.. ranges.Select(range => string.Create(
+            CultureInfo.InvariantCulture, $"between(t,{FfmpegProcess.Seconds(range.StartMs)},{FfmpegProcess.Seconds(range.EndMs)})"))]);
+
+    /// <summary>
+    /// The captions and the marks that have pictures, each made into as few inputs as their drawing order allows
+    /// (<see cref="OverlayTrack"/>): captions are inputs 1, 2... in this order, the marks after them.
+    /// </summary>
+    internal static (IReadOnlyList<OverlayLayer> Captions, IReadOnlyList<OverlayLayer> Marks) PlanOverlays(
+        EditDecisionList edits, int captionImages, int markImages)
     {
-        StringBuilder enable = new();
-        foreach (var range in ranges)
+        var looks = edits.Looks;
+        var captions = OverlayTrack.Plan([.. looks.Captions.Take(captionImages).Select((caption, index) => new OverlayItem(index, edits.InResult(caption.Shown), caption.Motion.IsNone))]);
+        var marks = OverlayTrack.Plan([.. looks.Marks.Take(markImages).Select((mark, index) => new OverlayItem(index, edits.InResult(mark.Shown), mark.Motion.IsNone))]);
+        return (captions, marks);
+    }
+
+    /// <summary>
+    /// The inputs for <paramref name="layers"/>: a track's list read as one stream of timed pictures, a single still
+    /// picture as it is, and an animated one as a stream of its picture, so each frame can be faded, moved or scaled.
+    /// </summary>
+    private static void AddOverlayInputs(
+        List<string> inputs, IReadOnlyList<OverlayLayer> layers, IReadOnlyList<string> images, string prefix, IReadOnlyList<LookMotion> motions, long resultDurationMs)
+    {
+        for (var layer = 0; layer < layers.Count; layer++)
         {
-            if (enable.Length > 0)
+            if (layers[layer].IsTrack)
             {
-                enable.Append('+');
+                // A list's pictures are named relative to it, and its rate option needs the list trusted: it is ours.
+                inputs.AddRange(["-f", "concat", "-safe", "0", "-i", TrackFile(images, string.Format(CultureInfo.InvariantCulture, TRACK_LIST_FORMAT, prefix, layer))]);
+                continue;
             }
 
-            enable.Append(CultureInfo.InvariantCulture, $"between(t,{FfmpegProcess.Seconds(range.StartMs)},{FfmpegProcess.Seconds(range.EndMs)})");
+            var item = layers[layer].Items[0];
+            if (item < motions.Count && !motions[item].IsNone)
+            {
+                inputs.AddRange(["-loop", "1", "-framerate", TRANSITION_FPS.ToString(CultureInfo.InvariantCulture), "-t", FfmpegProcess.Seconds(resultDurationMs)]);
+            }
+
+            inputs.AddRange(["-i", images[item]]);
+        }
+    }
+
+    /// <summary>
+    /// How hard a hidden area is blurred, in pixels on a <paramref name="width"/> by <paramref name="height"/> picture:
+    /// null when it is covered instead, by choice or because it is too small to blur.
+    /// </summary>
+    internal static (int Luma, int Chroma)? BlurOf(HiddenArea area, int width, int height)
+    {
+        var (_, _, w, h) = area.Area.ToPixels(width, height, even: true);
+        if (area.Style == HideStyle.Solid || Math.Min(w, h) < MIN_BLUR_PIXELS)
+        {
+            return null;
         }
 
-        return enable.ToString();
+        var luma = Math.Max(1, Math.Min((Math.Min(w, h) / 2) - 1, Math.Max(MIN_BLUR_RADIUS, height / BLUR_HEIGHT_DIVISOR)));
+        return (luma, Math.Max(1, Math.Min(luma, (Math.Min(w, h) / 4) - 1)));
     }
+
+    /// <summary>
+    /// Many hidden areas as a few groups: those blurred alike share one blur of the whole picture, shown through a
+    /// track of masks that are white where they show; the covered ones are one track of black boxes laid over last.
+    /// Null for a few, which are laid over one by one, each blurring only its own box.
+    /// </summary>
+    internal static IReadOnlyList<HiddenGroup>? PlanHidden(EditDecisionList edits, int width, int height)
+    {
+        var areas = edits.Looks.Hidden.Select((area, index) => (Area: area, Item: new OverlayItem(index, edits.InResult(area.Shown), Still: true)))
+            .Where(pair => pair.Item.Shown.Count > 0)
+            .ToList();
+        if (areas.Count <= MAX_SEPARATE_HIDDEN)
+        {
+            return null;
+        }
+
+        return [.. areas.GroupBy(pair => BlurOf(pair.Area, width, height))
+            .OrderBy(group => group.Key == null)
+            .ThenBy(group => group.Key?.Luma)
+            .ThenBy(group => group.Key?.Chroma)
+            .Select(group => new HiddenGroup(group.Key, [.. group.Select(pair => pair.Item)]))];
+    }
+
+    /// <summary>The hidden areas' groups laid over <paramref name="picture"/>, their tracks inputs <paramref name="firstInput"/> on.</summary>
+    private static string AppendHiddenGroups(StringBuilder graph, string picture, IReadOnlyList<HiddenGroup> groups, int firstInput, Func<string> next)
+    {
+        for (var group = 0; group < groups.Count; group++)
+        {
+            var input = firstInput + group;
+            var enable = Enable(groups[group].Shown);
+            var laid = next();
+            if (groups[group].Blur is { } blur)
+            {
+                graph.Append(';').Append(picture)
+                    .Append(CultureInfo.InvariantCulture, $"split=2[gb{group}][gs{group}];[gs{group}]")
+                    .Append(CultureInfo.InvariantCulture, $"boxblur=luma_radius={blur.Luma}:luma_power=3:chroma_radius={blur.Chroma}:chroma_power=3:enable='{enable}'[gl{group}];")
+                    .Append(CultureInfo.InvariantCulture, $"[{input}:v]format=gray[gm{group}];[gl{group}][gm{group}]alphamerge[gz{group}];")
+                    .Append(CultureInfo.InvariantCulture, $"[gb{group}][gz{group}]overlay=0:0:enable='{enable}'{laid}");
+            }
+            else
+            {
+                graph.Append(';').Append(picture).Append(CultureInfo.InvariantCulture, $"[{input}:v]overlay=0:0:enable='{enable}'{laid}");
+            }
+
+            picture = laid;
+        }
+
+        return picture;
+    }
+
+    /// <summary>
+    /// Each hidden group's track in <paramref name="folder"/>: for every stretch, a picture of the boxes showing (a mask
+    /// for a blurred group, black boxes for a covered one), and a list that plays them in time.
+    /// </summary>
+    private static async Task WriteHiddenAsync(
+        string folder, EditDecisionList edits, IReadOnlyList<HiddenGroup> groups, int width, int height, CancellationToken cancellationToken)
+    {
+        for (var group = 0; group < groups.Count; group++)
+        {
+            var mask = groups[group].Blur != null;
+            byte[] Render(IReadOnlyList<int> items) => PictureLooksPainter.RenderBoxesPng(
+                [.. items.Select(item => edits.Looks.Hidden[item].Area.ToPixels(width, height, even: true))], width, height, mask);
+            var states = groups[group].States;
+            var clearPng = await Task.Run(() => Render([]), cancellationToken).ConfigureAwait(false);
+            var clear = await WritePictureAsync(folder, string.Format(CultureInfo.InvariantCulture, HIDDEN_CLEAR_FORMAT, group), clearPng, cancellationToken);
+            List<string> names = [];
+            for (var index = 0; index < states.Count; index++)
+            {
+                var items = states[index].Items;
+                var png = items.Count == 0 ? null : await Task.Run(() => Render(items), cancellationToken).ConfigureAwait(false);
+                names.Add(png == null ? clear : await WritePictureAsync(folder, string.Format(CultureInfo.InvariantCulture, HIDDEN_PICTURE_FORMAT, group, index), png, cancellationToken));
+            }
+
+            var list = OverlayTrack.ConcatList(states, (index, _) => names[index], clear);
+            await File.WriteAllTextAsync(Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, HIDDEN_LIST_FORMAT, group)), list, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary><paramref name="name"/> beside the overlay pictures.</summary>
+    private static string TrackFile(IReadOnlyList<string> images, string name) => Path.Combine(Path.GetDirectoryName(images[0]) ?? string.Empty, name);
 
     /// <summary>True when the looks need the picture's size in pixels: anything but the fades.</summary>
     private static bool NeedsPictureSize(PictureLooks looks) =>
@@ -926,7 +1115,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
     /// <summary>
     /// Draws each caption, then each mark, to a picture the size of the cropped frame, in <paramref name="folder"/>, in
-    /// order.
+    /// order, and the tracks that lay runs of still ones over as one input (<see cref="OverlayTrack"/>). Returns the
+    /// pictures' names in the folder, which ffmpeg runs in, so a few hundred of them still fit on a command line.
     /// </summary>
     private static async Task<(IReadOnlyList<string> Captions, IReadOnlyList<string> Marks)> WriteOverlaysAsync(
         EditDecisionList edits, Mp4StreamInfo info, VideoSaveOptions options, string folder, CancellationToken cancellationToken)
@@ -936,28 +1126,89 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         // Words are laid out on the shape saved to, when there is one; marks stay on the picture they point into.
         var (wordWidth, wordHeight) = options.Canvas ?? (width, height);
+        var allCaptions = edits.Looks.Captions;
         List<string> captions = [];
-        for (var index = 0; index < edits.Looks.Captions.Count; index++)
+        for (var index = 0; index < allCaptions.Count; index++)
         {
-            var caption = edits.Looks.Captions[index];
+            var caption = allCaptions[index];
             var png = await Task.Run(() => PictureLooksPainter.RenderCaptionPng(caption, wordWidth, wordHeight), cancellationToken).ConfigureAwait(false);
-            var path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, CAPTION_FILE_FORMAT, index));
-            await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
-            captions.Add(path);
+            captions.Add(await WritePictureAsync(folder, string.Format(CultureInfo.InvariantCulture, CAPTION_FILE_FORMAT, index), png, cancellationToken));
         }
 
         List<string> marks = [];
         var region = edits.Looks.Crop ?? PictureRect.Whole;
-        for (var index = 0; index < edits.Looks.Marks.Count; index++)
+        var allMarks = edits.Looks.Marks;
+        for (var index = 0; index < allMarks.Count; index++)
         {
-            var mark = edits.Looks.Marks[index];
+            var mark = allMarks[index];
             var png = await Task.Run(() => PictureLooksPainter.RenderMarkPng(mark, width, height, region), cancellationToken).ConfigureAwait(false);
-            var path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, MARK_FILE_FORMAT, index));
-            await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
-            marks.Add(path);
+            marks.Add(await WritePictureAsync(folder, string.Format(CultureInfo.InvariantCulture, MARK_FILE_FORMAT, index), png, cancellationToken));
         }
 
+        var (captionLayers, markLayers) = PlanOverlays(edits, captions.Count, marks.Count);
+        await WriteTracksAsync(
+            folder, CAPTION_PREFIX, captionLayers, captions, items => PictureLooksPainter.RenderCaptionsPng([.. items.Select(item => allCaptions[item])], wordWidth, wordHeight), cancellationToken);
+        await WriteTracksAsync(
+            folder, MARK_PREFIX, markLayers, marks, items => PictureLooksPainter.RenderMarksPng([.. items.Select(item => allMarks[item])], width, height, region), cancellationToken);
         return (captions, marks);
+    }
+
+    /// <summary>
+    /// Each track's list in <paramref name="folder"/>, with a picture for every stretch where several of its items show
+    /// together (<paramref name="render"/> draws them in order) and the clear picture between them.
+    /// </summary>
+    private static async Task WriteTracksAsync(
+        string folder,
+        string prefix,
+        IReadOnlyList<OverlayLayer> layers,
+        IReadOnlyList<string> pictures,
+        Func<IReadOnlyList<int>, byte[]> render,
+        CancellationToken cancellationToken)
+    {
+        if (!layers.Any(layer => layer.IsTrack))
+        {
+            return;
+        }
+
+        var clear = await WritePictureAsync(
+            folder, string.Format(CultureInfo.InvariantCulture, CLEAR_PICTURE_FORMAT, prefix), await Task.Run(() => render([]), cancellationToken).ConfigureAwait(false), cancellationToken);
+        for (var layer = 0; layer < layers.Count; layer++)
+        {
+            if (layers[layer].States is not { } states)
+            {
+                continue;
+            }
+
+            List<string> names = [];
+            for (var index = 0; index < states.Count; index++)
+            {
+                var items = states[index].Items;
+                if (items.Count == 0)
+                {
+                    names.Add(clear);
+                }
+                else if (items.Count == 1)
+                {
+                    names.Add(Path.GetFileName(pictures[items[0]]));
+                }
+                else
+                {
+                    var png = await Task.Run(() => render(items), cancellationToken).ConfigureAwait(false);
+                    names.Add(await WritePictureAsync(folder, string.Format(CultureInfo.InvariantCulture, TRACK_PICTURE_FORMAT, prefix, layer, index), png, cancellationToken));
+                }
+            }
+
+            var list = OverlayTrack.ConcatList(states, (index, _) => names[index], clear);
+            var listName = string.Format(CultureInfo.InvariantCulture, TRACK_LIST_FORMAT, prefix, layer);
+            await File.WriteAllTextAsync(Path.Combine(folder, listName), list, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Writes <paramref name="png"/> as <paramref name="name"/> in <paramref name="folder"/>; returns the name.</summary>
+    private static async Task<string> WritePictureAsync(string folder, string name, byte[] png, CancellationToken cancellationToken)
+    {
+        await File.WriteAllBytesAsync(Path.Combine(folder, name), png, cancellationToken).ConfigureAwait(false);
+        return name;
     }
 
     private void DeleteCaptions(string? folder)
@@ -1106,7 +1357,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             null,
             FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,
             cancellationToken,
-            line => ReportProgress(parser.Accept(line), cut.Edits.ResultDurationMs, cut.Progress));
+            line => ReportProgress(parser.Accept(line), cut.Edits.ResultDurationMs, cut.Progress),
+            cut.OverlayFolder);
     }
 
     private void DeleteGraph(string? path)
@@ -1173,5 +1425,6 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         string DestinationPath,
         IProgress<double>? Progress,
         IReadOnlyList<string> Captions,
-        IReadOnlyList<string> Marks);
+        IReadOnlyList<string> Marks,
+        string? OverlayFolder);
 }
