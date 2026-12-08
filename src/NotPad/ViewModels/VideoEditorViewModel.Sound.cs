@@ -368,7 +368,7 @@ internal sealed partial class VideoEditorViewModel
 
     private void ShowStreamFrame(PreviewSize size, PlaybackFrame frame)
     {
-        var (pixels, width, height) = Edits is { Looks.IsEmpty: false } edits
+        var (pixels, width, height) = Edits is { } edits && PaintsPicture(edits)
             ? PictureLooksPainter.Apply(frame.Pixels, size.Width, size.Height, PreviewMoment(edits, (long)frame.SourceMs), ref _streamCropBuffer)
             : (frame.Pixels, size.Width, size.Height);
 

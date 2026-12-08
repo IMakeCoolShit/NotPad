@@ -15,7 +15,9 @@ namespace NotPad.Core.Recording.Editing;
 /// The part of the frame a close-up fills it with at this moment, as fractions of the frame
 /// (<see cref="PictureLooks.ZoomWindowAt"/>); null for none.
 /// </param>
-internal readonly record struct PictureMoment(PictureLooks Looks, long SourceMs, double Level, bool ApplyCrop, PictureRect? ZoomWindow = null);
+/// <param name="Poses">How each animated caption or mark shows at this moment, by id; null draws every one still.</param>
+internal readonly record struct PictureMoment(
+    PictureLooks Looks, long SourceMs, double Level, bool ApplyCrop, PictureRect? ZoomWindow = null, Func<Guid, LookPose>? Poses = null);
 
 /// <summary>
 /// Draws the looks onto pictures with SkiaSharp: hidden areas blurred or covered, the crop, marks, a close-up, captions
@@ -277,7 +279,13 @@ internal static class PictureLooksPainter
             using SKCanvas canvas = new(bitmap);
             foreach (var mark in marks)
             {
-                DrawMark(canvas, frame, region, mark);
+                var centre = new SKPoint(
+                    frame.Left + (float)((mark.Area.X + (mark.Area.Width / 2) - region.X) / region.Width * frame.Width),
+                    frame.Top + (float)((mark.Area.Y + (mark.Area.Height / 2) - region.Y) / region.Height * frame.Height));
+                using (Posed(canvas, moment, mark.Id, centre, frame))
+                {
+                    DrawMark(canvas, frame, region, mark);
+                }
             }
 
             if (zoom is { } closeUp)
@@ -287,7 +295,11 @@ internal static class PictureLooksPainter
 
             foreach (var caption in captions)
             {
-                DrawCaption(canvas, frame, caption);
+                var (x, y) = LookMotion.CentreOf(caption.Placement);
+                using (Posed(canvas, moment, caption.Id, new SKPoint(frame.Left + (float)(x * frame.Width), frame.Top + (float)(y * frame.Height)), frame))
+                {
+                    DrawCaption(canvas, frame, caption);
+                }
             }
 
             if (moment.Level < 1)
@@ -297,6 +309,34 @@ internal static class PictureLooksPainter
                 canvas.DrawRect(SKRect.Create(0, 0, width, height), veil);
             }
         }
+    }
+
+    /// <summary>
+    /// Sets the canvas up to draw one caption or mark as its animation shows it now: see-through, lower down or smaller
+    /// about <paramref name="centre"/>. Disposing puts the canvas back.
+    /// </summary>
+    private static SKAutoCanvasRestore Posed(SKCanvas canvas, PictureMoment moment, Guid id, SKPoint centre, SKRectI frame)
+    {
+        var pose = moment.Poses?.Invoke(id) ?? LookPose.Still;
+        SKAutoCanvasRestore restore = new(canvas, true);
+        if (pose.IsStill)
+        {
+            return restore;
+        }
+
+        if (pose.Alpha < 1)
+        {
+            using SKPaint layer = new() { Color = new SKColor(0, 0, 0, (byte)Math.Round(Math.Clamp(pose.Alpha, 0, 1) * byte.MaxValue)) };
+            canvas.SaveLayer(layer);
+        }
+
+        canvas.Translate(0, (float)(pose.Rise * frame.Height));
+        if (pose.Scale < 1)
+        {
+            canvas.Scale((float)pose.Scale, (float)pose.Scale, centre.X, centre.Y);
+        }
+
+        return restore;
     }
 
     /// <summary>Fills <paramref name="frame"/> with the <paramref name="window"/> of it, scaled up smoothly.</summary>

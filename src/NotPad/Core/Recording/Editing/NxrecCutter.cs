@@ -156,7 +156,7 @@ internal static class NxrecCutter
         }
 
         var resultMs = edits.ResultDurationMs;
-        var fadeMs = PictureLooks.FadeLengthMs(resultMs);
+        var fadeMs = PictureLooks.FadeLengthMs(resultMs, edits.Looks.FadeMs);
         if (edits.Looks.FadeIn)
         {
             for (long at = 0; at < fadeMs; at += FADE_STEP_MS)

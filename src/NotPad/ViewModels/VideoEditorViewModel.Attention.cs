@@ -230,7 +230,7 @@ internal sealed partial class VideoEditorViewModel
                 mark.Shown.StartMs,
                 mark.Shown.EndMs,
                 mark.Shape == MarkShape.Box ? BOX_TITLE : ARROW_TITLE,
-                LookDetail(colour, mark.Shown, edits),
+                LookDetail(colour, mark.Shown, edits) + MotionSuffix(mark.Motion),
                 REMOVE_MARK_TIP,
                 mark.Id);
         }

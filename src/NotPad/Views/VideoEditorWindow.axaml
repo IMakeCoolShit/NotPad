@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NotPad.ViewModels"
+        xmlns:editing="using:NotPad.Core.Recording.Editing"
         xmlns:controls="using:NotPad.Views.Controls"
         xmlns:views="using:NotPad.Views"
         x:Class="NotPad.Views.VideoEditorWindow"
@@ -1919,6 +1920,111 @@
                         AutomationProperties.Name="Fade out at the end">
                 <TextBlock Classes="choiceTitle" Text="Fade out at the end" />
               </CheckBox>
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Classes="popHeading" VerticalAlignment="Center" Text="How long" />
+                <Slider x:Name="FadeLengthSlider"
+                        Grid.Column="1"
+                        Margin="8,0"
+                        Minimum="0.25"
+                        Maximum="5"
+                        SmallChange="0.25"
+                        LargeChange="0.5"
+                        Value="{Binding FadeSeconds, Mode=TwoWay}"
+                        AutomationProperties.Name="How long the fades take"
+                        ToolTip.Tip="How long the fade in and fade out take" />
+                <TextBlock Grid.Column="2" MinWidth="40" VerticalAlignment="Center" TextAlignment="Right" Classes="choiceTitle" Text="{Binding FadeLengthText}" />
+              </Grid>
+
+              <TextBlock Classes="sectionTitle" Text="Transitions at the joins" />
+              <TextBlock x:Name="TransitionsHelp" Classes="pageHelp" Text="{Binding TransitionsHelpText}" />
+              <ComboBox x:Name="JoinPicker"
+                        HorizontalAlignment="Stretch"
+                        IsEnabled="{Binding CanUseTransitions}"
+                        ItemsSource="{Binding Joins}"
+                        SelectedItem="{Binding SelectedJoin, Mode=TwoWay}"
+                        AutomationProperties.Name="Join">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorJoin">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <ItemsControl x:Name="TransitionChoices" ItemsSource="{Binding TransitionChoices}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <Button Classes="ed outline"
+                            Margin="0,0,4,4"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).SetTransitionCommand}"
+                            CommandParameter="{Binding Choice}"
+                            Content="{Binding Label}"
+                            AutomationProperties.Name="{Binding Label, StringFormat='{}{0} at this join'}"
+                            ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Classes="popHeading" VerticalAlignment="Center" Text="How long" />
+                <Slider x:Name="TransitionLengthSlider"
+                        Grid.Column="1"
+                        Margin="8,0"
+                        Minimum="0.2"
+                        Maximum="3"
+                        SmallChange="0.1"
+                        LargeChange="0.5"
+                        Value="{Binding TransitionSeconds, Mode=TwoWay}"
+                        AutomationProperties.Name="How long a transition takes"
+                        ToolTip.Tip="How long the next transition you pick takes" />
+                <TextBlock Grid.Column="2" MinWidth="40" VerticalAlignment="Center" TextAlignment="Right" Classes="choiceTitle" Text="{Binding TransitionLengthText}" />
+              </Grid>
+              <Button x:Name="CrossfadeEveryJoinButton"
+                      Classes="ed outline"
+                      Content="Crossfade every join"
+                      Command="{Binding SetAllTransitionsCommand}"
+                      CommandParameter="{x:Static editing:TransitionKind.Crossfade}"
+                      AutomationProperties.Name="Crossfade every join"
+                      ToolTip.Tip="Put a crossfade of this length on every join at once" />
+
+              <TextBlock Classes="sectionTitle" Text="Animate words and drawings" />
+              <TextBlock x:Name="AnimationTargetText" Classes="pageHelp" Text="{Binding AnimationTargetText}" />
+              <ItemsControl x:Name="AnimationChoices" ItemsSource="{Binding AnimationChoices}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <Button Classes="ed outline"
+                            Margin="0,0,4,4"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).AnimateCommand}"
+                            CommandParameter="{Binding Choice}"
+                            Content="{Binding Label}"
+                            AutomationProperties.Name="{Binding Label, StringFormat='Animate: {0}'}"
+                            ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Classes="popHeading" VerticalAlignment="Center" Text="How long" />
+                <Slider x:Name="AnimationLengthSlider"
+                        Grid.Column="1"
+                        Margin="8,0"
+                        Minimum="0.1"
+                        Maximum="2"
+                        SmallChange="0.1"
+                        LargeChange="0.25"
+                        Value="{Binding AnimationSeconds, Mode=TwoWay}"
+                        AutomationProperties.Name="How long an animation takes"
+                        ToolTip.Tip="How long coming on and going off take" />
+                <TextBlock Grid.Column="2" MinWidth="40" VerticalAlignment="Center" TextAlignment="Right" Classes="choiceTitle" Text="{Binding AnimationLengthText}" />
+              </Grid>
             </StackPanel>
           </ScrollViewer>
 

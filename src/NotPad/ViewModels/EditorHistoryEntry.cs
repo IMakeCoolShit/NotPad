@@ -52,6 +52,9 @@ internal enum EditorChangeKind
 
     /// <summary>The sound falling to silence at the end of a part.</summary>
     SoundFadeOut,
+
+    /// <summary>A crossfade, dip to black or slide at a join.</summary>
+    Transition,
 }
 
 /// <summary>

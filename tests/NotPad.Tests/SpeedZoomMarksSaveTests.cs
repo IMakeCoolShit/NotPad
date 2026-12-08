@@ -125,6 +125,48 @@ public sealed class SpeedZoomMarksSaveTests
             Assert.InRange(evened.Length / (double)SAMPLE_RATE * 1_000, CLIP_MS - 150, CLIP_MS + 150);
         });
 
+    [Fact]
+    public Task Transitions_CrossfadeBlendsTheTwoSides_DipGoesToBlack_AndTheResultIsShorterAsync() =>
+        WithClipAsync(Clock, Tone, async (source, directory) =>
+        {
+            // Kept [0, 3000) and [5000, 8000), a 1 s transition between them: the result is 5 s, the join from 2.0 to 3.0.
+            var cut = EditDecisionList.Whole(CLIP_MS).Cut(3_000, 5_000);
+            var crossfade = cut.WithTransition(5_000, TransitionKind.Crossfade, 1_000);
+            Assert.Equal(5_000, crossfade.ResultDurationMs);
+
+            var (blended, result) = await SaveAsync(source, crossfade, directory);
+            Assert.InRange(result.DurationMs, 4_850, 5_150);
+            var middle = await LumaAsync(blended, 2_500, directory);
+            Assert.InRange(middle, (LumaAt(2_500) + LumaAt(5_500)) / 2 - 18, (LumaAt(2_500) + LumaAt(5_500)) / 2 + 18);
+            Assert.InRange(await LumaAsync(blended, 4_000, directory), LumaAt(7_000) - 12, LumaAt(7_000) + 12);
+            var sound = await DecodeSoundAsync(blended, directory);
+            Assert.True(Rms(sound, 2_300, 400) > 0.05, "The sound carries on through the crossfade.");
+
+            var (dipped, _) = await SaveAsync(source, cut.WithTransition(5_000, TransitionKind.DipToBlack, 1_000), directory);
+            var dip = await LumaAsync(dipped, 2_500, directory);
+            Assert.True(dip < LumaAt(2_500) * 0.6, $"Half way through a dip the picture is dark ({dip}).");
+        });
+
+    [Fact]
+    public Task AnimatedCaptionAndMark_FadeAndPopIn_AsTheyShowAsync() =>
+        WithClipAsync(Flat, null, async (source, directory) =>
+        {
+            var looks = PictureLooks.None
+                .WithCaption(new Caption(
+                    Guid.NewGuid(), "HELLO", CaptionPlacement.Middle, CaptionSize.Large, new TimeRange(1_000, 6_000), new LookMotion(LookAnimation.Fade, 1_000)))
+                .WithMark(new PictureMark(
+                    Guid.NewGuid(), MarkShape.Box, new PictureRect(0.1, 0.1, 0.3, 0.3), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Thick,
+                    new TimeRange(1_000, 6_000), new LookMotion(LookAnimation.Pop, 1_000)));
+            var edits = EditDecisionList.Whole(CLIP_MS).WithLooks(looks);
+
+            var (saved, _) = await SaveAsync(source, edits, directory);
+
+            var full = White(await GrabAsync(saved, 3_500, directory));
+            var coming = White(await GrabAsync(saved, 1_150, directory));
+            Assert.True(full > 50, $"The words show in full in the middle ({full} white pixels).");
+            Assert.True(coming < full / 2, $"Just after it starts, the words are still fading in ({coming} of {full}).");
+        });
+
     private static double LumaAt(long sourceMs) => Math.Min(255, 16 + (sourceMs / 1_000d * LUMA_PER_SECOND));
 
     private static async Task<(string Path, Mp4CutResult Result)> SaveAsync(string source, EditDecisionList edits, string directory)

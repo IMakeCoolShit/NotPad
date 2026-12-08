@@ -231,6 +231,7 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(EvenVolume));
         OnPropertyChanged(nameof(SoundPageHelpText));
         RaiseVolumeChanged();
+        RaiseEffectsChanged();
         SpeedUpSelectionCommand.NotifyCanExecuteChanged();
         NormalSpeedSelectionCommand.NotifyCanExecuteChanged();
         SpeedUpHereCommand.NotifyCanExecuteChanged();

@@ -34,7 +34,8 @@ internal enum CaptionSize
 internal sealed record HiddenArea(Guid Id, PictureRect Area, HideStyle Style, TimeRange Shown);
 
 /// <summary>Words over the picture over <paramref name="Shown"/> (source time).</summary>
-internal sealed record Caption(Guid Id, string Text, CaptionPlacement Placement, CaptionSize Size, TimeRange Shown);
+internal sealed record Caption(
+    Guid Id, string Text, CaptionPlacement Placement, CaptionSize Size, TimeRange Shown, LookMotion Motion = default);
 
 /// <summary>What a mark drawn to draw attention looks like.</summary>
 internal enum MarkShape
@@ -80,7 +81,7 @@ internal enum MarkThickness
 /// <param name="Area">Its box, as fractions of the source picture: the outline, or the arrow's corners.</param>
 /// <param name="Tip">Where an arrow points; a box ignores it.</param>
 internal sealed record PictureMark(
-    Guid Id, MarkShape Shape, PictureRect Area, ArrowTip Tip, MarkColor Color, MarkThickness Thickness, TimeRange Shown);
+    Guid Id, MarkShape Shape, PictureRect Area, ArrowTip Tip, MarkColor Color, MarkThickness Thickness, TimeRange Shown, LookMotion Motion = default);
 
 /// <summary>
 /// A close-up: over <paramref name="Shown"/> (source time) the result eases in to fill the picture with
@@ -109,6 +110,12 @@ internal sealed class PictureLooks
     /// <summary>How long a fade lasts, unless the result is so short that it would take more than a third of it.</summary>
     public const long FADE_MS = 1_000;
 
+    /// <summary>The shortest whole-video fade that can be asked for.</summary>
+    public const long MIN_FADE_MS = 250;
+
+    /// <summary>The longest whole-video fade that can be asked for.</summary>
+    public const long MAX_FADE_MS = 5_000;
+
     /// <summary>How long a close-up takes to ease in, and out again, unless it is too short for that.</summary>
     public const long ZOOM_EASE_MS = 400;
 
@@ -125,9 +132,11 @@ internal sealed class PictureLooks
         bool fadeIn,
         bool fadeOut,
         IReadOnlyList<PictureMark> marks,
-        IReadOnlyList<PictureZoom> zooms)
+        IReadOnlyList<PictureZoom> zooms,
+        long fadeMs = FADE_MS)
     {
         Hidden = hidden;
+        FadeMs = Math.Clamp(fadeMs, MIN_FADE_MS, MAX_FADE_MS);
         Crop = crop is { } rect && !rect.IsWhole ? rect.Inside() : null;
         Captions = captions;
         FadeIn = fadeIn;
@@ -150,6 +159,9 @@ internal sealed class PictureLooks
 
     public bool FadeOut { get; }
 
+    /// <summary>How long the fades in and out last, unless the result is too short for that.</summary>
+    public long FadeMs { get; }
+
     /// <summary>Arrows and box outlines drawing attention to things.</summary>
     public IReadOnlyList<PictureMark> Marks { get; }
 
@@ -164,7 +176,7 @@ internal sealed class PictureLooks
     public bool IsSame(PictureLooks other) =>
         ReferenceEquals(this, other)
         || (Hidden.SequenceEqual(other.Hidden) && Crop == other.Crop && Captions.SequenceEqual(other.Captions)
-            && FadeIn == other.FadeIn && FadeOut == other.FadeOut && Marks.SequenceEqual(other.Marks) && Zooms.SequenceEqual(other.Zooms));
+            && FadeIn == other.FadeIn && FadeOut == other.FadeOut && FadeMs == other.FadeMs && Marks.SequenceEqual(other.Marks) && Zooms.SequenceEqual(other.Zooms));
 
     /// <summary>Adds <paramref name="area"/>, or puts it in place of the one with its id.</summary>
     public PictureLooks WithHidden(HiddenArea area) => Copy(hidden: [.. Replace(Hidden, area, item => item.Id)]);
@@ -172,7 +184,7 @@ internal sealed class PictureLooks
     public PictureLooks WithoutHidden(Guid id) => Copy(hidden: [.. Hidden.Where(item => item.Id != id)]);
 
     /// <summary>Keeps only <paramref name="crop"/> of the picture; null (or the whole picture) keeps all of it.</summary>
-    public PictureLooks WithCrop(PictureRect? crop) => new(Hidden, crop, Captions, FadeIn, FadeOut, Marks, Zooms);
+    public PictureLooks WithCrop(PictureRect? crop) => new(Hidden, crop, Captions, FadeIn, FadeOut, Marks, Zooms, FadeMs);
 
     /// <summary>Adds <paramref name="mark"/>, or puts it in place of the one with its id.</summary>
     public PictureLooks WithMark(PictureMark mark) => Copy(marks: [.. Replace(Marks, mark with { Area = mark.Area.Inside() }, item => item.Id)]);
@@ -211,7 +223,10 @@ internal sealed class PictureLooks
 
     public PictureLooks WithoutCaption(Guid id) => Copy(captions: [.. Captions.Where(item => item.Id != id)]);
 
-    public PictureLooks WithFades(bool fadeIn, bool fadeOut) => new(Hidden, Crop, Captions, fadeIn, fadeOut, Marks, Zooms);
+    public PictureLooks WithFades(bool fadeIn, bool fadeOut) => new(Hidden, Crop, Captions, fadeIn, fadeOut, Marks, Zooms, FadeMs);
+
+    /// <summary>The same fades, lasting <paramref name="fadeMs"/> (kept within what can be asked for).</summary>
+    public PictureLooks WithFadeLength(long fadeMs) => new(Hidden, Crop, Captions, FadeIn, FadeOut, Marks, Zooms, fadeMs);
 
     /// <summary>The hidden areas showing at <paramref name="sourceMs"/>.</summary>
     public IEnumerable<HiddenArea> HiddenAt(long sourceMs) => Hidden.Where(item => item.Shown.Contains(sourceMs));
@@ -219,8 +234,8 @@ internal sealed class PictureLooks
     /// <summary>The captions showing at <paramref name="sourceMs"/>.</summary>
     public IEnumerable<Caption> CaptionsAt(long sourceMs) => Captions.Where(item => item.Shown.Contains(sourceMs));
 
-    /// <summary>How long each fade lasts in a result <paramref name="resultDurationMs"/> long: a second, or a third of a short one.</summary>
-    public static long FadeLengthMs(long resultDurationMs) => Math.Max(0, Math.Min(FADE_MS, resultDurationMs / 3));
+    /// <summary>How long each fade lasts in a result <paramref name="resultDurationMs"/> long: <paramref name="fadeMs"/>, or a third of a short one.</summary>
+    public static long FadeLengthMs(long resultDurationMs, long fadeMs = FADE_MS) => Math.Max(0, Math.Min(fadeMs, resultDurationMs / 3));
 
     /// <summary>
     /// How much of the picture shows at <paramref name="resultMs"/> of the result: 1 in full, 0 black, between while
@@ -228,7 +243,7 @@ internal sealed class PictureLooks
     /// </summary>
     public double LevelAt(long? resultMs, long resultDurationMs)
     {
-        var length = FadeLengthMs(resultDurationMs);
+        var length = FadeLengthMs(resultDurationMs, FadeMs);
         if (resultMs is not { } at || length <= 0)
         {
             return 1;
@@ -343,7 +358,7 @@ internal sealed class PictureLooks
         IReadOnlyList<Caption>? captions = null,
         IReadOnlyList<PictureMark>? marks = null,
         IReadOnlyList<PictureZoom>? zooms = null) =>
-        new(hidden ?? Hidden, Crop, captions ?? Captions, FadeIn, FadeOut, marks ?? Marks, zooms ?? Zooms);
+        new(hidden ?? Hidden, Crop, captions ?? Captions, FadeIn, FadeOut, marks ?? Marks, zooms ?? Zooms, FadeMs);
 
     private static List<T> Replace<T>(IReadOnlyList<T> items, T item, Func<T, Guid> idOf)
     {

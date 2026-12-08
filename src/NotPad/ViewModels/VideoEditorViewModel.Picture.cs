@@ -466,17 +466,18 @@ internal sealed partial class VideoEditorViewModel
     {
         var at = Math.Clamp(sourceMs, 0, Math.Max(0, edits.SourceDurationMs - 1));
         var resultMs = edits.ToResultMs(at);
-        var level = edits.Looks.LevelAt(resultMs, edits.ResultDurationMs);
+        var level = Math.Min(edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), DipLevelAt(edits, at));
 
         // A close-up is seen as it will be saved while watching; while drawing or adjusting, the whole picture shows.
         var zoom = PictureMode == PictureEditMode.None && SelectedLookId == null ? edits.Looks.ZoomWindowAt(resultMs, edits) : null;
-        return new PictureMoment(edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom);
+        var poses = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.For(edits, resultMs) : null;
+        return new PictureMoment(edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses);
     }
 
     /// <summary>What the preview draws at a moment, as one number: when it differs, the picture is drawn again.</summary>
     private int LooksKeyAt(long sourceMs)
     {
-        if (Edits is not { } edits || edits.Looks.IsEmpty)
+        if (Edits is not { } edits || !PaintsPicture(edits))
         {
             return 0;
         }
@@ -494,17 +495,27 @@ internal sealed partial class VideoEditorViewModel
         foreach (var caption in edits.Looks.CaptionsAt(moment.SourceMs))
         {
             key.Add(caption.Id);
+            key.Add(PoseKey(moment, caption.Id));
         }
 
         foreach (var mark in edits.Looks.MarksAt(moment.SourceMs))
         {
             key.Add(mark.Id);
+            key.Add(PoseKey(moment, mark.Id));
         }
 
         key.Add(moment.ZoomWindow);
         key.Add(SelectedLookId);
 
         return key.ToHashCode();
+    }
+
+    /// <summary>An animated look's pose, coarsely, so the preview redraws as it moves but not for every millisecond.</summary>
+    private static int PoseKey(PictureMoment moment, Guid id)
+    {
+        var pose = moment.Poses?.Invoke(id) ?? LookPose.Still;
+        return HashCode.Combine(
+            (int)Math.Round(pose.Alpha * POSE_STEPS), (int)Math.Round(pose.Rise / LookMotion.RISE * POSE_STEPS), (int)Math.Round(pose.Scale * POSE_STEPS));
     }
 
     private void RaisePictureChanged()
@@ -573,6 +584,7 @@ internal sealed partial class VideoEditorViewModel
     partial void OnSelectedLookIdChanged(Guid? value)
     {
         SelectedCaptionText = SelectedCaption?.Text ?? string.Empty;
+        OnPropertyChanged(nameof(AnimationTargetText));
 
         // A selected close-up shows the whole picture with its box on it, so the picture is drawn again.
         RedrawPreview();
@@ -642,7 +654,7 @@ internal sealed partial class VideoEditorViewModel
                 caption.Shown.StartMs,
                 caption.Shown.EndMs,
                 TextTitle(caption),
-                LookDetail(where, caption.Shown, edits),
+                LookDetail(where, caption.Shown, edits) + MotionSuffix(caption.Motion),
                 REMOVE_TEXT_TIP,
                 caption.Id);
         }
@@ -652,7 +664,7 @@ internal sealed partial class VideoEditorViewModel
             yield return change;
         }
 
-        var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs);
+        var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
         if (looks.FadeIn)
         {
             var start = edits.Kept[0].StartMs;

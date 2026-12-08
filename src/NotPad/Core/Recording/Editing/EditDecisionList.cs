@@ -38,7 +38,8 @@ internal sealed class EditDecisionList
         IEnumerable<SpeedRange>? spedUp = null,
         SoundCleanup? sound = null,
         IEnumerable<VolumeRange>? volumes = null,
-        IEnumerable<PartSoundFade>? partFades = null)
+        IEnumerable<PartSoundFade>? partFades = null,
+        IEnumerable<JoinTransition>? transitions = null)
     {
         SourceDurationMs = sourceDurationMs;
         Kept = Normalise(kept, sourceDurationMs);
@@ -51,7 +52,8 @@ internal sealed class EditDecisionList
         Sound = sound ?? SoundCleanup.None;
         Volumes = volumes == null ? [] : NormaliseVolumes(volumes, sourceDurationMs);
         PartFades = partFades == null ? [] : NormaliseFades(partFades, Segments);
-        Pieces = CutIntoPieces(Kept, SpedUp);
+        Transitions = transitions == null ? [] : NormaliseTransitions(transitions, Kept, SpedUp);
+        Pieces = CutIntoPieces(Kept, SpedUp, Transitions);
         ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
     }
 
@@ -75,6 +77,15 @@ internal sealed class EditDecisionList
     public IReadOnlyList<PartSoundFade> PartFades { get; }
 
     /// <summary>
+    /// How the result passes from one kept range to the next, at the start of the range after each join; a join without
+    /// one is a plain cut. Each overlaps the two sides by its length, so the result is that much shorter.
+    /// </summary>
+    public IReadOnlyList<JoinTransition> Transitions { get; }
+
+    /// <summary>Where one kept range follows another in the result: the start of every kept range but the first.</summary>
+    public IEnumerable<long> JoinPoints => Kept.Skip(1).Select(range => range.StartMs);
+
+    /// <summary>
     /// The kept ranges cut where their speed changes, each with where it starts in the result: what a save writes and
     /// playback plays, in order.
     /// </summary>
@@ -91,7 +102,8 @@ internal sealed class EditDecisionList
 
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
     public bool HasChanges =>
-        !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0;
+        !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0
+        || Transitions.Count > 0;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -130,7 +142,8 @@ internal sealed class EditDecisionList
         ReferenceEquals(this, other)
         || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted)
             && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound
-            && Volumes.SequenceEqual(other.Volumes) && PartFades.SequenceEqual(other.PartFades));
+            && Volumes.SequenceEqual(other.Volumes) && PartFades.SequenceEqual(other.PartFades)
+            && Transitions.SequenceEqual(other.Transitions));
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -413,6 +426,32 @@ internal sealed class EditDecisionList
     public EditDecisionList WithPartFade(long edgeMs, FadeEdge edge, long lengthMs) =>
         Copy(partFades: [.. PartFades.Where(fade => fade.EdgeMs != edgeMs || fade.Edge != edge), new PartSoundFade(edgeMs, edge, lengthMs)]);
 
+    /// <summary>
+    /// Passes into the kept range starting at <paramref name="atMs"/> with <paramref name="kind"/> over
+    /// <paramref name="lengthMs"/>; <see cref="TransitionKind.None"/> makes it a plain cut again. A moment that is no
+    /// join changes nothing.
+    /// </summary>
+    public EditDecisionList WithTransition(long atMs, TransitionKind kind, long lengthMs) =>
+        Copy(transitions: [.. Transitions.Where(transition => transition.AtMs != atMs), new JoinTransition(atMs, kind, lengthMs)]);
+
+    /// <summary>The same transition at every join.</summary>
+    public EditDecisionList WithTransitionEverywhere(TransitionKind kind, long lengthMs) =>
+        Copy(transitions: [.. JoinPoints.Select(atMs => new JoinTransition(atMs, kind, lengthMs))]);
+
+    /// <summary>The transition into the kept range starting at <paramref name="atMs"/>, or null for a plain cut.</summary>
+    public JoinTransition? TransitionAt(long atMs)
+    {
+        foreach (var transition in Transitions)
+        {
+            if (transition.AtMs == atMs)
+            {
+                return transition;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The sound fade at that edge of a part, or null.</summary>
     public PartSoundFade? PartFadeAt(long edgeMs, FadeEdge edge)
     {
@@ -630,7 +669,8 @@ internal sealed class EditDecisionList
         IEnumerable<SpeedRange>? spedUp = null,
         SoundCleanup? sound = null,
         IEnumerable<VolumeRange>? volumes = null,
-        IEnumerable<PartSoundFade>? partFades = null) =>
+        IEnumerable<PartSoundFade>? partFades = null,
+        IEnumerable<JoinTransition>? transitions = null) =>
         new(
             SourceDurationMs,
             kept ?? [.. Kept],
@@ -640,7 +680,46 @@ internal sealed class EditDecisionList
             spedUp ?? SpedUp,
             sound ?? Sound,
             volumes ?? Volumes,
-            partFades ?? PartFades);
+            partFades ?? PartFades,
+            transitions ?? Transitions);
+
+    /// <summary>
+    /// The transitions still at a join, none of them plain cuts, each no longer than half the result's share of either
+    /// side, so two never meet inside one kept range; the last asked for at a join wins.
+    /// </summary>
+    private static List<JoinTransition> NormaliseTransitions(
+        IEnumerable<JoinTransition> transitions, IReadOnlyList<TimeRange> kept, IReadOnlyList<SpeedRange> speeds)
+    {
+        Dictionary<long, JoinTransition> byJoin = [];
+        foreach (var transition in transitions)
+        {
+            var index = -1;
+            for (var at = 1; at < kept.Count; at++)
+            {
+                if (kept[at].StartMs == transition.AtMs)
+                {
+                    index = at;
+                    break;
+                }
+            }
+
+            var room = index < 0 ? 0 : Math.Min(ResultLength(kept[index - 1], speeds), ResultLength(kept[index], speeds)) / 2;
+            var length = Math.Min(room, Math.Clamp(transition.LengthMs, JoinTransition.MIN_MS, JoinTransition.MAX_MS));
+            if (transition.Kind == TransitionKind.None || transition.LengthMs <= 0 || length < JoinTransition.MIN_MS)
+            {
+                byJoin.Remove(transition.AtMs);
+                continue;
+            }
+
+            byJoin[transition.AtMs] = transition with { LengthMs = length };
+        }
+
+        return [.. byJoin.Values.OrderBy(transition => transition.AtMs)];
+    }
+
+    /// <summary>How long <paramref name="range"/> lasts in the result, its sped-up parts counting for less.</summary>
+    private static long ResultLength(TimeRange range, IReadOnlyList<SpeedRange> speeds) =>
+        (long)CutIntoPieces([range], speeds, []).Sum(piece => piece.ResultLengthMs);
 
     /// <summary>The volumes inside the source, sorted, without overlaps or any at 1; touching ranges at one gain are joined.</summary>
     private static List<VolumeRange> NormaliseVolumes(IEnumerable<VolumeRange> volumes, long sourceDurationMs)
@@ -764,12 +843,21 @@ internal sealed class EditDecisionList
     }
 
     /// <summary>The kept ranges cut at every edge of a sped-up range, each piece with its speed and place in the result.</summary>
-    private static List<KeptPiece> CutIntoPieces(IReadOnlyList<TimeRange> kept, IReadOnlyList<SpeedRange> speeds)
+    private static List<KeptPiece> CutIntoPieces(IReadOnlyList<TimeRange> kept, IReadOnlyList<SpeedRange> speeds, IReadOnlyList<JoinTransition> transitions)
     {
         List<KeptPiece> pieces = [];
         double resultMs = 0;
         foreach (var range in kept)
         {
+            // A transition overlaps the two sides: this range starts that much before the last one ends.
+            foreach (var transition in transitions)
+            {
+                if (transition.AtMs == range.StartMs)
+                {
+                    resultMs -= transition.LengthMs;
+                }
+            }
+
             var at = range.StartMs;
             while (at < range.EndMs)
             {

@@ -22,7 +22,8 @@ public sealed partial class VideoEditorViewModelTests
             MakeEveryKindOfChange(editor);
             var made = editor.Changes.Select(Describe).ToList();
             var kinds = editor.Changes.Select(change => change.Kind).Distinct().ToList();
-            Assert.Equal(Enum.GetValues<EditorChangeKind>().Order(), kinds.Order());
+            // Transitions need a video (MP4); this is a screen recording, so they have their own test.
+            Assert.Equal(Enum.GetValues<EditorChangeKind>().Where(kind => kind != EditorChangeKind.Transition).Order(), kinds.Order());
 
             // Removed from the middle of the list each time, so no change relies on those before it going first.
             var steps = 0;

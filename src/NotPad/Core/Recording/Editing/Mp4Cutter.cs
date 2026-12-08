@@ -46,6 +46,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
     /// <summary>The keyframe spacing assumed for hardware tuning: the recorder's two-second GOP at 30 fps.</summary>
     private const int TUNING_FPS = 30;
+
+    /// <summary>The frame rate both sides of a transition are made, as xfade needs them alike.</summary>
+    private const int TRANSITION_FPS = 30;
     private const long MICROSECONDS_PER_MILLISECOND = 1_000;
 
     /// <summary>How far the written length may stray from the edit's: AAC priming and frame rounding, nothing more.</summary>
@@ -189,9 +192,17 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         // One concat even for one range keeps a single code path; the pad makes odd sizes legal for H.264.
         var audioAfter = withAudio ? AudioAfterJoin(edits) : [];
         var audio = withAudio ? 1 : 0;
-        graph.Append(concatInputs)
-            .Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=1:a={audio}[vc]")
-            .Append(!withAudio ? string.Empty : audioAfter.Count > 0 ? "[ac]" : "[a]");
+        if (edits.Transitions.Count > 0)
+        {
+            AppendTransitions(graph, edits, withAudio, audioAfter.Count > 0 ? "[ac]" : "[a]");
+        }
+        else
+        {
+            graph.Append(concatInputs)
+                .Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=1:a={audio}[vc]")
+                .Append(!withAudio ? string.Empty : audioAfter.Count > 0 ? "[ac]" : "[a]");
+        }
+
         if (audioAfter.Count > 0)
         {
             graph.Append(";[ac]").AppendJoin(',', audioAfter).Append("[a]");
@@ -212,9 +223,18 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         graph.Append(FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER).Append("[v]");
 
         List<string> inputs = ["-y", "-i", sourcePath];
-        foreach (var image in captions.Concat(marks))
+        // An animated caption or mark is a stream of its still picture, so each frame can be faded, moved or scaled.
+        var motions = edits.Looks.Captions.Take(captions.Count).Select(caption => caption.Motion)
+            .Concat(edits.Looks.Marks.Take(marks.Count).Select(mark => mark.Motion)).ToList();
+        var images = captions.Concat(marks).ToList();
+        for (var index = 0; index < images.Count; index++)
         {
-            inputs.AddRange(["-i", image]);
+            if (index < motions.Count && !motions[index].IsNone)
+            {
+                inputs.AddRange(["-loop", "1", "-framerate", TRANSITION_FPS.ToString(CultureInfo.InvariantCulture), "-t", FfmpegProcess.Seconds(edits.ResultDurationMs)]);
+            }
+
+            inputs.AddRange(["-i", images[index]]);
         }
 
         List<string> arguments = [.. FfmpegProcess.Quiet([.. inputs, "-filter_complex", graph.ToString(), "-map", "[v]"])];
@@ -239,6 +259,69 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         arguments.AddRange(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4", destinationPath]);
         return arguments;
+    }
+
+    /// <summary>
+    /// Joins the pieces with the edit's transitions: the pieces between two transitions are concatenated as before, each
+    /// such group made one frame rate and time base, then every group is blended into the result so far with
+    /// <c>xfade</c> at its place in the result (and the sound with <c>acrossfade</c>), ending in <c>[vc]</c> and
+    /// <paramref name="audioLabel"/>.
+    /// </summary>
+    private static void AppendTransitions(StringBuilder graph, EditDecisionList edits, bool withAudio, string audioLabel)
+    {
+        List<(int First, int Count, JoinTransition? Into)> groups = [];
+        for (var index = 0; index < edits.Pieces.Count; index++)
+        {
+            var transition = edits.TransitionAt(edits.Pieces[index].Source.StartMs);
+            if (groups.Count == 0 || transition != null)
+            {
+                groups.Add((index, 1, transition));
+            }
+            else
+            {
+                groups[^1] = groups[^1] with { Count = groups[^1].Count + 1 };
+            }
+        }
+
+        var audio = withAudio ? 1 : 0;
+        for (var group = 0; group < groups.Count; group++)
+        {
+            var (first, count, _) = groups[group];
+            for (var index = first; index < first + count; index++)
+            {
+                graph.Append(CultureInfo.InvariantCulture, $"[v{index}]");
+                if (withAudio)
+                {
+                    graph.Append(CultureInfo.InvariantCulture, $"[a{index}]");
+                }
+            }
+
+            graph.Append(CultureInfo.InvariantCulture, $"concat=n={count}:v=1:a={audio}[gc{group}]")
+                .Append(withAudio ? string.Create(CultureInfo.InvariantCulture, $"[ga{group}]") : string.Empty)
+                .Append(CultureInfo.InvariantCulture, $";[gc{group}]fps={TRANSITION_FPS},settb=AVTB,format=yuv420p[gv{group}];");
+        }
+
+        var video = "[gv0]";
+        var sound = "[ga0]";
+        for (var group = 1; group < groups.Count; group++)
+        {
+            var transition = groups[group].Into!.Value;
+            var length = FfmpegProcess.Seconds(transition.LengthMs);
+            var offset = FfmpegProcess.Seconds((long)Math.Round(edits.Pieces[groups[group].First].ResultStartMs));
+            var last = group == groups.Count - 1;
+            var videoOut = last ? "[vc]" : string.Create(CultureInfo.InvariantCulture, $"[xv{group}]");
+            graph.Append(CultureInfo.InvariantCulture, $"{video}[gv{group}]xfade=transition={JoinTransition.FfmpegName(transition.Kind)}:duration={length}:offset={offset}{videoOut};");
+            video = videoOut;
+            if (withAudio)
+            {
+                var soundOut = last ? audioLabel : string.Create(CultureInfo.InvariantCulture, $"[xa{group}]");
+                graph.Append(CultureInfo.InvariantCulture, $"{sound}[ga{group}]acrossfade=d={length}{soundOut};");
+                sound = soundOut;
+            }
+        }
+
+        // The caller goes on from here as after a concat, which ends without a separator.
+        graph.Length--;
     }
 
     /// <summary>
@@ -352,7 +435,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             filters.Add(shaping);
         }
 
-        var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs);
+        var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
         if (fadeMs > 0 && edits.Looks.FadeIn)
         {
             filters.Add($"afade=t=in:st=0:d={FfmpegProcess.Seconds(fadeMs)}");
@@ -427,10 +510,10 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                     continue;
                 }
 
-                var next = Next();
-                graph.Append(';').Append(picture)
-                    .Append(CultureInfo.InvariantCulture, $"[{captionImages + index + 1}:v]overlay=0:0:enable='{Enable(shown)}'{next}");
-                picture = next;
+                var mark = looks.Marks[index];
+                var region = looks.Crop ?? PictureRect.Whole;
+                var centre = (((mark.Area.X + (mark.Area.Width / 2)) - region.X) / region.Width, ((mark.Area.Y + (mark.Area.Height / 2)) - region.Y) / region.Height);
+                picture = AppendOverlay(graph, picture, captionImages + index + 1, mark.Motion, shown, centre, Next);
             }
 
             if (ZoomFilter(edits, width, height) is { } zoom)
@@ -449,13 +532,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 continue;
             }
 
-            var next = Next();
-            graph.Append(';').Append(picture)
-                .Append(CultureInfo.InvariantCulture, $"[{index + 1}:v]overlay=0:0:enable='{Enable(shown)}'{next}");
-            picture = next;
+            var caption = looks.Captions[index];
+            picture = AppendOverlay(graph, picture, index + 1, caption.Motion, shown, LookMotion.CentreOf(caption.Placement), Next);
         }
 
-        var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs);
+        var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
         if (fadeMs > 0 && (looks.FadeIn || looks.FadeOut))
         {
             List<string> fades = [];
@@ -513,6 +594,48 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         return string.Create(
             CultureInfo.InvariantCulture,
             $"fps={ZOOM_FPS},zoompan=z='1/(1-({shrink}))':x='{x}':y='{y}':d=1:s={width}x{height}:fps={ZOOM_FPS}");
+    }
+
+    /// <summary>
+    /// Lays the caption or mark picture of input <paramref name="input"/> over <paramref name="picture"/> while
+    /// <paramref name="shown"/> (result time); animated, it fades, rises or grows about <paramref name="centre"/>
+    /// (fractions of the frame) as <see cref="LookMotion.PoseAt"/> has the preview draw it. Returns the new label.
+    /// </summary>
+    private static string AppendOverlay(
+        StringBuilder graph, string picture, int input, LookMotion motion, IReadOnlyList<TimeRange> shown, (double X, double Y) centre, Func<string> next)
+    {
+        if (motion.IsNone)
+        {
+            var still = next();
+            graph.Append(';').Append(picture).Append(CultureInfo.InvariantCulture, $"[{input}:v]overlay=0:0:enable='{Enable(shown)}'{still}");
+            return still;
+        }
+
+        var (start, end) = (shown[0].StartMs, shown[^1].EndMs);
+        var length = (long)Math.Round(motion.EndLengthMs(end - start));
+        var fadeLength = motion.Kind == LookAnimation.Pop ? Math.Max(1, length / 2) : length;
+        var amount = motion.AmountExpression(start, end);
+        var moving = next();
+        graph.Append(CultureInfo.InvariantCulture, $";[{input}:v]format=rgba")
+            .Append(CultureInfo.InvariantCulture, $",fade=t=in:st={FfmpegProcess.Seconds(start)}:d={FfmpegProcess.Seconds(fadeLength)}:alpha=1")
+            .Append(CultureInfo.InvariantCulture, $",fade=t=out:st={FfmpegProcess.Seconds(end - fadeLength)}:d={FfmpegProcess.Seconds(fadeLength)}:alpha=1");
+        var (x, y) = ("0", "0");
+        if (motion.Kind == LookAnimation.Pop)
+        {
+            var scale = string.Create(CultureInfo.InvariantCulture, $"({LookMotion.POP_FROM}+{1 - LookMotion.POP_FROM}*{amount})");
+            graph.Append(CultureInfo.InvariantCulture, $",scale=w='max(2,iw*{scale})':h='max(2,ih*{scale})':eval=frame");
+            x = string.Create(CultureInfo.InvariantCulture, $"'{centre.X:0.####}*(main_w-overlay_w)'");
+            y = string.Create(CultureInfo.InvariantCulture, $"'{centre.Y:0.####}*(main_h-overlay_h)'");
+        }
+        else if (motion.Kind == LookAnimation.SlideUp)
+        {
+            y = string.Create(CultureInfo.InvariantCulture, $"'main_h*{LookMotion.RISE}*(1-{amount})'");
+        }
+
+        var laid = next();
+        graph.Append(moving).Append(';').Append(picture).Append(moving)
+            .Append(CultureInfo.InvariantCulture, $"overlay=x={x}:y={y}:enable='{Enable(shown)}'{laid}");
+        return laid;
     }
 
     /// <summary>An ffmpeg <c>enable</c> expression true over <paramref name="ranges"/> (result time): their <c>between</c>s added up.</summary>
