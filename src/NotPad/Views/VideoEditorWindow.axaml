@@ -99,7 +99,9 @@
                                           Zoom="{StaticResource EditorZoomInIcon}"
                                           NoiseReduced="{StaticResource EditorNoiseIcon}"
                                           VolumeEvened="{StaticResource EditorEvenIcon}"
-                                          MovedPart="{StaticResource EditorMovePartIcon}" />
+                                          MovedPart="{StaticResource EditorMovePartIcon}"
+                                          Clip="{StaticResource EditorAddClipIcon}"
+                                          Voice="{StaticResource EditorMicIcon}" />
   </Window.Resources>
 
   <Window.Styles>

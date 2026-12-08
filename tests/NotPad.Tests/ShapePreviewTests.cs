@@ -54,6 +54,49 @@ public sealed class ShapePreviewTests
     }
 
     [Fact]
+    public void AGlide_ThroughASpedUpStretch_KeepsItsPaceAsTheResultPlays()
+    {
+        // 1-3 s plays twice as fast, so the glide from 1 s to 5 s takes 3 s of the result (1 s to 4 s): halfway is 2.5 s.
+        var edits = EditDecisionList.Whole(LENGTH_MS).SpeedUp(1_000, 3_000, 2);
+        edits = edits.WithLooks(edits.Looks
+            .WithAim(new FrameAim(Guid.NewGuid(), 1_000, 0.2))
+            .WithAim(new FrameAim(Guid.NewGuid(), 5_000, 0.8)));
+
+        Assert.Equal(0.5, Reframe.AimedAt(edits, edits.ToSourceMs(2_500))!.Value, 2);
+    }
+
+    [Fact]
+    public async Task ABusyTrack_OfHundredsOfMoves_StillSaves_AndLandsWhereThePreviewDoesAsync()
+    {
+        if (TestFfmpeg.Path is not { } ffmpeg)
+        {
+            return;
+        }
+
+        // A frame swinging side to side every second for two minutes: far more stretches than ffmpeg nests ifs.
+        List<(long Ms, double X)> track = [.. Enumerable.Range(0, 1_200).Select(step => (step * 100L, 0.5 + (0.3 * Math.Sin(step * 0.6))))];
+        var expression = Reframe.Expression(track, "T");
+        var directory = Directory.CreateTempSubdirectory("notpad-track-");
+        try
+        {
+            var graph = Path.Combine(directory.FullName, "graph.txt");
+            await File.WriteAllTextAsync(graph, $"[0:v]trim=start_frame=2970:end_frame=2971,format=gray,geq=lum='255*lt(abs(X/W-({expression})),0.01)'[o]");
+            var run = await FfmpegProcess.RunAsync(ffmpeg, FfmpegProcess.Quiet(
+                "-f", "lavfi", "-i", "color=black:size=200x2:rate=30", "-t", "100", "-/filter_complex", graph, "-map", "[o]",
+                "-frames:v", "1", "-f", "rawvideo", Path.Combine(directory.FullName, "frame.raw")),
+                TimeSpan.FromMinutes(2), null, CancellationToken.None);
+            Assert.True(run.Succeeded, run.StderrTail);
+            var row = (await File.ReadAllBytesAsync(Path.Combine(directory.FullName, "frame.raw")))[..200];
+            var lit = row.Select((value, x) => (value, x)).Where(pixel => pixel.value > 128).Average(pixel => pixel.x) / 200;
+            Assert.Equal(Reframe.ValueAt(track, 99_000), lit, 2);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Aim_IsAChange_AndTakenAwayLeavesNothing()
     {
         var edits = EditDecisionList.Whole(LENGTH_MS);

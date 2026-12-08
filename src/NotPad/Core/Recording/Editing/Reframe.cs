@@ -17,11 +17,17 @@ internal static class Reframe
     private const long STEP_MS = 100;
     private const long SMOOTH_MS = 1_200;
 
-    /// <summary>A point that a straight line from its neighbours misses by less than this (a share of the width) is left out.</summary>
-    private const double TOLERANCE = 0.004;
+    /// <summary>
+    /// A point that a straight line from its neighbours misses by less than this (a share of the width) is left out: on a
+    /// phone well under a pixel, so an eased start or stop is kept as eased rather than cut into lurches.
+    /// </summary>
+    private const double TOLERANCE = 0.0001;
 
     /// <summary>The middle, where the window starts with nothing to follow.</summary>
     private const double CENTRE = 0.5;
+
+    /// <summary>How a place is written into an ffmpeg expression: fine enough that a few hundred moves add up true.</summary>
+    private const string EXPRESSION_NUMBER = "0.0#######";
 
     /// <summary>
     /// The window's middle over the result, as moments (result milliseconds) and shares of the frame's width (the
@@ -128,9 +134,18 @@ internal static class Reframe
             (null, null) => null,
             (null, { } next) => next.X,
             ({ } last, null) => last.X,
-            ({ } last, { } next) => last.X + ((next.X - last.X) * PictureLooks.Ease((sourceMs - last.AtMs) / (double)Math.Max(1, next.AtMs - last.AtMs))),
+            ({ } last, { } next) => last.X + ((next.X - last.X) * PictureLooks.Ease(Progress(edits, last.AtMs, next.AtMs, sourceMs))),
         };
     }
+
+    /// <summary>
+    /// How far <paramref name="sourceMs"/> is from <paramref name="fromMs"/> to <paramref name="toMs"/>, 0 to 1, as the
+    /// result plays them: a glide through a slowed or sped-up stretch keeps its pace rather than lurching where the speed changes.
+    /// </summary>
+    private static double Progress(EditDecisionList edits, long fromMs, long toMs, long sourceMs) =>
+        (edits.ToResultMs(fromMs), edits.ToResultMs(toMs), edits.ToResultMs(sourceMs)) is ({ } from, { } to, { } at)
+            ? Math.Clamp((at - from) / (double)Math.Max(1, to - from), 0, 1)
+            : Math.Clamp((sourceMs - fromMs) / (double)Math.Max(1, toMs - fromMs), 0, 1);
 
     /// <summary>The aim the frame follows at <paramref name="sourceMs"/>: the last at or before it in its part, else its part's first; null when none.</summary>
     public static FrameAim? AimInForce(EditDecisionList edits, long sourceMs)
@@ -159,7 +174,12 @@ internal static class Reframe
         return averaged;
     }
 
-    /// <summary>An ffmpeg expression for <paramref name="track"/> at the time <paramref name="seconds"/> (an expression in seconds).</summary>
+    /// <summary>
+    /// An ffmpeg expression for <paramref name="track"/> at the time <paramref name="seconds"/> (an expression in seconds):
+    /// the first place plus each stretch's move, as far through it as the time is. The moves are added in pairs, pairs of
+    /// pairs and so on, because ffmpeg refuses an expression nested deeper than about a hundred, and a long, busy edit has
+    /// more stretches than that.
+    /// </summary>
     public static string Expression(IReadOnlyList<(long Ms, double X)> track, string seconds)
     {
         if (track.Count == 0)
@@ -167,20 +187,41 @@ internal static class Reframe
             return CENTRE.ToString(CultureInfo.InvariantCulture);
         }
 
-        StringBuilder expression = new();
-        var closing = 0;
+        List<string> terms = [track[0].X.ToString(EXPRESSION_NUMBER, CultureInfo.InvariantCulture)];
         for (var index = 0; index < track.Count - 1; index++)
         {
             var (fromMs, fromX) = track[index];
             var (toMs, toX) = track[index + 1];
-            var start = FfmpegProcess.Seconds(fromMs);
-            var span = Math.Max(1, toMs - fromMs) / 1_000d;
-            expression.Append(CultureInfo.InvariantCulture, $"if(lt({seconds},{FfmpegProcess.Seconds(toMs)}),{fromX:0.####}+{toX - fromX:0.####}*clip(({seconds}-{start})/{span:0.###},0,1),");
-            closing++;
+            var move = toX - fromX;
+            if (move != 0)
+            {
+                var span = Math.Max(1, toMs - fromMs) / 1_000d;
+                terms.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{move.ToString(EXPRESSION_NUMBER, CultureInfo.InvariantCulture)}*clip(({seconds}-{FfmpegProcess.Seconds(fromMs)})/{span:0.###},0,1)"));
+            }
         }
 
-        expression.Append(track[^1].X.ToString("0.####", CultureInfo.InvariantCulture)).Append(')', closing);
+        StringBuilder expression = new();
+        AppendSum(expression, terms, 0, terms.Count);
         return expression.ToString();
+    }
+
+    /// <summary>Terms <paramref name="from"/> up to <paramref name="to"/> added as two halves, each added the same way.</summary>
+    private static void AppendSum(StringBuilder expression, List<string> terms, int from, int to)
+    {
+        if (to - from == 1)
+        {
+            expression.Append(terms[from]);
+            return;
+        }
+
+        var middle = (from + to) / 2;
+        expression.Append('(');
+        AppendSum(expression, terms, from, middle);
+        expression.Append(")+(");
+        AppendSum(expression, terms, middle, to);
+        expression.Append(')');
     }
 
     /// <summary>Where to look at <paramref name="resultMs"/>: the marks showing, as the close-up under way shows them; null for nothing in particular.</summary>

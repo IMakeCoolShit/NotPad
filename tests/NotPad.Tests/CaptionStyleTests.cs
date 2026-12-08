@@ -92,7 +92,7 @@ public sealed class CaptionStyleTests
 
         Assert.InRange(ValueAt(track, 4_000), 0.8, 0.9);
         Assert.InRange(ValueAt(track, 7_500), 0.8, 0.9);
-        Assert.StartsWith("if(lt(", Reframe.Expression(track, "t"), StringComparison.Ordinal);
+        Assert.DoesNotContain("if(", Reframe.Expression(track, "t"), StringComparison.Ordinal);
     }
 
     [Fact]

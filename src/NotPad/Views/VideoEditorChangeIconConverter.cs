@@ -45,6 +45,10 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
 
     public Geometry? MovedPart { get; set; }
 
+    public Geometry? Clip { get; set; }
+
+    public Geometry? Voice { get; set; }
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value switch
         {
@@ -69,6 +73,8 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
             EditorChangeKind.Transition => Split,
             EditorChangeKind.MovedPart => MovedPart,
             EditorChangeKind.Music => VolumeEvened,
+            EditorChangeKind.Clip => Clip,
+            EditorChangeKind.Voice => Voice,
             _ => null
         };
 
