@@ -341,6 +341,7 @@ internal sealed class AttachmentService(
         _cleanup.TryDeleteFile(attachment.FileName);
         _cleanup.TryDeleteThumbnail(attachmentId);
         _cleanup.TryDeleteOriginals(attachmentId);
+        _cleanup.TryDeleteKeptEdit(attachmentId);
 
         log.Info($"AttachmentService - deleted - AttachmentId={attachmentId} FileName={attachment.FileName}");
     }

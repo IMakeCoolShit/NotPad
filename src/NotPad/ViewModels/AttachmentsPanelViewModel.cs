@@ -310,6 +310,17 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
         },
         nameof(MarkUpAttachmentAsync));
 
+    public bool HasKeptEdit(Guid attachmentId) => new EditProjectStore(_paths.RootDirectory, Log).Has(attachmentId);
+
+    /// <summary>Each recording tile looks again for a kept edit: an editor has just closed, keeping or dropping one.</summary>
+    public void RefreshKeptEdits()
+    {
+        foreach (var item in Items)
+        {
+            item.RefreshKeptEdit();
+        }
+    }
+
     /// <summary>Opens the recording editor; the edit is saved beside the original as a new tile on the same note.</summary>
     public Task EditVideoAttachmentAsync(Guid attachmentId) => ExecuteGuardedAsync(
         async () =>

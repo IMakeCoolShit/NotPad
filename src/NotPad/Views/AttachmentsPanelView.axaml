@@ -127,7 +127,7 @@
                                       Command="{Binding MarkUpCommand}"
                                       IsVisible="{Binding CanMarkUp}"
                                       ToolTip.Tip="Arrows, boxes, text and blur, drawn onto the picture" />
-                            <MenuItem Header="Edit video..."
+                            <MenuItem Header="{Binding EditVideoHeader}"
                                       InputGesture="E"
                                       Command="{Binding EditVideoCommand}"
                                       IsVisible="{Binding CanEditVideo}"
@@ -157,6 +157,23 @@
                             <Border Classes="kindBadge">
                               <TextBlock Text="{Binding KindBadge}" />
                             </Border>
+                            <!-- A recording with an edit kept: one click carries on where it was left. -->
+                            <Button x:Name="ContinueEditingButton"
+                                    IsVisible="{Binding HasKeptEdit}"
+                                    Command="{Binding EditVideoCommand}"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Bottom"
+                                    Margin="6"
+                                    Padding="7,2"
+                                    CornerRadius="9"
+                                    MinHeight="0"
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Background="{DynamicResource AccentForegroundBrush}"
+                                    Foreground="{DynamicResource OnAccentBrush}"
+                                    Content="Continue editing"
+                                    AutomationProperties.Name="Continue editing"
+                                    ToolTip.Tip="Your edit of this recording is kept: open the editor where you left off" />
                             <!-- The tick: a click here toggles this tile in or out of the selection
                                  without Ctrl, and without opening anything. -->
                             <Border Classes="selectCheck"
