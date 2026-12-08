@@ -37,7 +37,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>"2 cuts, 1 trim · 7.0 s removed": the cuts list's button; empty with nothing removed.</summary>
     public string CutsSummaryText => Edits is { IsUnchanged: false } edits
-        ? string.Format(CultureInfo.CurrentCulture, REMOVED_FORMAT, CountText(edits), FormatLength(edits.SourceDurationMs - edits.ResultDurationMs))
+        ? string.Format(CultureInfo.CurrentCulture, REMOVED_FORMAT, CountText(edits), FormatLength(edits.Removed.Sum(range => range.LengthMs)))
         : string.Empty;
 
     /// <summary>"2 cuts": the button's words on a narrow window.</summary>

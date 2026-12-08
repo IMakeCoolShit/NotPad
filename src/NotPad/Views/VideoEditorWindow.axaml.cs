@@ -249,6 +249,9 @@ public partial class VideoEditorWindow : Window
     /// <summary>A speed picked: the drop-down closes, so the timeline shows the part played faster.</summary>
     private void OnSpeedChoiceClick(object? sender, RoutedEventArgs e) => SpeedUpButton.Flyout?.Hide();
 
+    /// <summary>A tool picked from the narrow window's Cut drop-down: the drop-down closes, as a menu would.</summary>
+    private void OnCutMenuClick(object? sender, RoutedEventArgs e) => CutMenuButton.Flyout?.Hide();
+
     /// <summary>Arrow or Box picked: the drop-down closes, so the picture is free to draw on.</summary>
     private void OnDrawChoiceClick(object? sender, RoutedEventArgs e) => DrawButton.Flyout?.Hide();
 

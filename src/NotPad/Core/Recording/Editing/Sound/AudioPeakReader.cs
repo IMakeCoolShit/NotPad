@@ -30,6 +30,12 @@ internal static class AudioPeakReader
     internal const string NO_AUDIO_MARKER = "matches no streams";
 
     private const int CACHE_ENTRIES = 16;
+
+    /// <summary>
+    /// The most buckets kept across every cached recording: about 32 MB of peaks, so a few very long recordings opened
+    /// one after another cannot pile up hundreds of megabytes.
+    /// </summary>
+    internal const long MAX_CACHED_BUCKETS = 4_000_000;
     private const int BASE_TIMEOUT_MS = 60_000;
 
     /// <summary>Decoding runs far faster than real time; a twentieth of the length on top of the base is plenty.</summary>
@@ -53,7 +59,7 @@ internal static class AudioPeakReader
         var result = await DecodeAsync(ffmpegPath, sourcePath, durationMs, log, cancellationToken).ConfigureAwait(false);
         if (key is { } fresh && result.Outcome != AudioPeaksOutcome.Failed)
         {
-            if (_cache.Count >= CACHE_ENTRIES)
+            if (_cache.Count >= CACHE_ENTRIES || CachedBuckets() + (result.Peaks?.BucketCount ?? 0) > MAX_CACHED_BUCKETS)
             {
                 _cache.Clear();
             }
@@ -63,6 +69,9 @@ internal static class AudioPeakReader
 
         return result;
     }
+
+    /// <summary>How many buckets the cache holds now, across every recording in it.</summary>
+    internal static long CachedBuckets() => _cache.Values.Sum(cached => (long)(cached.Peaks?.BucketCount ?? 0));
 
     /// <summary>How many buckets a recording <paramref name="durationMs"/> long is read into.</summary>
     internal static int BucketCountFor(long durationMs) => (int)Math.Clamp(durationMs / BUCKET_MS, MIN_BUCKET_COUNT, MAX_BUCKET_COUNT);

@@ -7,8 +7,8 @@ namespace NotPad.ViewModels;
 /// <summary>
 /// Speeding a boring stretch up (2, 4 or 8 times) and cleaning the sound up (less background noise, an even volume).
 /// A sped-up part plays faster in the preview, shortens the result and its readouts, and is saved faster; its sound
-/// keeps its pitch up to four times as fast and is silent past that. The sound clean-up applies when saved: the
-/// preview plays the sound as recorded, and says so.
+/// keeps its pitch up to four times as fast and is silent past that. The sound clean-up is heard while playing, through
+/// the same filters a save uses.
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
@@ -21,7 +21,7 @@ internal sealed partial class VideoEditorViewModel
     private const string REMOVE_SPEED_TIP = "Play this part at normal speed again";
     private const string REMOVE_NOISE_TIP = "Keep the background noise as recorded";
     private const string REMOVE_EVEN_TIP = "Keep the volume as recorded";
-    private const string SOUND_FIX_DETAIL = "Applies when saved";
+    internal const string SOUND_FIX_DETAIL = "Whole recording";
     private const string SPEED_UP_TIP = "Play the selected part faster: for a boring stretch, like waiting for something to load";
     private const string NO_SELECTION_FOR_SPEED_TIP =
         "Select a part of the timeline first (click a part, or use Mark start and Mark end), then speed it up";
@@ -113,6 +113,40 @@ internal sealed partial class VideoEditorViewModel
         }
     }
 
+    /// <summary>True when the lane menu was opened over a kept part that plays faster, so it offers normal speed again.</summary>
+    public bool MenuOnSpedUp => MenuSpeed() != null;
+
+    /// <summary>The lane menu's Back to normal speed: the whole sped-up stretch under the pointer plays as recorded again.</summary>
+    [RelayCommand(CanExecute = nameof(CanNormalSpeedHere))]
+    private void NormalSpeedHere()
+    {
+        if (MenuSpeed() is { } speed)
+        {
+            Apply(NORMAL_SPEED_TITLE, edits => edits.NormalSpeed(speed.Range.StartMs, speed.Range.EndMs));
+        }
+    }
+
+    private bool CanNormalSpeedHere() => !IsSaving && MenuSpeed() != null;
+
+    /// <summary>The sped-up stretch the lane menu was opened over, or null over a part at normal speed or a cut.</summary>
+    private SpeedRange? MenuSpeed()
+    {
+        if (Edits is not { } edits || MenuMs is not { } ms || MenuOnCut)
+        {
+            return null;
+        }
+
+        foreach (var speed in edits.SpedUp)
+        {
+            if (speed.Range.Contains(ms))
+            {
+                return speed;
+            }
+        }
+
+        return null;
+    }
+
     private bool CanSpeedUpBy(int factor) => CanSpeedUp && SpeedRange.Factors.Contains(factor);
 
     private bool CanNormalSpeed() => !IsSaving && SelectionIsSpedUp;
@@ -142,7 +176,8 @@ internal sealed partial class VideoEditorViewModel
         {
             var (start, end) = (speed.Range.StartMs, speed.Range.EndMs);
             var detail = string.Format(
-                CultureInfo.CurrentCulture, SPED_UP_DETAIL_FORMAT, Range(start, end), FormatLength((end - start) / speed.Factor));
+                CultureInfo.CurrentCulture, SPED_UP_DETAIL_FORMAT, Range(start, end), FormatLength(ResultLengthOf(edits, speed.Range)))
+                + RemovedSuffix(edits, speed.Range);
             yield return new EditorChange(
                 EditorChangeKind.SpedUp,
                 start,

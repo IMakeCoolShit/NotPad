@@ -230,7 +230,7 @@ internal sealed partial class VideoEditorViewModel
                 mark.Shown.StartMs,
                 mark.Shown.EndMs,
                 mark.Shape == MarkShape.Box ? BOX_TITLE : ARROW_TITLE,
-                LookDetail(colour, mark.Shown, edits.SourceDurationMs),
+                LookDetail(colour, mark.Shown, edits),
                 REMOVE_MARK_TIP,
                 mark.Id);
         }
@@ -243,7 +243,7 @@ internal sealed partial class VideoEditorViewModel
                 zoom.Shown.StartMs,
                 zoom.Shown.EndMs,
                 ZOOM_TITLE,
-                LookDetail(times, zoom.Shown, edits.SourceDurationMs),
+                LookDetail(times, zoom.Shown, edits),
                 REMOVE_ZOOM_TIP,
                 zoom.Id);
         }

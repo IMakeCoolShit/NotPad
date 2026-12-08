@@ -18,6 +18,9 @@ internal sealed partial class VideoEditorViewModel
     internal const string MUTED_TITLE = "Muted";
     internal const string SPLIT_TITLE = "Split";
     private const string CHANGE_DETAIL_FORMAT = "{0} · {1}";
+
+    /// <summary>Said of a change whose whole stretch has been cut: it is kept, but nothing of it is in the result.</summary>
+    internal const string IN_REMOVED_PART_SUFFIX = " · in a removed part";
     private const string SPLIT_DETAIL_FORMAT = "at {0}";
     private const string REMOVE_TRIM_TIP = "Bring the trimmed part back";
     private const string REMOVE_CUT_TIP = "Bring this part back";
@@ -69,7 +72,9 @@ internal sealed partial class VideoEditorViewModel
         var showing = change.LookId != null && PositionMs >= change.StartMs && PositionMs < change.EndMs;
         if (change.Kind is not (EditorChangeKind.Crop or EditorChangeKind.NoiseReduced or EditorChangeKind.VolumeEvened) && !showing)
         {
-            JumpTo(change.StartMs);
+            // A change whose start was cut away is gone to where it first shows in the result, not into the cut.
+            var firstKept = edits.NextKeptMs(change.StartMs);
+            JumpTo(firstKept is { } kept && kept < Math.Max(change.EndMs, change.StartMs + 1) ? kept : change.StartMs);
         }
 
         if (change.EndMs > change.StartMs && Viewport.IsZoomed
@@ -159,7 +164,8 @@ internal sealed partial class VideoEditorViewModel
 
         foreach (var muted in edits.Muted)
         {
-            changes.Add(new EditorChange(EditorChangeKind.Muted, muted.StartMs, muted.EndMs, MUTED_TITLE, Detail(muted.StartMs, muted.EndMs), REMOVE_MUTE_TIP));
+            changes.Add(new EditorChange(
+                EditorChangeKind.Muted, muted.StartMs, muted.EndMs, MUTED_TITLE, Detail(muted.StartMs, muted.EndMs) + RemovedSuffix(edits, muted), REMOVE_MUTE_TIP));
         }
 
         foreach (var split in edits.SplitPoints)
@@ -177,6 +183,13 @@ internal sealed partial class VideoEditorViewModel
         changes.AddRange(ToSpeedAndSoundChanges(edits));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
+
+    /// <summary><see cref="IN_REMOVED_PART_SUFFIX"/> when none of <paramref name="range"/> is in the result, else nothing.</summary>
+    private static string RemovedSuffix(EditDecisionList edits, TimeRange range) =>
+        range.LengthMs > 0 && edits.InResult(range).Count == 0 ? IN_REMOVED_PART_SUFFIX : string.Empty;
+
+    /// <summary>How long <paramref name="range"/> lasts in the result: its kept share, the sped-up parts counting for less.</summary>
+    private static long ResultLengthOf(EditDecisionList edits, TimeRange range) => edits.InResult(range).Sum(shown => shown.LengthMs);
 
     private static string Detail(long startMs, long endMs) =>
         string.Format(CultureInfo.CurrentCulture, CHANGE_DETAIL_FORMAT, Range(startMs, endMs), FormatLength(endMs - startMs));

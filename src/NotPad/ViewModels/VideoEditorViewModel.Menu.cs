@@ -52,6 +52,7 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(MenuOnCut));
         OnPropertyChanged(nameof(MenuOnMuted));
         OnPropertyChanged(nameof(MenuOffersMute));
+        OnPropertyChanged(nameof(MenuOnSpedUp));
         OnPropertyChanged(nameof(DeleteHereText));
         OnPropertyChanged(nameof(KeepHereText));
         SplitHereCommand.NotifyCanExecuteChanged();
@@ -64,6 +65,7 @@ internal sealed partial class VideoEditorViewModel
         ZoomToSelectionCommand.NotifyCanExecuteChanged();
         MuteHereCommand.NotifyCanExecuteChanged();
         UnmuteHereCommand.NotifyCanExecuteChanged();
+        NormalSpeedHereCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Joins the two parts either side of the split point at <paramref name="splitMs"/> back into one: one undo step.</summary>

@@ -319,22 +319,27 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         return string.Join(',', steps);
     }
 
+    /// <summary>The filters that clean the sound up as <paramref name="sound"/> asks: noise first, then the volume evened.</summary>
+    internal static IEnumerable<string> CleanupFilters(SoundCleanup sound)
+    {
+        if (sound.ReduceNoise)
+        {
+            yield return NOISE_FILTER;
+        }
+
+        if (sound.EvenVolume)
+        {
+            yield return EVEN_VOLUME_FILTER;
+        }
+    }
+
     /// <summary>
     /// What the joined sound goes through: the clean-up asked for, silence over the muted stretches, then the fades in
     /// and out.
     /// </summary>
     private static List<string> AudioAfterJoin(EditDecisionList edits)
     {
-        List<string> filters = [];
-        if (edits.Sound.ReduceNoise)
-        {
-            filters.Add(NOISE_FILTER);
-        }
-
-        if (edits.Sound.EvenVolume)
-        {
-            filters.Add(EVEN_VOLUME_FILTER);
-        }
+        List<string> filters = [.. CleanupFilters(edits.Sound)];
 
         var muted = edits.MutedInResult();
         if (muted.Count > 0)

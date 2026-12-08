@@ -593,12 +593,13 @@ internal sealed partial class VideoEditorViewModel
             : string.Format(CultureInfo.CurrentCulture, SHOWN_FORMAT, Range(shown.StartMs, shown.EndMs));
 
     /// <summary>"Blurred · whole recording", "Bottom · 0:02.0 – 0:05.0": how and when, for a row in Changes.</summary>
-    private static string LookDetail(string how, TimeRange shown, long sourceDurationMs) =>
+    private static string LookDetail(string how, TimeRange shown, EditDecisionList edits) =>
         string.Format(
             CultureInfo.CurrentCulture,
             LOOK_DETAIL_FORMAT,
             how,
-            shown.StartMs <= 0 && shown.EndMs >= sourceDurationMs ? WHOLE_SHOWN_TEXT : Range(shown.StartMs, shown.EndMs));
+            shown.StartMs <= 0 && shown.EndMs >= edits.SourceDurationMs ? WHOLE_SHOWN_TEXT : Range(shown.StartMs, shown.EndMs))
+        + RemovedSuffix(edits, shown);
 
     private static string TextTitle(Caption caption) => string.Format(CultureInfo.CurrentCulture, TEXT_TITLE_FORMAT, caption.Text);
 
@@ -615,7 +616,7 @@ internal sealed partial class VideoEditorViewModel
                 area.Shown.StartMs,
                 area.Shown.EndMs,
                 HIDDEN_TITLE,
-                LookDetail(area.Style == HideStyle.Solid ? SOLID_TEXT : BLUR_TEXT, area.Shown, edits.SourceDurationMs),
+                LookDetail(area.Style == HideStyle.Solid ? SOLID_TEXT : BLUR_TEXT, area.Shown, edits),
                 REMOVE_HIDDEN_TIP,
                 area.Id);
         }
@@ -635,7 +636,7 @@ internal sealed partial class VideoEditorViewModel
                 caption.Shown.StartMs,
                 caption.Shown.EndMs,
                 TextTitle(caption),
-                LookDetail(where, caption.Shown, edits.SourceDurationMs),
+                LookDetail(where, caption.Shown, edits),
                 REMOVE_TEXT_TIP,
                 caption.Id);
         }

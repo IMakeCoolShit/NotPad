@@ -203,7 +203,8 @@ internal sealed partial class VideoEditorViewModel
             mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), _soundOutcome != AudioPeaksOutcome.NoAudio, SelectedSpeed.Value)
         {
             Muted = Edits.Muted,
-            SpedUp = Edits.SpedUp
+            SpedUp = Edits.SpedUp,
+            Sound = Edits.Sound
         };
         var edits = Edits;
         if (!request.WithAudio)
@@ -316,9 +317,10 @@ internal sealed partial class VideoEditorViewModel
 
         if (!ReferenceEquals(_streamEdits, Edits))
         {
-            // A split changes the parts, not what plays: only a change to what is kept, or muted, starts it again.
+            // A split changes the parts, not what plays: only a change to what is kept, muted, sped up or cleaned up starts
+            // it again.
             if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
-                || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp))
+                || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp) || _streamEdits.Sound != Edits.Sound)
             {
                 RestartStream();
                 return;

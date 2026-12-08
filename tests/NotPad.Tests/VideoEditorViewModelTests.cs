@@ -15,7 +15,7 @@ namespace NotPad.Tests;
 /// The recording editor's view model against fakes: marks, trim and cut as undoable steps, the preview showing only the
 /// latest moment asked for, playback skipping cuts, and saving (name, progress, failure, cancel) leaving the edit intact.
 /// </summary>
-public sealed class VideoEditorViewModelTests
+public sealed partial class VideoEditorViewModelTests
 {
     private const int EDGE = 16;
     private const long DURATION_MS = 3000;
@@ -1562,7 +1562,7 @@ public sealed class VideoEditorViewModelTests
             editor.EvenVolume = true;
             Assert.True(editor.IsSoundCleanedUp);
             Assert.Equal([EditorChangeKind.NoiseReduced, EditorChangeKind.VolumeEvened], editor.Changes.Select(change => change.Kind));
-            Assert.All(editor.Changes, change => Assert.Equal("Applies when saved", change.Detail));
+            Assert.All(editor.Changes, change => Assert.Equal(VideoEditorViewModel.SOUND_FIX_DETAIL, change.Detail));
 
             editor.RemoveChangeCommand.Execute(editor.Changes[0]);
             Assert.False(editor.ReduceNoise);

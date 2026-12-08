@@ -179,11 +179,20 @@
     </Style>
 
     <!-- The keys are in the tooltips and the menus, not on the buttons: the buttons say what they do in words.
-         On a narrow window the tools keep their icons and lose their words, and the volume keeps only its mute button;
-         a little wider, only undo and redo (whose arrows everyone knows) and the volume's number give way. The tooltips
-         still name them all. -->
+         On a narrow window the parts' tools fold into one labelled Cut drop-down, Split and Speed up keep their words,
+         and the volume keeps only its mute button; a little wider, only undo and redo (whose arrows everyone knows) and
+         the volume's number give way. The tooltips still name them all. -->
     <Style Selector="Panel.compact TextBlock.toolLabel, Panel.compact :is(Control).roomy, Panel.medium :is(Control).wide">
       <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <!-- A narrow window's own controls: the parts' tools gathered under one labelled "Cut" drop-down, so every tool
+         still says what it does in words rather than leaving a row of icons to guess at. -->
+    <Style Selector=":is(Control).compactOnly">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Panel.compact :is(Control).compactOnly">
+      <Setter Property="IsVisible" Value="True" />
     </Style>
 
     <Style Selector="Panel.medium Slider#VolumeSlider">
@@ -277,6 +286,19 @@
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- On a small window the card is wider and tighter, so all of it, Got it included, fits over the picture; what
+         still does not fit scrolls. -->
+    <Style Selector="Panel.compact Border.guide">
+      <Setter Property="Margin" Value="6" />
+      <Setter Property="Padding" Value="14,8,14,8" />
+      <Setter Property="MaxWidth" Value="560" />
+    </Style>
+    <Style Selector="StackPanel#GuideSteps">
+      <Setter Property="Spacing" Value="9" />
+    </Style>
+    <Style Selector="Panel.compact StackPanel#GuideSteps">
+      <Setter Property="Spacing" Value="5" />
     </Style>
 
     <!-- The one big button: play and pause, round and in the accent, in the middle of the transport. -->
@@ -698,9 +720,14 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
     </Style>
-    <!-- The picture tools wrap onto a second row in a narrow window rather than running off its edge. -->
+    <!-- The picture tools wrap onto a second row in a narrow window rather than running off its edge; a little
+         tighter there, so all six usually still fit on one. -->
     <Style Selector="WrapPanel#PictureTools > Button">
       <Setter Property="Margin" Value="3,0,3,4" />
+    </Style>
+    <Style Selector="Panel.compact WrapPanel#PictureTools > Button">
+      <Setter Property="Margin" Value="2,0,2,4" />
+      <Setter Property="Padding" Value="7,0" />
     </Style>
     <Style Selector="Button.ed.pictureTool /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
@@ -829,11 +856,11 @@
                         ToolTip.ShowOnDisabled="True">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Path Classes="icon" Data="{StaticResource EditorSplitIcon}" />
-                    <TextBlock Classes="label toolLabel" Text="Split" />
+                    <TextBlock Classes="label" Text="Split" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="DeletePartButton"
-                        Classes="ed"
+                        Classes="ed roomy"
                         Command="{Binding CutSelectionCommand}"
                         AutomationProperties.Name="Delete part"
                         ToolTip.Tip="{Binding CutToolTip}"
@@ -844,7 +871,7 @@
                   </StackPanel>
                 </Button>
                 <Button x:Name="KeepOnlyButton"
-                        Classes="ed"
+                        Classes="ed roomy"
                         Command="{Binding TrimToSelectionCommand}"
                         AutomationProperties.Name="Keep only"
                         ToolTip.Tip="{Binding TrimToolTip}"
@@ -854,12 +881,93 @@
                     <TextBlock Classes="label toolLabel" Text="Keep only" />
                   </StackPanel>
                 </Button>
+                <!-- On a narrow window: Delete part, Keep only, Join and Restore, each in words, under one button. -->
+                <Button x:Name="CutMenuButton"
+                        Classes="ed compactOnly"
+                        IsEnabled="{Binding !IsSaving}"
+                        AutomationProperties.Name="Cut"
+                        ToolTip.Tip="Delete a part, keep only a part, join two parts, or bring a cut part back">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorCutIcon}" />
+                    <TextBlock Classes="label" Text="Cut" />
+                    <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
+                  </StackPanel>
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <StackPanel x:Name="CutMenuPanel" Width="300" Spacing="2" Margin="4,2">
+                        <TextBlock Classes="popTitle" Text="Cut" />
+                        <TextBlock Classes="popHelp" TextWrapping="Wrap" Text="Select a part first: click it once the recording is split, or use Mark start and Mark end." />
+                        <Button x:Name="CutMenuDelete"
+                                Classes="ed choiceButton"
+                                Margin="0,4,0,0"
+                                Command="{Binding CutSelectionCommand}"
+                                Click="OnCutMenuClick"
+                                AutomationProperties.Name="Delete part"
+                                ToolTip.Tip="{Binding CutToolTip}"
+                                ToolTip.ShowOnDisabled="True">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                            <StackPanel Spacing="1">
+                              <TextBlock Classes="choiceTitle" Text="Delete part" />
+                              <TextBlock Classes="choiceHelp" Text="Remove the selected part" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Button>
+                        <Button x:Name="CutMenuKeepOnly"
+                                Classes="ed choiceButton"
+                                Command="{Binding TrimToSelectionCommand}"
+                                Click="OnCutMenuClick"
+                                AutomationProperties.Name="Keep only"
+                                ToolTip.Tip="{Binding TrimToolTip}"
+                                ToolTip.ShowOnDisabled="True">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Path Classes="icon" Data="{StaticResource EditorTrimIcon}" />
+                            <StackPanel Spacing="1">
+                              <TextBlock Classes="choiceTitle" Text="Keep only" />
+                              <TextBlock Classes="choiceHelp" Text="Keep the selected part, remove the rest" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Button>
+                        <Button x:Name="CutMenuJoin"
+                                Classes="ed choiceButton"
+                                Command="{Binding JoinAtPlayheadCommand}"
+                                Click="OnCutMenuClick"
+                                AutomationProperties.Name="Join"
+                                ToolTip.Tip="{Binding JoinToolTip}"
+                                ToolTip.ShowOnDisabled="True">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Path Classes="icon" Data="{StaticResource EditorJoinIcon}" />
+                            <StackPanel Spacing="1">
+                              <TextBlock Classes="choiceTitle" Text="Join" />
+                              <TextBlock Classes="choiceHelp" Text="Join the two parts at the playhead back into one" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Button>
+                        <Button x:Name="CutMenuRestore"
+                                Classes="ed choiceButton"
+                                Command="{Binding RestoreAtPlayheadCommand}"
+                                Click="OnCutMenuClick"
+                                AutomationProperties.Name="Restore"
+                                ToolTip.Tip="{Binding RestoreToolTip}"
+                                ToolTip.ShowOnDisabled="True">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Path Classes="icon" Data="{StaticResource EditorRestoreIcon}" />
+                            <StackPanel Spacing="1">
+                              <TextBlock Classes="choiceTitle" Text="Restore" />
+                              <TextBlock Classes="choiceHelp" Text="Bring back the cut part at the playhead" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Button>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
               </StackPanel>
             </Border>
             <Border Classes="toolGroup">
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="JoinButton"
-                        Classes="ed"
+                        Classes="ed roomy"
                         Command="{Binding JoinAtPlayheadCommand}"
                         AutomationProperties.Name="Join"
                         ToolTip.Tip="{Binding JoinToolTip}"
@@ -870,7 +978,7 @@
                   </StackPanel>
                 </Button>
                 <Button x:Name="RestoreButton"
-                        Classes="ed"
+                        Classes="ed roomy"
                         Command="{Binding RestoreAtPlayheadCommand}"
                         AutomationProperties.Name="Restore"
                         ToolTip.Tip="{Binding RestoreToolTip}"
@@ -889,6 +997,7 @@
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Path Classes="icon" Data="{StaticResource EditorFastIcon}" />
                     <TextBlock Classes="label toolLabel" Text="Speed up" />
+                    <TextBlock Classes="label compactText" Text="Speed" />
                     <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
                   </StackPanel>
                   <Button.Flyout>
@@ -1668,39 +1777,43 @@
 
             <!-- Getting started: a few steps, until the first change; the ? button brings it back. -->
             <Border x:Name="Guide" Classes="guide" IsVisible="{Binding ShowGuide}">
-              <StackPanel Spacing="9">
-                <TextBlock FontSize="14" FontWeight="SemiBold" Text="How to edit this recording" />
-                <Grid ColumnDefinitions="Auto,*">
-                  <Border Classes="guideNumber"><TextBlock Text="1" /></Border>
-                  <TextBlock Grid.Column="1" Classes="guideStep" Text="Drag the blue handles at either end of the timeline to trim the start or the end." />
-                </Grid>
-                <Grid ColumnDefinitions="Auto,*">
-                  <Border Classes="guideNumber"><TextBlock Text="2" /></Border>
-                  <TextBlock Grid.Column="1" Classes="guideStep" Text="To take out a part: press Split on each side of it, click it, then press Delete part." />
-                </Grid>
-                <Grid ColumnDefinitions="Auto,*">
-                  <Border Classes="guideNumber"><TextBlock Text="3" /></Border>
-                  <TextBlock Grid.Column="1"
-                             Classes="guideStep"
-                             Text="To hide something private, crop, zoom in, draw an arrow, add words or fade, use the buttons above the picture." />
-                </Grid>
-                <Grid ColumnDefinitions="Auto,*">
-                  <Border Classes="guideNumber"><TextBlock Text="4" /></Border>
-                  <TextBlock Grid.Column="1" Classes="guideStep" Text="Press Save as new. Your original recording stays as it is." />
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
-                  <TextBlock Classes="changesNote"
-                             VerticalAlignment="Center"
-                             Margin="0,0,12,0"
-                             Text="Made a mistake? Press Undo, or remove it from the Changes list." />
-                  <Button Grid.Column="1"
-                          Classes="ed outline"
-                          Padding="14,0"
-                          Content="Got it"
-                          Command="{Binding DismissGuideCommand}"
-                          ToolTip.Tip="Hide this guide; the ? button shows it again" />
-                </Grid>
-              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="GuideSteps">
+                  <TextBlock FontSize="14" FontWeight="SemiBold" Text="How to edit this recording" />
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Classes="guideNumber"><TextBlock Text="1" /></Border>
+                    <TextBlock Grid.Column="1" Classes="guideStep" Text="Drag the blue handles at either end of the timeline to trim the start or the end." />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Classes="guideNumber"><TextBlock Text="2" /></Border>
+                    <!-- On a narrow window Delete part is under Cut, so the step says where to find it. -->
+                    <TextBlock Grid.Column="1" Classes="guideStep toolLabel" Text="To take out a part: press Split on each side of it, click it, then press Delete part." />
+                    <TextBlock Grid.Column="1" Classes="guideStep compactText" Text="To take out a part: press Split on each side of it, click it, then choose Cut, then Delete part." />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Classes="guideNumber"><TextBlock Text="3" /></Border>
+                    <TextBlock Grid.Column="1"
+                               Classes="guideStep"
+                               Text="The buttons above the picture hide, crop, zoom in, draw, add words or fade. Speed up hurries through a slow part." />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Classes="guideNumber"><TextBlock Text="4" /></Border>
+                    <TextBlock Grid.Column="1" Classes="guideStep" Text="Press Save as new. Your original recording stays as it is." />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                    <TextBlock Classes="changesNote"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0"
+                               Text="Made a mistake? Press Undo, or remove it from the Changes list." />
+                    <Button Grid.Column="1"
+                            Classes="ed outline"
+                            Padding="14,0"
+                            Content="Got it"
+                            Command="{Binding DismissGuideCommand}"
+                            ToolTip.Tip="Hide this guide; the ? button shows it again" />
+                  </Grid>
+                </StackPanel>
+              </ScrollViewer>
             </Border>
             <StackPanel HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -1820,13 +1933,13 @@
                        Classes="clock"
                        Text="{Binding PositionText}"
                        ToolTip.Tip="Where the playhead is" />
-            <TextBlock Classes="clockTotal" Text="/" />
-            <TextBlock Classes="clockTotal" Text="{Binding DurationText}" ToolTip.Tip="The whole recording's length" />
+            <TextBlock Classes="clockTotal roomy" Text="/" />
+            <TextBlock Classes="clockTotal roomy" Text="{Binding DurationText}" ToolTip.Tip="The whole recording's length" />
             <Border x:Name="ResultClock"
                     Classes="resultClock"
                     Classes.inCut="{Binding IsInCut}"
                     IsVisible="{Binding ShowResultPosition}"
-                    ToolTip.Tip="Where the playhead falls in the saved recording, which skips the cuts">
+                    ToolTip.Tip="Where the playhead falls in the saved recording, which skips the cuts and plays the sped-up parts faster">
               <TextBlock Text="{Binding ResultPositionText}" />
             </Border>
           </StackPanel>
@@ -1842,10 +1955,11 @@
                     ToolTip.ShowOnDisabled="True">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Path Classes="icon" Data="{StaticResource EditorMarkInIcon}" />
-                <TextBlock Classes="label toolLabel" Text="Mark start" />
+                <TextBlock Classes="label" Text="Mark start" />
               </StackPanel>
             </Button>
-            <Button Classes="ed square muted"
+            <!-- Home and End do these too: on a narrow window they give their room to Mark start and Mark end's words. -->
+            <Button Classes="ed square muted roomy"
                     AutomationProperties.Name="Go to start"
                     Command="{Binding GoToStartCommand}"
                     ToolTip.Tip="Go to the start (Home)">
@@ -1874,7 +1988,7 @@
                     ToolTip.Tip="Forward a little (Right)">
               <Path Classes="icon" StrokeThickness="2" Data="{StaticResource EditorStepForwardIcon}" />
             </Button>
-            <Button Classes="ed square muted"
+            <Button Classes="ed square muted roomy"
                     AutomationProperties.Name="Go to end"
                     Command="{Binding GoToEndCommand}"
                     ToolTip.Tip="Go to the end (End)">
@@ -1888,7 +2002,7 @@
                     ToolTip.Tip="{Binding MarkOutToolTip}"
                     ToolTip.ShowOnDisabled="True">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Classes="label toolLabel" Text="Mark end" />
+                <TextBlock Classes="label" Text="Mark end" />
                 <Path Classes="icon" Data="{StaticResource EditorMarkOutIcon}" />
               </StackPanel>
             </Button>
@@ -1969,11 +2083,12 @@
               <MenuItem Header="4x faster" Command="{Binding SpeedUpHereCommand}" CommandParameter="4" />
               <MenuItem Header="8x faster (silent)" Command="{Binding SpeedUpHereCommand}" CommandParameter="8" />
             </MenuItem>
+            <MenuItem Header="Back to normal speed" IsVisible="{Binding MenuOnSpedUp}" Command="{Binding NormalSpeedHereCommand}" />
             <MenuItem Header="Mute this part" IsVisible="{Binding MenuOffersMute}" Command="{Binding MuteHereCommand}" />
             <MenuItem Header="Turn the sound back on here" IsVisible="{Binding MenuOnMuted}" Command="{Binding UnmuteHereCommand}" />
             <Separator />
-            <MenuItem Header="Mark in here" InputGesture="I" Command="{Binding MarkInHereCommand}" />
-            <MenuItem Header="Mark out here" InputGesture="O" Command="{Binding MarkOutHereCommand}" />
+            <MenuItem Header="Mark start here" InputGesture="I" Command="{Binding MarkInHereCommand}" />
+            <MenuItem Header="Mark end here" InputGesture="O" Command="{Binding MarkOutHereCommand}" />
             <Separator />
             <MenuItem Header="Zoom to the selection" InputGesture="Z" Command="{Binding ZoomToSelectionCommand}" />
             <MenuItem Header="Show the whole recording" InputGesture="D0" Command="{Binding ZoomToFitCommand}" />
@@ -2013,7 +2128,7 @@
                       ToolTip.ShowOnDisabled="True">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <Path Classes="icon" Data="{StaticResource EditorMutePartIcon}" />
-                  <TextBlock Classes="label toolLabel" Text="{Binding MutePartText}" />
+                  <TextBlock Classes="label" Text="{Binding MutePartText}" />
                 </StackPanel>
               </Button>
               <Button x:Name="CleanUpSoundButton"
@@ -2026,6 +2141,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <Path Classes="icon" Data="{StaticResource EditorCleanSoundIcon}" />
                   <TextBlock Classes="label toolLabel" Text="Clean up sound" />
+                  <TextBlock Classes="label compactText" Text="Clean up" />
                 </StackPanel>
                 <Button.Flyout>
                   <Flyout Placement="TopEdgeAlignedRight">
@@ -2034,22 +2150,22 @@
                       <CheckBox x:Name="ReduceNoiseBox"
                                 Margin="2,4,0,0"
                                 IsChecked="{Binding ReduceNoise, Mode=TwoWay}"
-                                AutomationProperties.Name="Reduce background noise">
+                                AutomationProperties.Name="Less background noise">
                         <StackPanel Spacing="1">
-                          <TextBlock Classes="choiceTitle" Text="Reduce background noise" />
+                          <TextBlock Classes="choiceTitle" Text="Less background noise" />
                           <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Takes down a steady hum or hiss, like a fan." />
                         </StackPanel>
                       </CheckBox>
                       <CheckBox x:Name="EvenVolumeBox"
                                 Margin="2,0,0,0"
                                 IsChecked="{Binding EvenVolume, Mode=TwoWay}"
-                                AutomationProperties.Name="Even out volume">
+                                AutomationProperties.Name="Even volume">
                         <StackPanel Spacing="1">
-                          <TextBlock Classes="choiceTitle" Text="Even out volume" />
+                          <TextBlock Classes="choiceTitle" Text="Even volume" />
                           <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Quiet parts louder, loud parts softer." />
                         </StackPanel>
                       </CheckBox>
-                      <TextBlock Classes="popHelp" Margin="0,4,0,0" TextWrapping="Wrap" Text="Applies when saved: the preview plays the sound as recorded." />
+                      <TextBlock Classes="popHelp" Margin="0,4,0,0" TextWrapping="Wrap" Text="You hear the difference while playing, and it is saved with the video." />
                     </StackPanel>
                   </Flyout>
                 </Button.Flyout>
@@ -2064,6 +2180,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <Path Classes="icon" Data="{StaticResource EditorQuietIcon}" />
                   <TextBlock Classes="label toolLabel" Text="Find quiet parts" />
+                  <TextBlock Classes="label compactText" Text="Quiet parts" />
                 </StackPanel>
                 <Button.Flyout>
                   <Flyout Placement="TopEdgeAlignedRight">
@@ -2158,8 +2275,9 @@
               <Border Classes="laneDivider" />
             </StackPanel>
             <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <!-- On a narrow window the buttons stay and the words give way: the ruler shows what is in view. -->
               <TextBlock x:Name="ZoomLabel"
-                         Classes="muted"
+                         Classes="muted roomy"
                          FontSize="11.5"
                          FontFeatures="+tnum"
                          VerticalAlignment="Center"

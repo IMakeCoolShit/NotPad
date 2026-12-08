@@ -94,8 +94,13 @@ internal sealed class EditTimeline : Control
     private const double LABEL_GAP = 3;
     private const double LABEL_PADDING = 4;
     private const double CUT_LABEL_MIN_WIDTH = 40;
-    private const double SPEED_BAND_HEIGHT = 14;
-    private const byte SPEED_BAND_ALPHA = 0xD8;
+    private const double SPEED_BAND_HEIGHT = 15;
+
+    /// <summary>
+    /// The band is solid, so its words sit on one even colour whatever the thumbnails under it show: see-through, a
+    /// bright picture beneath washed the dark words out in the dark theme.
+    /// </summary>
+    private const byte SPEED_BAND_ALPHA = 0xFF;
     private const string SPEED_LABEL_FORMAT = "» {0}x faster";
     private const string SPEED_SHORT_LABEL_FORMAT = "{0}x";
     private const double DRAG_THRESHOLD = 3;
@@ -1152,10 +1157,11 @@ internal sealed class EditTimeline : Control
         }
 
         var height = Math.Min(SPEED_BAND_HEIGHT, trackRect.Height / 2);
-        foreach (var speed in speeds)
+        foreach (var shown in KeptShares(speeds))
         {
-            var left = XAt(speed.Range.StartMs, width);
-            var right = XAt(speed.Range.EndMs, width);
+            var (speed, from, to) = shown;
+            var left = XAt(from, width);
+            var right = XAt(to, width);
             if (right <= left)
             {
                 continue;
@@ -1167,6 +1173,33 @@ internal sealed class EditTimeline : Control
             if (label != null)
             {
                 context.DrawText(label, new Point(band.Left + ((band.Width - label.Width) / 2), band.Top + ((band.Height - label.Height) / 2)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Each sped-up range's kept shares, in order: a cut through a sped-up part plays no part, so its band breaks there
+    /// as the picture does. With no kept ranges known, the ranges as they are.
+    /// </summary>
+    private IEnumerable<(SpeedRange Speed, long FromMs, long ToMs)> KeptShares(IReadOnlyList<SpeedRange> speeds)
+    {
+        var kept = KeptRanges;
+        foreach (var speed in speeds)
+        {
+            if (kept is not { Count: > 0 })
+            {
+                yield return (speed, speed.Range.StartMs, speed.Range.EndMs);
+                continue;
+            }
+
+            foreach (var range in kept)
+            {
+                var from = Math.Max(range.StartMs, speed.Range.StartMs);
+                var to = Math.Min(range.EndMs, speed.Range.EndMs);
+                if (to > from)
+                {
+                    yield return (speed, from, to);
+                }
             }
         }
     }
@@ -1333,8 +1366,8 @@ internal sealed class EditTimeline : Control
     internal static IBrush WithAlpha(IBrush brush, byte alpha) =>
         brush is ISolidColorBrush solid ? new ImmutableSolidColorBrush(Color.FromArgb(alpha, solid.Color.R, solid.Color.G, solid.Color.B)) : brush;
 
-    private static FormattedText MakeText(string text, IBrush brush) =>
-        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, LABEL_FONT_SIZE, brush);
+    private static FormattedText MakeText(string text, IBrush brush, FontWeight weight = FontWeight.Normal) =>
+        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, weight), LABEL_FONT_SIZE, brush);
 
     /// <summary>One ruler tick: where it is drawn, and its label when it is a major tick.</summary>
     private readonly record struct RulerTick(double X, FormattedText? Label);
@@ -1393,7 +1426,7 @@ internal sealed class EditTimeline : Control
                 if (!_speedLabels.TryGetValue((factor, isShort), out var label))
                 {
                     var format = isShort ? SPEED_SHORT_LABEL_FORMAT : SPEED_LABEL_FORMAT;
-                    label = MakeText(string.Format(CultureInfo.CurrentCulture, format, factor), OnSpeedBand);
+                    label = MakeText(string.Format(CultureInfo.CurrentCulture, format, factor), OnSpeedBand, FontWeight.Bold);
                     _speedLabels[(factor, isShort)] = label;
                 }
 

@@ -72,6 +72,12 @@ internal sealed partial class VideoEditorViewModel
         : HasRecording ? NO_RESTORE_TIP : NOT_OPEN_TIP;
 
     /// <summary>
+    /// True on a narrow window, where Delete part, Keep only, Join and Restore are under the Cut drop-down: the hints
+    /// say where to find them.
+    /// </summary>
+    public bool IsNarrow => _changesRoomy == false;
+
+    /// <summary>
     /// Follows the window's width: the panel opens on a roomy window and folds away on a narrow one. Only crossing from
     /// one to the other changes it, so the Changes button's choice holds while the window keeps its size class.
     /// </summary>
@@ -84,6 +90,8 @@ internal sealed partial class VideoEditorViewModel
 
         _changesRoomy = roomy;
         IsChangesOpen = roomy;
+        OnPropertyChanged(nameof(IsNarrow));
+        OnPropertyChanged(nameof(HintText));
     }
 
     [RelayCommand]

@@ -18,6 +18,9 @@ internal sealed record Mp4PlaybackRequest(
     /// <summary>Where the edit plays faster, in source time: played faster again on top of <see cref="Speed"/>, as saved.</summary>
     public IReadOnlyList<SpeedRange> SpedUp { get; init; } = [];
 
+    /// <summary>The sound clean-up the edit asks for: heard while playing, through the same filters a save uses.</summary>
+    public SoundCleanup Sound { get; init; } = SoundCleanup.None;
+
     /// <summary>The speed asked for, within what the decoders can do.</summary>
     public double ClampedSpeed => Math.Clamp(Speed, Mp4Playback.MIN_SPEED, Mp4Playback.MAX_SPEED);
 }
@@ -170,8 +173,12 @@ internal sealed class Mp4Playback : IDisposable
             "pipe:1");
     }
 
-    /// <summary>The sound decoder's ffmpeg arguments for one span, in the speaker's format, played at <paramref name="speed"/>.</summary>
-    internal static IReadOnlyList<string> AudioArguments(string sourcePath, TimeRange segment, int sampleRate, int channels, double speed = 1)
+    /// <summary>
+    /// The sound decoder's ffmpeg arguments for one span, in the speaker's format, played at <paramref name="speed"/> and
+    /// cleaned up as <paramref name="sound"/> says (after the speed, as a save does).
+    /// </summary>
+    internal static IReadOnlyList<string> AudioArguments(
+        string sourcePath, TimeRange segment, int sampleRate, int channels, double speed = 1, SoundCleanup? sound = null)
     {
         List<string> arguments =
         [
@@ -181,10 +188,17 @@ internal sealed class Mp4Playback : IDisposable
             "-map", "0:a:0",
             "-vn", "-sn", "-dn"
         ];
+        List<string> filters = [];
         if (speed != 1)
         {
             // atempo keeps the pitch, so faster speech is still readable rather than chipmunked.
-            arguments.AddRange(["-af", Mp4Cutter.AtempoChain(speed)]);
+            filters.Add(Mp4Cutter.AtempoChain(speed));
+        }
+
+        filters.AddRange(Mp4Cutter.CleanupFilters(sound ?? SoundCleanup.None));
+        if (filters.Count > 0)
+        {
+            arguments.AddRange(["-af", string.Join(',', filters)]);
         }
 
         arguments.AddRange(
@@ -419,7 +433,7 @@ internal sealed class Mp4Playback : IDisposable
         try
         {
             using var pipe = FfmpegPipe.Start(
-                _request.FfmpegPath, AudioArguments(_request.SourcePath, segment, audio.SampleRate, audio.Channels, rate));
+                _request.FfmpegPath, AudioArguments(_request.SourcePath, segment, audio.SampleRate, audio.Channels, rate, _request.Sound));
             using var stopping = token.Register(pipe.Dispose);
             while (written < expected)
             {
