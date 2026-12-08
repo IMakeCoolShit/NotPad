@@ -94,12 +94,26 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(HintText));
     }
 
+    /// <summary>The Changes button: shows the list of changes in the panel, or puts the panel away.</summary>
     [RelayCommand]
-    private void ToggleChanges() => IsChangesOpen = !IsChangesOpen;
+    private void ToggleChanges()
+    {
+        if (IsChangesShowing)
+        {
+            IsChangesOpen = false;
+            return;
+        }
 
-    /// <summary>The removed-parts pill: opens the Changes panel, where every change is listed.</summary>
+        ShowChanges();
+    }
+
+    /// <summary>The removed-parts pill: opens the panel on Changes, where every change is listed.</summary>
     [RelayCommand]
-    private void ShowChanges() => IsChangesOpen = true;
+    private void ShowChanges()
+    {
+        SelectedToolTab = EditorToolTab.Changes;
+        IsChangesOpen = true;
+    }
 
     /// <summary>The help button: shows the guide again, or puts it away.</summary>
     [RelayCommand]

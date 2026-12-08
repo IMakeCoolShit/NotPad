@@ -129,7 +129,7 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task Hints_OnANarrowWindow_SayDeletePartIsUnderCutAsync() => RunAsync(async (editor, _) =>
+    public Task Hints_OnANarrowWindow_SayDeletePartIsUnderToolsAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
         editor.SeekTo(1_000);
@@ -139,9 +139,9 @@ public sealed partial class VideoEditorViewModelTests
 
         editor.FitChangesToWidth(roomy: false);
         Assert.True(editor.IsNarrow);
-        Assert.Contains("open Cut and choose Delete part", editor.HintText, StringComparison.Ordinal);
+        Assert.Contains("open Tools and press Delete part", editor.HintText, StringComparison.Ordinal);
         Mark(editor, 200, 600);
-        Assert.StartsWith("Open Cut and choose Delete part", editor.HintText, StringComparison.Ordinal);
+        Assert.StartsWith("Open Tools and press Delete part", editor.HintText, StringComparison.Ordinal);
     });
 
     [Fact]

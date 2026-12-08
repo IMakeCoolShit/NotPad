@@ -25,6 +25,7 @@
 
   <!-- The editor's icons, drawn on a 16 by 16 grid: outlines stroked, solid shapes filled. -->
   <Window.Resources>
+    <StreamGeometry x:Key="EditorToolsIcon">M2.5,4.5 H13.5 M2.5,8 H13.5 M2.5,11.5 H13.5 M5.5,3 V6 M10.5,6.5 V9.5 M7,10 V13</StreamGeometry>
     <StreamGeometry x:Key="EditorPlayIcon">M5,3.1 C5,2.4 5.7,2 6.3,2.4 L13.1,7.2 C13.7,7.6 13.7,8.4 13.1,8.8 L6.3,13.6 C5.7,14 5,13.6 5,12.9 Z</StreamGeometry>
     <StreamGeometry x:Key="EditorPauseIcon">M3.8,3.2 C3.8,2.8 4.1,2.5 4.5,2.5 H6.3 C6.7,2.5 7,2.8 7,3.2 V12.8 C7,13.2 6.7,13.5 6.3,13.5 H4.5 C4.1,13.5 3.8,13.2 3.8,12.8 Z M9,3.2 C9,2.8 9.3,2.5 9.7,2.5 H11.5 C11.9,2.5 12.2,2.8 12.2,3.2 V12.8 C12.2,13.2 11.9,13.5 11.5,13.5 H9.7 C9.3,13.5 9,13.2 9,12.8 Z</StreamGeometry>
     <StreamGeometry x:Key="EditorToStartIcon">M3.5,3 H5.3 V13 H3.5 Z M12.8,3.4 V12.6 C12.8,13.1 12.3,13.3 11.9,13 L6.4,8.5 C6.1,8.2 6.1,7.8 6.4,7.5 L11.9,3 C12.3,2.7 12.8,2.9 12.8,3.4 Z</StreamGeometry>
@@ -207,13 +208,13 @@
 
     <!-- The Changes panel: what is changed now, each with a way to go to it and a × to take it back. -->
     <Style Selector="Border.changesPanel">
-      <Setter Property="Width" Value="248" />
+      <Setter Property="Width" Value="300" />
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
       <Setter Property="BorderThickness" Value="1,0,0,0" />
     </Style>
     <Style Selector="Panel.compact Border.changesPanel">
-      <Setter Property="Width" Value="212" />
+      <Setter Property="Width" Value="280" />
     </Style>
     <Style Selector="Button.ed.changeRow">
       <Setter Property="Height" Value="NaN" />
@@ -252,6 +253,88 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- The Tools panel: a tab strip of plain words, then one page of tools in plain sight. -->
+    <Style Selector="ListBox.toolTabs">
+      <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="Margin" Value="10,0,10,4" />
+      <Setter Property="Height" Value="72" />
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="3" />
+        </ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.toolTabs ListBoxItem">
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="31" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.toolTabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    </Style>
+    <Style Selector="ListBox.toolTabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    </Style>
+    <Style Selector="ListBox.toolTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="StackPanel.toolPage">
+      <Setter Property="Spacing" Value="6" />
+      <Setter Property="Margin" Value="12,8,12,14" />
+    </Style>
+    <Style Selector="StackPanel.toolPage > Button.ed.outline, StackPanel.toolPage Button.ed.primary">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.pageHelp">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.sectionTitle">
+      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+    <Style Selector="Button.ed.bigTool">
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinHeight" Value="46" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    </Style>
+    <Style Selector="StackPanel.toolWords">
+      <Setter Property="Spacing" Value="1" />
+      <Setter Property="Margin" Value="10,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.toolWords TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- On a narrow window the panel slides over the picture rather than squeezing it, with a shadow to say so. -->
+    <Style Selector="Panel.compact Border.changesPanel">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="ZIndex" Value="10" />
+      <Setter Property="BoxShadow" Value="-6 0 24 0 #50000000" />
     </Style>
 
     <!-- The getting-started card over the picture, until the first change. -->
@@ -760,6 +843,10 @@
     </Style>
 
     <!-- Pick-one choices in a row, like a segmented switch: Top / Middle / Bottom, Blur / Black box, 16:9… -->
+    <!-- A choice being selected must not scroll the Tools page it sits on. -->
+    <Style Selector="ListBox.segments, ListBox.toolTabs">
+      <Setter Property="AutoScrollToSelectedItem" Value="False" />
+    </Style>
     <Style Selector="ListBox.segments">
       <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
       <Setter Property="Padding" Value="2" />
@@ -848,199 +935,6 @@
           <StackPanel Grid.Column="0" Orientation="Horizontal" IsVisible="{Binding !HasLoadFailure}">
             <Border Classes="toolGroup">
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="SplitButton"
-                        Classes="ed"
-                        Command="{Binding SplitAtPlayheadCommand}"
-                        AutomationProperties.Name="Split"
-                        ToolTip.Tip="{Binding SplitToolTip}"
-                        ToolTip.ShowOnDisabled="True">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorSplitIcon}" />
-                    <TextBlock Classes="label" Text="Split" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="DeletePartButton"
-                        Classes="ed roomy"
-                        Command="{Binding CutSelectionCommand}"
-                        AutomationProperties.Name="Delete part"
-                        ToolTip.Tip="{Binding CutToolTip}"
-                        ToolTip.ShowOnDisabled="True">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                    <TextBlock Classes="label toolLabel" Text="Delete part" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="KeepOnlyButton"
-                        Classes="ed roomy"
-                        Command="{Binding TrimToSelectionCommand}"
-                        AutomationProperties.Name="Keep only"
-                        ToolTip.Tip="{Binding TrimToolTip}"
-                        ToolTip.ShowOnDisabled="True">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorTrimIcon}" />
-                    <TextBlock Classes="label toolLabel" Text="Keep only" />
-                  </StackPanel>
-                </Button>
-                <!-- On a narrow window: Delete part, Keep only, Join and Restore, each in words, under one button. -->
-                <Button x:Name="CutMenuButton"
-                        Classes="ed compactOnly"
-                        IsEnabled="{Binding !IsSaving}"
-                        AutomationProperties.Name="Cut"
-                        ToolTip.Tip="Delete a part, keep only a part, join two parts, or bring a cut part back">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorCutIcon}" />
-                    <TextBlock Classes="label" Text="Cut" />
-                    <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
-                  </StackPanel>
-                  <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedLeft">
-                      <StackPanel x:Name="CutMenuPanel" Width="300" Spacing="2" Margin="4,2">
-                        <TextBlock Classes="popTitle" Text="Cut" />
-                        <TextBlock Classes="popHelp" TextWrapping="Wrap" Text="Select a part first: click it once the recording is split, or use Mark start and Mark end." />
-                        <Button x:Name="CutMenuDelete"
-                                Classes="ed choiceButton"
-                                Margin="0,4,0,0"
-                                Command="{Binding CutSelectionCommand}"
-                                Click="OnCutMenuClick"
-                                AutomationProperties.Name="Delete part"
-                                ToolTip.Tip="{Binding CutToolTip}"
-                                ToolTip.ShowOnDisabled="True">
-                          <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                            <StackPanel Spacing="1">
-                              <TextBlock Classes="choiceTitle" Text="Delete part" />
-                              <TextBlock Classes="choiceHelp" Text="Remove the selected part" />
-                            </StackPanel>
-                          </StackPanel>
-                        </Button>
-                        <Button x:Name="CutMenuKeepOnly"
-                                Classes="ed choiceButton"
-                                Command="{Binding TrimToSelectionCommand}"
-                                Click="OnCutMenuClick"
-                                AutomationProperties.Name="Keep only"
-                                ToolTip.Tip="{Binding TrimToolTip}"
-                                ToolTip.ShowOnDisabled="True">
-                          <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Path Classes="icon" Data="{StaticResource EditorTrimIcon}" />
-                            <StackPanel Spacing="1">
-                              <TextBlock Classes="choiceTitle" Text="Keep only" />
-                              <TextBlock Classes="choiceHelp" Text="Keep the selected part, remove the rest" />
-                            </StackPanel>
-                          </StackPanel>
-                        </Button>
-                        <Button x:Name="CutMenuJoin"
-                                Classes="ed choiceButton"
-                                Command="{Binding JoinAtPlayheadCommand}"
-                                Click="OnCutMenuClick"
-                                AutomationProperties.Name="Join"
-                                ToolTip.Tip="{Binding JoinToolTip}"
-                                ToolTip.ShowOnDisabled="True">
-                          <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Path Classes="icon" Data="{StaticResource EditorJoinIcon}" />
-                            <StackPanel Spacing="1">
-                              <TextBlock Classes="choiceTitle" Text="Join" />
-                              <TextBlock Classes="choiceHelp" Text="Join the two parts at the playhead back into one" />
-                            </StackPanel>
-                          </StackPanel>
-                        </Button>
-                        <Button x:Name="CutMenuRestore"
-                                Classes="ed choiceButton"
-                                Command="{Binding RestoreAtPlayheadCommand}"
-                                Click="OnCutMenuClick"
-                                AutomationProperties.Name="Restore"
-                                ToolTip.Tip="{Binding RestoreToolTip}"
-                                ToolTip.ShowOnDisabled="True">
-                          <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Path Classes="icon" Data="{StaticResource EditorRestoreIcon}" />
-                            <StackPanel Spacing="1">
-                              <TextBlock Classes="choiceTitle" Text="Restore" />
-                              <TextBlock Classes="choiceHelp" Text="Bring back the cut part at the playhead" />
-                            </StackPanel>
-                          </StackPanel>
-                        </Button>
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
-              </StackPanel>
-            </Border>
-            <Border Classes="toolGroup">
-              <StackPanel Orientation="Horizontal">
-                <Button x:Name="JoinButton"
-                        Classes="ed roomy"
-                        Command="{Binding JoinAtPlayheadCommand}"
-                        AutomationProperties.Name="Join"
-                        ToolTip.Tip="{Binding JoinToolTip}"
-                        ToolTip.ShowOnDisabled="True">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorJoinIcon}" />
-                    <TextBlock Classes="label toolLabel" Text="Join" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="RestoreButton"
-                        Classes="ed roomy"
-                        Command="{Binding RestoreAtPlayheadCommand}"
-                        AutomationProperties.Name="Restore"
-                        ToolTip.Tip="{Binding RestoreToolTip}"
-                        ToolTip.ShowOnDisabled="True">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorRestoreIcon}" />
-                    <TextBlock Classes="label toolLabel" Text="Restore" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="SpeedUpButton"
-                        Classes="ed"
-                        Classes.active="{Binding SelectionIsSpedUp}"
-                        IsEnabled="{Binding !IsSaving}"
-                        AutomationProperties.Name="Speed up"
-                        ToolTip.Tip="{Binding SpeedUpToolTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorFastIcon}" />
-                    <TextBlock Classes="label toolLabel" Text="Speed up" />
-                    <TextBlock Classes="label compactText" Text="Speed" />
-                    <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
-                  </StackPanel>
-                  <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedLeft">
-                      <StackPanel x:Name="SpeedUpPanel" Width="300" Spacing="4" Margin="4,2">
-                        <TextBlock Classes="popTitle" Text="Speed up a part" />
-                        <TextBlock Classes="popHelp" TextWrapping="Wrap" Text="{Binding SpeedUpTargetText}" />
-                        <ItemsControl x:Name="SpeedUpChoices" ItemsSource="{Binding SpeedUpChoices}" Margin="0,4,0,0">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <Button Classes="ed choiceButton"
-                                      Margin="0,1"
-                                      Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).SpeedUpSelectionCommand}"
-                                      CommandParameter="{Binding Choice}"
-                                      Click="OnSpeedChoiceClick"
-                                      AutomationProperties.Name="{Binding Label}"
-                                      ToolTip.Tip="{Binding Description}">
-                                <StackPanel Spacing="1">
-                                  <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
-                                  <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="{Binding Description}" />
-                                </StackPanel>
-                              </Button>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button x:Name="NormalSpeedButton"
-                                Classes="ed outline"
-                                HorizontalAlignment="Left"
-                                Margin="0,4,0,0"
-                                Content="Back to normal speed"
-                                Command="{Binding NormalSpeedSelectionCommand}"
-                                Click="OnSpeedChoiceClick"
-                                AutomationProperties.Name="Normal speed"
-                                ToolTip.Tip="Play the selected part as it was recorded"
-                                ToolTip.ShowOnDisabled="True" />
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
-              </StackPanel>
-            </Border>
-            <Border Classes="toolGroup">
-              <StackPanel Orientation="Horizontal">
                 <Button x:Name="UndoButton"
                         Classes="ed"
                         AutomationProperties.Name="Undo"
@@ -1049,7 +943,7 @@
                         ToolTip.ShowOnDisabled="True">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Path Classes="icon" Data="{StaticResource EditorUndoIcon}" />
-                    <TextBlock Classes="label toolLabel wide" Text="Undo" />
+                    <TextBlock Classes="label" Text="Undo" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="RedoButton"
@@ -1060,23 +954,35 @@
                         ToolTip.ShowOnDisabled="True">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Path Classes="icon" Data="{StaticResource EditorRedoIcon}" />
-                    <TextBlock Classes="label toolLabel wide" Text="Redo" />
+                    <TextBlock Classes="label" Text="Redo" />
                   </StackPanel>
                 </Button>
               </StackPanel>
             </Border>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <!-- Both kept in words at any width: they are how the tools and the changes are found. -->
+            <Button x:Name="ToolsButton"
+                    Classes="ed"
+                    Classes.active="{Binding IsToolsShowing}"
+                    IsVisible="{Binding !HasLoadFailure}"
+                    Command="{Binding ToggleToolsCommand}"
+                    AutomationProperties.Name="Tools"
+                    ToolTip.Tip="Show or hide the tools: edit, sound, effects, text and picture">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Classes="icon" Data="{StaticResource EditorToolsIcon}" />
+                <TextBlock Classes="label" Text="Tools" />
+              </StackPanel>
+            </Button>
             <Button x:Name="ChangesButton"
                     Classes="ed"
-                    Classes.active="{Binding IsChangesOpen}"
+                    Classes.active="{Binding IsChangesShowing}"
                     IsVisible="{Binding !HasLoadFailure}"
                     Command="{Binding ToggleChangesCommand}"
                     AutomationProperties.Name="Changes"
                     ToolTip.Tip="Show or hide the list of your changes: click one to go to it, or remove it">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Path Classes="icon" Data="{StaticResource EditorChangesIcon}" />
-                <!-- Kept in words at any width: it is how the changes are found. -->
                 <TextBlock Classes="label" Text="Changes" />
               </StackPanel>
             </Button>
@@ -1226,211 +1132,6 @@
         <Grid RowDefinitions="Auto,*">
           <Border Grid.Row="0" Classes="pictureBar" IsVisible="{Binding HasRecording}">
             <Panel>
-              <WrapPanel x:Name="PictureTools"
-                         Orientation="Horizontal"
-                         HorizontalAlignment="Center"
-                         IsVisible="{Binding ShowPictureTools}">
-                <Button x:Name="HideAreaButton"
-                        Classes="ed pictureTool"
-                        Command="{Binding StartHidingCommand}"
-                        AutomationProperties.Name="Hide area"
-                        ToolTip.Tip="{Binding HideToolTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
-                    <TextBlock Classes="label" Text="Hide area" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="CropButton"
-                        Classes="ed pictureTool"
-                        Classes.active="{Binding HasCrop}"
-                        Command="{Binding StartCropCommand}"
-                        AutomationProperties.Name="Crop"
-                        ToolTip.Tip="{Binding CropToolTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorCropIcon}" />
-                    <TextBlock Classes="label" Text="Crop" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="ZoomPictureButton"
-                        Classes="ed pictureTool"
-                        Command="{Binding StartZoomCommand}"
-                        AutomationProperties.Name="Zoom in"
-                        ToolTip.Tip="{Binding ZoomToolTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
-                    <TextBlock Classes="label" Text="Zoom in" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="DrawButton"
-                        Classes="ed pictureTool"
-                        IsEnabled="{Binding !IsSaving}"
-                        AutomationProperties.Name="Draw"
-                        ToolTip.Tip="{Binding DrawToolTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorDrawIcon}" />
-                    <TextBlock Classes="label" Text="Draw" />
-                    <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
-                  </StackPanel>
-                  <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedLeft">
-                      <StackPanel x:Name="DrawPanel" Width="290" Spacing="6" Margin="4,2">
-                        <TextBlock Classes="popTitle" Text="Point something out" />
-                        <TextBlock Classes="popHeading" Text="Colour" />
-                        <ListBox x:Name="NewMarkColors"
-                                 Classes="segments"
-                                 ItemsSource="{Binding MarkColorChoices}"
-                                 SelectedItem="{Binding NewMarkColor, Mode=TwoWay}"
-                                 SelectionMode="Single,AlwaysSelected"
-                                 AutomationProperties.Name="Colour">
-                          <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <Ellipse Classes="swatch"
-                                       Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
-                                       AutomationProperties.Name="{Binding Label}"
-                                       ToolTip.Tip="{Binding Description}" />
-                            </DataTemplate>
-                          </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock Classes="popHeading" Text="Line" />
-                        <ListBox x:Name="NewMarkThicknesses"
-                                 Classes="segments"
-                                 ItemsSource="{Binding MarkThicknessChoices}"
-                                 SelectedItem="{Binding NewMarkThickness, Mode=TwoWay}"
-                                 SelectionMode="Single,AlwaysSelected"
-                                 AutomationProperties.Name="Line">
-                          <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                            </DataTemplate>
-                          </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock Classes="popHelp" Margin="0,4,0,0" TextWrapping="Wrap" Text="Then pick what to draw, and drag on the picture:" />
-                        <Grid ColumnDefinitions="*,6,*">
-                          <Button x:Name="DrawArrowButton"
-                                  Classes="ed outline"
-                                  HorizontalAlignment="Stretch"
-                                  HorizontalContentAlignment="Center"
-                                  Command="{Binding StartArrowCommand}"
-                                  Click="OnDrawChoiceClick"
-                                  AutomationProperties.Name="Arrow"
-                                  ToolTip.Tip="Draw an arrow: drag from where it starts to what it points at">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <Path Classes="icon" Data="{StaticResource EditorArrowIcon}" />
-                              <TextBlock Classes="label" Text="Arrow" />
-                            </StackPanel>
-                          </Button>
-                          <Button x:Name="DrawBoxButton"
-                                  Grid.Column="2"
-                                  Classes="ed outline"
-                                  HorizontalAlignment="Stretch"
-                                  HorizontalContentAlignment="Center"
-                                  Command="{Binding StartBoxCommand}"
-                                  Click="OnDrawChoiceClick"
-                                  AutomationProperties.Name="Box"
-                                  ToolTip.Tip="Draw a box around something: drag over it">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <Path Classes="icon" Data="{StaticResource EditorBoxIcon}" />
-                              <TextBlock Classes="label" Text="Box" />
-                            </StackPanel>
-                          </Button>
-                        </Grid>
-                        <TextBlock Classes="popHelp" TextWrapping="Wrap" Text="{Binding NewCaptionWhenText}" />
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
-                <Button x:Name="AddTextButton"
-                        Classes="ed pictureTool"
-                        IsEnabled="{Binding !IsSaving}"
-                        AutomationProperties.Name="Add text"
-                        ToolTip.Tip="{Binding TextToolTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorTextIcon}" />
-                    <TextBlock Classes="label" Text="Add text" />
-                  </StackPanel>
-                  <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedLeft">
-                      <StackPanel x:Name="AddTextPanel" Width="300" Spacing="6" Margin="4,2">
-                        <TextBlock Classes="popTitle" Text="Add text" />
-                        <TextBox x:Name="NewCaptionBox"
-                                 Text="{Binding NewCaptionText, Mode=TwoWay}"
-                                 PlaceholderText="Type the words to show"
-                                 MaxLength="120"
-                                 AutomationProperties.Name="Words to show" />
-                        <TextBlock Classes="popHeading" Text="Where" />
-                        <ListBox x:Name="NewCaptionPlacements"
-                                 Classes="segments"
-                                 ItemsSource="{Binding CaptionPlacementChoices}"
-                                 SelectedItem="{Binding NewCaptionPlacement, Mode=TwoWay}"
-                                 SelectionMode="Single,AlwaysSelected"
-                                 AutomationProperties.Name="Where">
-                          <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                            </DataTemplate>
-                          </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock Classes="popHeading" Text="Size" />
-                        <ListBox x:Name="NewCaptionSizes"
-                                 Classes="segments"
-                                 ItemsSource="{Binding CaptionSizeChoices}"
-                                 SelectedItem="{Binding NewCaptionSize, Mode=TwoWay}"
-                                 SelectionMode="Single,AlwaysSelected"
-                                 AutomationProperties.Name="Size">
-                          <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                            </DataTemplate>
-                          </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock Classes="popHelp" Margin="0,4,0,0" Text="{Binding NewCaptionWhenText}" />
-                        <Button x:Name="AddCaptionButton"
-                                Classes="ed primary"
-                                HorizontalAlignment="Right"
-                                Padding="16,0"
-                                Command="{Binding AddCaptionCommand}"
-                                Click="OnAddCaptionClick"
-                                AutomationProperties.Name="Add the text"
-                                ToolTip.Tip="{Binding AddCaptionToolTip}"
-                                ToolTip.ShowOnDisabled="True"
-                                Content="Add text" />
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
-                <Button x:Name="FadeButton"
-                        Classes="ed pictureTool"
-                        IsEnabled="{Binding !IsSaving}"
-                        AutomationProperties.Name="Fade"
-                        ToolTip.Tip="{Binding FadeToolTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorFadeIcon}" />
-                    <TextBlock Classes="label" Text="Fade" />
-                    <Path Classes="icon" Data="{StaticResource EditorChevronDownIcon}" />
-                  </StackPanel>
-                  <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedLeft">
-                      <StackPanel x:Name="FadePanel" Width="280" Spacing="6" Margin="4,2">
-                        <TextBlock Classes="popTitle" Text="Fade" />
-                        <TextBlock Classes="popHelp" Text="Each fade lasts a second. The sound fades with the picture." />
-                        <CheckBox x:Name="FadeInBox"
-                                  Margin="2,4,0,0"
-                                  IsChecked="{Binding FadeIn, Mode=TwoWay}"
-                                  AutomationProperties.Name="Fade in at the start">
-                          <TextBlock Classes="choiceTitle" Text="Fade in from black at the start" />
-                        </CheckBox>
-                        <CheckBox x:Name="FadeOutBox"
-                                  Margin="2,0,0,0"
-                                  IsChecked="{Binding FadeOut, Mode=TwoWay}"
-                                  AutomationProperties.Name="Fade out at the end">
-                          <TextBlock Classes="choiceTitle" Text="Fade out to black at the end" />
-                        </CheckBox>
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
-              </WrapPanel>
-
               <!-- Hide, Arrow, Box or Zoom in: one line on what to do, and a way out. -->
               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" IsVisible="{Binding IsDrawing}">
                 <Border Classes="modeHint">
@@ -1786,15 +1487,13 @@
                   </Grid>
                   <Grid ColumnDefinitions="Auto,*">
                     <Border Classes="guideNumber"><TextBlock Text="2" /></Border>
-                    <!-- On a narrow window Delete part is under Cut, so the step says where to find it. -->
-                    <TextBlock Grid.Column="1" Classes="guideStep toolLabel" Text="To take out a part: press Split on each side of it, click it, then press Delete part." />
-                    <TextBlock Grid.Column="1" Classes="guideStep compactText" Text="To take out a part: press Split on each side of it, click it, then choose Cut, then Delete part." />
+                    <TextBlock Grid.Column="1" Classes="guideStep" Text="To take out a part: in Tools, press Split on each side of it, click it on the timeline, then press Delete part." />
                   </Grid>
                   <Grid ColumnDefinitions="Auto,*">
                     <Border Classes="guideNumber"><TextBlock Text="3" /></Border>
                     <TextBlock Grid.Column="1"
                                Classes="guideStep"
-                               Text="The buttons above the picture hide, crop, zoom in, draw, add words or fade. Speed up hurries through a slow part." />
+                               Text="Tools has a page for each kind of change: Edit, Sound, Effects, Text and Picture." />
                   </Grid>
                   <Grid ColumnDefinitions="Auto,*">
                     <Border Classes="guideNumber"><TextBlock Text="4" /></Border>
@@ -1844,86 +1543,513 @@
         </Grid>
       </Border>
 
-      <!-- Changes: what is changed now, in timeline order. A click goes to the change; its × takes back just that
-           change, whatever order they were made in. Open on a roomy window, folded away on a narrow one. -->
+      <!-- Tools: every tool in plain sight, a page each, with Changes as the last page. Beside the picture on a roomy
+           window; on a narrow one it slides over the picture when Tools or Changes asks for it. -->
       <Border x:Name="ChangesPanel"
               Grid.Row="1"
               Grid.RowSpan="2"
               Grid.Column="1"
               Classes="changesPanel"
               IsVisible="{Binding ShowChangesPanel}">
-        <Grid RowDefinitions="Auto,*,Auto">
-          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="12,8,6,6">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="12,8,6,4">
             <Path Grid.Column="0" Classes="laneIcon" Margin="0,0,8,0" VerticalAlignment="Center" Data="{StaticResource EditorChangesIcon}" />
-            <TextBlock Grid.Column="1" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Changes" />
-            <TextBlock Grid.Column="2" Classes="changesDetail" Margin="0,0,6,0" VerticalAlignment="Center" Text="{Binding ChangesCountText}" />
-            <Button Grid.Column="3"
+            <TextBlock Grid.Column="1" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Tools" />
+            <Button Grid.Column="2"
                     Classes="ed square muted"
                     Content="&#215;"
                     FontSize="16"
-                    AutomationProperties.Name="Hide changes"
-                    Command="{Binding ToggleChangesCommand}"
-                    ToolTip.Tip="Hide the changes; the Changes button shows them again" />
+                    AutomationProperties.Name="Hide tools"
+                    Command="{Binding ToggleToolsCommand}"
+                    ToolTip.Tip="Hide the tools; the Tools button shows them again" />
           </Grid>
-          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-            <Panel>
-              <TextBlock x:Name="NoChangesText"
-                         Classes="changesNote"
-                         Margin="14,6,14,0"
-                         IsVisible="{Binding !HasAnyChanges}"
-                         Text="No changes yet. Trims, cuts, muted parts and splits show here, each with a × to take it back." />
-              <ItemsControl x:Name="ChangesList" Margin="6,0" ItemsSource="{Binding Changes}" AutomationProperties.Name="Changes">
+          <ListBox x:Name="ToolTabStrip"
+                   Grid.Row="1"
+                   Classes="toolTabs"
+                   ItemsSource="{Binding ToolTabs}"
+                   SelectedItem="{Binding SelectedToolTabChoice, Mode=TwoWay}"
+                   SelectionMode="Single,AlwaysSelected"
+                   AutomationProperties.Name="Tool pages">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:EditorChoice">
+                <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" ToolTip.Tip="{Binding Description}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <!-- Edit: the parts. -->
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsEditTab}">
+            <StackPanel x:Name="EditPage" Classes="toolPage">
+              <TextBlock Classes="pageHelp" Text="Split the recording into parts, then click a part on the timeline to select it." />
+              <Border Classes="pill selection" HorizontalAlignment="Left" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
+                <TextBlock Text="{Binding SelectionText}" />
+              </Border>
+              <Button x:Name="SplitButton"
+                      Classes="ed bigTool"
+                      Command="{Binding SplitAtPlayheadCommand}"
+                      AutomationProperties.Name="Split"
+                      ToolTip.Tip="{Binding SplitToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorSplitIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Split" />
+                    <TextBlock Classes="choiceHelp" Text="Cut the recording in two at the playhead" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="DeletePartButton"
+                      Classes="ed bigTool"
+                      Command="{Binding CutSelectionCommand}"
+                      AutomationProperties.Name="Delete part"
+                      ToolTip.Tip="{Binding CutToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Delete part" />
+                    <TextBlock Classes="choiceHelp" Text="Take the selected part out" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="KeepOnlyButton"
+                      Classes="ed bigTool"
+                      Command="{Binding TrimToSelectionCommand}"
+                      AutomationProperties.Name="Keep only"
+                      ToolTip.Tip="{Binding TrimToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorTrimIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Keep only" />
+                    <TextBlock Classes="choiceHelp" Text="Keep the selected part, remove the rest" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="JoinButton"
+                      Classes="ed bigTool"
+                      Command="{Binding JoinAtPlayheadCommand}"
+                      AutomationProperties.Name="Join"
+                      ToolTip.Tip="{Binding JoinToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorJoinIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Join" />
+                    <TextBlock Classes="choiceHelp" Text="Make two parts at the playhead one again" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="RestoreButton"
+                      Classes="ed bigTool"
+                      Command="{Binding RestoreAtPlayheadCommand}"
+                      AutomationProperties.Name="Restore"
+                      ToolTip.Tip="{Binding RestoreToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorRestoreIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Restore" />
+                    <TextBlock Classes="choiceHelp" Text="Bring back the removed part at the playhead" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <TextBlock Classes="sectionTitle" Text="Speed up a part" />
+              <TextBlock Classes="pageHelp" Text="{Binding SpeedUpTargetText}" />
+              <ItemsControl x:Name="SpeedUpChoices" ItemsSource="{Binding SpeedUpChoices}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChange">
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                      <Button Classes="ed changeRow"
-                              Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).JumpToChangeCommand}"
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <Button Classes="ed outline"
+                            Margin="0,0,4,0"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).SpeedUpSelectionCommand}"
+                            CommandParameter="{Binding Choice}"
+                            Content="{Binding Label}"
+                            AutomationProperties.Name="{Binding Label}"
+                            ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button x:Name="NormalSpeedButton"
+                      Classes="ed outline"
+                      Content="Back to normal speed"
+                      Command="{Binding NormalSpeedSelectionCommand}"
+                      AutomationProperties.Name="Normal speed"
+                      ToolTip.Tip="Play the selected part as it was recorded"
+                      ToolTip.ShowOnDisabled="True" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Sound: louder and quieter, fades, mute, clean up and quiet parts. -->
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsSoundTab}">
+            <StackPanel x:Name="SoundPage" Classes="toolPage">
+              <TextBlock Classes="pageHelp" Text="{Binding SoundPageHelpText}" />
+              <TextBlock Classes="sectionTitle" Text="Mute" />
+              <Button x:Name="MutePartButton"
+                      Classes="ed bigTool"
+                      Command="{Binding MutePartCommand}"
+                      AutomationProperties.Name="{Binding MutePartText}"
+                      ToolTip.Tip="{Binding MutePartToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorMutePartIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="{Binding MutePartText}" />
+                    <TextBlock Classes="choiceHelp" Text="Silence the selected part; the picture stays" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <TextBlock Classes="sectionTitle" Text="Clean up" />
+              <CheckBox x:Name="ReduceNoiseBox"
+                        IsEnabled="{Binding CanCleanUpSound}"
+                        IsChecked="{Binding ReduceNoise, Mode=TwoWay}"
+                        AutomationProperties.Name="Less background noise"
+                        ToolTip.Tip="{Binding CleanUpSoundToolTip}">
+                <StackPanel Spacing="1">
+                  <TextBlock Classes="choiceTitle" Text="Less background noise" />
+                  <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Takes down a steady hum or hiss, like a fan." />
+                </StackPanel>
+              </CheckBox>
+              <CheckBox x:Name="EvenVolumeBox"
+                        IsEnabled="{Binding CanCleanUpSound}"
+                        IsChecked="{Binding EvenVolume, Mode=TwoWay}"
+                        AutomationProperties.Name="Even volume"
+                        ToolTip.Tip="{Binding CleanUpSoundToolTip}">
+                <StackPanel Spacing="1">
+                  <TextBlock Classes="choiceTitle" Text="Even volume" />
+                  <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Quiet parts louder, loud parts softer." />
+                </StackPanel>
+              </CheckBox>
+              <TextBlock Classes="sectionTitle" Text="Quiet parts" />
+              <TextBlock Classes="pageHelp" Text="Stretches where nothing is heard, like pauses. They are marked in orange on the sound lane." />
+              <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,Auto">
+                <TextBlock Grid.Column="0" Classes="popHeading" Text="Quieter than" />
+                <TextBlock Grid.Column="2" Classes="popHeading" Text="Longer than" />
+                <ComboBox x:Name="QuietLevelBox"
+                          Grid.Row="1"
+                          Grid.Column="0"
+                          HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding QuietLevels}"
+                          SelectedItem="{Binding SelectedQuietLevel, Mode=TwoWay}"
+                          AutomationProperties.Name="Quieter than"
+                          ToolTip.Tip="{Binding SelectedQuietLevel.Description}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:QuietLevelOption">
+                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox x:Name="QuietLengthBox"
+                          Grid.Row="1"
+                          Grid.Column="2"
+                          HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding QuietLengths}"
+                          SelectedItem="{Binding SelectedQuietLength, Mode=TwoWay}"
+                          AutomationProperties.Name="Longer than"
+                          ToolTip.Tip="How long a stretch must stay quiet to count">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:QuietLengthOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+              <Button x:Name="FindQuietButton"
+                      Classes="ed outline"
+                      Classes.active="{Binding IsQuietShown}"
+                      Command="{Binding FindQuietPartsCommand}"
+                      AutomationProperties.Name="Find quiet parts"
+                      ToolTip.Tip="{Binding FindQuietToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon" Data="{StaticResource EditorQuietIcon}" />
+                  <TextBlock Classes="label" Text="Find quiet parts" />
+                </StackPanel>
+              </Button>
+              <TextBlock x:Name="QuietSummary" FontSize="12" FontWeight="Medium" TextWrapping="Wrap" IsVisible="{Binding IsQuietShown}" Text="{Binding QuietSummaryText}" />
+              <ItemsControl x:Name="QuietList" ItemsSource="{Binding QuietParts}" IsVisible="{Binding HasQuietParts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorQuietPart">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <Button Grid.Column="0"
+                              Classes="ed cutRow"
+                              Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).JumpToQuietPartCommand}"
                               CommandParameter="{Binding}"
-                              AutomationProperties.Name="{Binding Title}"
-                              AutomationProperties.HelpText="{Binding Detail}"
-                              ToolTip.Tip="Go to this change">
-                        <Grid ColumnDefinitions="Auto,*">
-                          <Border Classes="changesIcon">
-                            <Path Classes="icon" Data="{Binding Kind, Converter={StaticResource ChangeIcon}}" />
-                          </Border>
-                          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                            <TextBlock Classes="changesTitle" Text="{Binding Title}" />
-                            <TextBlock Classes="changesDetail" Text="{Binding Detail}" />
-                          </StackPanel>
-                        </Grid>
+                              AutomationProperties.Name="{Binding RangeText}"
+                              ToolTip.Tip="Move the playhead here, to hear what is around it">
+                        <TextBlock Classes="cutDetail">
+                          <Run Text="{Binding RangeText}" />
+                          <Run Text=" · " />
+                          <Run Text="{Binding LengthText}" />
+                        </TextBlock>
                       </Button>
                       <Button Grid.Column="1"
-                              Classes="ed square muted"
-                              Width="28"
-                              Height="28"
-                              MinWidth="28"
-                              Margin="2,0,0,0"
-                              Content="&#215;"
-                              FontSize="15"
-                              AutomationProperties.Name="Remove"
-                              AutomationProperties.HelpText="{Binding RemoveToolTip}"
-                              Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).RemoveChangeCommand}"
+                              Classes="ed muted"
+                              Height="26"
+                              Margin="4,0,0,0"
+                              Content="Remove"
+                              Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).RemoveQuietPartCommand}"
                               CommandParameter="{Binding}"
-                              ToolTip.Tip="{Binding RemoveToolTip}" />
+                              ToolTip.Tip="Remove just this quiet part (Undo brings it back)" />
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-            </Panel>
+              <Button x:Name="RemoveAllQuietButton"
+                      Classes="ed primary"
+                      HorizontalAlignment="Stretch"
+                      Command="{Binding RemoveAllQuietPartsCommand}"
+                      Content="{Binding RemoveAllQuietText}"
+                      IsVisible="{Binding HasQuietParts}"
+                      ToolTip.Tip="Remove every quiet part in one step; Undo brings them all back" />
+              <Button Classes="ed outline"
+                      Content="Hide the orange marks"
+                      IsVisible="{Binding IsQuietShown}"
+                      Command="{Binding HideQuietPartsCommand}"
+                      ToolTip.Tip="Take the orange marks off the sound lane" />
+            </StackPanel>
           </ScrollViewer>
-          <StackPanel Grid.Row="2" Margin="12,6,12,10" Spacing="8">
-            <Button x:Name="RemoveAllChangesButton"
-                    Classes="ed outline"
-                    Command="{Binding RemoveAllChangesCommand}"
-                    AutomationProperties.Name="Remove all changes"
-                    ToolTip.Tip="{Binding RemoveAllChangesToolTip}"
-                    ToolTip.ShowOnDisabled="True">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Path Classes="icon" Data="{StaticResource EditorStartOverIcon}" />
-                <TextBlock Classes="label" Text="Remove all changes" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
+
+          <!-- Effects: fades of the whole video, transitions at the joins, animation of text and drawings. -->
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsEffectsTab}">
+            <StackPanel x:Name="EffectsPage" Classes="toolPage">
+              <TextBlock Classes="sectionTitle" Margin="0" Text="Fade the whole video" />
+              <TextBlock Classes="pageHelp" Text="From black at the start, to black at the end. The sound fades with the picture." />
+              <CheckBox x:Name="FadeInBox"
+                        IsChecked="{Binding FadeIn, Mode=TwoWay}"
+                        AutomationProperties.Name="Fade in at the start">
+                <TextBlock Classes="choiceTitle" Text="Fade in at the start" />
+              </CheckBox>
+              <CheckBox x:Name="FadeOutBox"
+                        IsChecked="{Binding FadeOut, Mode=TwoWay}"
+                        AutomationProperties.Name="Fade out at the end">
+                <TextBlock Classes="choiceTitle" Text="Fade out at the end" />
+              </CheckBox>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Text: words on the picture. -->
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsTextTab}">
+            <StackPanel x:Name="AddTextPanel" Classes="toolPage">
+              <TextBlock Classes="pageHelp" Text="Put words on the picture, like a title or a note. Click words on the picture later to change them." />
+              <TextBox x:Name="NewCaptionBox"
+                       Text="{Binding NewCaptionText, Mode=TwoWay}"
+                       PlaceholderText="Type the words to show"
+                       MaxLength="120"
+                       AutomationProperties.Name="Words to show" />
+              <TextBlock Classes="popHeading" Text="Where" />
+              <ListBox x:Name="NewCaptionPlacements"
+                       Classes="segments"
+                       ItemsSource="{Binding CaptionPlacementChoices}"
+                       SelectedItem="{Binding NewCaptionPlacement, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       AutomationProperties.Name="Where">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Classes="popHeading" Text="Size" />
+              <ListBox x:Name="NewCaptionSizes"
+                       Classes="segments"
+                       ItemsSource="{Binding CaptionSizeChoices}"
+                       SelectedItem="{Binding NewCaptionSize, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       AutomationProperties.Name="Size">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Classes="pageHelp" Text="{Binding NewCaptionWhenText}" />
+              <Button x:Name="AddCaptionButton"
+                      Classes="ed primary"
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center"
+                      Command="{Binding AddCaptionCommand}"
+                      AutomationProperties.Name="Add the text"
+                      ToolTip.Tip="{Binding AddCaptionToolTip}"
+                      ToolTip.ShowOnDisabled="True"
+                      Content="Add text" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Picture: hide, crop, zoom in and draw, each done with the mouse on the picture itself. -->
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsPictureTab}">
+            <StackPanel x:Name="PicturePage" Classes="toolPage">
+              <TextBlock Classes="pageHelp" Text="Pick a tool, then drag on the picture. Click something you added to change or remove it." />
+              <Button x:Name="HideAreaButton"
+                      Classes="ed bigTool"
+                      Classes.active="{Binding IsHiding}"
+                      Command="{Binding StartHidingCommand}"
+                      AutomationProperties.Name="Hide area"
+                      ToolTip.Tip="{Binding HideToolTip}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Hide area" />
+                    <TextBlock Classes="choiceHelp" Text="Blur something private, like a password" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="CropButton"
+                      Classes="ed bigTool"
+                      Classes.active="{Binding HasCrop}"
+                      Command="{Binding StartCropCommand}"
+                      AutomationProperties.Name="Crop"
+                      ToolTip.Tip="{Binding CropToolTip}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorCropIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Crop" />
+                    <TextBlock Classes="choiceHelp" Text="Keep only part of the picture" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="ZoomPictureButton"
+                      Classes="ed bigTool"
+                      Command="{Binding StartZoomCommand}"
+                      AutomationProperties.Name="Zoom in"
+                      ToolTip.Tip="{Binding ZoomToolTip}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Zoom in" />
+                    <TextBlock Classes="choiceHelp" Text="Close in on an area for a while" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <TextBlock Classes="sectionTitle" Text="Draw" />
+              <TextBlock Classes="pageHelp" Text="Point something out with an arrow or a box." />
+              <TextBlock Classes="popHeading" Text="Colour" />
+              <ListBox x:Name="NewMarkColors"
+                       Classes="segments"
+                       ItemsSource="{Binding MarkColorChoices}"
+                       SelectedItem="{Binding NewMarkColor, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       AutomationProperties.Name="Colour">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <Ellipse Classes="swatch"
+                             Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                             AutomationProperties.Name="{Binding Label}"
+                             ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Classes="popHeading" Text="Line" />
+              <ListBox x:Name="NewMarkThicknesses"
+                       Classes="segments"
+                       ItemsSource="{Binding MarkThicknessChoices}"
+                       SelectedItem="{Binding NewMarkThickness, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       AutomationProperties.Name="Line">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <Grid ColumnDefinitions="*,6,*">
+                <Button x:Name="DrawArrowButton"
+                        Classes="ed outline"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding StartArrowCommand}"
+                        AutomationProperties.Name="Arrow"
+                        ToolTip.Tip="Draw an arrow: drag from where it starts to what it points at">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorArrowIcon}" />
+                    <TextBlock Classes="label" Text="Arrow" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="DrawBoxButton"
+                        Grid.Column="2"
+                        Classes="ed outline"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding StartBoxCommand}"
+                        AutomationProperties.Name="Box"
+                        ToolTip.Tip="Draw a box around something: drag over it">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorBoxIcon}" />
+                    <TextBlock Classes="label" Text="Box" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <TextBlock Classes="pageHelp" Text="{Binding NewCaptionWhenText}" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Changes: what is changed now, in timeline order. A click goes to the change; its × takes back just that
+               change, whatever order they were made in. -->
+          <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsChangesTab}">
+            <TextBlock Grid.Row="0" Classes="changesDetail" Margin="14,8,14,2" Text="{Binding ChangesCountText}" />
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+              <Panel>
+                <TextBlock x:Name="NoChangesText"
+                           Classes="changesNote"
+                           Margin="14,6,14,0"
+                           IsVisible="{Binding !HasAnyChanges}"
+                           Text="No changes yet. Everything you change shows here, each with a × to take it back." />
+                <ItemsControl x:Name="ChangesList" Margin="6,0" ItemsSource="{Binding Changes}" AutomationProperties.Name="Changes">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChange">
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                        <Button Classes="ed changeRow"
+                                Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).JumpToChangeCommand}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding Title}"
+                                AutomationProperties.HelpText="{Binding Detail}"
+                                ToolTip.Tip="Go to this change">
+                          <Grid ColumnDefinitions="Auto,*">
+                            <Border Classes="changesIcon">
+                              <Path Classes="icon" Data="{Binding Kind, Converter={StaticResource ChangeIcon}}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                              <TextBlock Classes="changesTitle" Text="{Binding Title}" />
+                              <TextBlock Classes="changesDetail" Text="{Binding Detail}" />
+                            </StackPanel>
+                          </Grid>
+                        </Button>
+                        <Button Grid.Column="1"
+                                Classes="ed square muted"
+                                Width="28"
+                                Height="28"
+                                MinWidth="28"
+                                Margin="2,0,0,0"
+                                Content="&#215;"
+                                FontSize="15"
+                                AutomationProperties.Name="Remove"
+                                AutomationProperties.HelpText="{Binding RemoveToolTip}"
+                                Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).RemoveChangeCommand}"
+                                CommandParameter="{Binding}"
+                                ToolTip.Tip="{Binding RemoveToolTip}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Panel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="2" Margin="12,6,12,10" Spacing="8">
+              <Button x:Name="RemoveAllChangesButton"
+                      Classes="ed outline"
+                      Command="{Binding RemoveAllChangesCommand}"
+                      AutomationProperties.Name="Remove all changes"
+                      ToolTip.Tip="{Binding RemoveAllChangesToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon" Data="{StaticResource EditorStartOverIcon}" />
+                  <TextBlock Classes="label" Text="Remove all changes" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
         </Grid>
       </Border>
       <Border Grid.Row="3" Grid.ColumnSpan="2" Classes="transportBar editorTransport" IsVisible="{Binding !HasLoadFailure}">
@@ -2118,162 +2244,6 @@
             <Border Grid.Column="3" Classes="pill selection" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
               <TextBlock Text="{Binding SelectionText}" />
             </Border>
-            <!-- The sound's own tools, over the lanes they act on. Off, with the reason in the tooltip, without sound. -->
-            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-              <Button x:Name="MutePartButton"
-                      Classes="ed laneTool"
-                      Command="{Binding MutePartCommand}"
-                      AutomationProperties.Name="{Binding MutePartText}"
-                      ToolTip.Tip="{Binding MutePartToolTip}"
-                      ToolTip.ShowOnDisabled="True">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Path Classes="icon" Data="{StaticResource EditorMutePartIcon}" />
-                  <TextBlock Classes="label" Text="{Binding MutePartText}" />
-                </StackPanel>
-              </Button>
-              <Button x:Name="CleanUpSoundButton"
-                      Classes="ed laneTool"
-                      Classes.active="{Binding IsSoundCleanedUp}"
-                      IsEnabled="{Binding CanCleanUpSound}"
-                      AutomationProperties.Name="Clean up sound"
-                      ToolTip.Tip="{Binding CleanUpSoundToolTip}"
-                      ToolTip.ShowOnDisabled="True">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Path Classes="icon" Data="{StaticResource EditorCleanSoundIcon}" />
-                  <TextBlock Classes="label toolLabel" Text="Clean up sound" />
-                  <TextBlock Classes="label compactText" Text="Clean up" />
-                </StackPanel>
-                <Button.Flyout>
-                  <Flyout Placement="TopEdgeAlignedRight">
-                    <StackPanel x:Name="CleanUpSoundPanel" Width="310" Spacing="6" Margin="4,2">
-                      <TextBlock Classes="popTitle" Text="Clean up sound" />
-                      <CheckBox x:Name="ReduceNoiseBox"
-                                Margin="2,4,0,0"
-                                IsChecked="{Binding ReduceNoise, Mode=TwoWay}"
-                                AutomationProperties.Name="Less background noise">
-                        <StackPanel Spacing="1">
-                          <TextBlock Classes="choiceTitle" Text="Less background noise" />
-                          <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Takes down a steady hum or hiss, like a fan." />
-                        </StackPanel>
-                      </CheckBox>
-                      <CheckBox x:Name="EvenVolumeBox"
-                                Margin="2,0,0,0"
-                                IsChecked="{Binding EvenVolume, Mode=TwoWay}"
-                                AutomationProperties.Name="Even volume">
-                        <StackPanel Spacing="1">
-                          <TextBlock Classes="choiceTitle" Text="Even volume" />
-                          <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Quiet parts louder, loud parts softer." />
-                        </StackPanel>
-                      </CheckBox>
-                      <TextBlock Classes="popHelp" Margin="0,4,0,0" TextWrapping="Wrap" Text="You hear the difference while playing, and it is saved with the video." />
-                    </StackPanel>
-                  </Flyout>
-                </Button.Flyout>
-              </Button>
-              <Button x:Name="FindQuietButton"
-                      Classes="ed laneTool"
-                      Classes.active="{Binding IsQuietShown}"
-                      Command="{Binding FindQuietPartsCommand}"
-                      AutomationProperties.Name="Find quiet parts"
-                      ToolTip.Tip="{Binding FindQuietToolTip}"
-                      ToolTip.ShowOnDisabled="True">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Path Classes="icon" Data="{StaticResource EditorQuietIcon}" />
-                  <TextBlock Classes="label toolLabel" Text="Find quiet parts" />
-                  <TextBlock Classes="label compactText" Text="Quiet parts" />
-                </StackPanel>
-                <Button.Flyout>
-                  <Flyout Placement="TopEdgeAlignedRight">
-                    <StackPanel x:Name="QuietPanel" Width="340" Spacing="8" Margin="4,2">
-                      <TextBlock Classes="popTitle" Text="Quiet parts" />
-                      <TextBlock Classes="popHelp" Text="Stretches where nothing is heard, like pauses in a screen recording. They are marked in orange on the sound lane." />
-                      <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,Auto">
-                        <TextBlock Grid.Column="0" Classes="popHeading" Text="Quieter than" />
-                        <TextBlock Grid.Column="2" Classes="popHeading" Text="Longer than" />
-                        <ComboBox x:Name="QuietLevelBox"
-                                  Grid.Row="1"
-                                  Grid.Column="0"
-                                  HorizontalAlignment="Stretch"
-                                  ItemsSource="{Binding QuietLevels}"
-                                  SelectedItem="{Binding SelectedQuietLevel, Mode=TwoWay}"
-                                  AutomationProperties.Name="Quieter than"
-                                  ToolTip.Tip="{Binding SelectedQuietLevel.Description}">
-                          <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:QuietLevelOption">
-                              <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                            </DataTemplate>
-                          </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <ComboBox x:Name="QuietLengthBox"
-                                  Grid.Row="1"
-                                  Grid.Column="2"
-                                  HorizontalAlignment="Stretch"
-                                  ItemsSource="{Binding QuietLengths}"
-                                  SelectedItem="{Binding SelectedQuietLength, Mode=TwoWay}"
-                                  AutomationProperties.Name="Longer than"
-                                  ToolTip.Tip="How long a stretch must stay quiet to count">
-                          <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:QuietLengthOption">
-                              <TextBlock Text="{Binding Label}" />
-                            </DataTemplate>
-                          </ComboBox.ItemTemplate>
-                        </ComboBox>
-                      </Grid>
-                      <TextBlock x:Name="QuietSummary" FontSize="12" FontWeight="Medium" TextWrapping="Wrap" Text="{Binding QuietSummaryText}" />
-                      <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasQuietParts}">
-                        <ItemsControl x:Name="QuietList" ItemsSource="{Binding QuietParts}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorQuietPart">
-                              <Grid ColumnDefinitions="*,Auto">
-                                <Button Grid.Column="0"
-                                        Classes="ed cutRow"
-                                        Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).JumpToQuietPartCommand}"
-                                        CommandParameter="{Binding}"
-                                        AutomationProperties.Name="{Binding RangeText}"
-                                        ToolTip.Tip="Move the playhead here, to hear what is around it">
-                                  <TextBlock Classes="cutDetail">
-                                    <Run Text="{Binding RangeText}" />
-                                    <Run Text=" · " />
-                                    <Run Text="{Binding LengthText}" />
-                                  </TextBlock>
-                                </Button>
-                                <Button Grid.Column="1"
-                                        Classes="ed muted"
-                                        Height="26"
-                                        Margin="4,0,0,0"
-                                        Content="Remove"
-                                        Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).RemoveQuietPartCommand}"
-                                        CommandParameter="{Binding}"
-                                        ToolTip.Tip="Remove just this quiet part (Undo brings it back)" />
-                              </Grid>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </ScrollViewer>
-                      <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
-                        <Button x:Name="RemoveAllQuietButton"
-                                Grid.Column="0"
-                                Classes="ed primary"
-                                HorizontalAlignment="Stretch"
-                                Command="{Binding RemoveAllQuietPartsCommand}"
-                                Content="{Binding RemoveAllQuietText}"
-                                IsVisible="{Binding HasQuietParts}"
-                                ToolTip.Tip="Remove every quiet part in one step; Undo brings them all back" />
-                        <Button Grid.Column="1"
-                                Classes="ed outline"
-                                Margin="8,0,0,0"
-                                Padding="12,0"
-                                HorizontalAlignment="Right"
-                                Content="Hide marks"
-                                Command="{Binding HideQuietPartsCommand}"
-                                ToolTip.Tip="Take the orange marks off the sound lane" />
-                      </Grid>
-                    </StackPanel>
-                  </Flyout>
-                </Button.Flyout>
-              </Button>
-              <Border Classes="laneDivider" />
-            </StackPanel>
             <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <!-- On a narrow window the buttons stay and the words give way: the ruler shows what is in view. -->
               <TextBlock x:Name="ZoomLabel"

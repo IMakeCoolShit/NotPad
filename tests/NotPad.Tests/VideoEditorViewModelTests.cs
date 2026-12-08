@@ -1205,7 +1205,11 @@ public sealed partial class VideoEditorViewModelTests
         await LoadAsync(editor);
         Assert.True(editor.ShowChangesPanel);
 
-        // The button's choice holds while the window stays roomy.
+        // Open on the tools, the Changes button turns the panel to Changes; pressed again, it puts it away, and that
+        // choice holds while the window stays roomy.
+        Assert.True(editor.IsToolsShowing);
+        editor.ToggleChangesCommand.Execute(null);
+        Assert.True(editor.IsChangesShowing);
         editor.ToggleChangesCommand.Execute(null);
         Assert.False(editor.IsChangesOpen);
         editor.FitChangesToWidth(roomy: true);

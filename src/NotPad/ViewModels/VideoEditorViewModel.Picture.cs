@@ -560,6 +560,12 @@ internal sealed partial class VideoEditorViewModel
             DismissGuide();
         }
 
+        // On a narrow window the Tools panel lies over the picture: it steps aside so the picture can be drawn on.
+        if (value != PictureEditMode.None && IsNarrow)
+        {
+            IsChangesOpen = false;
+        }
+
         RaiseDrawingModeChanged();
         RedrawPreview();
     }

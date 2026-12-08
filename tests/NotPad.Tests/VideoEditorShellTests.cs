@@ -6,7 +6,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NotPad.Core;
@@ -411,7 +410,7 @@ public sealed class VideoEditorShellTests
     }
 
     [Fact]
-    public Task WindowSize_NarrowShowsToolIconsOnly_TallGrowsTheLanesAsync() =>
+    public Task WindowSize_NarrowKeepsTheToolbarsWords_TallGrowsTheLanesAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
             var noteId = await ActiveNoteAsync(viewModel);
@@ -425,9 +424,11 @@ public sealed class VideoEditorShellTests
             window.Width = window.MinWidth;
             await HeadlessShell.PumpAsync(50);
             Assert.Contains("compact", root.Classes);
-            var labels = window.GetVisualDescendants().OfType<TextBlock>().Where(text => text.Classes.Contains("toolLabel")).ToList();
-            Assert.NotEmpty(labels);
-            Assert.All(labels, label => Assert.False(label.IsEffectivelyVisible));
+            var labels = new[] { "UndoButton", "RedoButton", "ToolsButton", "ChangesButton" }
+                .SelectMany(name => window.FindControl<Button>(name)!.GetVisualDescendants().OfType<TextBlock>())
+                .ToList();
+            Assert.Equal(["Undo", "Redo", "Tools", "Changes"], labels.Select(label => label.Text));
+            Assert.All(labels, label => Assert.True(label.IsEffectivelyVisible));
             var shortTimeline = timeline.Bounds.Height;
 
             window.Width = 1_600;
@@ -510,6 +511,8 @@ public sealed class VideoEditorShellTests
             await HeadlessShell.PumpAsync(50);
             var panel = window.FindControl<Border>("ChangesPanel")!;
             var list = window.FindControl<ItemsControl>("ChangesList")!;
+            Click(window, window.FindControl<Button>("ChangesButton")!);
+            await HeadlessShell.PumpAsync(50);
             Assert.True(panel.IsEffectivelyVisible);
             Assert.True(window.FindControl<TextBlock>("NoChangesText")!.IsEffectivelyVisible);
             Assert.Equal(0, list.ItemCount);
@@ -624,7 +627,7 @@ public sealed class VideoEditorShellTests
             {
                 var button = window.FindControl<Button>(name)!;
                 var words = button.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).Select(text => text.Text).ToList();
-                Assert.Equal([label], words);
+                Assert.Equal(label, words[0]);
                 Assert.True(ToolTip.GetShowOnDisabled(button) || button.IsEffectivelyEnabled, name);
             }
 
@@ -648,7 +651,8 @@ public sealed class VideoEditorShellTests
             window.Height = 640;
             await HeadlessShell.PumpAsync(50);
 
-            // Hide area, then a drag across the picture draws the box; the guide steps aside for it.
+            // Hide area on the Picture page, then a drag across the picture draws the box; the guide steps aside for it.
+            await OpenToolPageAsync(window, "Picture");
             Click(window, window.FindControl<Button>("HideAreaButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.Equal(PictureEditMode.Hide, editor.PictureMode);
@@ -711,17 +715,12 @@ public sealed class VideoEditorShellTests
                 window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
             }
 
-            // Draw, then Arrow in its drop-down; a drag up and to the left points the arrow there.
-            var draw = window.FindControl<Button>("DrawButton")!;
-            Assert.True(draw.IsEffectivelyVisible);
-            Click(window, draw);
+            // Tools, Picture, then Arrow; the slide-over steps aside, and a drag up and to the left points the arrow there.
+            await OpenToolPageAsync(window, "Picture");
+            Assert.True(window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible);
+            Click(window, window.FindControl<Button>("DrawArrowButton")!);
             await HeadlessShell.PumpAsync(50);
-            var arrow = ((Flyout)draw.Flyout!).Content is Control panel
-                ? panel.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "DrawArrowButton")
-                : throw new InvalidOperationException("No Draw panel.");
-            arrow.Command!.Execute(null);
-            draw.Flyout!.Hide();
-            await HeadlessShell.PumpAsync(50);
+            Assert.False(window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible);
             Assert.True(window.FindControl<TextBlock>("DrawingModeHint")!.IsEffectivelyVisible);
             Drag(At(0.7, 0.7), At(0.3, 0.3));
             await HeadlessShell.PumpAsync(50);
@@ -740,6 +739,7 @@ public sealed class VideoEditorShellTests
             editor.DeselectLookCommand.Execute(null);
 
             // A hidden area's strip, too, sits above the picture at this size.
+            await OpenToolPageAsync(window, "Picture");
             Click(window, window.FindControl<Button>("HideAreaButton")!);
             await HeadlessShell.PumpAsync(50);
             Drag(At(0.1, 0.1), At(0.3, 0.3));
@@ -751,6 +751,7 @@ public sealed class VideoEditorShellTests
 
             // Zoom in over the first half: the drawn box is kept to the picture's shape.
             Mark(window, editor, 0, DURATION_MS / 2);
+            await OpenToolPageAsync(window, "Picture");
             Click(window, window.FindControl<Button>("ZoomPictureButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.Equal(PictureEditMode.Zoom, editor.PictureMode);
@@ -763,11 +764,10 @@ public sealed class VideoEditorShellTests
 
             // Speed up the second half four times: three quarters of that half come off the result.
             Mark(window, editor, DURATION_MS / 2, DURATION_MS);
-            var speedUp = window.FindControl<Button>("SpeedUpButton")!;
-            Click(window, speedUp);
-            await HeadlessShell.PumpAsync(50);
-            editor.SpeedUpSelectionCommand.Execute(4);
-            speedUp.Flyout!.Hide();
+            await OpenToolPageAsync(window, "Edit");
+            var fourTimes = window.FindControl<ItemsControl>("SpeedUpChoices")!.GetVisualDescendants().OfType<Button>()
+                .Single(button => AutomationProperties.GetName(button) == "4x faster");
+            Click(window, fourTimes);
             await HeadlessShell.PumpAsync(50);
             Assert.Equal((DURATION_MS / 2) + (DURATION_MS / 8), editor.Edits!.ResultDurationMs);
             Assert.Single(window.FindControl<EditTimeline>("Timeline")!.SpedUpRanges!);
@@ -797,14 +797,10 @@ public sealed class VideoEditorShellTests
             window.Height = 640;
             await HeadlessShell.PumpAsync(50);
 
-            var addText = window.FindControl<Button>("AddTextButton")!;
-            Click(window, addText);
-            await HeadlessShell.PumpAsync(50);
+            await OpenToolPageAsync(window, "Text");
             editor.NewCaptionText = "Hello";
-            var add = ((Flyout)addText.Flyout!).Content is Control panel
-                ? panel.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "AddCaptionButton")
-                : throw new InvalidOperationException("No Add text panel.");
-            add.Command!.Execute(null);
+            await HeadlessShell.PumpAsync(50);
+            Click(window, window.FindControl<Button>("AddCaptionButton")!);
             Assert.Equal("Hello", Assert.Single(editor.Captions).Text);
             await HeadlessShell.PumpAsync(50);
 
@@ -836,9 +832,28 @@ public sealed class VideoEditorShellTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>Opens the Tools panel (if it is folded away) on the page named <paramref name="label"/>, with clicks.</summary>
+    private static async Task OpenToolPageAsync(Window window, string label)
+    {
+        if (!window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible)
+        {
+            Click(window, window.FindControl<Button>("ToolsButton")!);
+            await HeadlessShell.PumpAsync(50);
+        }
+
+        var tab = window.FindControl<ListBox>("ToolTabStrip")!.GetVisualDescendants().OfType<ListBoxItem>()
+            .Single(item => (item.DataContext as EditorChoice)?.Label == label);
+        Click(window, tab);
+        await HeadlessShell.PumpAsync(50);
+        Assert.Equal(label, (window.FindControl<ListBox>("ToolTabStrip")!.SelectedItem as EditorChoice)?.Label);
+    }
+
     /// <summary>A left click in the middle of <paramref name="control"/>.</summary>
     private static void Click(Window window, Control control)
     {
+        // A tool low on a Tools page is scrolled to first, as anyone would.
+        control.BringIntoView();
+        Dispatcher.UIThread.RunJobs();
         var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         window.MouseDown(middle, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(middle, MouseButton.Left, RawInputModifiers.None);
