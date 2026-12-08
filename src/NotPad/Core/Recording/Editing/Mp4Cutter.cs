@@ -23,7 +23,7 @@ namespace NotPad.Core.Recording.Editing;
 /// <para>
 /// The picture's looks follow the join, in result time: each hidden area is blurred (a copy of the box, blurred and
 /// laid back over it) or covered (<c>drawbox</c>) while it shows, then the crop, then the marks, then the close-ups
-/// (<c>zoompan</c>, its zoom and place worked out frame by frame from the output frame count at a steady
+/// (<c>perspective</c>, its window worked out frame by frame, to a fraction of a pixel, from the frame count at a steady
 /// <see cref="ZOOM_FPS"/>), then each caption. Marks and captions are drawn beforehand by
 /// <see cref="PictureLooksPainter"/> as transparent pictures the size of the cropped frame and laid over it while they
 /// show, so no font or text escaping is left to ffmpeg. The fades come last, picture and sound together.
@@ -86,6 +86,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
     /// <summary>The frame rate a close-up is worked out at: the recorder's own.</summary>
     internal const int ZOOM_FPS = 30;
+
+    /// <summary>How a close-up is sampled: smoothly between pixels, worked out again for every frame.</summary>
+    private const string ZOOM_SAMPLING = ":interpolation=cubic:sense=source:eval=frame";
 
     /// <summary>Takes steady background noise down by up to 12 dB, the noise floor guessed at -25 dB: hiss and fans, not speech.</summary>
     internal const string NOISE_FILTER = "afftdn=nr=12:nf=-25";
@@ -582,6 +585,15 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         var step = 0;
         string Next() => string.Create(CultureInfo.InvariantCulture, $"[p{step++}]");
 
+        if (edits.SpedUp.Count > 0)
+        {
+            // A part played faster or slower comes out at another frame rate (twice as fast, twice as many frames a
+            // second): one steady rate, frames picked evenly, so a player does not stutter between the two.
+            var steady = Next();
+            graph.Append(';').Append(picture).Append(CultureInfo.InvariantCulture, $"fps={ZOOM_FPS}").Append(steady);
+            picture = steady;
+        }
+
         if (sourceWidth is > 0 && sourceHeight is > 0)
         {
             var (width, height) = (sourceWidth.Value, sourceHeight.Value);
@@ -636,7 +648,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 picture = AppendOverlay(graph, picture, captionImages + index + 1, mark.Motion, shown, centre, Next);
             }
 
-            if (ZoomFilter(edits, width, height) is { } zoom)
+            if (ZoomFilter(edits) is { } zoom)
             {
                 var next = Next();
                 graph.Append(';').Append(picture).Append(zoom).Append(next);
@@ -697,11 +709,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>
-    /// The close-ups as one <c>zoompan</c> on a steady <see cref="ZOOM_FPS"/>: its zoom and place are worked out for
+    /// The close-ups as one <c>perspective</c> on a steady <see cref="ZOOM_FPS"/>: its zoom and place are worked out for
     /// every frame from the frame count, each close-up easing in and out (<see cref="PictureLooks.Ease"/>) over its time
     /// in the result. Null when there are none in the result.
     /// </summary>
-    private static string? ZoomFilter(EditDecisionList edits, int sourceWidth, int sourceHeight)
+    private static string? ZoomFilter(EditDecisionList edits)
     {
         var looks = edits.Looks;
         List<(string Amount, string Side, string X, string Y)> zooms = [];
@@ -739,13 +751,17 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             return null;
         }
 
-        var (width, height) = PictureLooksPainter.CroppedSize(sourceWidth, sourceHeight, looks, even: true);
-        var shrink = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*(1-{zoom.Side})"));
-        var x = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.X}*iw"));
-        var y = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.Y}*ih"));
+        // The window shown, as fractions of the frame: its left, top and side. perspective maps it onto the whole frame at
+        // sub-pixel precision; zoompan rounds the window to whole pixels every frame, which shakes a slow glide.
+        var side = $"(1-({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*(1-{zoom.Side})"))}))";
+        var left = $"({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.X}"))})*W";
+        var top = $"({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.Y}"))})*H";
+        var right = $"{left}+{side}*W";
+        var bottom = $"{top}+{side}*H";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"fps={ZOOM_FPS},zoompan=z='1/(1-({shrink}))':x='{x}':y='{y}':d=1:s={width}x{height}:fps={ZOOM_FPS}");
+            $"fps={ZOOM_FPS},perspective=x0='{left}':y0='{top}':x1='{right}':y1='{top}':x2='{left}':y2='{bottom}':x3='{right}':y3='{bottom}'")
+            + ZOOM_SAMPLING;
     }
 
     private static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);

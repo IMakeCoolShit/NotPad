@@ -136,6 +136,7 @@ public partial class VideoEditorWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        _editor?.TickOnScreenFrames(RequestAnimationFrame);
         _editor?.LoadCommand.Execute(null);
     }
 

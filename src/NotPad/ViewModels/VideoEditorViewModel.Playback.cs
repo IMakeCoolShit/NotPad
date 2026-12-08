@@ -285,6 +285,9 @@ internal sealed partial class VideoEditorViewModel
         }
     }
 
+    /// <summary>Plays on the window's own frames, so every picture is shown for as long as the next: see <see cref="PlaybackClock.TickOnFrames"/>.</summary>
+    public void TickOnScreenFrames(Action<Action<TimeSpan>> requestFrame) => _clock.TickOnFrames(requestFrame);
+
     private void OnTick()
     {
         if (_disposed || !IsPlaying || Edits == null)

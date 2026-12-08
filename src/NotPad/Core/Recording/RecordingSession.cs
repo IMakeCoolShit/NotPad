@@ -242,6 +242,7 @@ internal sealed class RecordingSession : IRecordingSession
             var haveFirstFrame = false;
             uint lastCrc = 0;
             var haveLastCrc = false;
+            using var fineTimer = FineTimerScope.Begin();
 
             while (!cancellationToken.IsCancellationRequested)
             {
@@ -267,7 +268,10 @@ internal sealed class RecordingSession : IRecordingSession
                     break;
                 }
 
-                var timestampMs = (int)Math.Clamp(nowMs, 0, int.MaxValue);
+                // On the frame grid when the wake-up was on time, so the frames are evenly spaced and play back without
+                // judder; a late one (a stall) keeps the moment it was really taken.
+                var stampMs = nowMs - nextTickMs < intervalMs / 2 ? nextTickMs : nowMs;
+                var timestampMs = (int)Math.Clamp(haveFirstFrame ? stampMs : 0, 0, int.MaxValue);
                 var frame = capture.Capture(_region);
 
                 if (!haveFirstFrame)

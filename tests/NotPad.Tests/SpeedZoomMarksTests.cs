@@ -164,10 +164,10 @@ public sealed class SpeedZoomMarksTests
 
         var crop = graph.IndexOf("crop=160:120", StringComparison.Ordinal);
         var mark = graph.IndexOf("[2:v]overlay", StringComparison.Ordinal);
-        var zoom = graph.IndexOf("zoompan=", StringComparison.Ordinal);
+        var zoom = graph.IndexOf("perspective=", StringComparison.Ordinal);
         var caption = graph.IndexOf("[1:v]overlay", StringComparison.Ordinal);
         Assert.True(crop >= 0 && crop < mark && mark < zoom && zoom < caption, graph);
-        Assert.Contains("s=160x120", graph, StringComparison.Ordinal);
+        Assert.Contains(":sense=source:eval=frame", graph, StringComparison.Ordinal);
     }
 
     [Fact]

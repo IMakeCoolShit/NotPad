@@ -430,22 +430,28 @@ internal static class PictureLooksPainter
     }
 
     /// <summary>Fills <paramref name="frame"/> with the <paramref name="window"/> of it, scaled up smoothly.</summary>
+    /// <remarks>
+    /// The window is kept to a fraction of a pixel, as a save's <c>perspective</c> keeps it: rounded to whole pixels, a
+    /// slow glide would step from pixel to pixel and shake.
+    /// </remarks>
     private static void ZoomInto(SKCanvas canvas, SKBitmap bitmap, SKRectI frame, PictureRect window)
     {
-        var source = SKRectI.Create(
-            frame.Left + (int)Math.Round(window.X * frame.Width),
-            frame.Top + (int)Math.Round(window.Y * frame.Height),
-            Math.Max(1, (int)Math.Round(window.Width * frame.Width)),
-            Math.Max(1, (int)Math.Round(window.Height * frame.Height)));
-        source.Intersect(frame);
         using SKBitmap region = new();
-        if (source.Width <= 0 || source.Height <= 0 || !bitmap.ExtractSubset(region, source))
+        if (frame.Width <= 0 || frame.Height <= 0 || !bitmap.ExtractSubset(region, frame))
+        {
+            return;
+        }
+
+        var source = SKRect.Create(
+            (float)(window.X * frame.Width), (float)(window.Y * frame.Height), (float)(window.Width * frame.Width), (float)(window.Height * frame.Height));
+        source.Intersect(SKRect.Create(0, 0, frame.Width, frame.Height));
+        if (source.Width <= 0 || source.Height <= 0)
         {
             return;
         }
 
         using var copy = SKImage.FromPixelCopy(region.Info, region.GetPixels(), region.RowBytes);
-        canvas.DrawImage(copy, SKRect.Create(0, 0, source.Width, source.Height), SKRect.Create(frame.Left, frame.Top, frame.Width, frame.Height), _zoomSampling);
+        canvas.DrawImage(copy, source, SKRect.Create(frame.Left, frame.Top, frame.Width, frame.Height), _zoomSampling);
     }
 
     /// <summary>One mark: an arrow or a box outline in its colour, with a soft shadow so it shows on light and dark alike.</summary>

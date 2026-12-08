@@ -306,7 +306,7 @@ public sealed class EditClipsTests : IAsyncLifetime
             new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), new TimeRange(0, 4_000), new PictureRect(0.5, 0.5, 0.5, 0.5))));
         var arguments = string.Join(' ', Mp4Cutter.BuildArguments("in.mp4", edits, false, FfmpegArgumentsBuilder.LIBX264, "out.mp4", null, 240, 320));
 
-        Assert.Contains("zoompan", arguments, StringComparison.Ordinal);
+        Assert.Contains("perspective", arguments, StringComparison.Ordinal);
         Assert.Contains("(0+0.5*", arguments, StringComparison.Ordinal);
 
         EditProjectStore store = new(_environment.Paths.RootDirectory, NullLogSink.Instance);
