@@ -584,7 +584,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
 
             var caption = looks.Captions[index];
-            var centre = LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
+            var frame = sourceWidth is > 0 && sourceHeight is > 0
+                ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
+                : (Width: 0, Height: 0);
+            var centre = frame.Width > 0
+                ? PictureLooksPainter.MotionCentre(caption, frame.Width, frame.Height)
+                : LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
             picture = AppendOverlay(graph, picture, index + 1, caption.Motion, shown, centre, Next);
         }
 

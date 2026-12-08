@@ -53,4 +53,34 @@ public sealed partial class VideoEditorViewModelTests
             editor.RemoveChangeCommand.Execute(editor.Changes.Single(change => change.Kind == EditorChangeKind.Text));
             Assert.Empty(editor.Edits!.Looks.Captions);
         });
+
+    [Fact]
+    public Task Headline_HasASecondLine_ChangedFromThePicture_AndKeepsItsPlaceAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            Assert.False(editor.IsNewHeadline);
+            editor.NewCaptionStyle = editor.CaptionStyleChoices[1];
+            Assert.True(editor.IsNewHeadline);
+            editor.NewCaptionText = "Todos in your text";
+            editor.NewCaptionSubtitle = "Ctrl+Enter ticks a line";
+            editor.AddCaptionCommand.Execute(null);
+
+            var headline = Assert.Single(editor.Edits!.Looks.Captions);
+            Assert.Equal(CaptionCard.Headline, headline.Card);
+            Assert.Equal("Ctrl+Enter ticks a line", headline.Subtitle);
+            Assert.Equal(string.Empty, editor.NewCaptionSubtitle);
+            Assert.True(editor.SelectedCaptionHasSubtitle);
+            Assert.False(editor.IsSelectedCard);
+            Assert.Equal("Headline “Todos in your text”", Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Text).Title);
+
+            editor.SelectedCaptionSubtitle = "Ctrl+Enter ticks it off";
+            editor.UpdateCaptionTextCommand.Execute(null);
+            Assert.Equal("Ctrl+Enter ticks it off", editor.Edits!.Looks.Captions[0].Subtitle);
+            editor.SelectedCaptionPlacementChoice = editor.CaptionPlacementChoices[0];
+            Assert.Equal(CaptionPlacement.Top, editor.Edits!.Looks.Captions[0].Placement);
+            editor.UndoCommand.Execute(null);
+            editor.UndoCommand.Execute(null);
+            Assert.Equal("Ctrl+Enter ticks a line", editor.Edits!.Looks.Captions[0].Subtitle);
+        });
 }

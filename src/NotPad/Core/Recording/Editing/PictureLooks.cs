@@ -37,6 +37,12 @@ internal enum CaptionCard
 
     /// <summary>A card over the picture blurred and darkened, with big words in the middle.</summary>
     Blurred,
+
+    /// <summary>
+    /// Not a card: a bold headline with a smaller second line under it, on a dark panel with a coloured bar, over the
+    /// picture at its place, like a title in a TV programme.
+    /// </summary>
+    Headline,
 }
 
 /// <summary>A box on the picture hidden over <paramref name="Shown"/> (source time), for privacy.</summary>
@@ -59,7 +65,14 @@ internal sealed record Caption(
     CaptionCard Card = CaptionCard.None,
     string Subtitle = "")
 {
-    public bool IsCard => Card != CaptionCard.None;
+    /// <summary>True for a card filling the picture (a title or end card), with a background of its own.</summary>
+    public bool IsCard => Card is CaptionCard.Solid or CaptionCard.Blurred;
+
+    /// <summary>True for a headline over the picture: big words and a second line on a panel.</summary>
+    public bool IsHeadline => Card == CaptionCard.Headline;
+
+    /// <summary>True when it has a second line to show: a card or a headline.</summary>
+    public bool HasSubtitle => Card != CaptionCard.None;
 }
 
 /// <summary>What a mark drawn to draw attention looks like.</summary>
@@ -249,7 +262,7 @@ internal sealed class PictureLooks
             throw new RecordingEditException(EMPTY_CAPTION_MESSAGE);
         }
 
-        var subtitle = caption.IsCard ? CleanCaption(caption.Subtitle) : string.Empty;
+        var subtitle = caption.HasSubtitle ? CleanCaption(caption.Subtitle) : string.Empty;
         return Copy(captions: [.. Replace(Captions, caption with { Text = text, Subtitle = subtitle }, item => item.Id)]);
     }
 

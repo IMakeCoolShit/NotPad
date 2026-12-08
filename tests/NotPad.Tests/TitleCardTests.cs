@@ -78,6 +78,30 @@ public sealed class TitleCardTests
     }
 
     [Fact]
+    public void Painter_Headline_IsAPanelWithABarAtTheLowerLeft_OverThePictureLeftAsItIs()
+    {
+        var headline = new Caption(
+            Guid.NewGuid(), "Find anything", CaptionPlacement.Bottom, CaptionSize.Medium, new TimeRange(0, 1_000), default, CaptionCard.Headline, "Ctrl+P jumps to any note");
+        var looks = PictureLooks.None.WithCaption(headline);
+        Assert.Equal("Ctrl+P jumps to any note", looks.Captions[0].Subtitle);
+        Assert.False(headline.IsCard);
+
+        using var painted = PictureLooksPainter.Apply(Make(BRIGHT), new PictureMoment(looks, 500, 1, ApplyCrop: true));
+
+        var area = PictureLooksPainter.CaptionArea(headline, WIDTH, HEIGHT)!.Value;
+        Assert.True(area.X < 0.1 && area.Y > 0.5, $"the headline should sit at the lower left: {area}");
+        var (barX, barY) = ((int)((area.X * WIDTH) + 1), (int)((area.Y + (area.Height / 2)) * HEIGHT));
+        var at = (barY * painted.Stride) + (barX * 4);
+        Assert.True(painted.Bgra[at] > 200 && painted.Bgra[at + 2] < 120, "the bar down its left side should be blue");
+        Assert.True(Luma(painted, 2, 2) > 200, "the picture around it is untouched");
+        Assert.True(Luma(painted, WIDTH - 3, HEIGHT - 3) > 200, "it is not a card");
+
+        // A pop grows from the middle of the panel, not the middle of the picture.
+        var (x, _) = PictureLooksPainter.MotionCentre(headline, WIDTH, HEIGHT);
+        Assert.True(x < 0.5);
+    }
+
+    [Fact]
     public void SaveArguments_DrawTheBackground_UnderTheWords_FadingOnlyWhereItMeetsThePicture()
     {
         var edits = EditDecisionList.Whole(10_000);

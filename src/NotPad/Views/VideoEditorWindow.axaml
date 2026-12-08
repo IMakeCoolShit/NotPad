@@ -1245,7 +1245,7 @@
                              AutomationProperties.Name="Words shown" />
                     <TextBox x:Name="CaptionSubtitleBox"
                              Width="170"
-                             IsVisible="{Binding IsSelectedCard}"
+                             IsVisible="{Binding SelectedCaptionHasSubtitle}"
                              Text="{Binding SelectedCaptionSubtitle, Mode=TwoWay}"
                              PlaceholderText="Second line (optional)"
                              MaxLength="120"
@@ -2145,6 +2145,24 @@
                        PlaceholderText="Type the words to show"
                        MaxLength="120"
                        AutomationProperties.Name="Words to show" />
+              <ListBox x:Name="NewCaptionStyles"
+                       Classes="segments"
+                       ItemsSource="{Binding CaptionStyleChoices}"
+                       SelectedItem="{Binding NewCaptionStyle, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       AutomationProperties.Name="Look">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBox x:Name="NewCaptionSubtitleBox"
+                       IsVisible="{Binding IsNewHeadline}"
+                       Text="{Binding NewCaptionSubtitle, Mode=TwoWay}"
+                       PlaceholderText="Second line (optional)"
+                       MaxLength="120"
+                       AutomationProperties.Name="Headline's second line" />
               <TextBlock Classes="popHeading" Text="Where" />
               <ListBox x:Name="NewCaptionPlacements"
                        Classes="segments"

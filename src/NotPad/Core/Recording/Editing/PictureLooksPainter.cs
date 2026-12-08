@@ -68,6 +68,20 @@ internal static class PictureLooksPainter
     private const float CARD_BLUR_PER_HEIGHT = 1f / 40;
     private const byte CARD_BLUR_SHADE_ALPHA = 0x8C;
 
+    /// <summary>A headline: its words against a caption of its size, its second line against them, and its panel.</summary>
+    private const float HEADLINE_SCALE = 1.15f;
+    private const float HEADLINE_SUBTITLE = 0.5f;
+    private const float HEADLINE_PAD_X = 0.55f;
+    private const float HEADLINE_PAD_Y = 0.38f;
+    private const float HEADLINE_LINE_GAP = 0.12f;
+    private const float HEADLINE_CORNER = 0.16f;
+    private const float HEADLINE_BAR = 0.16f;
+    private const float HEADLINE_LEFT = 0.045f;
+    private const float HEADLINE_MAX_WIDTH = 0.91f;
+    private const float HEADLINE_TOP = 0.06f;
+    private const float HEADLINE_BOTTOM = 0.09f;
+    private const byte HEADLINE_PANEL_ALPHA = 0xDC;
+
     /// <summary>How thick a mark's lines are against the picture's height, and never thinner than two pixels.</summary>
     private const float THIN_MARK = 0.004f;
     private const float MEDIUM_MARK = 0.007f;
@@ -89,6 +103,7 @@ internal static class PictureLooksPainter
     private static readonly SKColor _cardEdge = new(0x0E, 0x10, 0x15);
     private static readonly SKColor _cardSubtitle = new(0xB9, 0xC3, 0xD6);
     private static readonly SKColor _cardAccent = new(0x4D, 0x9D, 0xFF);
+    private static readonly SKColor _headlinePanel = new(0x10, 0x12, 0x17, HEADLINE_PANEL_ALPHA);
     private static readonly Lazy<SKTypeface> _captionTypeface =
         new(() => SKTypeface.FromFamilyName(null, SKFontStyle.Bold) ?? SKTypeface.Default);
 
@@ -327,7 +342,7 @@ internal static class PictureLooksPainter
 
             foreach (var caption in captions)
             {
-                var (x, y) = LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
+                var (x, y) = MotionCentre(caption, frame.Width, frame.Height);
                 using (Posed(canvas, moment, caption.Id, new SKPoint(frame.Left + (float)(x * frame.Width), frame.Top + (float)(y * frame.Height)), frame))
                 {
                     DrawCaption(canvas, frame, caption);
@@ -512,9 +527,10 @@ internal static class PictureLooksPainter
     /// </summary>
     public static PictureRect? CaptionArea(Caption caption, int frameWidth, int frameHeight)
     {
-        if (caption.IsCard)
+        if (caption.HasSubtitle)
         {
-            if (frameWidth <= 0 || frameHeight <= 0 || CardLayoutOf(caption, new SKRectI(0, 0, frameWidth, frameHeight)) is not { } card)
+            var whole = new SKRectI(0, 0, Math.Max(0, frameWidth), Math.Max(0, frameHeight));
+            if (frameWidth <= 0 || frameHeight <= 0 || (caption.IsCard ? CardLayoutOf(caption, whole) : HeadlineLayoutOf(caption, whole)) is not { } card)
             {
                 return null;
             }
@@ -539,12 +555,32 @@ internal static class PictureLooksPainter
         }
     }
 
+    /// <summary>
+    /// What an animated caption grows from and shrinks to, as fractions of the frame: the middle of its words (a
+    /// headline sits to the left), or of the frame for a card.
+    /// </summary>
+    public static (double X, double Y) MotionCentre(Caption caption, int frameWidth, int frameHeight)
+    {
+        if (caption.IsHeadline && CaptionArea(caption, frameWidth, frameHeight) is { } area)
+        {
+            return (area.X + (area.Width / 2), area.Y + (area.Height / 2));
+        }
+
+        return LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
+    }
+
     /// <summary>One caption: white words on a dark rounded box, centred across the frame at its place.</summary>
     private static void DrawCaption(SKCanvas canvas, SKRectI frame, Caption caption)
     {
         if (caption.IsCard)
         {
             DrawCardWords(canvas, frame, caption);
+            return;
+        }
+
+        if (caption.IsHeadline)
+        {
+            DrawHeadline(canvas, frame, caption);
             return;
         }
 
@@ -665,6 +701,78 @@ internal static class PictureLooksPainter
             new SKPoint(middle - (subtitleWidth / 2), titleTop + titleHeight + gap - subtitle.Metrics.Ascent),
             SKRect.Create(middle - (barWidth / 2), top, barWidth, barHeight),
             SKRect.Create(middle - (blockWidth / 2), top, blockWidth, blockHeight));
+    }
+
+    /// <summary>A headline: a dark panel with a coloured bar down its left side, the big words, and the second line under them.</summary>
+    private static void DrawHeadline(SKCanvas canvas, SKRectI frame, Caption caption)
+    {
+        if (HeadlineLayoutOf(caption, frame) is not { } layout)
+        {
+            return;
+        }
+
+        using var title = layout.Title;
+        using var subtitle = layout.Subtitle;
+        var corner = title.Size * HEADLINE_CORNER;
+        using SKPaint panel = new() { Color = _headlinePanel, IsAntialias = true };
+        canvas.DrawRoundRect(layout.Block, corner, corner, panel);
+        using SKPaint accent = new() { Color = _cardAccent, IsAntialias = true };
+        canvas.Save();
+        canvas.ClipRoundRect(new SKRoundRect(layout.Block, corner, corner), antialias: true);
+        canvas.DrawRect(layout.Bar, accent);
+        canvas.Restore();
+        using SKPaint words = new() { Color = SKColors.White, IsAntialias = true };
+        canvas.DrawText(layout.TitleText, layout.TitleOrigin.X, layout.TitleOrigin.Y, SKTextAlign.Left, title, words);
+        if (layout.SubtitleText.Length > 0)
+        {
+            using SKPaint second = new() { Color = _cardSubtitle, IsAntialias = true };
+            canvas.DrawText(layout.SubtitleText, layout.SubtitleOrigin.X, layout.SubtitleOrigin.Y, SKTextAlign.Left, subtitle, second);
+        }
+    }
+
+    /// <summary>
+    /// Where a headline's panel, bar and two lines go on <paramref name="frame"/>: to the left, at its place, sized by its
+    /// size; the caller disposes the fonts. Null with no words.
+    /// </summary>
+    private static CardLayout? HeadlineLayoutOf(Caption caption, SKRectI frame)
+    {
+        var text = PictureLooks.CleanCaption(caption.Text);
+        if (text.Length == 0 || frame.Width <= 0 || frame.Height <= 0)
+        {
+            return null;
+        }
+
+        var size = Math.Max(MIN_CAPTION_PIXELS, frame.Height * SizeOf(caption.Size) * HEADLINE_SCALE);
+        var padX = size * HEADLINE_PAD_X;
+        var padY = size * HEADLINE_PAD_Y;
+        var bar = Math.Max(MIN_MARK_PIXELS, size * HEADLINE_BAR);
+        var room = (frame.Width * HEADLINE_MAX_WIDTH) - bar - (2 * padX);
+        var (titleText, title) = Fitted(text, size, room);
+        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, size * HEADLINE_SUBTITLE), room);
+        var titleHeight = title.Metrics.Descent - title.Metrics.Ascent;
+        var gap = size * HEADLINE_LINE_GAP;
+        var subtitleHeight = subtitleText.Length > 0 ? gap + subtitle.Metrics.Descent - subtitle.Metrics.Ascent : 0;
+        var textWidth = Math.Max(title.MeasureText(titleText), subtitleText.Length > 0 ? subtitle.MeasureText(subtitleText) : 0);
+        var width = bar + (2 * padX) + textWidth;
+        var height = (2 * padY) + titleHeight + subtitleHeight;
+        var left = frame.Left + (frame.Width * HEADLINE_LEFT);
+        var top = caption.Placement switch
+        {
+            CaptionPlacement.Top => frame.Top + (frame.Height * HEADLINE_TOP),
+            CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
+            _ => frame.Bottom - (frame.Height * HEADLINE_BOTTOM) - height
+        };
+        var textLeft = left + bar + padX;
+        var titleTop = top + padY;
+        return new CardLayout(
+            titleText,
+            title,
+            new SKPoint(textLeft, titleTop - title.Metrics.Ascent),
+            subtitleText,
+            subtitle,
+            new SKPoint(textLeft, titleTop + titleHeight + gap - subtitle.Metrics.Ascent),
+            SKRect.Create(left, top, bar, height),
+            SKRect.Create(left, top, width, height));
     }
 
     /// <summary>Words in a bold font of <paramref name="size"/>, made smaller (then cut short) to fit across <paramref name="room"/>.</summary>

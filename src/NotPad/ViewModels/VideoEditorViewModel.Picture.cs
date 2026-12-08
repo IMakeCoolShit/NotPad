@@ -291,10 +291,12 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanAddCaption))]
     private void AddCaption()
     {
-        var caption = new Caption(Guid.NewGuid(), NewCaptionText, NewCaptionPlacement.Value, NewCaptionSize.Value, DefaultShown());
+        var caption = new Caption(
+            Guid.NewGuid(), NewCaptionText, NewCaptionPlacement.Value, NewCaptionSize.Value, DefaultShown(), default, NewCaptionStyle.Value, NewCaptionSubtitle);
         if (Apply(ADD_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(caption))))
         {
             NewCaptionText = string.Empty;
+            NewCaptionSubtitle = string.Empty;
             PictureMode = PictureEditMode.None;
             SelectedLookId = caption.Id;
         }
@@ -305,7 +307,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedCaption is { } caption)
         {
-            ChangeCaption(caption with { Text = SelectedCaptionText, Subtitle = caption.IsCard ? SelectedCaptionSubtitle : caption.Subtitle });
+            ChangeCaption(caption with { Text = SelectedCaptionText, Subtitle = caption.HasSubtitle ? SelectedCaptionSubtitle : caption.Subtitle });
         }
     }
 
@@ -415,7 +417,7 @@ internal sealed partial class VideoEditorViewModel
 
     private bool CanUpdateCaptionText() =>
         SelectedCaption is { } caption && PictureLooks.CleanCaption(SelectedCaptionText) is { Length: > 0 } text
-        && (text != caption.Text || (caption.IsCard && PictureLooks.CleanCaption(SelectedCaptionSubtitle) != caption.Subtitle));
+        && (text != caption.Text || (caption.HasSubtitle && PictureLooks.CleanCaption(SelectedCaptionSubtitle) != caption.Subtitle));
 
     /// <summary>Over the selection when there is one, else the whole recording.</summary>
     private TimeRange DefaultShown() =>
@@ -590,6 +592,7 @@ internal sealed partial class VideoEditorViewModel
         SelectedCaptionText = SelectedCaption?.Text ?? string.Empty;
         SelectedCaptionSubtitle = SelectedCaption?.Subtitle ?? string.Empty;
         OnPropertyChanged(nameof(IsSelectedCard));
+        OnPropertyChanged(nameof(SelectedCaptionHasSubtitle));
         OnPropertyChanged(nameof(AnimationTargetText));
 
         // A selected close-up shows the whole picture with its box on it, so the picture is drawn again.
@@ -659,7 +662,7 @@ internal sealed partial class VideoEditorViewModel
                 EditorChangeKind.Text,
                 caption.Shown.StartMs,
                 caption.Shown.EndMs,
-                caption.IsCard ? CardChangeTitle(caption) : TextTitle(caption),
+                caption.IsCard ? CardChangeTitle(caption) : caption.IsHeadline ? HeadlineChangeTitle(caption) : TextTitle(caption),
                 LookDetail(where, caption.Shown, edits) + MotionSuffix(caption.Motion),
                 REMOVE_TEXT_TIP,
                 caption.Id);
