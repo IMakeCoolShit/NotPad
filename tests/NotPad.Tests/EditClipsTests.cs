@@ -326,6 +326,33 @@ public sealed class EditClipsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Join_AskedForTwiceAtOnce_GivesOneWholeVideoAsync()
+    {
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var recording = await AddMp4Async("recording.mp4", 2, 320, 240);
+        var other = await AddMp4Async("other.mp4", 2, 320, 240);
+        var service = NewService();
+        var choice = Assert.Single(await service.ListClipChoicesAsync(_noteId, recording.Id, CancellationToken.None));
+        var (segment, length) = await service.MakeClipAsync(recording, choice, 2_000, null, CancellationToken.None);
+        var edits = EditDecisionList.Whole(2_000).WithClip(Guid.NewGuid(), choice.Name, segment, ClipKind.Video, length);
+
+        // The editor opening the joined video while a save asks for it too: two ffmpegs on one file broke it.
+        var opening = Enumerable.Range(0, 4).Select(_ => service.OpenWithClipsAsync(recording, edits, CancellationToken.None)).ToList();
+        foreach (var frames in await Task.WhenAll(opening))
+        {
+            Assert.InRange(frames.DurationMs, 3_850, 4_150);
+            frames.Dispose();
+        }
+
+        var saved = await service.SaveAsync(recording, edits, VideoSaveOptions.Default, _noteId, "recording (edited).mp4", null, CancellationToken.None);
+        Assert.InRange(saved.DurationMs ?? 0, 3_750, 4_250);
+    }
+
+    [Fact]
     public async Task VoiceOver_IsMixedAtItsMoment_UnderMusicThatDucks_AndComesBackAsync()
     {
         VoiceOver voice = new(Guid.NewGuid(), "voice.mp4", "voice.mp4", 1_000, 1_500, 1.5);

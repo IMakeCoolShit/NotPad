@@ -48,6 +48,12 @@ internal static class ClipReel
     private const double SAME_SHAPE = 0.01;
 
     /// <summary>
+    /// One join at a time: the frames being opened and a save can both ask for the same working video, and two ffmpegs
+    /// writing one file leave it broken.
+    /// </summary>
+    private static readonly SemaphoreSlim _joining = new(1, 1);
+
+    /// <summary>
     /// The filters that fit the picture they follow inside <paramref name="width"/> × <paramref name="height"/>, over a
     /// blurred, darkened copy of itself filling the rest, ending in a comma so more filters can follow. Labels start
     /// with <paramref name="prefix"/>, so the chain can sit in any graph.
@@ -196,11 +202,18 @@ internal static class ClipReel
             list.Append("file '").Append(path.Replace("\\", "/", StringComparison.Ordinal).Replace("'", "'\\''", StringComparison.Ordinal)).Append("'\n");
         }
 
+        await _joining.WaitAsync(cancellationToken).ConfigureAwait(false);
         var listPath = Path.ChangeExtension(reel, LIST_EXTENSION);
         var staging = reel + ".part";
-        await File.WriteAllTextAsync(listPath, list.ToString(), cancellationToken).ConfigureAwait(false);
         try
         {
+            // Joined while this one waited its turn.
+            if (File.Exists(reel))
+            {
+                return reel;
+            }
+
+            await File.WriteAllTextAsync(listPath, list.ToString(), cancellationToken).ConfigureAwait(false);
             var run = await FfmpegProcess.RunAsync(
                 ffmpegPath,
                 FfmpegProcess.Quiet("-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", "-movflags", "+faststart", "-f", "mp4", staging),
@@ -222,6 +235,7 @@ internal static class ClipReel
         {
             TryDelete(listPath, log);
             TryDelete(staging, log);
+            _joining.Release();
         }
     }
 

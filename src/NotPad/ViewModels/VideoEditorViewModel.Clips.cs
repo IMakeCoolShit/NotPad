@@ -45,6 +45,9 @@ internal sealed partial class VideoEditorViewModel
     private CancellationTokenSource? _keepDelay;
     private CancellationTokenSource? _addClipCancellation;
     private string _framesKey = string.Empty;
+
+    /// <summary>The clips whose video is being opened, so the edits made meanwhile do not open it again.</summary>
+    private string? _framesOpening;
     private int _framesGeneration;
 
     /// <summary>The note's videos, recordings and pictures the Add clip list offers; read when it opens.</summary>
@@ -275,7 +278,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         ScheduleKeep(edits);
-        if (_frames != null && FramesKey(edits) != _framesKey)
+        if (_frames != null && FramesKey(edits) is var key && key != _framesKey && key != _framesOpening)
         {
             _ = ExecuteGuardedAsync(() => ShowFramesForAsync(edits), nameof(ShowFramesForAsync));
         }
@@ -334,6 +337,7 @@ internal sealed partial class VideoEditorViewModel
     {
         var key = FramesKey(edits);
         var generation = ++_framesGeneration;
+        _framesOpening = key;
         IVideoFrameSource next;
         try
         {
@@ -349,6 +353,13 @@ internal sealed partial class VideoEditorViewModel
         catch (OperationCanceledException)
         {
             return;
+        }
+        finally
+        {
+            if (generation == _framesGeneration)
+            {
+                _framesOpening = null;
+            }
         }
 
         if (_disposed || generation != _framesGeneration || key == _framesKey)
