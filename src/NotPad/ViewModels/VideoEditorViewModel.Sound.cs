@@ -207,6 +207,11 @@ internal sealed partial class VideoEditorViewModel
             Sound = Edits.Sound
         };
         var edits = Edits;
+        if (SoundShaping.Shapes(edits))
+        {
+            request = request with { Gain = sourceMs => SoundShaping.GainAt(edits, sourceMs) };
+        }
+
         if (!request.WithAudio)
         {
             BeginStream(request, null, edits);
@@ -320,7 +325,8 @@ internal sealed partial class VideoEditorViewModel
             // A split changes the parts, not what plays: only a change to what is kept, muted, sped up or cleaned up starts
             // it again.
             if (_streamEdits == null || !_streamEdits.Kept.SequenceEqual(Edits.Kept) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
-                || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp) || _streamEdits.Sound != Edits.Sound)
+                || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp) || _streamEdits.Sound != Edits.Sound
+                || !_streamEdits.Volumes.SequenceEqual(Edits.Volumes) || !_streamEdits.PartFades.SequenceEqual(Edits.PartFades))
             {
                 RestartStream();
                 return;

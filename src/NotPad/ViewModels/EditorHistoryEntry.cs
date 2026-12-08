@@ -43,6 +43,15 @@ internal enum EditorChangeKind
 
     /// <summary>The volume evened out when saved.</summary>
     VolumeEvened,
+
+    /// <summary>A part, or the whole recording, played louder or quieter.</summary>
+    Volume,
+
+    /// <summary>The sound rising from silence at the start of a part.</summary>
+    SoundFadeIn,
+
+    /// <summary>The sound falling to silence at the end of a part.</summary>
+    SoundFadeOut,
 }
 
 /// <summary>

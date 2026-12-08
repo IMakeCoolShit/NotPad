@@ -302,6 +302,34 @@ public sealed class Mp4CutterTests
         });
 
     [Fact]
+    public Task Cut_VolumeAndSoundFades_AreHeardInTheSavedSoundAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
+        {
+            // Half volume over [1000, 2000), a 1 s fade in at the start and a 1 s fade out at the end of the recording.
+            var edits = EditDecisionList.Whole(CLIP_SECONDS * 1_000)
+                .SetVolume(1_000, 2_000, 0.5)
+                .WithPartFade(0, FadeEdge.In, 1_000)
+                .WithPartFade(CLIP_SECONDS * 1_000, FadeEdge.Out, 1_000);
+            var destination = Path.Combine(directory, "out.part");
+
+            var result = await NewCutter().CutAsync(TestFfmpeg.Path!, source, edits, VideoSaveOptions.Default, destination, null, CancellationToken.None);
+
+            Assert.True(result.Succeeded, result.Detail);
+            var samples = await DecodeSoundAsync(destination, directory);
+            var full = Rms(samples, 3_000, 500);
+            Assert.True(full > 0.05, $"The tone plays at full volume in the middle ({full}).");
+            Assert.InRange(Rms(samples, 1_200, 500) / full, 0.45, 0.55);
+
+            // The fade in rises: quiet at its start, about half way through its middle.
+            Assert.True(Rms(samples, 0, 50) < full * 0.1, "The sound starts from silence.");
+            Assert.InRange(Rms(samples, 450, 100) / full, 0.35, 0.65);
+
+            // The fade out falls to silence at the end.
+            Assert.True(Rms(samples, (CLIP_SECONDS * 1_000) - 80, 50) < full * 0.15, "The sound ends in silence.");
+            Assert.InRange(Rms(samples, (CLIP_SECONDS * 1_000) - 550, 100) / full, 0.35, 0.65);
+        });
+
+    [Fact]
     public Task Cut_WithoutSound_WritesNoAudioStreamAsync() =>
         WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
         {

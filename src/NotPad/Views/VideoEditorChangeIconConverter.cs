@@ -61,7 +61,9 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
             EditorChangeKind.Box => Box,
             EditorChangeKind.Zoom => Zoom,
             EditorChangeKind.NoiseReduced => NoiseReduced,
-            EditorChangeKind.VolumeEvened => VolumeEvened,
+            EditorChangeKind.VolumeEvened or EditorChangeKind.Volume => VolumeEvened,
+            EditorChangeKind.SoundFadeIn => FadeIn,
+            EditorChangeKind.SoundFadeOut => FadeOut,
             _ => null
         };
 

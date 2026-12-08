@@ -84,7 +84,11 @@ internal sealed partial class VideoEditorViewModel
     /// Runs one edit as an undoable step named <paramref name="title"/>; false when it was refused (its reason is in
     /// <see cref="ErrorText"/>) or changed nothing. Steps that had been undone are dropped: redo has nothing left.
     /// </summary>
-    private bool Apply(string title, Func<EditDecisionList, EditDecisionList> operation)
+    /// <remarks>
+    /// With <paramref name="mergeWithLast"/>, a step straight after one of the same name replaces it, so a slider
+    /// dragged through many values is one undo step.
+    /// </remarks>
+    private bool Apply(string title, Func<EditDecisionList, EditDecisionList> operation, bool mergeWithLast = false)
     {
         if (Edits == null || _historyIndex < 0)
         {
@@ -109,6 +113,11 @@ internal sealed partial class VideoEditorViewModel
         }
 
         _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
+        if (mergeWithLast && _historyIndex > 0 && _history[_historyIndex].Title == title)
+        {
+            _history.RemoveAt(_historyIndex);
+        }
+
         _history.Add(new EditorHistoryEntry(title, next));
         if (_history.Count > MAX_HISTORY)
         {

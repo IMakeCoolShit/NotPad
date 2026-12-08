@@ -347,6 +347,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             filters.Add($"volume=volume=0:enable='{Enable(muted)}'");
         }
 
+        if (SoundShaping.VolumeFilter(edits) is { } shaping)
+        {
+            filters.Add(shaping);
+        }
+
         var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs);
         if (fadeMs > 0 && edits.Looks.FadeIn)
         {

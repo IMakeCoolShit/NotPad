@@ -1689,6 +1689,95 @@
           <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsSoundTab}">
             <StackPanel x:Name="SoundPage" Classes="toolPage">
               <TextBlock Classes="pageHelp" Text="{Binding SoundPageHelpText}" />
+              <TextBlock Classes="sectionTitle" Text="Volume" />
+              <TextBlock x:Name="VolumeTargetText" Classes="pageHelp" Text="{Binding VolumeTargetText}" />
+              <Grid ColumnDefinitions="*,Auto">
+                <Slider x:Name="PartVolumeSlider"
+                        Minimum="0"
+                        Maximum="400"
+                        SmallChange="5"
+                        LargeChange="25"
+                        IsEnabled="{Binding CanShapeSound}"
+                        Value="{Binding PartVolumePercent, Mode=TwoWay}"
+                        AutomationProperties.Name="Volume"
+                        ToolTip.Tip="Drag to make it louder or quieter; 100% is as recorded" />
+                <TextBlock x:Name="PartVolumeText"
+                           Grid.Column="1"
+                           MinWidth="96"
+                           Margin="8,0,0,0"
+                           VerticalAlignment="Center"
+                           TextAlignment="Right"
+                           Classes="choiceTitle"
+                           Text="{Binding PartVolumeText}" />
+              </Grid>
+              <UniformGrid Rows="1">
+                <Button x:Name="QuieterButton"
+                        Classes="ed outline"
+                        Margin="0,0,4,0"
+                        HorizontalContentAlignment="Center"
+                        Content="Quieter"
+                        Command="{Binding QuieterCommand}"
+                        AutomationProperties.Name="Make quieter"
+                        ToolTip.Tip="A little quieter (3 dB) each press" />
+                <Button x:Name="LouderButton"
+                        Classes="ed outline"
+                        Margin="0,0,4,0"
+                        HorizontalContentAlignment="Center"
+                        Content="Louder"
+                        Command="{Binding LouderCommand}"
+                        AutomationProperties.Name="Make louder"
+                        ToolTip.Tip="A little louder (3 dB) each press" />
+                <Button x:Name="ResetVolumeButton"
+                        Classes="ed outline"
+                        HorizontalContentAlignment="Center"
+                        Content="As recorded"
+                        Command="{Binding ResetVolumeCommand}"
+                        AutomationProperties.Name="Volume as recorded"
+                        ToolTip.Tip="Back to the volume it was recorded at" />
+              </UniformGrid>
+              <TextBlock Classes="sectionTitle" Text="Fade the sound" />
+              <TextBlock x:Name="SoundFadePartText" Classes="pageHelp" Text="{Binding SoundFadePartText}" />
+              <TextBlock Classes="popHeading" Text="{Binding SoundFadeInText}" />
+              <ItemsControl x:Name="SoundFadeInChoices" ItemsSource="{Binding SoundFadeLengths}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <Button Classes="ed outline"
+                            Margin="0,0,4,0"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).FadeSoundInCommand}"
+                            CommandParameter="{Binding Choice}"
+                            Content="{Binding Label}"
+                            AutomationProperties.Name="{Binding Label, StringFormat='Fade in over {0}'}"
+                            ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="popHeading" Text="{Binding SoundFadeOutText}" />
+              <ItemsControl x:Name="SoundFadeOutChoices" ItemsSource="{Binding SoundFadeLengths}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <Button Classes="ed outline"
+                            Margin="0,0,4,0"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).FadeSoundOutCommand}"
+                            CommandParameter="{Binding Choice}"
+                            Content="{Binding Label}"
+                            AutomationProperties.Name="{Binding Label, StringFormat='Fade out over {0}'}"
+                            ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="pageHelp" Text="Press the same length again to take the fade away. You can also drag the round handles at the corners of each part on the sound lane." />
               <TextBlock Classes="sectionTitle" Text="Mute" />
               <Button x:Name="MutePartButton"
                       Classes="ed bigTool"

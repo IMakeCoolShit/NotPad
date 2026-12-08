@@ -36,7 +36,9 @@ internal sealed class EditDecisionList
         List<TimeRange>? muted = null,
         PictureLooks? looks = null,
         IEnumerable<SpeedRange>? spedUp = null,
-        SoundCleanup? sound = null)
+        SoundCleanup? sound = null,
+        IEnumerable<VolumeRange>? volumes = null,
+        IEnumerable<PartSoundFade>? partFades = null)
     {
         SourceDurationMs = sourceDurationMs;
         Kept = Normalise(kept, sourceDurationMs);
@@ -47,6 +49,8 @@ internal sealed class EditDecisionList
         Looks = looks ?? PictureLooks.None;
         SpedUp = spedUp == null ? [] : NormaliseSpeeds(spedUp, sourceDurationMs);
         Sound = sound ?? SoundCleanup.None;
+        Volumes = volumes == null ? [] : NormaliseVolumes(volumes, sourceDurationMs);
+        PartFades = partFades == null ? [] : NormaliseFades(partFades, Segments);
         Pieces = CutIntoPieces(Kept, SpedUp);
         ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
     }
@@ -64,6 +68,12 @@ internal sealed class EditDecisionList
     /// <summary>What a save does to clean the sound up.</summary>
     public SoundCleanup Sound { get; }
 
+    /// <summary>Where the sound plays louder or quieter, in source time: sorted, never overlapping, none at 1.</summary>
+    public IReadOnlyList<VolumeRange> Volumes { get; }
+
+    /// <summary>The sound fades at the parts' edges: each at the start (in) or end (out) of a part, sorted.</summary>
+    public IReadOnlyList<PartSoundFade> PartFades { get; }
+
     /// <summary>
     /// The kept ranges cut where their speed changes, each with where it starts in the result: what a save writes and
     /// playback plays, in order.
@@ -80,7 +90,8 @@ internal sealed class EditDecisionList
     public PictureLooks Looks { get; }
 
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
-    public bool HasChanges => !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty;
+    public bool HasChanges =>
+        !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -118,7 +129,8 @@ internal sealed class EditDecisionList
     public bool IsSameEdit(EditDecisionList other) =>
         ReferenceEquals(this, other)
         || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted)
-            && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound);
+            && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound
+            && Volumes.SequenceEqual(other.Volumes) && PartFades.SequenceEqual(other.PartFades));
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -359,6 +371,63 @@ internal sealed class EditDecisionList
     public EditDecisionList WithSound(SoundCleanup sound) => Copy(sound: sound);
 
     /// <summary>
+    /// Plays the sound over [startMs, endMs) at <paramref name="gain"/> (1 as recorded); whatever volume it had there
+    /// before gives way.
+    /// </summary>
+    public EditDecisionList SetVolume(long startMs, long endMs, double gain)
+    {
+        var (start, end) = Order(startMs, endMs);
+        if (start == end)
+        {
+            return this;
+        }
+
+        List<VolumeRange> volumes = [];
+        foreach (var volume in Volumes)
+        {
+            volumes.AddRange(Subtract([volume.Range], start, end).Select(range => volume with { Range = range }));
+        }
+
+        volumes.Add(new VolumeRange(new TimeRange(start, end), gain));
+        return Copy(volumes: volumes);
+    }
+
+    /// <summary>How loud <paramref name="sourceMs"/> plays: 1 as recorded.</summary>
+    public double VolumeAt(long sourceMs)
+    {
+        foreach (var volume in Volumes)
+        {
+            if (volume.Range.Contains(sourceMs))
+            {
+                return volume.Gain;
+            }
+        }
+
+        return 1;
+    }
+
+    /// <summary>
+    /// Fades the sound in at the start of the part starting at <paramref name="edgeMs"/>, or out at the end of the part
+    /// ending there, over <paramref name="lengthMs"/>; 0 takes the fade away. A moment inside a part fades that part.
+    /// </summary>
+    public EditDecisionList WithPartFade(long edgeMs, FadeEdge edge, long lengthMs) =>
+        Copy(partFades: [.. PartFades.Where(fade => fade.EdgeMs != edgeMs || fade.Edge != edge), new PartSoundFade(edgeMs, edge, lengthMs)]);
+
+    /// <summary>The sound fade at that edge of a part, or null.</summary>
+    public PartSoundFade? PartFadeAt(long edgeMs, FadeEdge edge)
+    {
+        foreach (var fade in PartFades)
+        {
+            if (fade.EdgeMs == edgeMs && fade.Edge == edge)
+            {
+                return fade;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Plays [startMs, endMs) <paramref name="factor"/> times faster; whatever speed it had before gives way. A factor
     /// of 1 plays it as recorded again.
     /// </summary>
@@ -559,8 +628,105 @@ internal sealed class EditDecisionList
         List<TimeRange>? muted = null,
         PictureLooks? looks = null,
         IEnumerable<SpeedRange>? spedUp = null,
-        SoundCleanup? sound = null) =>
-        new(SourceDurationMs, kept ?? [.. Kept], splitPoints ?? SplitPoints, muted ?? [.. Muted], looks ?? Looks, spedUp ?? SpedUp, sound ?? Sound);
+        SoundCleanup? sound = null,
+        IEnumerable<VolumeRange>? volumes = null,
+        IEnumerable<PartSoundFade>? partFades = null) =>
+        new(
+            SourceDurationMs,
+            kept ?? [.. Kept],
+            splitPoints ?? SplitPoints,
+            muted ?? [.. Muted],
+            looks ?? Looks,
+            spedUp ?? SpedUp,
+            sound ?? Sound,
+            volumes ?? Volumes,
+            partFades ?? PartFades);
+
+    /// <summary>The volumes inside the source, sorted, without overlaps or any at 1; touching ranges at one gain are joined.</summary>
+    private static List<VolumeRange> NormaliseVolumes(IEnumerable<VolumeRange> volumes, long sourceDurationMs)
+    {
+        List<VolumeRange> result = [];
+        foreach (var volume in volumes
+            .Select(volume => new VolumeRange(
+                new TimeRange(Math.Clamp(volume.Range.StartMs, 0, sourceDurationMs), Math.Clamp(volume.Range.EndMs, 0, sourceDurationMs)),
+                Math.Round(SoundShaping.Clamp(volume.Gain), 3)))
+            .Where(volume => volume.Range.LengthMs > 0 && volume.Gain != 1)
+            .OrderBy(volume => volume.Range.StartMs))
+        {
+            if (result.Count > 0 && volume.Range.StartMs < result[^1].Range.EndMs)
+            {
+                var start = result[^1].Range.EndMs;
+                if (volume.Range.EndMs > start)
+                {
+                    result.Add(volume with { Range = new TimeRange(start, volume.Range.EndMs) });
+                }
+            }
+            else if (result.Count > 0 && volume.Range.StartMs == result[^1].Range.EndMs && volume.Gain == result[^1].Gain)
+            {
+                result[^1] = result[^1] with { Range = new TimeRange(result[^1].Range.StartMs, volume.Range.EndMs) };
+            }
+            else
+            {
+                result.Add(volume);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The fades on the parts' edges, each within its part and the allowed lengths, the last asked for at an edge
+    /// winning; a fade of no length is none. A fade whose edge moved (a part joined, trimmed or brought back) follows its
+    /// part: a fade in goes to the start of the part it is now in (or the next one, from a cut), a fade out to the end.
+    /// </summary>
+    private static List<PartSoundFade> NormaliseFades(IEnumerable<PartSoundFade> fades, IReadOnlyList<TimeRange> segments)
+    {
+        Dictionary<(long, FadeEdge), PartSoundFade> byEdge = [];
+        foreach (var fade in fades)
+        {
+            var part = PartOf(fade, segments);
+            if (part is not { } found || fade.LengthMs <= 0)
+            {
+                byEdge.Remove((fade.EdgeMs, fade.Edge));
+                continue;
+            }
+
+            var edgeMs = fade.Edge == FadeEdge.In ? found.StartMs : found.EndMs;
+            var length = Math.Min(found.LengthMs, Math.Clamp(fade.LengthMs, SoundShaping.MIN_FADE_MS, SoundShaping.MAX_FADE_MS));
+            byEdge[(edgeMs, fade.Edge)] = new PartSoundFade(edgeMs, fade.Edge, length);
+        }
+
+        return [.. byEdge.Values.OrderBy(fade => fade.EdgeMs).ThenBy(fade => fade.Edge)];
+    }
+
+    /// <summary>The part a fade belongs to now, or null when there is none it can follow to.</summary>
+    private static TimeRange? PartOf(PartSoundFade fade, IReadOnlyList<TimeRange> segments)
+    {
+        if (fade.Edge == FadeEdge.In)
+        {
+            // The part it is in, else the next one after the cut it is in.
+            foreach (var segment in segments)
+            {
+                if (segment.EndMs > fade.EdgeMs)
+                {
+                    return segment;
+                }
+            }
+
+            return null;
+        }
+
+        // A fade out: the part ending at or around it, else the last one before the cut it is in.
+        for (var index = segments.Count - 1; index >= 0; index--)
+        {
+            if (segments[index].StartMs < fade.EdgeMs)
+            {
+                return segments[index];
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>The speeds inside the source, sorted, without overlaps; touching ranges at one speed are joined.</summary>
     private static List<SpeedRange> NormaliseSpeeds(IEnumerable<SpeedRange> speeds, long sourceDurationMs)

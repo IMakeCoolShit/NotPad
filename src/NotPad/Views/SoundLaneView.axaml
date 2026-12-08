@@ -24,6 +24,7 @@
                          Segments="{Binding Segments}"
                          MutedRanges="{Binding MutedRanges}"
                          QuietRanges="{Binding QuietRanges}"
+                         Edits="{Binding Edits}"
                          StatusText="{Binding SoundStatusText}" />
 
 </UserControl>

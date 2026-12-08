@@ -255,6 +255,12 @@ public sealed partial class VideoEditorViewModelTests
         editor.FadeOut = true;
         editor.ReduceNoise = true;
         editor.EvenVolume = true;
+        Mark(editor, 2_500, 2_800);
+        editor.LouderCommand.Execute(null);
+        editor.ClearMarksCommand.Execute(null);
+        editor.SeekTo(1_600);
+        editor.FadeSoundInCommand.Execute(300L);
+        editor.FadeSoundOutCommand.Execute(300L);
     }
 
     private static string Describe(EditorChange change) => $"{change.Kind} {change.StartMs}-{change.EndMs} {change.Title}: {change.Detail}";

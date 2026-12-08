@@ -60,6 +60,13 @@ internal sealed class WaveformLane : Control
     private const double LABEL_TOP = 3;
     private const string MUTED_LABEL = "Muted";
     private const string QUIET_LABEL = "Quiet";
+    private const double SHAPE_THICKNESS = 1.5;
+    private const double SHAPE_HANDLE_RADIUS = 4.5;
+    private const double SHAPE_GRAB = 7;
+    private const double SHAPE_STEP_PX = 3;
+
+    /// <summary>The loudest the volume line shows: louder parts sit on the lane's top edge.</summary>
+    private const double SHAPE_TOP_GAIN = 1.5;
 
     /// <summary>Below this, the loudest sample is not scaled up: near-silence stays flat instead of becoming noise.</summary>
     private const float MIN_NORMALISE_LEVEL = 0.02f;
@@ -103,10 +110,15 @@ internal sealed class WaveformLane : Control
     public static readonly StyledProperty<string?> StatusTextProperty =
         AvaloniaProperty.Register<WaveformLane, string?>(nameof(StatusText));
 
+    public static readonly StyledProperty<EditDecisionList?> EditsProperty =
+        AvaloniaProperty.Register<WaveformLane, EditDecisionList?>(nameof(Edits));
+
     public static readonly StyledProperty<TimelineViewport?> ViewportProperty =
         AvaloniaProperty.Register<WaveformLane, TimelineViewport?>(nameof(Viewport));
 
     private readonly Cursor _seekCursor = new(StandardCursorType.Hand);
+    private readonly Cursor _volumeCursor = new(StandardCursorType.SizeNorthSouth);
+    private readonly Cursor _fadeCursor = new(StandardCursorType.SizeWestEast);
     private readonly LaneAutoScroll _autoScroll;
 
     private Palette? _palette;
@@ -118,12 +130,13 @@ internal sealed class WaveformLane : Control
     private double _pressX;
     private long _selectAnchorMs;
     private double? _hoverX;
+    private ShapeGrab? _shapeGrab;
 
     static WaveformLane()
     {
         AffectsRender<WaveformLane>(
             PeaksProperty, DurationMsProperty, PositionMsProperty, InMsProperty, OutMsProperty, KeptRangesProperty, SegmentsProperty,
-            StatusTextProperty, MutedRangesProperty, QuietRangesProperty);
+            StatusTextProperty, MutedRangesProperty, QuietRangesProperty, EditsProperty);
     }
 
     /// <remarks>The cursor is made here, not in the static constructor, which can run before the platform exists.</remarks>
@@ -150,6 +163,12 @@ internal sealed class WaveformLane : Control
 
     /// <summary>The lane menu is about to open over <see cref="PartClickedEventArgs.SourceMs"/>, as on the timeline.</summary>
     public event EventHandler<PartClickedEventArgs>? MenuRequested;
+
+    /// <summary>A sound fade handle was dragged: that edge of a part now fades over the length given (0: no fade).</summary>
+    public event EventHandler<PartFadeDraggedEventArgs>? PartFadeDragged;
+
+    /// <summary>A part's volume line was dragged up or down: the part now plays at the gain given.</summary>
+    public event EventHandler<PartVolumeDraggedEventArgs>? PartVolumeDragged;
 
     public AudioPeaks? Peaks
     {
@@ -214,6 +233,13 @@ internal sealed class WaveformLane : Control
         set => SetValue(StatusTextProperty, value);
     }
 
+    /// <summary>The edit, for the volume line and the sound fades drawn over each part; null draws neither.</summary>
+    public EditDecisionList? Edits
+    {
+        get => GetValue(EditsProperty);
+        set => SetValue(EditsProperty, value);
+    }
+
     /// <summary>The part of the recording shown, shared with the timeline; null shows all of it.</summary>
     public TimelineViewport? Viewport
     {
@@ -232,6 +258,9 @@ internal sealed class WaveformLane : Control
 
     /// <summary>The split points drawn in the last redraw; for tests.</summary>
     internal int DrawnSplits { get; private set; }
+
+    /// <summary>The fade handles drawn in the last redraw; for tests.</summary>
+    internal int DrawnHandles { get; private set; }
 
     /// <summary>The muted stretches drawn in the last redraw; for tests.</summary>
     internal int DrawnMuted { get; private set; }
@@ -308,6 +337,12 @@ internal sealed class WaveformLane : Control
 
         var x = point.Position.X;
         e.Handled = true;
+        if (BeginShapeDrag(point.Position))
+        {
+            e.Pointer.Capture(this);
+            return;
+        }
+
         if (e.ClickCount == 2 && KeptRangeAt((long)MsAt(x)) is { } block)
         {
             InMs = block.StartMs;
@@ -329,6 +364,12 @@ internal sealed class WaveformLane : Control
     {
         base.OnPointerMoved(e);
         var x = e.GetPosition(this).X;
+        if (_shapeGrab != null)
+        {
+            ShapeDragTo(e.GetPosition(this));
+            return;
+        }
+
         if (_dragging)
         {
             DragTo(x);
@@ -337,6 +378,12 @@ internal sealed class WaveformLane : Control
         }
 
         _hoverX = x;
+        Cursor = ShapeAt(e.GetPosition(this)) switch
+        {
+            null => _seekCursor,
+            { Edge: null } => _volumeCursor,
+            _ => _fadeCursor
+        };
         InvalidateVisual();
     }
 
@@ -350,6 +397,15 @@ internal sealed class WaveformLane : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_shapeGrab != null)
+        {
+            ShapeDragTo(e.GetPosition(this));
+            EndShapeDrag();
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            return;
+        }
+
         if (!_dragging)
         {
             return;
@@ -370,6 +426,7 @@ internal sealed class WaveformLane : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        EndShapeDrag();
         EndDrag();
     }
 
@@ -406,6 +463,7 @@ internal sealed class WaveformLane : Control
         context.DrawGeometry(palette.MutedWave, null, waveform.Muted);
         DrawMuted(context, palette, lane, width);
         DrawSplits(context, palette, lane, width);
+        DrawShape(context, palette, lane, width);
 
         if (_hoverX is { } hoverX && !_dragging && hoverX >= lane.Left && hoverX <= lane.Right)
         {
@@ -841,6 +899,180 @@ internal sealed class WaveformLane : Control
         }
     }
 
+    /// <summary>
+    /// A press on a fade handle or on a part's volume line takes hold of it, rather than the playhead; false when the
+    /// press is on neither.
+    /// </summary>
+    internal bool BeginShapeDrag(Point point)
+    {
+        _shapeGrab = ShapeAt(point);
+        return _shapeGrab != null;
+    }
+
+    /// <summary>The fade handle or volume line under <paramref name="point"/>, or null.</summary>
+    private ShapeGrab? ShapeAt(Point point)
+    {
+        if (Edits is not { } edits || Peaks == null || DurationMs <= 0)
+        {
+            return null;
+        }
+
+        var lane = LaneRect();
+        var width = Bounds.Width;
+        foreach (var part in edits.Segments)
+        {
+            foreach (var handle in Handles(edits, part, lane, width))
+            {
+                if (Math.Abs(handle.Centre.X - point.X) <= SHAPE_GRAB && Math.Abs(handle.Centre.Y - point.Y) <= SHAPE_GRAB)
+                {
+                    return new ShapeGrab(part, handle.Edge);
+                }
+            }
+        }
+
+        var ms = (long)MsAt(point.X);
+        foreach (var part in edits.Segments)
+        {
+            if (part.Contains(ms) && Math.Abs(GainY(SoundShaping.GainAt(edits, ms), lane) - point.Y) <= SHAPE_GRAB / 2)
+            {
+                return new ShapeGrab(part, null);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Moves what <see cref="BeginShapeDrag"/> took hold of to <paramref name="point"/>.</summary>
+    internal void ShapeDragTo(Point point)
+    {
+        if (_shapeGrab is not { } grab)
+        {
+            return;
+        }
+
+        var part = grab.Part;
+        if (grab.Edge is { } edge)
+        {
+            var ms = (long)MsAt(point.X);
+            var length = Math.Clamp(edge == FadeEdge.In ? ms - part.StartMs : part.EndMs - ms, 0, part.LengthMs);
+            PartFadeDragged?.Invoke(
+                this,
+                new PartFadeDraggedEventArgs(edge == FadeEdge.In ? part.StartMs : part.EndMs, edge, length < SoundShaping.MIN_FADE_MS ? 0 : length));
+        }
+        else
+        {
+            PartVolumeDragged?.Invoke(this, new PartVolumeDraggedEventArgs(part, GainAtY(point.Y, LaneRect())));
+        }
+
+        InvalidateVisual();
+    }
+
+    /// <summary>Lets go of a fade handle or volume line.</summary>
+    internal void EndShapeDrag() => _shapeGrab = null;
+
+    /// <summary>The y of <paramref name="gain"/> on the volume line: silence at the bottom, as recorded in the middle.</summary>
+    private static double GainY(double gain, Rect lane)
+    {
+        var usable = lane.Height - (2 * LANE_INSET);
+        return lane.Bottom - LANE_INSET - (Math.Clamp(gain / SHAPE_TOP_GAIN, 0, 1) * usable);
+    }
+
+    /// <summary>The gain at <paramref name="y"/> on the volume line, to a whole percent.</summary>
+    private static double GainAtY(double y, Rect lane)
+    {
+        var usable = Math.Max(1, lane.Height - (2 * LANE_INSET));
+        return Math.Round(Math.Clamp((lane.Bottom - LANE_INSET - y) / usable, 0, 1) * SHAPE_TOP_GAIN, 2);
+    }
+
+    private Rect LaneRect() =>
+        new(EditTimeline.TRACK_PADDING, 0, Math.Max(0, Bounds.Width - (2 * EditTimeline.TRACK_PADDING)), Bounds.Height);
+
+    /// <summary>
+    /// Over every kept part: its volume line, sloping to the bottom where its sound fades, and a round handle at either
+    /// end of the line, which drags a fade in from that edge.
+    /// </summary>
+    private void DrawShape(DrawingContext context, Palette palette, Rect lane, double width)
+    {
+        var handles = 0;
+        if (Edits is { } edits)
+        {
+            foreach (var part in edits.Segments)
+            {
+                var left = Math.Max(lane.Left, XAt(part.StartMs, width));
+                var right = Math.Min(lane.Right, XAt(part.EndMs, width));
+                if (right - left < 2)
+                {
+                    continue;
+                }
+
+                StreamGeometry line = new();
+                using (var geometry = line.Open())
+                {
+                    for (var x = left; ; x = Math.Min(right, x + SHAPE_STEP_PX))
+                    {
+                        var ms = Math.Clamp(MsAt(x), part.StartMs, part.EndMs);
+                        var y = GainY(SoundShaping.GainAt(edits, ms), lane);
+                        if (x == left)
+                        {
+                            geometry.BeginFigure(new Point(x, y), false);
+                        }
+                        else
+                        {
+                            geometry.LineTo(new Point(x, y));
+                        }
+
+                        if (x >= right)
+                        {
+                            break;
+                        }
+                    }
+
+                    geometry.EndFigure(false);
+                }
+
+                context.DrawGeometry(null, palette.ShapePen, line);
+                foreach (var handle in Handles(edits, part, lane, width))
+                {
+                    context.DrawEllipse(palette.ShapeFill, palette.ShapePen, handle.Centre, SHAPE_HANDLE_RADIUS, SHAPE_HANDLE_RADIUS);
+                    handles++;
+                }
+            }
+        }
+
+        DrawnHandles = handles;
+    }
+
+    /// <summary>A part's two fade handles: on its volume line, in from each edge by that edge's fade, when in view.</summary>
+    private List<(Point Centre, FadeEdge Edge)> Handles(EditDecisionList edits, TimeRange part, Rect lane, double width)
+    {
+        List<(Point Centre, FadeEdge Edge)> handles = [];
+        var y = Math.Max(lane.Top + SHAPE_HANDLE_RADIUS, GainY(edits.VolumeAt(part.StartMs + (part.LengthMs / 2)), lane));
+        var inMs = part.StartMs + (edits.PartFadeAt(part.StartMs, FadeEdge.In)?.LengthMs ?? 0);
+        var outMs = part.EndMs - (edits.PartFadeAt(part.EndMs, FadeEdge.Out)?.LengthMs ?? 0);
+        var inX = XAt(inMs, width) + SHAPE_HANDLE_RADIUS;
+        var outX = XAt(outMs, width) - SHAPE_HANDLE_RADIUS;
+        if (outX - inX < 2 * SHAPE_HANDLE_RADIUS)
+        {
+            // Too narrow to hold both apart: a part this small is faded from the Sound page instead.
+            return handles;
+        }
+
+        if (inX >= lane.Left && inX <= lane.Right)
+        {
+            handles.Add((new Point(inX, y), FadeEdge.In));
+        }
+
+        if (outX >= lane.Left && outX <= lane.Right)
+        {
+            handles.Add((new Point(outX, y), FadeEdge.Out));
+        }
+
+        return handles;
+    }
+
+    /// <summary>What a press on the volume line took hold of: a part's fade at one edge, or (no edge) its volume.</summary>
+    private sealed record ShapeGrab(TimeRange Part, FadeEdge? Edge);
+
     /// <summary>What a pixel column of the waveform shows: kept sound, cut sound, or kept but muted.</summary>
     private enum ColumnKind
     {
@@ -900,6 +1132,10 @@ internal sealed class WaveformLane : Control
         public Pen QuietEdgePen { get; } = new(owner.Quiet(), QUIET_EDGE);
 
         public FormattedText QuietLabel { get; } = Label(QUIET_LABEL, owner.Quiet());
+
+        public Pen ShapePen { get; } = new(owner.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White), SHAPE_THICKNESS);
+
+        public IBrush ShapeFill { get; } = owner.ResolveBrush(HALO_BRUSH_KEY, Color.FromRgb(0x19, 0x1B, 0x20));
 
         public Pen PlayheadHaloPen { get; } =
             new(EditTimeline.WithAlpha(owner.ResolveBrush(HALO_BRUSH_KEY, Color.FromRgb(0x19, 0x1B, 0x20)), HALO_ALPHA), PLAYHEAD_THICKNESS + PLAYHEAD_HALO);

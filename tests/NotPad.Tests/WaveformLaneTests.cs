@@ -40,6 +40,34 @@ public sealed class WaveformLaneTests
     });
 
     [Fact]
+    public Task FadeHandle_DraggedIn_FadesThatEdge_AndTheVolumeLineSetsTheGainAsync() => RunAsync((window, _, lane) =>
+    {
+        lane.Edits = EditDecisionList.Whole((long)DURATION_MS).Cut(4_000, 6_000);
+        Dispatcher.UIThread.RunJobs();
+        List<string> changes = [];
+        lane.PartFadeDragged += (_, e) => changes.Add($"{e.Edge}@{e.EdgeMs}:{Math.Round(e.LengthMs / 100.0) * 100}");
+        lane.PartVolumeDragged += (_, e) => changes.Add($"volume {e.Part.StartMs}-{e.Part.EndMs}:{e.Gain:0.00}");
+        var startPositionMs = lane.PositionMs;
+        window.CaptureRenderedFrame();
+        Assert.Equal(4, lane.DrawnHandles);
+
+        // The first part's fade-in handle sits on its volume line, just in from its start.
+        var lineY = VolumeLineY(lane);
+        var handle = lane.TranslatePoint(new Point(LaneX(lane, 0) + 4.5, lineY), window)!.Value;
+        window.MouseDown(handle, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(LaneAtY(window, lane, 1_000, lineY), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(LaneAtY(window, lane, 1_000, lineY), MouseButton.Left, RawInputModifiers.None);
+
+        // The second part's line dragged to the lane's top: as loud as the line shows.
+        window.MouseDown(LaneAtY(window, lane, 8_000, lineY), MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(LaneAtY(window, lane, 8_000, 0), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.Equal("In@0:1000", changes[^3]);
+        Assert.Equal("volume 6000-10000:1.50", changes[^1]);
+        Assert.Equal(startPositionMs, lane.PositionMs);
+    });
+
+    [Fact]
     public Task Drag_FollowsThePointerAsync() => RunAsync((window, _, lane) =>
     {
         window.MouseDown(LaneAt(window, lane, 500), MouseButton.Left, RawInputModifiers.None);
@@ -191,6 +219,15 @@ public sealed class WaveformLaneTests
             Assert.Equal(0, lane.DrawnMutedColumns);
         }
     });
+    /// <summary>Where a part playing as recorded draws its volume line: two thirds of the way up the lane.</summary>
+    private static double VolumeLineY(WaveformLane lane) => lane.Bounds.Height - 3 - ((lane.Bounds.Height - 6) / 1.5);
+
+    private static double LaneX(WaveformLane lane, double ms) =>
+        EditTimeline.XAtMs(ms, lane.Bounds.Width, lane.Viewport!.StartMs, lane.Viewport!.LengthMs);
+
+    private static Point LaneAtY(Window window, WaveformLane lane, double ms, double y) =>
+        lane.TranslatePoint(new Point(LaneX(lane, ms), y), window)!.Value;
+
     private static Point LaneAt(Window window, WaveformLane lane, double ms)
     {
         var viewport = lane.Viewport!;

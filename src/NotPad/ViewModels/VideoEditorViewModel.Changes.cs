@@ -93,7 +93,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanRemoveChange))]
     private void RemoveChange(EditorChange? change)
     {
-        if (change == null || IsSaving || RemovePictureChange(change) || RemoveSpeedOrSoundChange(change))
+        if (change == null || IsSaving || RemovePictureChange(change) || RemoveSpeedOrSoundChange(change) || RemoveVolumeChange(change))
         {
             return;
         }
@@ -181,6 +181,7 @@ internal sealed partial class VideoEditorViewModel
 
         changes.AddRange(ToPictureChanges(edits, pictureSize));
         changes.AddRange(ToSpeedAndSoundChanges(edits));
+        changes.AddRange(ToVolumeChanges(edits));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
 

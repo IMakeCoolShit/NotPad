@@ -21,6 +21,9 @@ internal sealed record Mp4PlaybackRequest(
     /// <summary>The sound clean-up the edit asks for: heard while playing, through the same filters a save uses.</summary>
     public SoundCleanup Sound { get; init; } = SoundCleanup.None;
 
+    /// <summary>How loud each source moment plays (volumes and part fades), or null when nothing changes it.</summary>
+    public Func<double, double>? Gain { get; init; }
+
     /// <summary>The speed asked for, within what the decoders can do.</summary>
     public double ClampedSpeed => Math.Clamp(Speed, Mp4Playback.MIN_SPEED, Mp4Playback.MAX_SPEED);
 }
@@ -451,6 +454,12 @@ internal sealed class Mp4Playback : IDisposable
                 if (_request.Muted.Count > 0)
                 {
                     SilenceMuted(buffer.AsSpan(0, read), written, segment, _request.Muted, audio.SampleRate, audio.Channels, rate);
+                }
+
+                if (_request.Gain is { } gainAt)
+                {
+                    var firstSourceMs = segment.StartMs + (written / (double)(sizeof(float) * audio.Channels) / audio.SampleRate * 1_000 * rate);
+                    SoundShaping.Apply(buffer.AsSpan(0, read), audio.Channels, audio.SampleRate, firstSourceMs, rate, gainAt);
                 }
 
                 Feed(audio, buffer, read);
