@@ -297,6 +297,33 @@ public sealed class EditClipsTests : IAsyncLifetime
         Assert.Contains("m.wav", tall, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task MovingZoom_SavesAndComesBack_WithItsGlideInTheFilterAsync()
+    {
+        var edits = EditDecisionList.Whole(4_000);
+        edits = edits.WithLooks(edits.Looks.WithZoom(
+            new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), new TimeRange(0, 4_000), new PictureRect(0.5, 0.5, 0.5, 0.5))));
+        var arguments = string.Join(' ', Mp4Cutter.BuildArguments("in.mp4", edits, false, FfmpegArgumentsBuilder.LIBX264, "out.mp4", null, 240, 320));
+
+        Assert.Contains("zoompan", arguments, StringComparison.Ordinal);
+        Assert.Contains("(0+0.5*", arguments, StringComparison.Ordinal);
+
+        EditProjectStore store = new(_environment.Paths.RootDirectory, NullLogSink.Instance);
+        var source = Guid.NewGuid();
+        await store.SaveAsync(source, edits, CancellationToken.None);
+        var back = await store.LoadAsync(source, 4_000, CancellationToken.None);
+        Assert.True(Assert.Single(back!.Looks.Zooms).Moves);
+
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var recording = await AddMp4Async("recording.mp4", 4, 320, 240);
+        var saved = await NewService().SaveAsync(recording, edits, VideoSaveOptions.Default, _noteId, "recording (edited).mp4", null, CancellationToken.None);
+        Assert.InRange(saved.DurationMs ?? 0, 3_750, 4_250);
+    }
+
     private RecordingEditService NewService() =>
         new(_fileStore,
             _attachments,

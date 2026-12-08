@@ -1664,6 +1664,41 @@ public sealed partial class VideoEditorViewModelTests
         Assert.Empty(editor.Zooms);
     });
 
+    [Fact]
+    public Task Zoom_MoveTheCamera_GlidesToTheSecondBox_AndHoldStillUndoesItAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 0, 3_000);
+        editor.StartZoomCommand.Execute(null);
+        editor.AddDrawn(new PictureRect(0, 0, 0.25, 0.25), ArrowTip.BottomRight);
+        var zoom = Assert.Single(editor.Zooms);
+        Assert.False(editor.SelectedZoomMoves);
+
+        editor.ChooseZoomEndCommand.Execute(null);
+        Assert.True(editor.IsChoosingZoomEnd);
+        Assert.Equal(VideoEditorViewModel.ZOOM_END_HINT, editor.HintText);
+        editor.AddDrawn(new PictureRect(0.75, 0.75, 0.25, 0.25), ArrowTip.BottomRight);
+
+        var moving = Assert.Single(editor.Zooms);
+        Assert.Equal(zoom.Id, moving.Id);
+        Assert.True(moving.Moves);
+        Assert.True(editor.SelectedZoomMoves);
+        Assert.False(editor.IsChoosingZoomEnd);
+        Assert.EndsWith("camera moves", Assert.Single(editor.Changes).Detail, StringComparison.Ordinal);
+
+        // Mid-way the camera is between the two boxes; at the end of its glide it is on the second.
+        var edits = editor.Edits!;
+        var middle = edits.Looks.ZoomWindowAt(1_500, edits)!.Value;
+        var late = edits.Looks.ZoomWindowAt(2_600, edits)!.Value;
+        Assert.InRange(middle.X, 0.2, 0.55);
+        Assert.InRange(late.X, 0.74, 0.76);
+
+        editor.HoldZoomStillCommand.Execute(null);
+        Assert.False(Assert.Single(editor.Zooms).Moves);
+        editor.UndoCommand.Execute(null);
+        Assert.True(Assert.Single(editor.Zooms).Moves);
+    });
+
     /// <summary>A trim at each end, a cut, a muted stretch and a split: one of every change the panel lists.</summary>
     private static void MakeOneOfEachChange(VideoEditorViewModel editor)
     {

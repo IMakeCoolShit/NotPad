@@ -250,7 +250,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : PictureMode == PictureEditMode.Crop ? CROP_HINT
         : PictureMode == PictureEditMode.Arrow ? ARROW_HINT
         : PictureMode == PictureEditMode.Box ? BOX_HINT
-        : PictureMode == PictureEditMode.Zoom ? ZOOM_HINT
+        : PictureMode == PictureEditMode.Zoom ? (_zoomEndFor != null ? ZOOM_END_HINT : ZOOM_HINT)
         : Edits.HasChanges && Edits.WhyNotSavable is { } whyNot ? whyNot
         : HasSelection ? (IsNarrow ? NARROW_SELECTION_HINT : SELECTION_HINT)
         : InMs.HasValue ? MARK_OUT_HINT

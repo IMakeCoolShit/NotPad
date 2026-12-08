@@ -642,7 +642,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     private static string? ZoomFilter(EditDecisionList edits, int sourceWidth, int sourceHeight)
     {
         var looks = edits.Looks;
-        List<(string Amount, PictureRect Target)> zooms = [];
+        List<(string Amount, string Side, string X, string Y)> zooms = [];
         foreach (var zoom in looks.Zooms)
         {
             if (PictureLooks.ZoomTiming(zoom, edits) is not { } timing)
@@ -655,7 +655,21 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             var end = FfmpegProcess.Seconds(timing.EndMs);
             var ramp = FfmpegProcess.Seconds(timing.RampMs);
             var u = string.Create(CultureInfo.InvariantCulture, $"clip(min({t}-{start},{end}-{t})/{ramp},0,1)");
-            zooms.Add(($"({u}*{u}*(3-2*{u}))", PictureLooks.ZoomTarget(zoom.Area, looks.Crop)));
+            var from = PictureLooks.ZoomTarget(zoom.Area, looks.Crop);
+            if (!zoom.Moves)
+            {
+                zooms.Add(($"({u}*{u}*(3-2*{u}))", Number(from.Width), Number(from.X), Number(from.Y)));
+                continue;
+            }
+
+            // A moving close-up glides from its area to its end area, eased, between easing in and easing out.
+            var to = PictureLooks.ZoomTarget(zoom.EndArea!.Value, looks.Crop);
+            var glideStart = FfmpegProcess.Seconds(timing.StartMs + timing.RampMs);
+            var glide = FfmpegProcess.Seconds(PictureLooks.GlideMs(timing));
+            var p = string.Create(CultureInfo.InvariantCulture, $"clip(({t}-{glideStart})/{glide},0,1)");
+            var g = $"({p}*{p}*(3-2*{p}))";
+            string Between(double a, double b) => string.Create(CultureInfo.InvariantCulture, $"({a:0.######}+{b - a:0.######}*{g})");
+            zooms.Add(($"({u}*{u}*(3-2*{u}))", Between(from.Width, to.Width), Between(from.X, to.X), Between(from.Y, to.Y)));
         }
 
         if (zooms.Count == 0)
@@ -664,13 +678,15 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         }
 
         var (width, height) = PictureLooksPainter.CroppedSize(sourceWidth, sourceHeight, looks, even: true);
-        var shrink = string.Join('+', zooms.Select(zoom => string.Create(CultureInfo.InvariantCulture, $"{zoom.Amount}*{1 - zoom.Target.Width:0.######}")));
-        var x = string.Join('+', zooms.Select(zoom => string.Create(CultureInfo.InvariantCulture, $"{zoom.Amount}*{zoom.Target.X:0.######}*iw")));
-        var y = string.Join('+', zooms.Select(zoom => string.Create(CultureInfo.InvariantCulture, $"{zoom.Amount}*{zoom.Target.Y:0.######}*ih")));
+        var shrink = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*(1-{zoom.Side})"));
+        var x = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.X}*iw"));
+        var y = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.Y}*ih"));
         return string.Create(
             CultureInfo.InvariantCulture,
             $"fps={ZOOM_FPS},zoompan=z='1/(1-({shrink}))':x='{x}':y='{y}':d=1:s={width}x{height}:fps={ZOOM_FPS}");
     }
+
+    private static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Lays the caption or mark picture of input <paramref name="input"/> over <paramref name="picture"/> while

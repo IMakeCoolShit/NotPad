@@ -129,7 +129,15 @@ internal sealed record PictureMark(
 /// What fills the picture, as fractions of the source picture. Kept to the shape of the (cropped) picture, so nothing
 /// is stretched.
 /// </param>
-internal sealed record PictureZoom(Guid Id, PictureRect Area, TimeRange Shown);
+/// <param name="EndArea">
+/// Where the camera glides to while the close-up is on, easing from <paramref name="Area"/> to it between easing in and
+/// easing out: a pan, or a slow push in or out. Null holds still on <paramref name="Area"/>.
+/// </param>
+internal sealed record PictureZoom(Guid Id, PictureRect Area, TimeRange Shown, PictureRect? EndArea = null)
+{
+    /// <summary>True when the camera moves while the close-up is on.</summary>
+    public bool Moves => EndArea is { } end && end != Area;
+}
 
 /// <summary>
 /// What a save does to the picture besides cutting it: hidden areas, a crop, marks, close-ups, captions and fades.
@@ -244,7 +252,8 @@ internal sealed class PictureLooks
             throw new RecordingEditException(ZOOM_OVERLAP_MESSAGE);
         }
 
-        return Copy(zooms: [.. Replace(Zooms, zoom with { Area = zoom.Area.Inside() }, item => item.Id).OrderBy(item => item.Shown.StartMs)]);
+        var fitted = zoom with { Area = zoom.Area.Inside(), EndArea = zoom.EndArea is { } end && end.Inside() != zoom.Area.Inside() ? end.Inside() : null };
+        return Copy(zooms: [.. Replace(Zooms, fitted, item => item.Id).OrderBy(item => item.Shown.StartMs)]);
     }
 
     public PictureLooks WithoutZoom(Guid id) => Copy(zooms: [.. Zooms.Where(item => item.Id != id)]);
@@ -366,13 +375,37 @@ internal sealed class PictureLooks
                 return null;
             }
 
-            var target = ZoomTarget(zoom.Area, Crop);
+            var target = ZoomTargetAt(zoom, at, timing, Crop);
             var side = 1 + ((target.Width - 1) * amount);
             return new PictureRect(target.X * amount, target.Y * amount, side, side);
         }
 
         return null;
     }
+
+    /// <summary>
+    /// What a close-up fills the frame with at <paramref name="resultMs"/>: its area, or on the way to its end area,
+    /// gliding (eased) between the end of its ease in and the start of its ease out.
+    /// </summary>
+    public static PictureRect ZoomTargetAt(PictureZoom zoom, long resultMs, (long StartMs, long EndMs, long RampMs) timing, PictureRect? crop)
+    {
+        var from = ZoomTarget(zoom.Area, crop);
+        if (!zoom.Moves)
+        {
+            return from;
+        }
+
+        var to = ZoomTarget(zoom.EndArea!.Value, crop);
+        var glide = Ease(Math.Clamp((resultMs - timing.StartMs - timing.RampMs) / (double)GlideMs(timing), 0, 1));
+        return new PictureRect(
+            from.X + ((to.X - from.X) * glide),
+            from.Y + ((to.Y - from.Y) * glide),
+            from.Width + ((to.Width - from.Width) * glide),
+            from.Height + ((to.Height - from.Height) * glide));
+    }
+
+    /// <summary>How long a moving close-up takes to glide: its whole time but the easing in and out.</summary>
+    public static long GlideMs((long StartMs, long EndMs, long RampMs) timing) => Math.Max(1, timing.EndMs - timing.StartMs - (2 * timing.RampMs));
 
     /// <summary>
     /// When a close-up runs in the result: from the start of its first kept moment to the end of its last, and how long

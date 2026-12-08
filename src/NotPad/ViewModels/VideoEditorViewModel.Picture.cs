@@ -571,6 +571,11 @@ internal sealed partial class VideoEditorViewModel
 
     partial void OnPictureModeChanged(PictureEditMode value)
     {
+        if (value != PictureEditMode.Zoom)
+        {
+            _zoomEndFor = null;
+        }
+
         // The guide sits over the picture; once a picture tool is picked it would only be in the way.
         if (value != PictureEditMode.None && ShowGuide)
         {

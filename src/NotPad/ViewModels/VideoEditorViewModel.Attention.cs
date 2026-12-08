@@ -20,6 +20,13 @@ internal sealed partial class VideoEditorViewModel
     internal const string CHANGE_MARK_TITLE = "Change mark";
     internal const string MOVE_ZOOM_TITLE = "Move zoom";
     internal const string CHANGE_ZOOM_TITLE = "Change zoom";
+    internal const string ZOOM_MOVES_TITLE = "Move the camera";
+    internal const string ZOOM_STILL_TITLE = "Hold the camera still";
+    internal const string ZOOM_END_HINT = "Drag a box where the camera should end up. While the zoom is on, it glides there from where it starts.";
+    private const string ZOOM_END_MODE_TEXT = "Drag a box where the camera should end up";
+    private const string ZOOM_MOVES_SUFFIX = " · camera moves";
+    private const string ZOOM_MOVES_TEXT = "Glides to another place";
+    private const string ZOOM_STILL_TEXT = "Holds still";
     internal const string ARROW_HINT = "Drag from where the arrow starts to what it points at.";
     internal const string BOX_HINT = "Drag a box around what you want to point out.";
     internal const string ZOOM_HINT = "Drag a box around what to zoom in on. The video glides in to it, then back out.";
@@ -32,6 +39,8 @@ internal sealed partial class VideoEditorViewModel
     private const string DRAW_TIP = "Point something out: draw an arrow or a box on the picture";
     private const string ZOOM_TIP = "Zoom in on part of the picture for a while: drag a box around it. Select a part of the timeline first to zoom only there";
     private const string ZOOM_TIMES_FORMAT = "{0:0.#}x closer";
+
+    private Guid? _zoomEndFor;
 
     private static readonly IReadOnlyList<EditorChoice<MarkColor>> _markColors =
     [
@@ -105,6 +114,15 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>"2.5x closer": how far the selected close-up zooms in.</summary>
     public string SelectedZoomText => SelectedZoom is { } zoom ? ZoomTimes(zoom) : string.Empty;
 
+    /// <summary>"Glides to another place" or "Holds still": what the selected close-up's camera does.</summary>
+    public string SelectedZoomMotionText => SelectedZoom is { } zoom ? zoom.Moves ? ZOOM_MOVES_TEXT : ZOOM_STILL_TEXT : string.Empty;
+
+    /// <summary>True when the selected close-up's camera glides somewhere, so it can be held still again.</summary>
+    public bool SelectedZoomMoves => SelectedZoom?.Moves == true;
+
+    /// <summary>True while a drag on the picture chooses where a close-up's camera ends up, not a new close-up.</summary>
+    public bool IsChoosingZoomEnd => _zoomEndFor != null && PictureMode == PictureEditMode.Zoom;
+
     public bool IsDrawingArrow => PictureMode == PictureEditMode.Arrow;
 
     public bool IsDrawingBox => PictureMode == PictureEditMode.Box;
@@ -115,7 +133,7 @@ internal sealed partial class VideoEditorViewModel
     public bool IsDrawing => PictureMode is PictureEditMode.Hide or PictureEditMode.Arrow or PictureEditMode.Box or PictureEditMode.Zoom;
 
     /// <summary>What to do in the drawing mode, said on the pill in place of the picture tools.</summary>
-    public string DrawingModeText => PictureMode switch
+    public string DrawingModeText => IsChoosingZoomEnd ? ZOOM_END_MODE_TEXT : PictureMode switch
     {
         PictureEditMode.Arrow => ARROW_MODE_TEXT,
         PictureEditMode.Box => BOX_MODE_TEXT,
@@ -153,10 +171,55 @@ internal sealed partial class VideoEditorViewModel
             case PictureEditMode.Arrow or PictureEditMode.Box:
                 AddMark(area, PictureMode == PictureEditMode.Box ? MarkShape.Box : MarkShape.Arrow, tip);
                 break;
+            case PictureEditMode.Zoom when _zoomEndFor is { } id:
+                SetZoomEnd(id, area);
+                break;
             case PictureEditMode.Zoom:
                 AddZoom(area);
                 break;
         }
+    }
+
+    /// <summary>"Move the camera": the next drag on the picture chooses where the selected close-up glides to.</summary>
+    [RelayCommand]
+    private void ChooseZoomEnd()
+    {
+        if (SelectedZoom is not { } zoom || !CanUsePictureTools())
+        {
+            return;
+        }
+
+        SelectedLookId = null;
+        _zoomEndFor = zoom.Id;
+        PictureMode = PictureEditMode.Zoom;
+        RaiseDrawingModeChanged();
+        OnPropertyChanged(nameof(HintText));
+    }
+
+    /// <summary>"Hold still": the selected close-up stays on its area again.</summary>
+    [RelayCommand]
+    private void HoldZoomStill()
+    {
+        if (SelectedZoom is { Moves: true } zoom)
+        {
+            Apply(ZOOM_STILL_TITLE, edits => edits.WithLooks(edits.Looks.WithZoom(zoom with { EndArea = null })));
+        }
+    }
+
+    /// <summary>Where the close-up <paramref name="id"/>'s camera glides to, kept to the picture's shape.</summary>
+    public void SetZoomEnd(Guid id, PictureRect area)
+    {
+        _zoomEndFor = null;
+        if (Edits is not { } current || current.Looks.Zooms.FirstOrDefault(zoom => zoom.Id == id) is not { } found)
+        {
+            PictureMode = PictureEditMode.None;
+            return;
+        }
+
+        var end = PictureLooks.ZoomArea(area.Inside(), current.Looks.Crop);
+        Apply(ZOOM_MOVES_TITLE, edits => edits.WithLooks(edits.Looks.WithZoom(found with { EndArea = end })));
+        PictureMode = PictureEditMode.None;
+        SelectedLookId = id;
     }
 
     /// <summary>An arrow or box drawn on the picture, in the colour and thickness chosen.</summary>
@@ -209,6 +272,7 @@ internal sealed partial class VideoEditorViewModel
 
     private void ToggleMode(PictureEditMode mode)
     {
+        _zoomEndFor = null;
         SelectedLookId = null;
         PictureMode = PictureMode == mode ? PictureEditMode.None : mode;
     }
@@ -243,7 +307,7 @@ internal sealed partial class VideoEditorViewModel
                 zoom.Shown.StartMs,
                 zoom.Shown.EndMs,
                 ZOOM_TITLE,
-                LookDetail(times, zoom.Shown, edits),
+                LookDetail(times, zoom.Shown, edits) + (zoom.Moves ? ZOOM_MOVES_SUFFIX : string.Empty),
                 REMOVE_ZOOM_TIP,
                 zoom.Id);
         }
@@ -261,6 +325,8 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SelectedMarkColorChoice));
         OnPropertyChanged(nameof(SelectedMarkThicknessChoice));
         OnPropertyChanged(nameof(SelectedZoomText));
+        OnPropertyChanged(nameof(SelectedZoomMotionText));
+        OnPropertyChanged(nameof(SelectedZoomMoves));
         StartArrowCommand.NotifyCanExecuteChanged();
         StartBoxCommand.NotifyCanExecuteChanged();
         StartZoomCommand.NotifyCanExecuteChanged();
@@ -273,5 +339,6 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(IsZooming));
         OnPropertyChanged(nameof(IsDrawing));
         OnPropertyChanged(nameof(DrawingModeText));
+        OnPropertyChanged(nameof(IsChoosingZoomEnd));
     }
 }
