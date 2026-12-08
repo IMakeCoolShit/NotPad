@@ -102,6 +102,14 @@ internal sealed class PictureEditOverlay : Control
     public static readonly StyledProperty<double> DurationMsProperty =
         AvaloniaProperty.Register<PictureEditOverlay, double>(nameof(DurationMs));
 
+    public static readonly StyledProperty<bool> ShowSafeAreaProperty =
+        AvaloniaProperty.Register<PictureEditOverlay, bool>(nameof(ShowSafeArea));
+
+    /// <summary>The share of the picture kept clear at each edge by the safe-area guide: words inside it are never cut off.</summary>
+    internal const double SAFE_MARGIN = 0.05;
+    private const double SAFE_DASH = 4;
+    private const byte SAFE_ALPHA = 0x90;
+
     private readonly Cursor _drawCursor = new(StandardCursorType.Cross);
     private readonly Cursor _moveCursor = new(StandardCursorType.SizeAll);
     private readonly Cursor _pickCursor = new(StandardCursorType.Hand);
@@ -125,7 +133,7 @@ internal sealed class PictureEditOverlay : Control
     {
         AffectsRender<PictureEditOverlay>(
             ModeProperty, RegionProperty, HiddenAreasProperty, CaptionsProperty, MarksProperty, ZoomsProperty, SelectedIdProperty, CropRectProperty,
-            PositionMsProperty);
+            PositionMsProperty, ShowSafeAreaProperty);
     }
 
     public PictureEditOverlay()
@@ -168,6 +176,13 @@ internal sealed class PictureEditOverlay : Control
         TopRight,
         BottomLeft,
         BottomRight,
+    }
+
+    /// <summary>Shows a dashed line inside the picture's edges while words are placed: keep them inside it and no screen cuts them off.</summary>
+    public bool ShowSafeArea
+    {
+        get => GetValue(ShowSafeAreaProperty);
+        set => SetValue(ShowSafeAreaProperty, value);
     }
 
     /// <summary>The picture this lies over: its bounds are where the picture is drawn.</summary>
@@ -343,10 +358,24 @@ internal sealed class PictureEditOverlay : Control
 
                     break;
                 default:
+                    if (ShowSafeArea)
+                    {
+                        DrawSafeArea(context, bounds);
+                    }
+
                     DrawLooks(context, bounds);
                     break;
             }
         }
+    }
+
+    /// <summary>The safe-area guide: a faint dashed frame <see cref="SAFE_MARGIN"/> inside the picture's edges.</summary>
+    private static void DrawSafeArea(DrawingContext context, Rect bounds)
+    {
+        var inset = Math.Min(bounds.Width, bounds.Height) * SAFE_MARGIN;
+        var safe = bounds.Deflate(inset);
+        ImmutablePen pen = new(new ImmutableSolidColorBrush(Color.FromArgb(SAFE_ALPHA, 0xFF, 0xFF, 0xFF)), 1, new ImmutableDashStyle([SAFE_DASH, SAFE_DASH], 0));
+        context.DrawRectangle(null, pen, safe);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

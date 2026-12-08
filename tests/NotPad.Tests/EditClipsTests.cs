@@ -306,7 +306,7 @@ public sealed class EditClipsTests : IAsyncLifetime
             new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), new TimeRange(0, 4_000), new PictureRect(0.5, 0.5, 0.5, 0.5))));
         var arguments = string.Join(' ', Mp4Cutter.BuildArguments("in.mp4", edits, false, FfmpegArgumentsBuilder.LIBX264, "out.mp4", null, 240, 320));
 
-        Assert.Contains("zoompan", arguments, StringComparison.Ordinal);
+        Assert.Contains("perspective", arguments, StringComparison.Ordinal);
         Assert.Contains("(0+0.5*", arguments, StringComparison.Ordinal);
 
         EditProjectStore store = new(_environment.Paths.RootDirectory, NullLogSink.Instance);
@@ -382,7 +382,7 @@ public sealed class EditClipsTests : IAsyncLifetime
         var recording = await AddMp4Async("recording.mp4", 3, 320, 240);
         var voicePath = Path.Combine(_environment.Paths.RootDirectory, "voice.mp4");
         await TestFfmpeg.MakeClipAsync(voicePath, 1, 64, 48, 30, withAudio: true, fragmented: false, CancellationToken.None);
-        var spoken = EditDecisionList.Whole(3_000).WithVoice(voice with { Path = voicePath });
+        var spoken = EditDecisionList.Whole(3_000).WithVoice((voice with { Path = voicePath }).TrimmedTo(1_700, 2_300));
 
         var saved = await NewService().SaveAsync(recording, spoken, VideoSaveOptions.Default, _noteId, "recording (edited).mp4", null, CancellationToken.None);
 

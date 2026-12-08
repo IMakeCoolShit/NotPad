@@ -203,7 +203,7 @@ internal sealed partial class CaptureOptionsViewModel(
     /// <remarks>Only touched on the UI thread, so no lock.</remarks>
     private Task _lastPersist = Task.CompletedTask;
 
-    private string? ChosenMicrophoneDevice =>
+    internal string? ChosenMicrophoneDevice =>
         string.Equals(SelectedMicrophone, DEFAULT_MICROPHONE_NAME, StringComparison.Ordinal) ? null : SelectedMicrophone;
 
     /// <summary>Lists the microphones again (Settings opens it); keeps the chosen one even when it is unplugged.</summary>

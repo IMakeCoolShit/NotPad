@@ -215,6 +215,20 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DeleteAsync_ForgetsTheEditKeptForIt_WithItsVoiceTakesAsync()
+    {
+        var attachment = await _service.AddImageAsync(_noteId, "shot", MakePng(10, 10), CancellationToken.None);
+        EditProjectStore store = new(_environment.Paths.RootDirectory, NullLogSink.Instance);
+        await store.SaveAsync(attachment.Id, EditDecisionList.Whole(3_000).Cut(0, 1_000), CancellationToken.None);
+        await File.WriteAllTextAsync(Path.Combine(store.FolderFor(attachment.Id), "voice-take.wav"), "take");
+        Assert.True(store.Has(attachment.Id));
+
+        await _service.DeleteAsync(attachment.Id, CancellationToken.None);
+
+        Assert.False(Directory.Exists(store.FolderFor(attachment.Id)));
+    }
+
+    [Fact]
     public async Task DeleteAsync_RecordingOpenInThePlayer_RemovesItsFileAsync()
     {
         var sourcePath = Path.Combine(_environment.RootDirectory, "playing.nxrec");

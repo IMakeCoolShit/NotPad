@@ -29,6 +29,9 @@ internal interface IAttachmentCommands
 
     public Task EditVideoAttachmentAsync(Guid attachmentId);
 
+    /// <summary>True when an edit of the recording <paramref name="attachmentId"/> is kept, waiting to be carried on with.</summary>
+    public bool HasKeptEdit(Guid attachmentId) => false;
+
     public Task RevealAttachmentAsync(Guid attachmentId);
 
     public Task CopyAttachmentAsync(Guid attachmentId);
@@ -54,6 +57,8 @@ internal sealed partial class AttachmentItemViewModel(
     private const string IMAGE_BADGE = "IMG";
     private const string RECORDING_BADGE = "REC";
     private const string FILE_BADGE = "FILE";
+    private const string EDIT_VIDEO_HEADER = "Edit video...";
+    private const string CONTINUE_EDITING_HEADER = "Continue editing...";
     private const int FRESH_HIGHLIGHT_MS = 2500;
     private const int JUST_NOW_SECONDS = 60;
     private const int MINUTES_AGO_LIMIT = 60;
@@ -126,6 +131,19 @@ internal sealed partial class AttachmentItemViewModel(
 
     /// <summary>Recordings and MP4 videos with bytes on disk can be trimmed and cut.</summary>
     public bool CanEditVideo => RecordingEditService.IsEditableKind(attachment) && !IsFileMissing;
+
+    /// <summary>A kept edit waits for this recording: the tile says "Continue editing" and opens it where it was left.</summary>
+    public bool HasKeptEdit => CanEditVideo && commands.HasKeptEdit(Id);
+
+    /// <summary>The menu's words for opening the editor: carrying on with a kept edit, or starting one.</summary>
+    public string EditVideoHeader => HasKeptEdit ? CONTINUE_EDITING_HEADER : EDIT_VIDEO_HEADER;
+
+    /// <summary>Looks again for a kept edit, after the editor closes.</summary>
+    public void RefreshKeptEdit()
+    {
+        OnPropertyChanged(nameof(HasKeptEdit));
+        OnPropertyChanged(nameof(EditVideoHeader));
+    }
 
     /// <summary>An MP4 recording: a generic file to the store, a recording to the user.</summary>
     public bool IsVideo => attachment.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
@@ -223,6 +241,7 @@ internal sealed partial class AttachmentItemViewModel(
         OnPropertyChanged(nameof(CanOpenExternally));
         OnPropertyChanged(nameof(CanMarkUp));
         OnPropertyChanged(nameof(CanEditVideo));
+        RefreshKeptEdit();
     }
 
     partial void OnDisplayNameChanged(string value) => OnPropertyChanged(nameof(TooltipText));

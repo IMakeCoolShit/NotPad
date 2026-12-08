@@ -48,7 +48,7 @@ internal sealed class VoiceMixer : IDisposable
         {
             var voice = voices.Voices[index];
             arguments.AddRange(["-i", voice.Path]);
-            graph.Append(CultureInfo.InvariantCulture, $"[{index}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=volume={voice.ClampedVolume:0.####},")
+            graph.Append(CultureInfo.InvariantCulture, $"[{index}:a]{Mp4Cutter.VoiceTrim(voice)}aformat=sample_fmts=fltp:channel_layouts=stereo,volume=volume={voice.ClampedVolume:0.####},")
                 .Append(CultureInfo.InvariantCulture, $"adelay=delays={voice.AtResultMs}:all=1,apad[v{index}];");
         }
 

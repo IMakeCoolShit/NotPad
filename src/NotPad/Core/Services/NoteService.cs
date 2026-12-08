@@ -542,6 +542,7 @@ internal sealed partial class NoteService(
 
             _cleanup.TryDeleteThumbnail(attachment.Id);
             _cleanup.TryDeleteOriginals(attachment.Id);
+            _cleanup.TryDeleteKeptEdit(attachment.Id);
         }
 
         log.Info(

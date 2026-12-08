@@ -140,13 +140,15 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
     public void Forget(Guid sourceId)
     {
         var folder = FolderFor(sourceId);
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
         try
         {
             File.Delete(Path.Combine(folder, PROJECT_FILE_NAME));
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-            }
+            Directory.Delete(folder, recursive: true);
         }
         catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
         {

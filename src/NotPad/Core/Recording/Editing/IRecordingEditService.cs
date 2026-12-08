@@ -71,6 +71,12 @@ internal interface IRecordingEditService
         Attachment source, ClipChoice clip, long recordingDurationMs, IProgress<double>? progress, CancellationToken cancellationToken) =>
         throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
 
+    /// <summary>
+    /// The folder <paramref name="source"/>'s edit keeps its own files in (voice takes recorded in the editor), made if
+    /// need be, so they go when the recording does; null where edits are not kept.
+    /// </summary>
+    public string? FolderForEditFiles(Attachment source) => null;
+
     /// <summary>Opens the working video of <paramref name="source"/>'s edit with <paramref name="edits"/>' clips. The caller disposes it.</summary>
     /// <exception cref="RecordingEditException">A stretch is missing, or ffmpeg is not there.</exception>
     public Task<IVideoFrameSource> OpenWithClipsAsync(Attachment source, EditDecisionList edits, CancellationToken cancellationToken) =>

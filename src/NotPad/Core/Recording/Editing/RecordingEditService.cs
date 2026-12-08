@@ -145,6 +145,16 @@ internal sealed class RecordingEditService(
         return choices;
     }
 
+    public string? FolderForEditFiles(Attachment source)
+    {
+        if (projects?.FolderFor(source.Id) is not { } folder)
+        {
+            return null;
+        }
+
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
     public async Task<(string Segment, long LengthMs)> MakeClipAsync(
         Attachment source, ClipChoice clip, long recordingDurationMs, IProgress<double>? progress, CancellationToken cancellationToken)
     {

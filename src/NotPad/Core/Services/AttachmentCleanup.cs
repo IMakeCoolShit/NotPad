@@ -1,3 +1,4 @@
+using NotPad.Core.Recording.Editing;
 using NotPad.Core.Storage;
 
 namespace NotPad.Core.Services;
@@ -37,6 +38,12 @@ internal sealed class AttachmentCleanup(IAttachmentFileStore fileStore, IAppPath
             log.Warn($"{owner} - original left behind - AttachmentId={attachmentId} Error={ex.GetType().Name}");
         }
     }
+
+    /// <summary>
+    /// Deletes the edit kept for a recording (its project, clips and voice takes): with the recording gone, nothing
+    /// could open it again.
+    /// </summary>
+    internal void TryDeleteKeptEdit(Guid attachmentId) => new EditProjectStore(paths.RootDirectory, log).Forget(attachmentId);
 
     /// <summary>Deletes an attachment's cached thumbnail, which is regenerable.</summary>
     internal void TryDeleteThumbnail(Guid attachmentId)

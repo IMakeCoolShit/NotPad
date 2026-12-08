@@ -56,14 +56,15 @@ internal sealed partial class EditDecisionList
         Muted = muted == null ? [] : Normalise(muted, sourceDurationMs);
         Looks = looks ?? PictureLooks.None;
         SpedUp = spedUp == null ? [] : NormaliseSpeeds(spedUp, sourceDurationMs);
+        PlayedSpeeds = SpedUp.Any(speed => speed.Ramp) ? [.. SpedUp.SelectMany(speed => speed.Steps())] : SpedUp;
         Sound = sound ?? SoundCleanup.None;
         Volumes = volumes == null ? [] : NormaliseVolumes(volumes, sourceDurationMs);
         PartFades = partFades == null ? [] : NormaliseFades(partFades, Segments);
         PartOrder = order == null ? Segments : NormaliseOrder(order, Segments);
         IsReordered = !PartOrder.SequenceEqual(Segments);
         Runs = BreakAtClips(IsReordered ? Merge(PartOrder) : Kept, Clips);
-        Transitions = transitions == null ? [] : NormaliseTransitions(transitions, Runs, SpedUp);
-        Pieces = CutIntoPieces(Runs, SpedUp, Transitions);
+        Transitions = transitions == null ? [] : NormaliseTransitions(transitions, Runs, PlayedSpeeds);
+        Pieces = CutIntoPieces(Runs, PlayedSpeeds, Transitions);
         ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
     }
 
@@ -76,6 +77,12 @@ internal sealed partial class EditDecisionList
 
     /// <summary>Where the result plays faster, in source time: sorted, never overlapping, each at one speed.</summary>
     public IReadOnlyList<SpeedRange> SpedUp { get; }
+
+    /// <summary>
+    /// The speeds as they are played: <see cref="SpedUp"/> with every ramp laid out in its steps
+    /// (<see cref="SpeedRange.Steps"/>), so a save, playback and the clock all glide through them alike.
+    /// </summary>
+    public IReadOnlyList<SpeedRange> PlayedSpeeds { get; }
 
     /// <summary>What a save does to clean the sound up.</summary>
     public SoundCleanup Sound { get; }
@@ -496,13 +503,13 @@ internal sealed partial class EditDecisionList
     }
 
     /// <summary>
-    /// Plays [startMs, endMs) <paramref name="factor"/> times faster; whatever speed it had before gives way. A factor
-    /// of 1 plays it as recorded again.
+    /// Plays [startMs, endMs) <paramref name="factor"/> times as fast (below 1, slow motion); whatever speed it had before
+    /// gives way. A factor of 1 plays it as recorded again. <paramref name="ramp"/> glides into and out of the speed.
     /// </summary>
     /// <exception cref="RecordingEditException">The factor is not 1 or one of <see cref="SpeedRange.Factors"/>.</exception>
-    public EditDecisionList SpeedUp(long startMs, long endMs, int factor)
+    public EditDecisionList SpeedUp(long startMs, long endMs, double factor, bool ramp = false)
     {
-        if (factor != 1 && !SpeedRange.Factors.Contains(factor))
+        if (factor != 1 && !SpeedRange.IsOffered(factor))
         {
             throw new RecordingEditException(SpeedRange.NOT_A_FACTOR_MESSAGE);
         }
@@ -519,9 +526,9 @@ internal sealed partial class EditDecisionList
             speeds.AddRange(Subtract([speed.Range], start, end).Select(range => speed with { Range = range }));
         }
 
-        if (factor > 1)
+        if (factor != 1)
         {
-            speeds.Add(new SpeedRange(new TimeRange(start, end), factor));
+            speeds.Add(new SpeedRange(new TimeRange(start, end), factor, ramp));
         }
 
         return Copy(spedUp: speeds);
@@ -530,10 +537,10 @@ internal sealed partial class EditDecisionList
     /// <summary>Plays [startMs, endMs) as recorded again: the sped-up ranges lose whatever of them lies inside it.</summary>
     public EditDecisionList NormalSpeed(long startMs, long endMs) => SpeedUp(startMs, endMs, 1);
 
-    /// <summary>How many times faster <paramref name="sourceMs"/> plays: 1 where it plays as recorded.</summary>
-    public int SpeedAt(long sourceMs)
+    /// <summary>How many times as fast <paramref name="sourceMs"/> plays: 1 where it plays as recorded, through a ramp's steps.</summary>
+    public double SpeedAt(long sourceMs)
     {
-        foreach (var speed in SpedUp)
+        foreach (var speed in PlayedSpeeds)
         {
             if (speed.Range.Contains(sourceMs))
             {
@@ -1046,7 +1053,7 @@ internal sealed partial class EditDecisionList
     {
         List<SpeedRange> result = [];
         foreach (var speed in speeds
-            .Where(speed => speed.Factor > 1)
+            .Where(speed => speed.Factor > 0 && speed.Factor != 1)
             .Select(speed => speed with
             {
                 Range = new TimeRange(Math.Clamp(speed.Range.StartMs, 0, sourceDurationMs), Math.Clamp(speed.Range.EndMs, 0, sourceDurationMs))
@@ -1063,7 +1070,7 @@ internal sealed partial class EditDecisionList
                     result.Add(speed with { Range = new TimeRange(start, speed.Range.EndMs) });
                 }
             }
-            else if (result.Count > 0 && speed.Range.StartMs == result[^1].Range.EndMs && speed.Factor == result[^1].Factor)
+            else if (result.Count > 0 && speed.Range.StartMs == result[^1].Range.EndMs && speed.Factor == result[^1].Factor && speed.Ramp == result[^1].Ramp)
             {
                 result[^1] = result[^1] with { Range = new TimeRange(result[^1].Range.StartMs, speed.Range.EndMs) };
             }
@@ -1095,7 +1102,7 @@ internal sealed partial class EditDecisionList
             var at = range.StartMs;
             while (at < range.EndMs)
             {
-                var factor = 1;
+                var factor = 1d;
                 var next = range.EndMs;
                 foreach (var speed in speeds)
                 {

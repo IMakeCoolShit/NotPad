@@ -159,6 +159,7 @@ public partial class MainWindow
         {
             window.Closed -= OnVideoEditorClosed;
             _videoEditors.Remove(window);
+            (DataContext as MainWindowViewModel)?.Attachments.RefreshKeptEdits();
         }
     }
 

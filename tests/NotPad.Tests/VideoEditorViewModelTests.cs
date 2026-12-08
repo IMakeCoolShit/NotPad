@@ -1492,13 +1492,13 @@ public sealed partial class VideoEditorViewModelTests
     public Task SpeedUp_TheSelection_ShortensTheResult_IsOneChange_UndoableAndRemovableAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
-        Assert.False(editor.SpeedUpSelectionCommand.CanExecute(4));
+        Assert.False(editor.SpeedUpSelectionCommand.CanExecute(4d));
         Assert.StartsWith("Select a part of the timeline first", editor.SpeedUpToolTip, StringComparison.Ordinal);
 
         Mark(editor, 1_000, 3_000);
-        Assert.True(editor.SpeedUpSelectionCommand.CanExecute(4));
-        Assert.False(editor.SpeedUpSelectionCommand.CanExecute(3));
-        editor.SpeedUpSelectionCommand.Execute(4);
+        Assert.True(editor.SpeedUpSelectionCommand.CanExecute(4d));
+        Assert.False(editor.SpeedUpSelectionCommand.CanExecute(3d));
+        editor.SpeedUpSelectionCommand.Execute(4d);
 
         Assert.Equal([new SpeedRange(new TimeRange(1_000, 3_000), 4)], editor.SpedUpRanges);
         Assert.Equal(1_500, editor.Edits!.ResultDurationMs);
@@ -1520,7 +1520,7 @@ public sealed partial class VideoEditorViewModelTests
         Assert.Empty(editor.Changes);
 
         Mark(editor, 1_000, 2_000);
-        editor.SpeedUpSelectionCommand.Execute(8);
+        editor.SpeedUpSelectionCommand.Execute(8d);
         Assert.EndsWith("silent", Assert.Single(editor.Changes).Detail, StringComparison.Ordinal);
         editor.NormalSpeedSelectionCommand.Execute(null);
         Assert.Empty(editor.SpedUpRanges);
@@ -1532,7 +1532,7 @@ public sealed partial class VideoEditorViewModelTests
     {
         await LoadAsync(editor);
         Mark(editor, 1_000, 3_000);
-        editor.SpeedUpSelectionCommand.Execute(4);
+        editor.SpeedUpSelectionCommand.Execute(4d);
         editor.ClearMarksCommand.Execute(null);
         editor.SeekTo(0);
         List<double> seen = [];

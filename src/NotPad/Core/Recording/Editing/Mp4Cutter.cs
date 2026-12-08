@@ -23,7 +23,7 @@ namespace NotPad.Core.Recording.Editing;
 /// <para>
 /// The picture's looks follow the join, in result time: each hidden area is blurred (a copy of the box, blurred and
 /// laid back over it) or covered (<c>drawbox</c>) while it shows, then the crop, then the marks, then the close-ups
-/// (<c>zoompan</c>, its zoom and place worked out frame by frame from the output frame count at a steady
+/// (<c>perspective</c>, its window worked out frame by frame, to a fraction of a pixel, from the frame count at a steady
 /// <see cref="ZOOM_FPS"/>), then each caption. Marks and captions are drawn beforehand by
 /// <see cref="PictureLooksPainter"/> as transparent pictures the size of the cropped frame and laid over it while they
 /// show, so no font or text escaping is left to ffmpeg. The fades come last, picture and sound together.
@@ -87,6 +87,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>The frame rate a close-up is worked out at: the recorder's own.</summary>
     internal const int ZOOM_FPS = 30;
 
+    /// <summary>How a close-up is sampled: smoothly between pixels, worked out again for every frame.</summary>
+    private const string ZOOM_SAMPLING = ":interpolation=cubic:sense=source:eval=frame";
+
     /// <summary>Takes steady background noise down by up to 12 dB, the noise floor guessed at -25 dB: hiss and fans, not speech.</summary>
     internal const string NOISE_FILTER = "afftdn=nr=12:nf=-25";
 
@@ -95,6 +98,17 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
     /// <summary>One <c>atempo</c> doubles at most, in older ffmpeg builds: faster is done in steps of two.</summary>
     private const double ATEMPO_STEP = 2;
+
+    // A command line longer than Windows allows (32,767 characters, the program's path included) does not start at
+    // all; a rich edit (many captions, eased speeds, a following crop) gets there, so its filter graph goes in a file.
+    internal const int MAX_COMMAND_CHARS = 30_000;
+    internal const string FILTER_GRAPH_OPTION = "-filter_complex";
+
+    // ffmpeg 7 and later read an option's value from a file with a leading slash; older ones only know the script option.
+    internal const string GRAPH_FILE_OPTION = "-/filter_complex";
+    internal const string OLD_GRAPH_FILE_OPTION = "-filter_complex_script";
+    private const string UNRECOGNIZED_OPTION = "Unrecognized option";
+    private const string GRAPH_FILE_FORMAT = "graph-{0:N}.txt";
 
     /// <summary>Writes the kept ranges of <paramref name="sourcePath"/> to <paramref name="destinationPath"/> (an MP4, whatever its extension).</summary>
     public async Task<Mp4CutResult> CutAsync(
@@ -141,7 +155,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             Mp4CutResult result;
             try
             {
-                var (captions, marks) = captionFolder == null ? ([], []) : await WriteOverlaysAsync(edits, info, captionFolder, cancellationToken);
+                var (captions, marks) = captionFolder == null ? ([], []) : await WriteOverlaysAsync(edits, info, options, captionFolder, cancellationToken);
                 var cut = new CutJob(ffmpegPath, sourcePath, edits, options, info, destinationPath, progress, captions, marks);
 
                 result = await RunAsync(cut, encoder, cancellationToken);
@@ -263,17 +277,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             graph.Append(';').Append(speech).Append("anull[a]");
         }
 
-        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count);
+        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count, choices);
         var shownHeight = edits.Looks.Crop is { } crop && sourceWidth is > 0 && sourceHeight is > 0
             ? crop.ToPixels(sourceWidth.Value, sourceHeight.Value, even: true).Height
             : sourceHeight;
         graph.Append(';').Append(picture);
-        if (choices.Canvas is { } canvas)
-        {
-            // Made for a shape: the picture fitted inside it, over a blurred copy of itself filling the rest.
-            graph.Append(ClipReel.FitOverBlur(canvas.Width, canvas.Height, "s")).Append("setsar=1,");
-        }
-        else if (choices.TargetHeight(shownHeight) is { } targetHeight)
+        if (choices.Canvas == null && choices.TargetHeight(shownHeight) is { } targetHeight)
         {
             graph.Append(CultureInfo.InvariantCulture, $"scale=-2:{targetHeight},");
         }
@@ -356,7 +365,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         for (var index = 0; index < voices.Count; index++)
         {
             var voice = voices[index];
-            graph.Append(CultureInfo.InvariantCulture, $";[{firstInput + index}:a]{format},volume=volume={voice.ClampedVolume:0.####},")
+            graph.Append(CultureInfo.InvariantCulture, $";[{firstInput + index}:a]{VoiceTrim(voice)}{format},volume=volume={voice.ClampedVolume:0.####},")
                 .Append(CultureInfo.InvariantCulture, $"adelay=delays={voice.AtResultMs}:all=1,apad[vo{index}]");
         }
 
@@ -378,6 +387,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         graph.Append(';').Append(sound).Append(format).Append("[vsp];[vsp][vox]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[spk]");
         return "[spk]";
     }
+
+    /// <summary>The part of a voice-over's file it plays, its ends trimmed: <c>atrim</c> and a fresh clock, before anything else.</summary>
+    internal static string VoiceTrim(VoiceOver voice) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"atrim=start={FfmpegProcess.Seconds(voice.FromMs)}:end={FfmpegProcess.Seconds(voice.FromMs + voice.LengthMs)},asetpts=PTS-STARTPTS,");
 
     /// <summary>
     /// Joins the pieces with the edit's transitions: the pieces between two transitions are concatenated as before, each
@@ -575,12 +589,21 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <c>[vc]</c> itself when there are none.
     /// </summary>
     private static string AppendLooks(
-        StringBuilder graph, EditDecisionList edits, int? sourceWidth, int? sourceHeight, int captionImages, int markImages)
+        StringBuilder graph, EditDecisionList edits, int? sourceWidth, int? sourceHeight, int captionImages, int markImages, VideoSaveOptions choices)
     {
         var looks = edits.Looks;
         var picture = "[vc]";
         var step = 0;
         string Next() => string.Create(CultureInfo.InvariantCulture, $"[p{step++}]");
+
+        if (edits.SpedUp.Count > 0)
+        {
+            // A part played faster or slower comes out at another frame rate (twice as fast, twice as many frames a
+            // second): one steady rate, frames picked evenly, so a player does not stutter between the two.
+            var steady = Next();
+            graph.Append(';').Append(picture).Append(CultureInfo.InvariantCulture, $"fps={ZOOM_FPS}").Append(steady);
+            picture = steady;
+        }
 
         if (sourceWidth is > 0 && sourceHeight is > 0)
         {
@@ -636,7 +659,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 picture = AppendOverlay(graph, picture, captionImages + index + 1, mark.Motion, shown, centre, Next);
             }
 
-            if (ZoomFilter(edits, width, height) is { } zoom)
+            if (ZoomFilter(edits) is { } zoom)
             {
                 var next = Next();
                 graph.Append(';').Append(picture).Append(zoom).Append(next);
@@ -644,15 +667,25 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
         }
 
+        // Made for a shape, the picture is fitted (or followed) into it first, and the words are laid out for the shape
+        // itself: a phone's captions are a phone's size, not a wide picture's shrunk into the middle.
+        var wordFrame = sourceWidth is > 0 && sourceHeight is > 0
+            ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
+            : ((int Width, int Height)?)null;
+        if (choices.Canvas is { } canvas)
+        {
+            var shaped = Next();
+            graph.Append(';').Append(picture).Append(ShapeFilter(edits, canvas, wordFrame, choices.FillFrame)).Append(shaped);
+            picture = shaped;
+            wordFrame = canvas;
+        }
+
         // Cards' backgrounds first, under every caption's words, as the preview draws them.
         for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
         {
             if (looks.Captions[index] is { IsCard: true } card && edits.InResult(card.Shown) is { Count: > 0 } shown)
             {
-                var frame = sourceWidth is > 0 && sourceHeight is > 0
-                    ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
-                    : ((int Width, int Height)?)null;
-                picture = AppendCardBackground(graph, picture, card.Card, shown, edits.ResultDurationMs, frame, index, Next);
+                picture = AppendCardBackground(graph, picture, card.Card, shown, edits.ResultDurationMs, wordFrame, index, Next);
             }
         }
 
@@ -665,9 +698,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
 
             var caption = looks.Captions[index];
-            var frame = sourceWidth is > 0 && sourceHeight is > 0
-                ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
-                : (Width: 0, Height: 0);
+            var frame = wordFrame ?? (Width: 0, Height: 0);
             var centre = frame.Width > 0
                 ? PictureLooksPainter.MotionCentre(caption, frame.Width, frame.Height)
                 : LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
@@ -697,15 +728,15 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>
-    /// The close-ups as one <c>zoompan</c> on a steady <see cref="ZOOM_FPS"/>: its zoom and place are worked out for
+    /// The close-ups as one <c>perspective</c> on a steady <see cref="ZOOM_FPS"/>: its zoom and place are worked out for
     /// every frame from the frame count, each close-up easing in and out (<see cref="PictureLooks.Ease"/>) over its time
     /// in the result. Null when there are none in the result.
     /// </summary>
-    private static string? ZoomFilter(EditDecisionList edits, int sourceWidth, int sourceHeight)
+    private static string? ZoomFilter(EditDecisionList edits)
     {
         var looks = edits.Looks;
         List<(string Amount, string Side, string X, string Y)> zooms = [];
-        foreach (var zoom in looks.Zooms)
+        foreach (var zoom in looks.Zooms.Select(looks.Framing))
         {
             if (PictureLooks.ZoomTiming(zoom, edits) is not { } timing)
             {
@@ -739,16 +770,44 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             return null;
         }
 
-        var (width, height) = PictureLooksPainter.CroppedSize(sourceWidth, sourceHeight, looks, even: true);
-        var shrink = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*(1-{zoom.Side})"));
-        var x = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.X}*iw"));
-        var y = string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.Y}*ih"));
+        // The window shown, as fractions of the frame: its left, top and side. perspective maps it onto the whole frame at
+        // sub-pixel precision; zoompan rounds the window to whole pixels every frame, which shakes a slow glide.
+        var side = $"(1-({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*(1-{zoom.Side})"))}))";
+        var left = $"({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.X}"))})*W";
+        var top = $"({string.Join('+', zooms.Select(zoom => $"{zoom.Amount}*{zoom.Y}"))})*H";
+        var right = $"{left}+{side}*W";
+        var bottom = $"{top}+{side}*H";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"fps={ZOOM_FPS},zoompan=z='1/(1-({shrink}))':x='{x}':y='{y}':d=1:s={width}x{height}:fps={ZOOM_FPS}");
+            $"fps={ZOOM_FPS},perspective=x0='{left}':y0='{top}':x1='{right}':y1='{top}':x2='{left}':y2='{bottom}':x3='{right}':y3='{bottom}'")
+            + ZOOM_SAMPLING;
     }
 
     private static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The picture made into <paramref name="canvas"/>'s shape: fitted inside it over a blurred copy of itself, or, with
+    /// <paramref name="fill"/> and a narrower shape, filling it with a window that follows what matters
+    /// (<see cref="Reframe"/>), moved to a fraction of a pixel each frame so a pan is smooth.
+    /// </summary>
+    private static string ShapeFilter(EditDecisionList edits, (int Width, int Height) canvas, (int Width, int Height)? frame, bool fill)
+    {
+        var size = string.Create(CultureInfo.InvariantCulture, $"{canvas.Width}:{canvas.Height}");
+        if (!fill || frame is not { } picture || picture.Width * canvas.Height <= picture.Height * canvas.Width)
+        {
+            return ClipReel.FitOverBlur(canvas.Width, canvas.Height, "s") + "setsar=1";
+        }
+
+        // The window is the shape's width at the picture's full height; its middle follows the focus, kept inside the picture.
+        var width = canvas.Width * picture.Height / (double)(canvas.Height * picture.Width);
+        var share = Number(width);
+        var focus = Reframe.Expression(Reframe.FocusTrack(edits, width), string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})"));
+        var left = $"clip(({focus})-{share}/2,0,1-{share})*W";
+        var right = $"{left}+{share}*W";
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"fps={ZOOM_FPS},perspective=x0='{left}':y0=0:x1='{right}':y1=0:x2='{left}':y2=H:x3='{right}':y3=H{ZOOM_SAMPLING},scale={size},setsar=1");
+    }
 
     /// <summary>
     /// Lays the caption or mark picture of input <paramref name="input"/> over <paramref name="picture"/> while
@@ -871,15 +930,18 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// order.
     /// </summary>
     private static async Task<(IReadOnlyList<string> Captions, IReadOnlyList<string> Marks)> WriteOverlaysAsync(
-        EditDecisionList edits, Mp4StreamInfo info, string folder, CancellationToken cancellationToken)
+        EditDecisionList edits, Mp4StreamInfo info, VideoSaveOptions options, string folder, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(folder);
         var (width, height) = PictureLooksPainter.CroppedSize(info.Width!.Value, info.Height!.Value, edits.Looks, even: true);
+
+        // Words are laid out on the shape saved to, when there is one; marks stay on the picture they point into.
+        var (wordWidth, wordHeight) = options.Canvas ?? (width, height);
         List<string> captions = [];
         for (var index = 0; index < edits.Looks.Captions.Count; index++)
         {
             var caption = edits.Looks.Captions[index];
-            var png = await Task.Run(() => PictureLooksPainter.RenderCaptionPng(caption, width, height), cancellationToken).ConfigureAwait(false);
+            var png = await Task.Run(() => PictureLooksPainter.RenderCaptionPng(caption, wordWidth, wordHeight), cancellationToken).ConfigureAwait(false);
             var path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, CAPTION_FILE_FORMAT, index));
             await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
             captions.Add(path);
@@ -918,27 +980,70 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>The written picture size: the source's, grown to even by the pad filter.</summary>
     private static int EvenUp(int? pixels) => pixels is { } value ? (value + 1) / 2 * 2 : 0;
 
+    /// <summary>True when <paramref name="arguments"/> would make a command line too long to start on Windows.</summary>
+    internal static bool IsTooLongForCommandLine(string ffmpegPath, IReadOnlyList<string> arguments) =>
+        ffmpegPath.Length + arguments.Sum(argument => argument.Length + 3) > MAX_COMMAND_CHARS;
+
+    /// <summary>
+    /// The same arguments with the filter graph read from <paramref name="graphPath"/> (which the caller writes the graph
+    /// to) instead of given inline; <paramref name="oldSyntax"/> for an ffmpeg older than 7.
+    /// </summary>
+    internal static IReadOnlyList<string> WithGraphFromFile(IReadOnlyList<string> arguments, string graphPath, bool oldSyntax)
+    {
+        List<string> changed = [.. arguments];
+        var at = changed.IndexOf(FILTER_GRAPH_OPTION);
+        if (at < 0 || at + 1 >= changed.Count)
+        {
+            return arguments;
+        }
+
+        changed[at] = oldSyntax ? OLD_GRAPH_FILE_OPTION : GRAPH_FILE_OPTION;
+        changed[at + 1] = graphPath;
+        return changed;
+    }
+
     private async Task<Mp4CutResult> RunAsync(CutJob cut, string encoder, CancellationToken cancellationToken)
     {
         var edits = cut.Edits;
-        FfmpegProgressParser parser = new();
+        var arguments = BuildArguments(
+            cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions, cut.Marks);
+        string? graphPath = null;
         FfmpegRunResult run;
         try
         {
-            run = await FfmpegProcess.RunAsync(
-                cut.FfmpegPath,
-                BuildArguments(
-                    cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions, cut.Marks),
-                TimeSpan.FromMinutes(TIMEOUT_MINUTES),
-                null,
-                FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,
-                cancellationToken,
-                line => ReportProgress(parser.Accept(line), edits.ResultDurationMs, cut.Progress));
+            if (IsTooLongForCommandLine(cut.FfmpegPath, arguments))
+            {
+                var graph = arguments[arguments.ToList().IndexOf(FILTER_GRAPH_OPTION) + 1];
+                var folder = Path.Combine(Path.GetTempPath(), CAPTION_FOLDER);
+                Directory.CreateDirectory(folder);
+                graphPath = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, GRAPH_FILE_FORMAT, Guid.NewGuid()));
+                await File.WriteAllTextAsync(graphPath, graph, cancellationToken).ConfigureAwait(false);
+                log.Info($"Mp4Cutter - filter graph passed in a file. GraphChars={graph.Length}");
+                run = await RunFfmpegAsync(cut, WithGraphFromFile(arguments, graphPath, oldSyntax: false), cancellationToken);
+                if (!run.Succeeded && !run.Cancelled && run.StderrTail.Contains(UNRECOGNIZED_OPTION, StringComparison.Ordinal))
+                {
+                    log.Info("Mp4Cutter - an ffmpeg older than 7: the filter graph file passed the old way.");
+                    run = await RunFfmpegAsync(cut, WithGraphFromFile(arguments, graphPath, oldSyntax: true), cancellationToken);
+                }
+            }
+            else
+            {
+                run = await RunFfmpegAsync(cut, arguments, cancellationToken);
+            }
         }
         catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
         {
             log.Warn($"Mp4Cutter - ffmpeg could not start. Reason={exception.Message}");
             return Mp4CutResult.Failed(Mp4CutFailure.NoFfmpeg, exception.Message);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"Mp4Cutter - the filter graph file could not be written. Reason={exception.Message}");
+            return Mp4CutResult.Failed(Mp4CutFailure.FileError, exception.Message);
+        }
+        finally
+        {
+            DeleteGraph(graphPath);
         }
 
         if (run.Cancelled)
@@ -989,6 +1094,36 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         {
             log.Warn($"Mp4Cutter - output unreadable. Reason={exception.Message}");
             return Mp4CutResult.Failed(Mp4CutFailure.FileError, exception.Message);
+        }
+    }
+
+    private Task<FfmpegRunResult> RunFfmpegAsync(CutJob cut, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        FfmpegProgressParser parser = new();
+        return FfmpegProcess.RunAsync(
+            cut.FfmpegPath,
+            arguments,
+            TimeSpan.FromMinutes(TIMEOUT_MINUTES),
+            null,
+            FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,
+            cancellationToken,
+            line => ReportProgress(parser.Accept(line), cut.Edits.ResultDurationMs, cut.Progress));
+    }
+
+    private void DeleteGraph(string? path)
+    {
+        if (path == null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"Mp4Cutter - filter graph file left behind. Path={path} Reason={exception.Message}");
         }
     }
 

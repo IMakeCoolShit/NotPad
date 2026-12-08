@@ -105,6 +105,40 @@ public sealed class Mp4CutterTests
     }
 
     [Fact]
+    public void WithGraphFromFile_SwapsTheInlineGraphForTheFile_AndOnlyALongCommandNeedsIt()
+    {
+        var arguments = Mp4Cutter.BuildArguments("in.mp4", EditDecisionList.Whole(6_000).Cut(2_000, 3_000), true, FfmpegArgumentsBuilder.LIBX264, "out.part");
+
+        var fromFile = Mp4Cutter.WithGraphFromFile(arguments, "graph.txt", oldSyntax: false);
+        var oldWay = Mp4Cutter.WithGraphFromFile(arguments, "graph.txt", oldSyntax: true);
+
+        Assert.Equal(arguments.Count, fromFile.Count);
+        Assert.DoesNotContain(Mp4Cutter.FILTER_GRAPH_OPTION, fromFile);
+        Assert.Equal("graph.txt", fromFile[fromFile.ToList().IndexOf(Mp4Cutter.GRAPH_FILE_OPTION) + 1]);
+        Assert.Equal("graph.txt", oldWay[oldWay.ToList().IndexOf(Mp4Cutter.OLD_GRAPH_FILE_OPTION) + 1]);
+        Assert.False(Mp4Cutter.IsTooLongForCommandLine("ffmpeg", arguments));
+        Assert.True(Mp4Cutter.IsTooLongForCommandLine("ffmpeg", [.. arguments, new string('x', Mp4Cutter.MAX_COMMAND_CHARS)]));
+    }
+
+    [Fact]
+    public Task Cut_GraphReadFromAFile_WritesTheSameCutAsync() =>
+        WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
+        {
+            // A rich edit's graph is too long for a Windows command line; read from a file, ffmpeg must cut just the same.
+            var edits = EditDecisionList.Whole(CLIP_SECONDS * 1_000).Cut(1_000, 3_500);
+            var destination = Path.Combine(directory, "out.mp4");
+            var arguments = Mp4Cutter.BuildArguments(source, edits, true, FfmpegArgumentsBuilder.LIBX264, destination);
+            var graphPath = Path.Combine(directory, "graph.txt");
+            await File.WriteAllTextAsync(graphPath, GraphOf(arguments));
+
+            var run = await FfmpegProcess.RunAsync(
+                TestFfmpeg.Path!, Mp4Cutter.WithGraphFromFile(arguments, graphPath, oldSyntax: false), TimeSpan.FromMinutes(2), null, CancellationToken.None);
+
+            Assert.True(run.Succeeded, run.StderrTail);
+            Assert.InRange(Mp4BoxInspector.Inspect(destination).DurationMs, 3_500 - DURATION_TOLERANCE_MS, 3_500 + DURATION_TOLERANCE_MS);
+        });
+
+    [Fact]
     public Task Cut_TrimBothEnds_DurationMatchesAsync() =>
         WithClipAsync(320, 240, withAudio: true, fragmented: false, async (source, directory) =>
         {
