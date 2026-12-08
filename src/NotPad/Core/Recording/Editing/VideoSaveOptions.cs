@@ -46,8 +46,16 @@ internal enum SaveShape
 /// The choices for saving an MP4 edit: quality, picture size, and whether the sound is left out. The defaults are what
 /// saving did before there were choices. A .nxrec is copied frame for frame and ignores them all.
 /// </summary>
+/// <param name="FillFrame">
+/// For a shape narrower than the picture: fill it with a window that follows what matters (marks, close-ups) rather than
+/// fitting the whole picture inside it over a blurred copy.
+/// </param>
 internal sealed record VideoSaveOptions(
-    SaveQuality Quality = SaveQuality.Balanced, SaveSize Size = SaveSize.Original, bool WithoutSound = false, SaveShape Shape = SaveShape.Original)
+    SaveQuality Quality = SaveQuality.Balanced,
+    SaveSize Size = SaveSize.Original,
+    bool WithoutSound = false,
+    SaveShape Shape = SaveShape.Original,
+    bool FillFrame = false)
 {
     /// <summary>A GIF's frame rate and widest edge: smooth enough, and small enough to send.</summary>
     internal const int GIF_FPS = 15;

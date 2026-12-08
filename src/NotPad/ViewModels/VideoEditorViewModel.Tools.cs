@@ -46,7 +46,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>The page of the Tools panel showing.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditTab), nameof(IsSoundTab), nameof(IsEffectsTab), nameof(IsTextTab), nameof(IsPictureTab), nameof(IsChangesTab))]
+    [NotifyPropertyChangedFor(nameof(IsEditTab), nameof(IsSoundTab), nameof(IsEffectsTab), nameof(IsTextTab), nameof(IsPictureTab), nameof(IsChangesTab), nameof(ShowTextSafeArea))]
     [NotifyPropertyChangedFor(nameof(SelectedToolTabChoice), nameof(IsChangesShowing), nameof(IsToolsShowing))]
     public partial EditorToolTab SelectedToolTab { get; set; }
 
@@ -73,6 +73,9 @@ internal sealed partial class VideoEditorViewModel
     public bool IsEffectsTab => SelectedToolTab == EditorToolTab.Effects;
 
     public bool IsTextTab => SelectedToolTab == EditorToolTab.Text;
+
+    /// <summary>The safe-area guide shows on the picture while words are being placed: the Text tab open, or words picked.</summary>
+    public bool ShowTextSafeArea => IsTextTab || HasSelectedCaption;
 
     public bool IsPictureTab => SelectedToolTab == EditorToolTab.Picture;
 

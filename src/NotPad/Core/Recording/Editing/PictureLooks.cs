@@ -43,6 +43,28 @@ internal enum CaptionCard
     /// picture at its place, like a title in a TV programme.
     /// </summary>
     Headline,
+
+    /// <summary>A name with what they do under it, on two panels to the lower left, as a TV programme names someone.</summary>
+    LowerThird,
+
+    /// <summary>Words outlined in black and no box, low across the picture, like film subtitles; long words take two lines.</summary>
+    Subtitle,
+
+    /// <summary>Huge outlined words across the middle of the picture, for the one thing to remember; a smaller line under them.</summary>
+    Statement,
+
+    /// <summary>A small coloured tag in capitals at the picture's left edge, such as NEW or STEP 2.</summary>
+    Label,
+}
+
+/// <summary>A caption's colour: its words, or its bar and panels for a styled one. White keeps the editor's own blue bars.</summary>
+internal enum CaptionColor
+{
+    White,
+    Yellow,
+    Blue,
+    Green,
+    Pink,
 }
 
 /// <summary>A box on the picture hidden over <paramref name="Shown"/> (source time), for privacy.</summary>
@@ -55,6 +77,8 @@ internal sealed record HiddenArea(Guid Id, PictureRect Area, HideStyle Style, Ti
 /// <summary>Words over the picture over <paramref name="Shown"/> (source time).</summary>
 /// <param name="Card">A caption, or a card filling the picture (a title or end card); a card ignores place and size.</param>
 /// <param name="Subtitle">A card's smaller second line, or empty.</param>
+/// <param name="Color">The words' colour, or the bar's and panels' for a styled caption.</param>
+/// <param name="Outlined">Words outlined with a shadow instead of on a box, or panels with a shadow under them.</param>
 internal sealed record Caption(
     Guid Id,
     string Text,
@@ -63,7 +87,9 @@ internal sealed record Caption(
     TimeRange Shown,
     LookMotion Motion = default,
     CaptionCard Card = CaptionCard.None,
-    string Subtitle = "")
+    string Subtitle = "",
+    CaptionColor Color = CaptionColor.White,
+    bool Outlined = false)
 {
     /// <summary>True for a card filling the picture (a title or end card), with a background of its own.</summary>
     public bool IsCard => Card is CaptionCard.Solid or CaptionCard.Blurred;
@@ -71,8 +97,12 @@ internal sealed record Caption(
     /// <summary>True for a headline over the picture: big words and a second line on a panel.</summary>
     public bool IsHeadline => Card == CaptionCard.Headline;
 
-    /// <summary>True when it has a second line to show: a card or a headline.</summary>
-    public bool HasSubtitle => Card != CaptionCard.None;
+    /// <summary>True when it has a second line to show: a card, a headline, a lower third or a statement.</summary>
+    public bool HasSubtitle => Card is not (CaptionCard.None or CaptionCard.Subtitle or CaptionCard.Label);
+
+    /// <summary>True for one of the styles laid out from parts (lower third, subtitle, statement, label), or outlined words.</summary>
+    public bool IsStyled => Card is CaptionCard.LowerThird or CaptionCard.Subtitle or CaptionCard.Statement or CaptionCard.Label
+        || (Card == CaptionCard.None && Outlined);
 }
 
 /// <summary>What a mark drawn to draw attention looks like.</summary>
@@ -167,6 +197,9 @@ internal sealed class PictureLooks
 
     /// <summary>The closest a close-up goes: a tenth of the picture across, ten times as big.</summary>
     public const double MIN_ZOOM_SIDE = 0.1;
+
+    /// <summary>The room left round a mark a close-up takes in, as a share of the picture.</summary>
+    private const double MARK_ROOM = 0.02;
 
     /// <summary>How long a title or end card shows, unless the result is shorter.</summary>
     public const long CARD_MS = 3_000;
@@ -375,13 +408,43 @@ internal sealed class PictureLooks
                 return null;
             }
 
-            var target = ZoomTargetAt(zoom, at, timing, Crop);
+            var target = ZoomTargetAt(Framing(zoom), at, timing, Crop);
             var side = 1 + ((target.Width - 1) * amount);
             return new PictureRect(target.X * amount, target.Y * amount, side, side);
         }
 
         return null;
     }
+
+    /// <summary>
+    /// A close-up as it is filmed: its area (and end area) grown to take in each arrow or box drawn inside them while it
+    /// runs, so a camera glide never cuts a mark in half. A mark elsewhere on the picture is left out of the shot.
+    /// </summary>
+    public PictureZoom Framing(PictureZoom zoom)
+    {
+        var area = zoom.Area;
+        var endArea = zoom.EndArea;
+        var reach = endArea is { } end ? Around(area, end) : area;
+        foreach (var mark in Marks)
+        {
+            var (middleX, middleY) = (mark.Area.X + (mark.Area.Width / 2), mark.Area.Y + (mark.Area.Height / 2));
+            if (mark.Shown.StartMs >= zoom.Shown.EndMs || zoom.Shown.StartMs >= mark.Shown.EndMs
+                || middleX < reach.X || middleX > reach.Right || middleY < reach.Y || middleY > reach.Bottom)
+            {
+                continue;
+            }
+
+            var padded = PictureRect.FromCorners(
+                Math.Max(0, mark.Area.X - MARK_ROOM), Math.Max(0, mark.Area.Y - MARK_ROOM), Math.Min(1, mark.Area.Right + MARK_ROOM), Math.Min(1, mark.Area.Bottom + MARK_ROOM));
+            area = Around(area, padded);
+            endArea = endArea is { } moving ? Around(moving, padded) : null;
+        }
+
+        return zoom with { Area = area, EndArea = endArea };
+    }
+
+    private static PictureRect Around(PictureRect a, PictureRect b) =>
+        PictureRect.FromCorners(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom));
 
     /// <summary>
     /// What a close-up fills the frame with at <paramref name="resultMs"/>: its area, or on the way to its end area,

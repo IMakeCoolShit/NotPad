@@ -144,7 +144,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             Mp4CutResult result;
             try
             {
-                var (captions, marks) = captionFolder == null ? ([], []) : await WriteOverlaysAsync(edits, info, captionFolder, cancellationToken);
+                var (captions, marks) = captionFolder == null ? ([], []) : await WriteOverlaysAsync(edits, info, options, captionFolder, cancellationToken);
                 var cut = new CutJob(ffmpegPath, sourcePath, edits, options, info, destinationPath, progress, captions, marks);
 
                 result = await RunAsync(cut, encoder, cancellationToken);
@@ -266,17 +266,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             graph.Append(';').Append(speech).Append("anull[a]");
         }
 
-        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count);
+        var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count, choices);
         var shownHeight = edits.Looks.Crop is { } crop && sourceWidth is > 0 && sourceHeight is > 0
             ? crop.ToPixels(sourceWidth.Value, sourceHeight.Value, even: true).Height
             : sourceHeight;
         graph.Append(';').Append(picture);
-        if (choices.Canvas is { } canvas)
-        {
-            // Made for a shape: the picture fitted inside it, over a blurred copy of itself filling the rest.
-            graph.Append(ClipReel.FitOverBlur(canvas.Width, canvas.Height, "s")).Append("setsar=1,");
-        }
-        else if (choices.TargetHeight(shownHeight) is { } targetHeight)
+        if (choices.Canvas == null && choices.TargetHeight(shownHeight) is { } targetHeight)
         {
             graph.Append(CultureInfo.InvariantCulture, $"scale=-2:{targetHeight},");
         }
@@ -583,7 +578,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <c>[vc]</c> itself when there are none.
     /// </summary>
     private static string AppendLooks(
-        StringBuilder graph, EditDecisionList edits, int? sourceWidth, int? sourceHeight, int captionImages, int markImages)
+        StringBuilder graph, EditDecisionList edits, int? sourceWidth, int? sourceHeight, int captionImages, int markImages, VideoSaveOptions choices)
     {
         var looks = edits.Looks;
         var picture = "[vc]";
@@ -661,15 +656,25 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
         }
 
+        // Made for a shape, the picture is fitted (or followed) into it first, and the words are laid out for the shape
+        // itself: a phone's captions are a phone's size, not a wide picture's shrunk into the middle.
+        var wordFrame = sourceWidth is > 0 && sourceHeight is > 0
+            ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
+            : ((int Width, int Height)?)null;
+        if (choices.Canvas is { } canvas)
+        {
+            var shaped = Next();
+            graph.Append(';').Append(picture).Append(ShapeFilter(edits, canvas, wordFrame, choices.FillFrame)).Append(shaped);
+            picture = shaped;
+            wordFrame = canvas;
+        }
+
         // Cards' backgrounds first, under every caption's words, as the preview draws them.
         for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
         {
             if (looks.Captions[index] is { IsCard: true } card && edits.InResult(card.Shown) is { Count: > 0 } shown)
             {
-                var frame = sourceWidth is > 0 && sourceHeight is > 0
-                    ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
-                    : ((int Width, int Height)?)null;
-                picture = AppendCardBackground(graph, picture, card.Card, shown, edits.ResultDurationMs, frame, index, Next);
+                picture = AppendCardBackground(graph, picture, card.Card, shown, edits.ResultDurationMs, wordFrame, index, Next);
             }
         }
 
@@ -682,9 +687,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
 
             var caption = looks.Captions[index];
-            var frame = sourceWidth is > 0 && sourceHeight is > 0
-                ? PictureLooksPainter.CroppedSize(sourceWidth.Value, sourceHeight.Value, looks, even: true)
-                : (Width: 0, Height: 0);
+            var frame = wordFrame ?? (Width: 0, Height: 0);
             var centre = frame.Width > 0
                 ? PictureLooksPainter.MotionCentre(caption, frame.Width, frame.Height)
                 : LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
@@ -722,7 +725,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     {
         var looks = edits.Looks;
         List<(string Amount, string Side, string X, string Y)> zooms = [];
-        foreach (var zoom in looks.Zooms)
+        foreach (var zoom in looks.Zooms.Select(looks.Framing))
         {
             if (PictureLooks.ZoomTiming(zoom, edits) is not { } timing)
             {
@@ -770,6 +773,29 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     private static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The picture made into <paramref name="canvas"/>'s shape: fitted inside it over a blurred copy of itself, or, with
+    /// <paramref name="fill"/> and a narrower shape, filling it with a window that follows what matters
+    /// (<see cref="Reframe"/>), moved to a fraction of a pixel each frame so a pan is smooth.
+    /// </summary>
+    private static string ShapeFilter(EditDecisionList edits, (int Width, int Height) canvas, (int Width, int Height)? frame, bool fill)
+    {
+        var size = string.Create(CultureInfo.InvariantCulture, $"{canvas.Width}:{canvas.Height}");
+        if (!fill || frame is not { } picture || picture.Width * canvas.Height <= picture.Height * canvas.Width)
+        {
+            return ClipReel.FitOverBlur(canvas.Width, canvas.Height, "s") + "setsar=1";
+        }
+
+        // The window is the shape's width at the picture's full height; its middle follows the focus, kept inside the picture.
+        var share = Number(canvas.Width * picture.Height / (double)(canvas.Height * picture.Width));
+        var focus = Reframe.Expression(Reframe.FocusTrack(edits), string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})"));
+        var left = $"clip(({focus})-{share}/2,0,1-{share})*W";
+        var right = $"{left}+{share}*W";
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"fps={ZOOM_FPS},perspective=x0='{left}':y0=0:x1='{right}':y1=0:x2='{left}':y2=H:x3='{right}':y3=H{ZOOM_SAMPLING},scale={size},setsar=1");
+    }
 
     /// <summary>
     /// Lays the caption or mark picture of input <paramref name="input"/> over <paramref name="picture"/> while
@@ -892,15 +918,18 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// order.
     /// </summary>
     private static async Task<(IReadOnlyList<string> Captions, IReadOnlyList<string> Marks)> WriteOverlaysAsync(
-        EditDecisionList edits, Mp4StreamInfo info, string folder, CancellationToken cancellationToken)
+        EditDecisionList edits, Mp4StreamInfo info, VideoSaveOptions options, string folder, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(folder);
         var (width, height) = PictureLooksPainter.CroppedSize(info.Width!.Value, info.Height!.Value, edits.Looks, even: true);
+
+        // Words are laid out on the shape saved to, when there is one; marks stay on the picture they point into.
+        var (wordWidth, wordHeight) = options.Canvas ?? (width, height);
         List<string> captions = [];
         for (var index = 0; index < edits.Looks.Captions.Count; index++)
         {
             var caption = edits.Looks.Captions[index];
-            var png = await Task.Run(() => PictureLooksPainter.RenderCaptionPng(caption, width, height), cancellationToken).ConfigureAwait(false);
+            var png = await Task.Run(() => PictureLooksPainter.RenderCaptionPng(caption, wordWidth, wordHeight), cancellationToken).ConfigureAwait(false);
             var path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture, CAPTION_FILE_FORMAT, index));
             await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
             captions.Add(path);

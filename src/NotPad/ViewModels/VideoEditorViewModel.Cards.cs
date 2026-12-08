@@ -18,6 +18,11 @@ internal sealed partial class VideoEditorViewModel
     internal const string DEFAULT_END_CARD_TEXT = "Thanks for watching";
     private const string CARD_CHANGE_TITLE_FORMAT = "Card “{0}”";
     private const string HEADLINE_CHANGE_TITLE_FORMAT = "Headline “{0}”";
+    private const string STYLED_CHANGE_TITLE_FORMAT = "{0} “{1}”";
+    private const string SECOND_LINE_PLACEHOLDER = "Second line (optional)";
+    private const string ROLE_PLACEHOLDER = "What they do, like Founder of NotPad (optional)";
+    private const string NAME_PLACEHOLDER = "Their name, like Alex Morgan";
+    private const string NEW_CAPTION_PLACEHOLDER = "Type the words to show";
     private const string ADD_TITLE_CARD_TIP = "Open with a card of big words over the first seconds";
     private const string ADD_END_CARD_TIP = "Close with a card of big words over the last seconds";
 
@@ -27,8 +32,22 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>How new words look: a caption on a dark box, or a headline with a second line on a panel.</summary>
     private static readonly IReadOnlyList<EditorChoice<CaptionCard>> _captionStyles =
     [
-        new(CaptionCard.None, "Caption", "Words on a dark box, like subtitles"),
+        new(CaptionCard.None, "Caption", "Words on a dark box"),
         new(CaptionCard.Headline, "Headline", "Big bold words with a smaller line under them, on a panel with a coloured bar"),
+        new(CaptionCard.LowerThird, "Lower third", "Someone's name with what they do under it, low on the left, as on TV"),
+        new(CaptionCard.Subtitle, "Subtitle", "Outlined words low across the picture, like film subtitles; long ones take two lines"),
+        new(CaptionCard.Statement, "Big statement", "Huge outlined words across the middle, for the one thing to remember"),
+        new(CaptionCard.Label, "Label", "A small coloured tag in capitals, such as NEW or STEP 2"),
+    ];
+
+    /// <summary>The colours words can take; on a styled caption, its bar and panels.</summary>
+    private static readonly IReadOnlyList<EditorChoice<CaptionColor>> _captionColors =
+    [
+        new(CaptionColor.White, "White", "White words, with the editor's blue bars"),
+        new(CaptionColor.Yellow, "Yellow", "Yellow: stands out on almost anything"),
+        new(CaptionColor.Blue, "Blue", "Blue"),
+        new(CaptionColor.Green, "Green", "Green"),
+        new(CaptionColor.Pink, "Pink", "Pink"),
     ];
 
     private static readonly IReadOnlyList<EditorChoice<CaptionCard>> _cardStyles =
@@ -39,8 +58,26 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>How new words look: a caption, or a headline with a second line.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNewHeadline))]
+    [NotifyPropertyChangedFor(nameof(IsNewHeadline), nameof(NewStyleHasSecondLine), nameof(NewCaptionPlaceholder), nameof(NewSecondLinePlaceholder))]
     public partial EditorChoice<CaptionCard> NewCaptionStyle { get; set; } = _captionStyles[0];
+
+    /// <summary>The colour new words take.</summary>
+    [ObservableProperty]
+    public partial EditorChoice<CaptionColor> NewCaptionColor { get; set; } = _captionColors[0];
+
+    /// <summary>New words outlined with a shadow instead of on a box (on a styled caption, a shadow under its panels).</summary>
+    [ObservableProperty]
+    public partial bool NewCaptionOutlined { get; set; }
+
+    public IReadOnlyList<EditorChoice<CaptionColor>> CaptionColorChoices => _captionColors;
+
+    /// <summary>True when the style chosen for new words has a second line to type.</summary>
+    public bool NewStyleHasSecondLine => new Caption(Guid.Empty, string.Empty, default, default, default, Card: NewCaptionStyle.Value).HasSubtitle;
+
+    /// <summary>What the words box asks for: a name for a lower third, else the words.</summary>
+    public string NewCaptionPlaceholder => NewCaptionStyle.Value == CaptionCard.LowerThird ? NAME_PLACEHOLDER : NEW_CAPTION_PLACEHOLDER;
+
+    public string NewSecondLinePlaceholder => NewCaptionStyle.Value == CaptionCard.LowerThird ? ROLE_PLACEHOLDER : SECOND_LINE_PLACEHOLDER;
 
     /// <summary>A new headline's smaller second line, or empty.</summary>
     [ObservableProperty]
@@ -121,6 +158,10 @@ internal sealed partial class VideoEditorViewModel
     private static string CardChangeTitle(Caption caption) => string.Format(CultureInfo.CurrentCulture, CARD_CHANGE_TITLE_FORMAT, caption.Text);
 
     private static string HeadlineChangeTitle(Caption caption) => string.Format(CultureInfo.CurrentCulture, HEADLINE_CHANGE_TITLE_FORMAT, caption.Text);
+
+    /// <summary>"Lower third “Alex”": a styled caption by its style's name.</summary>
+    private static string StyledChangeTitle(Caption caption) => string.Format(
+        CultureInfo.CurrentCulture, STYLED_CHANGE_TITLE_FORMAT, _captionStyles.First(choice => choice.Value == caption.Card).Label, caption.Text);
 
     private static string CardStyleLabel(CaptionCard card) => _cardStyles.FirstOrDefault(choice => choice.Value == card)?.Label ?? string.Empty;
 

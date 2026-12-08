@@ -18,6 +18,7 @@ internal sealed partial class VideoEditorViewModel
     private const string SAVE_OPTIONS_CHANGED_FORMAT = "Saving as: {0}";
     private const string OPTION_JOINER = ", ";
     private const string WITHOUT_SOUND_SUMMARY = "without sound";
+    private const string FILL_FRAME_SUMMARY = "filling the frame";
     private const string SIZE_SUMMARY_FORMAT = "{0} size";
     private const string QUALITY_SUMMARY_FORMAT = "{0} quality";
 
@@ -34,7 +35,7 @@ internal sealed partial class VideoEditorViewModel
     [
         new(SaveShape.Original, "As it is", "The picture's own shape and size"),
         new(SaveShape.Wide, "YouTube and computers", "Wide, 16:9, 1920 × 1080"),
-        new(SaveShape.Tall, "Phones", "Tall, 9:16, 1080 × 1920: Shorts, Reels, TikTok. The picture sits on a blurred copy of itself"),
+        new(SaveShape.Tall, "Phones", "Tall, 9:16, 1080 × 1920: Shorts, Reels, TikTok. The picture sits on a blurred copy of itself, or fills the frame"),
         new(SaveShape.Square, "Square posts", "1:1, 1080 × 1080, on a blurred copy of itself"),
         new(SaveShape.Gif, "GIF", "A moving picture without sound, for chats and web pages. Saved beside your pictures"),
     ];
@@ -57,6 +58,13 @@ internal sealed partial class VideoEditorViewModel
     [ObservableProperty]
     public partial bool WithoutSound { get; set; }
 
+    /// <summary>"Fill the frame": a phone or square video filled by a window following what matters, not the whole picture fitted in.</summary>
+    [ObservableProperty]
+    public partial bool FillFrame { get; set; }
+
+    /// <summary>Fill the frame is offered for the shapes narrower than a wide picture.</summary>
+    public bool ShowFillFrame => IsVideoSource && SelectedShape.Value is SaveShape.Tall or SaveShape.Square;
+
     public IReadOnlyList<EditorChoice<SaveQuality>> QualityChoices => _qualityChoices;
 
     /// <summary>The original size, and each common size smaller than it; nothing bigger is offered.</summary>
@@ -68,7 +76,8 @@ internal sealed partial class VideoEditorViewModel
             SelectedQuality.Value,
             SelectedShape.Value == SaveShape.Original ? SelectedSize.Value : SaveSize.Original,
             WithoutSound && HasSoundToEdit && SelectedShape.Value != SaveShape.Gif,
-            SelectedShape.Value)
+            SelectedShape.Value,
+            FillFrame && SelectedShape.Value is SaveShape.Tall or SaveShape.Square)
         : VideoSaveOptions.Default;
 
     /// <summary>
@@ -156,6 +165,11 @@ internal sealed partial class VideoEditorViewModel
             parts.Add(WITHOUT_SOUND_SUMMARY);
         }
 
+        if (options.FillFrame)
+        {
+            parts.Add(FILL_FRAME_SUMMARY);
+        }
+
         return string.Join(OPTION_JOINER, parts);
     }
 
@@ -195,6 +209,8 @@ internal sealed partial class VideoEditorViewModel
 
     partial void OnWithoutSoundChanged(bool value) => RaiseSaveOptionsChanged();
 
+    partial void OnFillFrameChanged(bool value) => RaiseSaveOptionsChanged();
+
     partial void OnSelectedShapeChanged(EditorChoice<SaveShape> value)
     {
         if (value == null)
@@ -215,6 +231,7 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(ShowQualityChoices));
         OnPropertyChanged(nameof(ShowSizeChoices));
         OnPropertyChanged(nameof(ShowWithoutSound));
+        OnPropertyChanged(nameof(ShowFillFrame));
     }
 }
 

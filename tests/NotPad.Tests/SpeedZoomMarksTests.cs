@@ -440,6 +440,27 @@ public sealed class SpeedZoomMarksTests
         return RecordingReader.Open(stream);
     }
 
+    [Fact]
+    public void CameraGlide_TakesInAMarkDrawnInIt_SoItIsNeverCutInHalf()
+    {
+        var zoom = new PictureZoom(Guid.NewGuid(), new PictureRect(0.1, 0.1, 0.3, 0.3), new TimeRange(0, 4_000), new PictureRect(0.5, 0.1, 0.3, 0.3));
+        var inShot = new PictureMark(Guid.NewGuid(), MarkShape.Box, new PictureRect(0.35, 0.15, 0.25, 0.1), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium, new TimeRange(1_000, 3_000));
+        var elsewhere = new PictureMark(Guid.NewGuid(), MarkShape.Box, new PictureRect(0.1, 0.85, 0.1, 0.1), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium, new TimeRange(1_000, 3_000));
+        var edits = EditDecisionList.Whole(4_000);
+        edits = edits.WithLooks(edits.Looks.WithZoom(zoom).WithMark(inShot).WithMark(elsewhere));
+
+        var framed = edits.Looks.Framing(zoom);
+
+        Assert.True(framed.Area.Right >= inShot.Area.Right && framed.EndArea!.Value.X <= inShot.Area.X, $"{framed}");
+        Assert.True(framed.Area.Bottom < elsewhere.Area.Y, $"{framed}");
+
+        // Every moment of the glide shows the whole mark.
+        for (long at = 1_000; at <= 3_000; at += 100)
+        {
+            var window = edits.Looks.ZoomWindowAt(at, edits)!.Value;
+            Assert.True(window.X <= inShot.Area.X && window.Right >= inShot.Area.Right, $"At {at} ms the shot {window} cuts the mark.");
+        }
+    }
     private static (NxrecCutResult Result, RecordingReader Output) Cut(RecordingReader source, EditDecisionList edits)
     {
         MemoryStream destination = new();

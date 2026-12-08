@@ -112,7 +112,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>The hidden area or caption selected on the picture or in Changes, or null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedHiddenArea), nameof(SelectedCaption), nameof(HasSelectedHiddenArea), nameof(HasSelectedCaption), nameof(HasSelectedLook))]
+    [NotifyPropertyChangedFor(nameof(SelectedHiddenArea), nameof(SelectedCaption), nameof(HasSelectedHiddenArea), nameof(HasSelectedCaption), nameof(HasSelectedLook), nameof(ShowTextSafeArea))]
     [NotifyPropertyChangedFor(nameof(SelectedLookShownText), nameof(IsSelectedBlur), nameof(IsSelectedSolid))]
     [NotifyPropertyChangedFor(nameof(SelectedHideStyleChoice), nameof(SelectedCaptionPlacementChoice), nameof(SelectedCaptionSizeChoice))]
     [NotifyPropertyChangedFor(nameof(SelectedMark), nameof(SelectedZoom), nameof(HasSelectedMark), nameof(HasSelectedZoom), nameof(SelectedMarkTitle))]
@@ -292,7 +292,16 @@ internal sealed partial class VideoEditorViewModel
     private void AddCaption()
     {
         var caption = new Caption(
-            Guid.NewGuid(), NewCaptionText, NewCaptionPlacement.Value, NewCaptionSize.Value, DefaultShown(), default, NewCaptionStyle.Value, NewCaptionSubtitle);
+            Guid.NewGuid(),
+            NewCaptionText,
+            NewCaptionPlacement.Value,
+            NewCaptionSize.Value,
+            DefaultShown(),
+            default,
+            NewCaptionStyle.Value,
+            NewStyleHasSecondLine ? NewCaptionSubtitle : string.Empty,
+            NewCaptionColor.Value,
+            NewCaptionOutlined);
         if (Apply(ADD_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(caption))))
         {
             NewCaptionText = string.Empty;
@@ -542,6 +551,7 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SelectedCaption));
         OnPropertyChanged(nameof(HasSelectedHiddenArea));
         OnPropertyChanged(nameof(HasSelectedCaption));
+        OnPropertyChanged(nameof(ShowTextSafeArea));
         OnPropertyChanged(nameof(HasSelectedLook));
         OnPropertyChanged(nameof(SelectedLookShownText));
         OnPropertyChanged(nameof(IsSelectedBlur));
@@ -667,7 +677,7 @@ internal sealed partial class VideoEditorViewModel
                 EditorChangeKind.Text,
                 caption.Shown.StartMs,
                 caption.Shown.EndMs,
-                caption.IsCard ? CardChangeTitle(caption) : caption.IsHeadline ? HeadlineChangeTitle(caption) : TextTitle(caption),
+                caption.IsCard ? CardChangeTitle(caption) : caption.IsHeadline ? HeadlineChangeTitle(caption) : caption.Card != CaptionCard.None ? StyledChangeTitle(caption) : TextTitle(caption),
                 LookDetail(where, caption.Shown, edits) + MotionSuffix(caption.Motion),
                 REMOVE_TEXT_TIP,
                 caption.Id);

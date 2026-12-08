@@ -81,6 +81,7 @@
     <StreamGeometry x:Key="EditorEvenIcon">M2,5.5 H14 M2,10.5 H14 M4.5,6.5 V9.5 M8,6.5 V9.5 M11.5,6.5 V9.5</StreamGeometry>
     <StreamGeometry x:Key="EditorCleanSoundIcon">M2,6.2 H4.3 L7.6,3.3 V12.7 L4.3,9.8 H2 Z M11.5,3 V5.4 M10.3,4.2 H12.7 M12.3,8.6 V11.4 M10.9,10 H13.7</StreamGeometry>
     <views:VideoEditorMarkColorConverter x:Key="MarkColorBrush" />
+    <views:VideoEditorCaptionStyleConverter x:Key="CaptionStyleSample" />
     <views:VideoEditorChangeIconConverter x:Key="ChangeIcon"
                                           TrimmedStart="{StaticResource EditorHandlesIcon}"
                                           TrimmedEnd="{StaticResource EditorHandlesIcon}"
@@ -1114,6 +1115,16 @@
                           </ListBox.ItemTemplate>
                         </ListBox>
                       </StackPanel>
+                      <CheckBox x:Name="FillFrameBox"
+                                Margin="2,4,0,0"
+                                IsVisible="{Binding ShowFillFrame}"
+                                IsChecked="{Binding FillFrame, Mode=TwoWay}"
+                                AutomationProperties.Name="Fill the frame">
+                        <StackPanel Spacing="1">
+                          <TextBlock Classes="choiceTitle" Text="Fill the frame" />
+                          <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Crop in to fill the shape, following your arrows, boxes and close-ups, instead of fitting the whole picture on a blurred copy. Text is laid out for the shape either way." />
+                        </StackPanel>
+                      </CheckBox>
                       <CheckBox x:Name="WithoutSoundBox"
                                 Margin="2,4,0,0"
                                 IsVisible="{Binding ShowWithoutSound}"
@@ -1488,7 +1499,8 @@
                                          CropRatio="{Binding CropRatio}"
                                          PictureAspect="{Binding PictureAspect}"
                                          PositionMs="{Binding PositionMs}"
-                                         DurationMs="{Binding DurationMs}" />
+                                         DurationMs="{Binding DurationMs}"
+                                         ShowSafeArea="{Binding ShowTextSafeArea}" />
             <Border Classes="cutBadge" IsVisible="{Binding ShowCutNotice}">
               <!-- One line, however narrow the window. -->
               <TextBlock Text="Cut — not in the result"
@@ -2327,29 +2339,63 @@
           <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsTextTab}">
             <StackPanel x:Name="AddTextPanel" Classes="toolPage">
               <TextBlock Classes="pageHelp" Text="Put words on the picture, like a title or a note. Click words on the picture later to change them." />
-              <TextBox x:Name="NewCaptionBox"
-                       Text="{Binding NewCaptionText, Mode=TwoWay}"
-                       PlaceholderText="Type the words to show"
-                       MaxLength="120"
-                       AutomationProperties.Name="Words to show" />
+              <TextBlock Classes="popHeading" Text="Style" />
               <ListBox x:Name="NewCaptionStyles"
-                       Classes="segments"
+                       Classes="styleChips"
                        ItemsSource="{Binding CaptionStyleChoices}"
                        SelectedItem="{Binding NewCaptionStyle, Mode=TwoWay}"
                        SelectionMode="Single,AlwaysSelected"
-                       AutomationProperties.Name="Look">
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="Style">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:EditorChoice">
-                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                    <StackPanel Spacing="3" ToolTip.Tip="{Binding Description}">
+                      <Border Classes="styleChip" CornerRadius="5" ClipToBounds="True">
+                        <Image Source="{Binding Choice, Converter={StaticResource CaptionStyleSample}}" Stretch="Uniform" />
+                      </Border>
+                      <TextBlock Classes="choiceTitle" HorizontalAlignment="Center" Text="{Binding Label}" />
+                    </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <TextBox x:Name="NewCaptionSubtitleBox"
-                       IsVisible="{Binding IsNewHeadline}"
-                       Text="{Binding NewCaptionSubtitle, Mode=TwoWay}"
-                       PlaceholderText="Second line (optional)"
+              <TextBox x:Name="NewCaptionBox"
+                       Text="{Binding NewCaptionText, Mode=TwoWay}"
+                       PlaceholderText="{Binding NewCaptionPlaceholder}"
                        MaxLength="120"
-                       AutomationProperties.Name="Headline's second line" />
+                       AutomationProperties.Name="Words to show" />
+              <TextBox x:Name="NewCaptionSubtitleBox"
+                       IsVisible="{Binding NewStyleHasSecondLine}"
+                       Text="{Binding NewCaptionSubtitle, Mode=TwoWay}"
+                       PlaceholderText="{Binding NewSecondLinePlaceholder}"
+                       MaxLength="120"
+                       AutomationProperties.Name="Second line" />
+              <TextBlock Classes="popHeading" Text="Colour" />
+              <ListBox x:Name="NewCaptionColors"
+                       Classes="segments"
+                       ItemsSource="{Binding CaptionColorChoices}"
+                       SelectedItem="{Binding NewCaptionColor, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       AutomationProperties.Name="Colour">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <Ellipse Classes="swatch"
+                             Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                             AutomationProperties.Name="{Binding Label}"
+                             ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <CheckBox x:Name="NewCaptionOutlinedBox" IsChecked="{Binding NewCaptionOutlined, Mode=TwoWay}">
+                <StackPanel Spacing="1">
+                  <TextBlock Classes="choiceTitle" Text="Outline and shadow" />
+                  <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Words with a dark edge instead of a box; panels cast a soft shadow." />
+                </StackPanel>
+              </CheckBox>
               <TextBlock Classes="popHeading" Text="Where" />
               <ListBox x:Name="NewCaptionPlacements"
                        Classes="segments"

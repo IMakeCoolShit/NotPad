@@ -1,3 +1,4 @@
+using System.Globalization;
 using NotPad.Core.Imaging;
 using SkiaSharp;
 
@@ -93,6 +94,36 @@ internal static class PictureLooksPainter
     private const float MIN_ARROW_HEAD = 10;
     private const double ARROW_HEAD_ANGLE = Math.PI / 7;
     private const byte MARK_SHADOW_ALPHA = 0x70;
+
+    /// <summary>The styled captions: a lower third's panels, a label's pill, outlined words, and their shadows.</summary>
+    private const float LOWER_THIRD_PAD_X = 0.6f;
+    private const float LOWER_THIRD_PAD_Y = 0.32f;
+    private const float LOWER_THIRD_ROLE = 0.62f;
+    private const float LOWER_THIRD_LEFT = 0.05f;
+    private const float LOWER_THIRD_BOTTOM = 0.12f;
+    private const float LOWER_THIRD_MAX_WIDTH = 0.8f;
+    private const float LABEL_SCALE = 0.62f;
+    private const float LABEL_PAD_X = 0.7f;
+    private const float LABEL_PAD_Y = 0.35f;
+    private const float SMALL_STATEMENT = 0.1f;
+    private const float MEDIUM_STATEMENT = 0.135f;
+    private const float LARGE_STATEMENT = 0.17f;
+    private const float STATEMENT_SECOND = 0.4f;
+    private const int STATEMENT_LINES = 3;
+    private const int SUBTITLE_LINES = 2;
+    private const float SUBTITLE_MARGIN = 0.07f;
+    private const float LINE_SPACING = 1.08f;
+    private const float OUTLINE_WIDTH = 0.14f;
+    private const float SHRINK_STEP = 0.92f;
+    private const float SHADOW_OFFSET = 0.06f;
+    private const float SHADOW_BLUR = 0.09f;
+    private const double LIGHT_BACKGROUND = 160;
+
+    private static readonly SKColor _outline = new(0x08, 0x09, 0x0C);
+    private static readonly SKColor _shadow = new(0, 0, 0, 0xA0);
+    private static readonly SKColor _darkWords = new(0x10, 0x12, 0x17);
+    private static readonly SKColor _sampleTop = new(0x4A, 0x6A, 0x8C);
+    private static readonly SKColor _sampleBottom = new(0x2A, 0x33, 0x45);
 
     private static readonly SKSamplingOptions _zoomSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
 
@@ -259,6 +290,29 @@ internal static class PictureLooksPainter
                 canvas.Restore();
             }
         }
+    }
+
+    /// <summary>
+    /// A small picture of a caption style for its chip in the Text tab: <paramref name="caption"/> over a plain
+    /// picture-like background, <paramref name="width"/> by <paramref name="height"/>, as PNG.
+    /// </summary>
+    public static byte[] RenderStyleSamplePng(Caption caption, int width, int height)
+    {
+        SKImageInfo info = new(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        var canvas = surface.Canvas;
+        using (SKPaint background = new()
+        {
+            Shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(width, height), [_sampleTop, _sampleBottom], SKShaderTileMode.Clamp)
+        })
+        {
+            canvas.DrawRect(0, 0, width, height, background);
+        }
+
+        DrawCaption(canvas, new SKRectI(0, 0, width, height), caption);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
     }
 
     /// <summary>
@@ -533,6 +587,19 @@ internal static class PictureLooksPainter
     /// </summary>
     public static PictureRect? CaptionArea(Caption caption, int frameWidth, int frameHeight)
     {
+        if (caption.IsStyled)
+        {
+            if (frameWidth <= 0 || frameHeight <= 0)
+            {
+                return null;
+            }
+
+            using var styled = StyledLayoutOf(caption, new SKRectI(0, 0, frameWidth, frameHeight));
+            return styled is { } laid
+                ? new PictureRect(laid.Block.Left / frameWidth, laid.Block.Top / frameHeight, laid.Block.Width / frameWidth, laid.Block.Height / frameHeight)
+                : null;
+        }
+
         if (caption.HasSubtitle)
         {
             var whole = new SKRectI(0, 0, Math.Max(0, frameWidth), Math.Max(0, frameHeight));
@@ -567,7 +634,7 @@ internal static class PictureLooksPainter
     /// </summary>
     public static (double X, double Y) MotionCentre(Caption caption, int frameWidth, int frameHeight)
     {
-        if (caption.IsHeadline && CaptionArea(caption, frameWidth, frameHeight) is { } area)
+        if ((caption.IsHeadline || caption.IsStyled) && CaptionArea(caption, frameWidth, frameHeight) is { } area)
         {
             return (area.X + (area.Width / 2), area.Y + (area.Height / 2));
         }
@@ -590,6 +657,17 @@ internal static class PictureLooksPainter
             return;
         }
 
+        if (caption.IsStyled)
+        {
+            using var styled = StyledLayoutOf(caption, frame);
+            if (styled != null)
+            {
+                DrawStyled(canvas, styled);
+            }
+
+            return;
+        }
+
         if (Layout(caption, frame) is not { } layout)
         {
             return;
@@ -599,7 +677,7 @@ internal static class PictureLooksPainter
         var corner = font.Size * CAPTION_CORNER;
         using SKPaint box = new() { Color = _captionBox, IsAntialias = true };
         canvas.DrawRoundRect(layout.Box, corner, corner, box);
-        using SKPaint words = new() { Color = SKColors.White, IsAntialias = true };
+        using SKPaint words = new() { Color = ColorOf(caption.Color), IsAntialias = true };
         canvas.DrawText(layout.Text, layout.Origin.X, layout.Origin.Y, SKTextAlign.Left, font, words);
     }
 
@@ -615,7 +693,7 @@ internal static class PictureLooksPainter
             return null;
         }
 
-        var wanted = Math.Max(MIN_CAPTION_PIXELS, frame.Height * SizeOf(caption.Size));
+        var wanted = Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * SizeOf(caption.Size));
         SKFont font = new(_captionTypeface.Value, wanted) { Subpixel = true, Edging = SKFontEdging.Antialias };
         var textWidth = font.MeasureText(text);
         var room = (frame.Width * CAPTION_MAX_WIDTH) - (2 * wanted * CAPTION_PAD_X);
@@ -662,7 +740,7 @@ internal static class PictureLooksPainter
 
         using var title = layout.Title;
         using var subtitle = layout.Subtitle;
-        using SKPaint accent = new() { Color = _cardAccent, IsAntialias = true };
+        using SKPaint accent = new() { Color = AccentOf(caption.Color), IsAntialias = true };
         var corner = layout.Bar.Height / 2;
         canvas.DrawRoundRect(layout.Bar, corner, corner, accent);
         using SKPaint words = new() { Color = SKColors.White, IsAntialias = true };
@@ -684,10 +762,10 @@ internal static class PictureLooksPainter
         }
 
         var room = frame.Width * CARD_MAX_WIDTH;
-        var (titleText, title) = Fitted(text, Math.Max(MIN_CAPTION_PIXELS, frame.Height * CARD_TITLE), room);
-        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, frame.Height * CARD_SUBTITLE), room);
-        var gap = frame.Height * CARD_GAP;
-        var barHeight = Math.Max(MIN_MARK_PIXELS, frame.Height * CARD_BAR_HEIGHT);
+        var (titleText, title) = Fitted(text, Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * CARD_TITLE), room);
+        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * CARD_SUBTITLE), room);
+        var gap = Unit(frame) * CARD_GAP;
+        var barHeight = Math.Max(MIN_MARK_PIXELS, Unit(frame) * CARD_BAR_HEIGHT);
         var titleHeight = title.Metrics.Descent - title.Metrics.Ascent;
         var subtitleHeight = subtitleText.Length > 0 ? gap + subtitle.Metrics.Descent - subtitle.Metrics.Ascent : 0;
         var blockHeight = barHeight + gap + titleHeight + subtitleHeight;
@@ -720,9 +798,9 @@ internal static class PictureLooksPainter
         using var title = layout.Title;
         using var subtitle = layout.Subtitle;
         var corner = title.Size * HEADLINE_CORNER;
-        using SKPaint panel = new() { Color = _headlinePanel, IsAntialias = true };
+        using SKPaint panel = new() { Color = _headlinePanel, IsAntialias = true, ImageFilter = caption.Outlined ? PanelShadow(title.Size) : null };
         canvas.DrawRoundRect(layout.Block, corner, corner, panel);
-        using SKPaint accent = new() { Color = _cardAccent, IsAntialias = true };
+        using SKPaint accent = new() { Color = AccentOf(caption.Color), IsAntialias = true };
         canvas.Save();
         canvas.ClipRoundRect(new SKRoundRect(layout.Block, corner, corner), antialias: true);
         canvas.DrawRect(layout.Bar, accent);
@@ -748,7 +826,7 @@ internal static class PictureLooksPainter
             return null;
         }
 
-        var size = Math.Max(MIN_CAPTION_PIXELS, frame.Height * SizeOf(caption.Size) * HEADLINE_SCALE);
+        var size = Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * SizeOf(caption.Size) * HEADLINE_SCALE);
         var padX = size * HEADLINE_PAD_X;
         var padY = size * HEADLINE_PAD_Y;
         var bar = Math.Max(MIN_MARK_PIXELS, size * HEADLINE_BAR);
@@ -781,6 +859,251 @@ internal static class PictureLooksPainter
             SKRect.Create(left, top, width, height));
     }
 
+    /// <summary>
+    /// The parts of a styled caption on <paramref name="frame"/>: its panels and its runs of words. The caller disposes
+    /// it. Null with no words.
+    /// </summary>
+    private static StyledLayout? StyledLayoutOf(Caption caption, SKRectI frame)
+    {
+        var text = PictureLooks.CleanCaption(caption.Text);
+        if (text.Length == 0 || frame.Width <= 0 || frame.Height <= 0)
+        {
+            return null;
+        }
+
+        return caption.Card switch
+        {
+            CaptionCard.LowerThird => LowerThirdOf(caption, text, frame),
+            CaptionCard.Statement => LinesOf(caption, text, frame, Unit(frame) * StatementSizeOf(caption.Size), STATEMENT_LINES + Taller(frame), centred: true),
+            CaptionCard.Label => LabelOf(caption, text, frame),
+            _ => LinesOf(caption, text, frame, Unit(frame) * SizeOf(caption.Size), SUBTITLE_LINES + Taller(frame), centred: false)
+        };
+    }
+
+    /// <summary>A name on a dark panel with what they do on a coloured strip under it, low on the left.</summary>
+    private static StyledLayout LowerThirdOf(Caption caption, string text, SKRectI frame)
+    {
+        var size = Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * SizeOf(caption.Size));
+        var padX = size * LOWER_THIRD_PAD_X;
+        var padY = size * LOWER_THIRD_PAD_Y;
+        var room = (frame.Width * LOWER_THIRD_MAX_WIDTH) - (2 * padX);
+        var (nameText, name) = Fitted(text, size, room);
+        var (roleText, role) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, size * LOWER_THIRD_ROLE), room);
+        var nameHeight = name.Metrics.Descent - name.Metrics.Ascent;
+        var roleHeight = roleText.Length > 0 ? role.Metrics.Descent - role.Metrics.Ascent : 0;
+        var namePanel = SKRect.Create(0, 0, name.MeasureText(nameText) + (2 * padX), nameHeight + (2 * padY));
+        var rolePanel = roleText.Length > 0 ? SKRect.Create(0, namePanel.Bottom, role.MeasureText(roleText) + (2 * padX), roleHeight + (2 * padY * LOWER_THIRD_ROLE)) : SKRect.Empty;
+        var height = namePanel.Height + rolePanel.Height;
+        var left = frame.Left + (frame.Width * LOWER_THIRD_LEFT);
+        var top = caption.Placement switch
+        {
+            CaptionPlacement.Top => frame.Top + (frame.Height * HEADLINE_TOP),
+            CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
+            _ => frame.Bottom - (frame.Height * LOWER_THIRD_BOTTOM) - height
+        };
+        namePanel.Offset(left, top);
+        var accent = AccentOf(caption.Color);
+        List<StyledPanel> panels = [new(namePanel, _headlinePanel, 0)];
+        List<StyledRun> runs = [new(nameText, name, new SKPoint(namePanel.Left + padX, namePanel.Top + padY - name.Metrics.Ascent), SKColors.White, false)];
+        if (roleText.Length > 0)
+        {
+            rolePanel.Offset(left, top);
+            panels.Add(new StyledPanel(rolePanel, accent, 0));
+            runs.Add(new StyledRun(roleText, role, new SKPoint(rolePanel.Left + padX, rolePanel.Top + (padY * LOWER_THIRD_ROLE) - role.Metrics.Ascent), WordsOn(accent), false));
+        }
+        else
+        {
+            role.Dispose();
+        }
+
+        var block = SKRect.Create(left, top, Math.Max(namePanel.Width, rolePanel.Width), height);
+        return new StyledLayout(panels, runs, block, caption.Outlined);
+    }
+
+    /// <summary>A small tag in capitals on a coloured pill at the picture's left edge.</summary>
+    private static StyledLayout LabelOf(Caption caption, string text, SKRectI frame)
+    {
+        var size = Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * SizeOf(caption.Size) * LABEL_SCALE);
+        var padX = size * LABEL_PAD_X;
+        var padY = size * LABEL_PAD_Y;
+        var (words, font) = Fitted(text.ToUpper(CultureInfo.CurrentCulture), size, (frame.Width * CAPTION_MAX_WIDTH) - (2 * padX));
+        var height = font.Metrics.Descent - font.Metrics.Ascent + (2 * padY);
+        var width = font.MeasureText(words) + (2 * padX);
+        var left = frame.Left + (frame.Width * LOWER_THIRD_LEFT);
+        var top = caption.Placement switch
+        {
+            CaptionPlacement.Top => frame.Top + (frame.Height * HEADLINE_TOP),
+            CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
+            _ => frame.Bottom - (frame.Height * HEADLINE_BOTTOM) - height
+        };
+        var pill = SKRect.Create(left, top, width, height);
+        var colour = caption.Color == CaptionColor.White ? SKColors.White : ColorOf(caption.Color);
+        return new StyledLayout(
+            [new StyledPanel(pill, colour, height / 2)],
+            [new StyledRun(words, font, new SKPoint(left + padX, top + padY - font.Metrics.Ascent), WordsOn(colour), false)],
+            pill,
+            caption.Outlined);
+    }
+
+    /// <summary>
+    /// Outlined words without a box, over as many as <paramref name="maxLines"/> lines, smaller until they fit: subtitles
+    /// low across the picture, or a statement in the middle with its second line under it.
+    /// </summary>
+    private static StyledLayout LinesOf(Caption caption, string text, SKRectI frame, float size, int maxLines, bool centred)
+    {
+        var room = frame.Width * CAPTION_MAX_WIDTH;
+        var (lines, font) = Wrapped(text, Math.Max(MIN_CAPTION_PIXELS, size), room, maxLines);
+        var lineHeight = (font.Metrics.Descent - font.Metrics.Ascent) * LINE_SPACING;
+        var second = centred ? PictureLooks.CleanCaption(caption.Subtitle) : string.Empty;
+        var (secondText, secondFont) = Fitted(second, Math.Max(MIN_CAPTION_PIXELS, font.Size * STATEMENT_SECOND), room);
+        var secondHeight = secondText.Length > 0 ? (font.Size * CARD_GAP * 4) + secondFont.Metrics.Descent - secondFont.Metrics.Ascent : 0;
+        var height = (lineHeight * lines.Count) + secondHeight;
+        var margin = frame.Height * (centred ? CAPTION_MARGIN : SUBTITLE_MARGIN);
+        var top = caption.Placement switch
+        {
+            CaptionPlacement.Top => frame.Top + margin,
+            CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
+            _ => frame.Bottom - margin - height
+        };
+        var middle = frame.Left + (frame.Width / 2f);
+        var colour = ColorOf(caption.Color);
+        List<StyledRun> runs = [];
+        var widest = 0f;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var width = font.MeasureText(lines[index]);
+            widest = Math.Max(widest, width);
+            var run = index == 0 ? font : new SKFont(font.Typeface, font.Size) { Subpixel = true, Edging = SKFontEdging.Antialias };
+            runs.Add(new StyledRun(lines[index], run, new SKPoint(middle - (width / 2), top + (index * lineHeight) - font.Metrics.Ascent), colour, true));
+        }
+
+        if (secondText.Length > 0)
+        {
+            var width = secondFont.MeasureText(secondText);
+            widest = Math.Max(widest, width);
+            runs.Add(new StyledRun(secondText, secondFont, new SKPoint(middle - (width / 2), top + height - secondFont.Metrics.Descent), SKColors.White, true));
+        }
+        else
+        {
+            secondFont.Dispose();
+        }
+
+        var outline = font.Size * OUTLINE_WIDTH;
+        return new StyledLayout([], runs, SKRect.Create(middle - (widest / 2) - outline, top - outline, widest + (2 * outline), height + (2 * outline)), caption.Outlined || centred);
+    }
+
+    /// <summary>Panels first, then the words: outlined ones get a dark edge and, with <see cref="StyledLayout.Shadow"/>, a soft shadow.</summary>
+    private static void DrawStyled(SKCanvas canvas, StyledLayout layout)
+    {
+        foreach (var panel in layout.Panels)
+        {
+            using SKPaint fill = new() { Color = panel.Color, IsAntialias = true, ImageFilter = layout.Shadow ? PanelShadow(panel.Rect.Height) : null };
+            canvas.DrawRoundRect(panel.Rect, panel.Corner, panel.Corner, fill);
+        }
+
+        foreach (var run in layout.Runs)
+        {
+            if (run.Outlined)
+            {
+                using SKPaint edge = new()
+                {
+                    Color = _outline,
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = run.Font.Size * OUTLINE_WIDTH,
+                    StrokeJoin = SKStrokeJoin.Round,
+                    ImageFilter = layout.Shadow ? WordShadow(run.Font.Size) : null
+                };
+                canvas.DrawText(run.Text, run.Origin.X, run.Origin.Y, SKTextAlign.Left, run.Font, edge);
+            }
+
+            using SKPaint words = new() { Color = run.Color, IsAntialias = true };
+            canvas.DrawText(run.Text, run.Origin.X, run.Origin.Y, SKTextAlign.Left, run.Font, words);
+        }
+    }
+
+    /// <summary>Words broken into at most <paramref name="maxLines"/> lines across <paramref name="room"/>, smaller (then cut short) until they fit.</summary>
+    private static (IReadOnlyList<string> Lines, SKFont Font) Wrapped(string text, float size, float room, int maxLines)
+    {
+        SKFont font = new(_captionTypeface.Value, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        while (true)
+        {
+            List<string> lines = [];
+            var line = string.Empty;
+            foreach (var word in words)
+            {
+                var tried = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && font.MeasureText(tried) > room)
+                {
+                    lines.Add(line);
+                    line = word;
+                }
+                else
+                {
+                    line = tried;
+                }
+            }
+
+            lines.Add(line);
+            var fits = lines.Count <= maxLines && lines.All(each => font.MeasureText(each) <= room);
+            if (fits || font.Size <= MIN_CAPTION_PIXELS)
+            {
+                if (!fits)
+                {
+                    // At the smallest readable size and still too long: the last line that shows gives way to an ellipsis.
+                    lines = lines.Take(maxLines).ToList();
+                    var last = lines[^1];
+                    while (font.MeasureText(last + ELLIPSIS) > room && last.Length > 1)
+                    {
+                        last = last[..^1].TrimEnd();
+                    }
+
+                    lines[^1] = last + ELLIPSIS;
+                }
+
+                return (lines, font);
+            }
+
+            font.Size = Math.Max(MIN_CAPTION_PIXELS, font.Size * SHRINK_STEP);
+        }
+    }
+
+    /// <summary>One more line of words on a picture taller than it is wide, where lines are short.</summary>
+    private static int Taller(SKRectI frame) => frame.Height > frame.Width ? 1 : 0;
+
+    /// <summary>The short side of <paramref name="frame"/>: words are sized against it, so a tall video's words are not huge.</summary>
+    private static float Unit(SKRectI frame) => Math.Min(frame.Width, frame.Height);
+
+    /// <summary>The colour a caption's words take.</summary>
+    public static SKColor ColorOf(CaptionColor color) => color switch
+    {
+        CaptionColor.Yellow => new SKColor(0xFF, 0xD2, 0x3F),
+        CaptionColor.Blue => new SKColor(0x5E, 0xA8, 0xFF),
+        CaptionColor.Green => new SKColor(0x3C, 0xD8, 0x8C),
+        CaptionColor.Pink => new SKColor(0xFF, 0x5C, 0x8A),
+        _ => SKColors.White
+    };
+
+    /// <summary>The colour of a caption's bar or strip: white words keep the editor's blue.</summary>
+    private static SKColor AccentOf(CaptionColor color) => color == CaptionColor.White ? _cardAccent : ColorOf(color);
+
+    /// <summary>Dark words on a light colour, white on a dark one.</summary>
+    private static SKColor WordsOn(SKColor background) =>
+        ((0.299 * background.Red) + (0.587 * background.Green) + (0.114 * background.Blue)) > LIGHT_BACKGROUND ? _darkWords : SKColors.White;
+
+    private static SKImageFilter PanelShadow(float size) =>
+        SKImageFilter.CreateDropShadow(0, size * SHADOW_OFFSET, size * SHADOW_BLUR, size * SHADOW_BLUR, _shadow);
+
+    private static SKImageFilter WordShadow(float size) =>
+        SKImageFilter.CreateDropShadow(0, size * SHADOW_OFFSET, size * SHADOW_BLUR, size * SHADOW_BLUR, _shadow);
+
+    private static float StatementSizeOf(CaptionSize size) => size switch
+    {
+        CaptionSize.Small => SMALL_STATEMENT,
+        CaptionSize.Large => LARGE_STATEMENT,
+        _ => MEDIUM_STATEMENT
+    };
     /// <summary>Words in a bold font of <paramref name="size"/>, made smaller (then cut short) to fit across <paramref name="room"/>.</summary>
     private static (string Text, SKFont Font) Fitted(string text, float size, float room)
     {
@@ -836,6 +1159,22 @@ internal static class PictureLooksPainter
     private sealed record CaptionLayout(string Text, SKFont Font, SKRect Box, SKPoint Origin);
 
     /// <summary>A card laid out on a frame: its title and second line with their fonts and starts, the accent bar, and all of it together.</summary>
+    private sealed record StyledPanel(SKRect Rect, SKColor Color, float Corner);
+
+    private sealed record StyledRun(string Text, SKFont Font, SKPoint Origin, SKColor Color, bool Outlined);
+
+    /// <summary>A styled caption laid out: its panels, its runs of words, all of it together, and whether it casts a shadow.</summary>
+    private sealed record StyledLayout(IReadOnlyList<StyledPanel> Panels, IReadOnlyList<StyledRun> Runs, SKRect Block, bool Shadow) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var run in Runs)
+            {
+                run.Font.Dispose();
+            }
+        }
+    }
+
     private sealed record CardLayout(
         string TitleText, SKFont Title, SKPoint TitleOrigin, string SubtitleText, SKFont Subtitle, SKPoint SubtitleOrigin, SKRect Bar, SKRect Block);
 
