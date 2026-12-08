@@ -1,0 +1,223 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace NotPad.Core.Recording.Editing;
+
+/// <summary>
+/// Keeps each recording's edit while it is being worked on, so closing the editor (or NotPad) loses nothing: the edit
+/// as data, beside the clips' stretches of video, in a folder of its own per recording.
+/// </summary>
+/// <remarks>
+/// The folders live under the data folder's <c>edits</c>, never among the notes' attachments, so the attachment sweep
+/// leaves them alone. A project is written whole to a staging file and moved into place, so a crash mid-write leaves
+/// the last one. One that cannot be read, or no longer fits its recording, is set aside rather than trusted.
+/// </remarks>
+internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
+{
+    internal const string EDITS_DIRECTORY_NAME = "edits";
+    private const string PROJECT_FILE_NAME = "project.json";
+    private const string GUIDE_SEEN_FILE_NAME = "guide-seen";
+    private const string STAGING_SUFFIX = ".part";
+    private const int VERSION = 1;
+
+    /// <summary>How far a recording's length may differ from the project's before the project is taken as another recording's.</summary>
+    private const long LENGTH_TOLERANCE_MS = 50;
+
+    private static readonly JsonSerializerOptions _json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private string EditsDirectory => Path.Combine(rootDirectory, EDITS_DIRECTORY_NAME);
+
+    /// <summary>The folder kept for the edit of the recording <paramref name="sourceId"/>: its project and its clips.</summary>
+    public string FolderFor(Guid sourceId) => Path.Combine(EditsDirectory, sourceId.ToString("N"));
+
+    /// <summary>True when an edit of <paramref name="sourceId"/> was kept, so its tile can offer to carry on with it.</summary>
+    public bool Has(Guid sourceId) => File.Exists(Path.Combine(FolderFor(sourceId), PROJECT_FILE_NAME));
+
+    /// <summary>True once someone has pressed "Got it" on the editor's guide.</summary>
+    public bool IsGuideSeen => File.Exists(Path.Combine(EditsDirectory, GUIDE_SEEN_FILE_NAME));
+
+    /// <summary>Remembers "Got it" for every editor from now on.</summary>
+    public void RememberGuideSeen()
+    {
+        try
+        {
+            Directory.CreateDirectory(EditsDirectory);
+            File.WriteAllText(Path.Combine(EditsDirectory, GUIDE_SEEN_FILE_NAME), string.Empty);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"EditProjectStore - guide choice not kept. Reason={exception.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The edit kept for <paramref name="sourceId"/>, or null when there is none, it cannot be read, or it was made on a
+    /// recording <paramref name="recordingDurationMs"/> is not the length of.
+    /// </summary>
+    public async Task<EditDecisionList?> LoadAsync(Guid sourceId, long recordingDurationMs, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(FolderFor(sourceId), PROJECT_FILE_NAME);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            var file = await JsonSerializer.DeserializeAsync<ProjectFile>(stream, _json, cancellationToken).ConfigureAwait(false);
+            if (file is not { Version: VERSION, Edit: { } parts })
+            {
+                log.Warn($"EditProjectStore - project not understood, set aside. SourceId={sourceId}");
+                return null;
+            }
+
+            var edits = EditDecisionList.FromParts(parts.ToParts());
+            if (Math.Abs(edits.RecordingDurationMs - recordingDurationMs) > LENGTH_TOLERANCE_MS)
+            {
+                log.Warn($"EditProjectStore - project made on another length, set aside. SourceId={sourceId} ProjectMs={edits.RecordingDurationMs} RecordingMs={recordingDurationMs}");
+                return null;
+            }
+
+            // A clip whose stretch of video has gone cannot be shown or saved: it is taken away, the rest kept.
+            foreach (var clip in edits.Clips.ToList())
+            {
+                if (!File.Exists(Path.Combine(FolderFor(sourceId), clip.Segment)))
+                {
+                    log.Warn($"EditProjectStore - clip's video gone, clip dropped. SourceId={sourceId} Clip={clip.Id}");
+                    edits = edits.WithoutClip(clip.Id);
+                }
+            }
+
+            if (edits.Clips.Count > 0 && !File.Exists(Path.Combine(FolderFor(sourceId), ClipReel.RECORDING_SEGMENT)))
+            {
+                foreach (var clip in edits.Clips.ToList())
+                {
+                    edits = edits.WithoutClip(clip.Id);
+                }
+            }
+
+            return edits;
+        }
+        catch (Exception exception) when (exception is JsonException or RecordingEditException or ArgumentException or NotSupportedException
+            || ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"EditProjectStore - project unreadable, set aside. SourceId={sourceId} Reason={exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Keeps <paramref name="edits"/> as the edit of <paramref name="sourceId"/>, in place of the last one.</summary>
+    public async Task SaveAsync(Guid sourceId, EditDecisionList edits, CancellationToken cancellationToken)
+    {
+        var folder = FolderFor(sourceId);
+        var path = Path.Combine(folder, PROJECT_FILE_NAME);
+        var staging = path + STAGING_SUFFIX;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            await using (var stream = File.Create(staging))
+            {
+                await JsonSerializer.SerializeAsync(stream, new ProjectFile(VERSION, EditFile.From(edits.ToParts())), _json, cancellationToken).ConfigureAwait(false);
+            }
+
+            File.Move(staging, path, overwrite: true);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"EditProjectStore - project not kept. SourceId={sourceId} Reason={exception.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Forgets the edit of <paramref name="sourceId"/>, with its clips, unless a clip's video is still open (then the
+    /// project goes and the rest waits for the next time).
+    /// </summary>
+    public void Forget(Guid sourceId)
+    {
+        var folder = FolderFor(sourceId);
+        try
+        {
+            File.Delete(Path.Combine(folder, PROJECT_FILE_NAME));
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        catch (Exception exception) when (ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"EditProjectStore - edit folder left for later. SourceId={sourceId} Reason={exception.Message}");
+        }
+    }
+
+    /// <summary>What a project file holds: a version, so an older NotPad can tell it does not understand a newer one.</summary>
+    private sealed record ProjectFile(int Version, EditFile? Edit);
+
+    /// <summary>An edit as plain data; <see cref="PictureLooks"/> is spelled out, having no public constructor.</summary>
+    private sealed record EditFile(
+        long SourceDurationMs,
+        IReadOnlyList<TimeRange> Kept,
+        IReadOnlyList<long>? SplitPoints,
+        IReadOnlyList<TimeRange>? Muted,
+        LooksFile? Looks,
+        IReadOnlyList<SpeedRange>? SpedUp,
+        SoundCleanup? Sound,
+        IReadOnlyList<VolumeRange>? Volumes,
+        IReadOnlyList<PartSoundFade>? PartFades,
+        IReadOnlyList<JoinTransition>? Transitions,
+        IReadOnlyList<TimeRange>? PartOrder,
+        BackgroundMusic? Music,
+        IReadOnlyList<AddedClip>? Clips)
+    {
+        public static EditFile From(EditParts parts) => new(
+            parts.SourceDurationMs,
+            parts.Kept,
+            parts.SplitPoints,
+            parts.Muted,
+            LooksFile.From(parts.Looks),
+            parts.SpedUp,
+            parts.Sound,
+            parts.Volumes,
+            parts.PartFades,
+            parts.Transitions,
+            parts.PartOrder,
+            parts.Music,
+            parts.Clips);
+
+        public EditParts ToParts() => new(
+            SourceDurationMs,
+            Kept,
+            SplitPoints ?? [],
+            Muted ?? [],
+            Looks?.ToLooks() ?? PictureLooks.None,
+            SpedUp ?? [],
+            Sound ?? SoundCleanup.None,
+            Volumes ?? [],
+            PartFades ?? [],
+            Transitions ?? [],
+            PartOrder ?? [],
+            Music,
+            Clips ?? []);
+    }
+
+    private sealed record LooksFile(
+        IReadOnlyList<HiddenArea>? Hidden,
+        PictureRect? Crop,
+        IReadOnlyList<Caption>? Captions,
+        bool FadeIn,
+        bool FadeOut,
+        IReadOnlyList<PictureMark>? Marks,
+        IReadOnlyList<PictureZoom>? Zooms,
+        long FadeMs)
+    {
+        public static LooksFile From(PictureLooks looks) =>
+            new(looks.Hidden, looks.Crop, looks.Captions, looks.FadeIn, looks.FadeOut, looks.Marks, looks.Zooms, looks.FadeMs);
+
+        public PictureLooks ToLooks() =>
+            PictureLooks.Restore(Hidden ?? [], Crop, Captions ?? [], FadeIn, FadeOut, Marks ?? [], Zooms ?? [], FadeMs);
+    }
+}

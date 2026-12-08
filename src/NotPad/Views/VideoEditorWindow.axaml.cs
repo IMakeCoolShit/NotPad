@@ -233,6 +233,9 @@ public partial class VideoEditorWindow : Window
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
+    /// <summary>A clip picked in the Add clip list: the list goes away while it is added.</summary>
+    private void OnClipChosen(object? sender, RoutedEventArgs e) => AddClipButton.Flyout?.Hide();
+
     private void OnAreaDrawn(object? sender, PictureAreaEventArgs e) => _editor?.AddDrawn(e.Area, e.Tip);
 
     private void OnAreaMoved(object? sender, PictureAreaEventArgs e)

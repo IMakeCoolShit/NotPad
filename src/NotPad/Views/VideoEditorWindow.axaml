@@ -48,6 +48,7 @@
     <StreamGeometry x:Key="EditorSoundWavesIcon">M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
     <StreamGeometry x:Key="EditorMutedIcon">M10.8,6 L14.3,9.5 M14.3,6 L10.8,9.5</StreamGeometry>
     <StreamGeometry x:Key="EditorSaveIcon">M8,2.5 V10 M4.8,7 L8,10.2 L11.2,7 M3,13.5 H13</StreamGeometry>
+    <StreamGeometry x:Key="EditorAddClipIcon">M2.5,4.5 H10.5 V12.5 H2.5 Z M5,4.5 V2.5 H13.5 V10.5 H10.5 M6.5,6.5 V10.5 M4.5,8.5 H8.5</StreamGeometry>
     <StreamGeometry x:Key="EditorFilmIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z M5.5,3.5 V12.5 M10.5,3.5 V12.5 M2.5,8 H5.5 M10.5,8 H13.5</StreamGeometry>
     <StreamGeometry x:Key="EditorSpeedIcon">M2.6,11.8 A5.6,5.6 0 1 1 13.4,11.8 M8,11 L10.8,7.2</StreamGeometry>
     <StreamGeometry x:Key="EditorWarningIcon">M8,2 L14.5,13.5 H1.5 Z M8,6.5 V9.3 M8,11.4 V11.5</StreamGeometry>
@@ -1006,7 +1007,7 @@
                     Margin="6,0,0,0"
                     Content="{Binding CloseText}"
                     Click="OnCloseClick"
-                    ToolTip.Tip="Close the editor (Esc)" />
+                    ToolTip.Tip="{Binding CloseToolTip}" />
             <StackPanel Orientation="Horizontal" IsVisible="{Binding !HasLoadFailure}">
               <Button x:Name="SaveButton"
                       Classes="save joined"
@@ -1599,6 +1600,64 @@
               <TextBlock Classes="pageHelp" Text="Split the recording into parts, then click a part on the timeline to select it." />
               <Border Classes="pill selection" HorizontalAlignment="Left" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
                 <TextBlock Text="{Binding SelectionText}" />
+              </Border>
+              <!-- Another recording, video or picture after the end: the note's own, listed when the button opens, or a file. -->
+              <Button x:Name="AddClipButton"
+                      Classes="ed bigTool"
+                      Command="{Binding LoadClipChoicesCommand}"
+                      IsEnabled="{Binding CanAddClip}"
+                      AutomationProperties.Name="Add clip"
+                      ToolTip.Tip="{Binding AddClipToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Path Classes="icon" Data="{StaticResource EditorAddClipIcon}" />
+                  <StackPanel Grid.Column="1" Classes="toolWords">
+                    <TextBlock Classes="choiceTitle" Text="Add clip" />
+                    <TextBlock Classes="choiceHelp" Text="Another recording, video or picture, after the end" />
+                  </StackPanel>
+                </Grid>
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedLeft">
+                    <StackPanel x:Name="AddClipPanel" Width="300" Spacing="6" Margin="4,2">
+                      <TextBlock Classes="popTitle" Text="Add a clip" />
+                      <TextBlock Classes="popHelp" Text="It goes after the end as a part of its own: trim it, move it, or join it with a transition like any part." />
+                      <TextBlock Classes="popHelp" IsVisible="{Binding HasNoClipChoices}" Text="{Binding NoClipChoicesText}" />
+                      <TextBlock Classes="popHeading" Text="From this note" IsVisible="{Binding !HasNoClipChoices}" />
+                      <ItemsControl x:Name="ClipChoiceList" ItemsSource="{Binding ClipChoices}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ClipChoiceItem">
+                            <Button Classes="ed bigTool"
+                                    Click="OnClipChosen"
+                                    Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).AddClipCommand}"
+                                    CommandParameter="{Binding}"
+                                    AutomationProperties.Name="{Binding Name}"
+                                    ToolTip.Tip="Add this after the end">
+                              <Grid ColumnDefinitions="Auto,*">
+                                <Path Classes="icon" Data="{StaticResource EditorFilmIcon}" />
+                                <StackPanel Grid.Column="1" Classes="toolWords">
+                                  <TextBlock Classes="choiceTitle" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Classes="choiceHelp" Text="{Binding Detail}" />
+                                </StackPanel>
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Button x:Name="AddClipFromFileButton"
+                              Classes="ed outline"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center"
+                              Click="OnClipChosen"
+                              Command="{Binding AddClipFromFileCommand}"
+                              Content="From a file on this computer…"
+                              AutomationProperties.Name="Add clip from a file"
+                              ToolTip.Tip="Pick a video or picture file" />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Border Classes="pill selection" HorizontalAlignment="Left" IsVisible="{Binding IsAddingClip}">
+                <TextBlock x:Name="AddingClipText" Text="{Binding AddingClipText}" />
               </Border>
               <Button x:Name="SplitButton"
                       Classes="ed bigTool"

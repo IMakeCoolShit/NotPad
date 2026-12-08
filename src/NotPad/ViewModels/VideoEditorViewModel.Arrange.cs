@@ -170,7 +170,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The moved parts as Changes lists them: "Moved part", "0:12.0 – 0:19.0 to the start".</summary>
     private static IEnumerable<EditorChange> ToOrderChanges(EditDecisionList edits)
     {
-        foreach (var part in edits.MovedParts)
+        foreach (var part in edits.MovedParts.Where(part => !IsInClip(edits, part)))
         {
             var place = edits.PlaceOf(part);
             var where = place == 0 ? TO_START_TEXT

@@ -56,6 +56,16 @@ internal static class FilePickerFilters
     ];
 
     /// <summary>What music can come from: audio files, and the sound of video files.</summary>
+    internal static readonly IReadOnlyList<FilePickerFileType> ClipFiles =
+    [
+        new("Videos and pictures")
+        {
+            Patterns = ["*.mp4", "*.mov", "*.m4v", "*.mkv", "*.webm", "*.avi", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.webp"],
+            MimeTypes = ["video/*", "image/*"]
+        },
+        AllFiles
+    ];
+
     internal static readonly IReadOnlyList<FilePickerFileType> MusicFiles =
     [
         new("Music and videos")

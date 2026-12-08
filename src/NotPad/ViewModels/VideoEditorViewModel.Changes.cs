@@ -93,7 +93,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanRemoveChange))]
     private void RemoveChange(EditorChange? change)
     {
-        if (change == null || IsSaving || RemovePictureChange(change) || RemoveSpeedOrSoundChange(change) || RemoveVolumeChange(change) || RemoveTransitionChange(change)
+        if (change == null || IsSaving || RemoveClipChange(change) || RemovePictureChange(change) || RemoveSpeedOrSoundChange(change) || RemoveVolumeChange(change) || RemoveTransitionChange(change)
             || RemoveOrderChange(change) || RemoveMusicChange(change))
         {
             return;
@@ -124,7 +124,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        if (Apply(REMOVED_ALL_TITLE, _ => EditDecisionList.Whole(current.SourceDurationMs)))
+        if (Apply(REMOVED_ALL_TITLE, _ => EditDecisionList.Whole(current.RecordingDurationMs)))
         {
             ClearMarks();
         }
@@ -169,7 +169,7 @@ internal sealed partial class VideoEditorViewModel
                 EditorChangeKind.Muted, muted.StartMs, muted.EndMs, MUTED_TITLE, Detail(muted.StartMs, muted.EndMs) + RemovedSuffix(edits, muted), REMOVE_MUTE_TIP));
         }
 
-        foreach (var split in edits.SplitPoints)
+        foreach (var split in edits.SplitPoints.Where(split => !IsClipStart(edits, split)))
         {
             changes.Add(new EditorChange(
                 EditorChangeKind.Split,
@@ -186,6 +186,7 @@ internal sealed partial class VideoEditorViewModel
         changes.AddRange(ToTransitionChanges(edits));
         changes.AddRange(ToOrderChanges(edits));
         changes.AddRange(ToMusicChanges(edits));
+        changes.AddRange(ToClipChanges(edits));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
 

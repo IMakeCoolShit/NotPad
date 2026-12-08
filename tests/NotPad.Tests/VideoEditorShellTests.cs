@@ -143,7 +143,7 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
-    public Task Close_WithUnsavedCuts_AsksAndStaysOpenWhenDeclinedAsync()
+    public Task Close_WithUnsavedCuts_KeepsTheEdit_AndOpeningAgainCarriesOnAsync()
     {
         ScriptedDialogs dialogs = new() { ConfirmAnswer = false };
         return HeadlessShell.RunAsync(
@@ -157,23 +157,28 @@ public sealed class VideoEditorShellTests
                 Mark(window, editor, 400, 800);
                 HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
                 Assert.True(editor.HasUnsavedEdits);
+                Assert.Equal("Close", editor.CloseText);
 
-                window.Close();
-                await HeadlessShell.PumpAsync(50);
-                Assert.Single(dialogs.Confirms);
-                Assert.True(window.IsVisible);
-
-                dialogs.ConfirmAnswer = true;
+                // Nothing to lose: the edit is kept, so closing does not ask.
                 window.Close();
                 await HeadlessShell.SettleUntilAsync(() => !window.IsVisible);
-                Assert.Equal(2, dialogs.Confirms.Count);
+                Assert.Empty(dialogs.Confirms);
                 Assert.Single(await services.Attachments.ListAsync(noteId));
+                await HeadlessShell.SettleUntilAsync(() => services.RecordingEdits.HasKeptEdit(original.Id));
+
+                var (again, carried) = await OpenFromTileAsync(viewModel, original.Id);
+                await HeadlessShell.SettleUntilAsync(() => carried.Cuts.Count == 1);
+                Assert.Equal(new TimeRange(400, 800), new TimeRange(carried.Cuts[0].StartMs, carried.Cuts[0].EndMs));
+                Assert.Equal(VideoEditorViewModel.RESUMED_NOTICE, carried.HintText);
+                Assert.False(carried.ShowGuide);
+                Assert.True(carried.UndoCommand.CanExecute(null));
+                again.CloseWithoutAsking();
             },
             dialogs);
     }
 
     [Fact]
-    public Task Close_WithUnsavedCuts_AsksOverTheEditorNotTheShellAsync() =>
+    public Task RemoveAll_AsksOverTheEditorNotTheShellAsync() =>
         HeadlessShell.RunAsync(async (shell, viewModel, services) =>
         {
             var noteId = await ActiveNoteAsync(viewModel);
@@ -184,7 +189,7 @@ public sealed class VideoEditorShellTests
             Mark(window, editor, 400, 800);
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
 
-            window.Close();
+            _ = editor.RemoveAllChangesCommand.ExecuteAsync(null);
             await HeadlessShell.SettleUntilAsync(() => window.OwnedWindows.OfType<ConfirmDialog>().Any());
 
             var question = Assert.Single(window.OwnedWindows.OfType<ConfirmDialog>());
@@ -192,6 +197,7 @@ public sealed class VideoEditorShellTests
             question.Close(false);
             await HeadlessShell.PumpAsync(50);
             Assert.True(window.IsVisible);
+            Assert.Single(editor.Cuts);
             window.CloseWithoutAsking();
         });
 

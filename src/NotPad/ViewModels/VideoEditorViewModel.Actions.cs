@@ -49,7 +49,8 @@ internal sealed partial class VideoEditorViewModel
     /// The getting-started guide over the picture: shown when the recording opens, until the first change or "Got it";
     /// the help button brings it back.
     /// </summary>
-    public bool ShowGuide => HasRecording && !IsSaving && (IsGuideRequested || (!_guideDismissed && _history.Count <= 1));
+    /// <remarks>"Got it" is remembered for every editor from then on, and an edit carried on from last time never shows it.</remarks>
+    public bool ShowGuide => HasRecording && !IsSaving && (IsGuideRequested || (!_guideDismissed && !_edits.IsGuideSeen && _history.Count <= 1));
 
     public string MarkInToolTip => HasRecording ? MARK_IN_TIP : NOT_OPEN_TIP;
 
@@ -132,6 +133,7 @@ internal sealed partial class VideoEditorViewModel
     private void DismissGuide()
     {
         _guideDismissed = true;
+        _edits.RememberGuideSeen();
         IsGuideRequested = false;
         OnPropertyChanged(nameof(ShowGuide));
     }

@@ -61,6 +61,9 @@ internal enum EditorChangeKind
 
     /// <summary>Music under the whole video.</summary>
     Music,
+
+    /// <summary>Another recording, video or picture added after the recording.</summary>
+    Clip,
 }
 
 /// <summary>

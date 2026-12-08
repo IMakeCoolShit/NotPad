@@ -249,6 +249,28 @@ internal sealed class PictureLooks
 
     public PictureLooks WithoutZoom(Guid id) => Copy(zooms: [.. Zooms.Where(item => item.Id != id)]);
 
+    /// <summary>
+    /// The same looks with every time they show moved by <paramref name="map"/> (source time to source time); one whose
+    /// time maps to nothing (null) is dropped.
+    /// </summary>
+    public PictureLooks Retimed(Func<TimeRange, TimeRange?> map) => Copy(
+        hidden: [.. Hidden.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<HiddenArea>()],
+        captions: [.. Captions.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<Caption>()],
+        marks: [.. Marks.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<PictureMark>()],
+        zooms: [.. Zooms.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<PictureZoom>()]);
+
+    /// <summary>Looks put back together from their parts, as a saved project holds them.</summary>
+    internal static PictureLooks Restore(
+        IReadOnlyList<HiddenArea> hidden,
+        PictureRect? crop,
+        IReadOnlyList<Caption> captions,
+        bool fadeIn,
+        bool fadeOut,
+        IReadOnlyList<PictureMark> marks,
+        IReadOnlyList<PictureZoom> zooms,
+        long fadeMs) =>
+        new(hidden, crop, captions, fadeIn, fadeOut, marks, [.. zooms.OrderBy(item => item.Shown.StartMs)], fadeMs);
+
     /// <summary>The marks showing at <paramref name="sourceMs"/>.</summary>
     public IEnumerable<PictureMark> MarksAt(long sourceMs) => Marks.Where(item => item.Shown.Contains(sourceMs));
 

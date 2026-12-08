@@ -31,4 +31,54 @@ internal interface IRecordingEditService
     /// <summary>Adds a still picture (PNG bytes) to <paramref name="noteId"/> as an image under <paramref name="displayName"/>.</summary>
     /// <exception cref="RecordingEditException">The picture could not be stored (message is user-facing).</exception>
     public Task<Attachment> SaveFrameAsync(Guid noteId, string displayName, byte[] png, CancellationToken cancellationToken);
+
+    /// <summary>True when edits are kept as they are made, so closing the editor loses nothing and clips can be added.</summary>
+    public bool KeepsEdits => false;
+
+    /// <summary>True when an edit of <paramref name="sourceId"/> was kept, so its tile can offer to carry on with it.</summary>
+    public bool HasKeptEdit(Guid sourceId) => false;
+
+    /// <summary>The edit kept for <paramref name="source"/>, or null; see <see cref="EditProjectStore.LoadAsync"/>.</summary>
+    public Task<EditDecisionList?> LoadKeptEditAsync(Attachment source, long recordingDurationMs, CancellationToken cancellationToken) =>
+        Task.FromResult<EditDecisionList?>(null);
+
+    /// <summary>Keeps <paramref name="edits"/> as the edit of <paramref name="source"/>, so closing loses nothing.</summary>
+    public Task KeepEditAsync(Attachment source, EditDecisionList edits, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Forgets the kept edit of <paramref name="source"/>, with its clips.</summary>
+    public void ForgetKeptEdit(Attachment source)
+    {
+    }
+
+    /// <summary>True once someone has pressed "Got it" on the editor's guide, in any editor.</summary>
+    public bool IsGuideSeen => false;
+
+    /// <summary>Remembers "Got it" on the editor's guide for every editor from now on.</summary>
+    public void RememberGuideSeen()
+    {
+    }
+
+    /// <summary>The note's videos, recordings and pictures that can be added as clips, all but <paramref name="exceptId"/>.</summary>
+    public Task<IReadOnlyList<ClipChoice>> ListClipChoicesAsync(Guid noteId, Guid exceptId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ClipChoice>>([]);
+
+    /// <summary>
+    /// Makes <paramref name="clip"/> into a stretch of the working video of <paramref name="source"/>'s edit, the
+    /// recording's own stretch first if it is not made yet. Returns the stretch's file name and length.
+    /// </summary>
+    /// <exception cref="RecordingEditException">The clip cannot be read or made (message is user-facing).</exception>
+    public Task<(string Segment, long LengthMs)> MakeClipAsync(
+        Attachment source, ClipChoice clip, long recordingDurationMs, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
+
+    /// <summary>Opens the working video of <paramref name="source"/>'s edit with <paramref name="edits"/>' clips. The caller disposes it.</summary>
+    /// <exception cref="RecordingEditException">A stretch is missing, or ffmpeg is not there.</exception>
+    public Task<IVideoFrameSource> OpenWithClipsAsync(Attachment source, EditDecisionList edits, CancellationToken cancellationToken) =>
+        throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
 }
+
+/// <summary>Something that can be added to an edit as a clip: a file on the computer, or a video, recording or picture of the note.</summary>
+/// <param name="Name">What it is called: the tile's or the file's name.</param>
+/// <param name="Path">Where its file is.</param>
+/// <param name="LengthMs">How long it plays, when known; a picture has none.</param>
+internal sealed record ClipChoice(string Name, string Path, ClipKind Kind, long? LengthMs);

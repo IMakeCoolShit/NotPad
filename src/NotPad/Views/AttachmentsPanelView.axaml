@@ -131,7 +131,7 @@
                                       InputGesture="E"
                                       Command="{Binding EditVideoCommand}"
                                       IsVisible="{Binding CanEditVideo}"
-                                      ToolTip.Tip="Trim the ends or cut parts out; saved as a new recording" />
+                                      ToolTip.Tip="Cut, add clips, text and music; your edit is kept until you come back to it, and saved as a new video" />
                             <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
                             <Separator />
                             <MenuItem Header="Open externally"

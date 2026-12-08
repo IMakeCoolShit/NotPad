@@ -272,12 +272,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public string PlayText => IsPlaying ? PAUSE_TEXT : PLAY_TEXT;
 
     /// <summary>"Cancel" when closing would drop an edit, otherwise "Close": the button's label and accessible name.</summary>
-    public string CloseText => HasUnsavedEdits ? CANCEL_TEXT : CLOSE_TEXT;
+    public string CloseText => HasUnsavedEdits && !_edits.KeepsEdits ? CANCEL_TEXT : CLOSE_TEXT;
 
     /// <summary>Play's tooltip, which says why it is off before the recording has opened.</summary>
     public string PlayToolTip => CanPlay ? PLAY_TIP : NO_PLAY_TIP;
 
-    public bool CanSave => !IsSaving && !IsSaved && Edits != null && HasSomethingToSave && Edits.IsSavable;
+    public bool CanSave => !IsSaving && !IsSaved && !IsAddingClip && Edits != null && HasSomethingToSave && Edits.IsSavable;
 
     /// <summary>
     /// True when a save would make something new: the edit changed something, or (for an MP4) a save option was picked,
@@ -292,7 +292,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public bool HasUnsavedEdits => Edits != null && Edits.HasChanges && !IsSaved;
 
     /// <summary>True when closing must ask first: a save would be stopped, or an edit lost.</summary>
-    public bool NeedsCloseConfirmation => IsSaving || HasUnsavedEdits;
+    /// <remarks>Where edits are kept as they are made, closing loses nothing, so only a save under way asks.</remarks>
+    public bool NeedsCloseConfirmation => IsSaving || (HasUnsavedEdits && !_edits.KeepsEdits);
 
     /// <summary>The cut notice, which the save overlay would only clutter.</summary>
     public bool ShowCutNotice => IsInCut && !IsSaving;
@@ -338,6 +339,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 CanPlay = frames.CanPlay || CanStream(frames);
                 SetPosition(0);
                 OpenSound(frames);
+                await ResumeKeptEditAsync(frames.DurationMs);
             }
             catch (RecordingEditException exception)
             {
@@ -441,6 +443,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         RefreshQuietParts();
         RaisePictureChanged();
         RaiseSpeedAndSoundChanged();
+        OnEditsChangedForClips(value);
     }
 
     partial void OnIsSavingChanged(bool value)
@@ -454,6 +457,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         StartHidingCommand.NotifyCanExecuteChanged();
         StartCropCommand.NotifyCanExecuteChanged();
         AddCaptionCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanAddClip));
+        AddClipCommand.NotifyCanExecuteChanged();
+        AddClipFromFileCommand.NotifyCanExecuteChanged();
         if (value)
         {
             PictureMode = PictureEditMode.None;
@@ -501,6 +507,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        CancelClipWork();
         _disposed = true;
         Viewport.Changed -= OnViewportChanged;
         _clock.Dispose();
@@ -508,6 +515,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _saveCancellation?.Cancel();
         _toastCancellation?.Cancel();
         _toastCancellation?.Dispose();
+        _keepDelay?.Dispose();
         DisposeSound();
 
         // The window is closing, so nothing is bound to the bitmap any more.

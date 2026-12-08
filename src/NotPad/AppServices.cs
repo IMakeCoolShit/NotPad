@@ -88,7 +88,8 @@ internal sealed class AppServices : IDisposable
         _folderSync = new FolderSyncService(noteRepository, Notes, SyncState, AppMeta, Paths, TimeProvider.System, Log, folderRepository);
         Attachments = new AttachmentService(attachmentRepository, noteRepository, fileStore, Paths, Log);
         Capabilities = new FfmpegCapabilities(Log, TimeProvider.System);
-        RecordingEdits = new RecordingEditService(fileStore, Attachments, new Mp4Cutter(Capabilities, Log), Mp4Exporter.FindFfmpeg, Log);
+        RecordingEdits = new RecordingEditService(
+            fileStore, Attachments, new Mp4Cutter(Capabilities, Log), Mp4Exporter.FindFfmpeg, Log, new EditProjectStore(Paths.RootDirectory, Log), Mp4Exporter);
         Capture = new CaptureService(captureFactory, codec, fileStore, Paths, Capabilities, Log);
 
         Dialogs = new DialogService(() => DialogOwner?.Invoke() ?? MainWindow, Log, viewModel => WindowShowing?.Invoke(viewModel));

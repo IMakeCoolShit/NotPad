@@ -19,7 +19,7 @@ namespace NotPad.Core.Recording.Editing;
 /// plays no part, and comes back muted if it is restored.
 /// </para>
 /// </remarks>
-internal sealed class EditDecisionList
+internal sealed partial class EditDecisionList
 {
     /// <summary>Shortest result a save will produce; anything shorter is refused rather than writing a blink.</summary>
     public const long MIN_RESULT_MS = 250;
@@ -41,10 +41,12 @@ internal sealed class EditDecisionList
         IEnumerable<PartSoundFade>? partFades = null,
         IEnumerable<JoinTransition>? transitions = null,
         IEnumerable<TimeRange>? order = null,
-        BackgroundMusic? music = null)
+        BackgroundMusic? music = null,
+        IReadOnlyList<AddedClip>? clips = null)
     {
         SourceDurationMs = sourceDurationMs;
         Music = music;
+        Clips = clips ?? [];
         Kept = Normalise(kept, sourceDurationMs);
         IsUnchanged = Kept.Count == 1 && Kept[0].StartMs == 0 && Kept[0].EndMs == sourceDurationMs;
         SplitPoints = KeepInside(splitPoints, Kept);
@@ -57,7 +59,7 @@ internal sealed class EditDecisionList
         PartFades = partFades == null ? [] : NormaliseFades(partFades, Segments);
         PartOrder = order == null ? Segments : NormaliseOrder(order, Segments);
         IsReordered = !PartOrder.SequenceEqual(Segments);
-        Runs = IsReordered ? Merge(PartOrder) : Kept;
+        Runs = BreakAtClips(IsReordered ? Merge(PartOrder) : Kept, Clips);
         Transitions = transitions == null ? [] : NormaliseTransitions(transitions, Runs, SpedUp);
         Pieces = CutIntoPieces(Runs, SpedUp, Transitions);
         ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
@@ -127,7 +129,7 @@ internal sealed class EditDecisionList
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
     public bool HasChanges =>
         !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0
-        || Transitions.Count > 0 || IsReordered || Music != null;
+        || Transitions.Count > 0 || IsReordered || Music != null || Clips.Count > 0;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -167,7 +169,8 @@ internal sealed class EditDecisionList
         || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted)
             && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound
             && Volumes.SequenceEqual(other.Volumes) && PartFades.SequenceEqual(other.PartFades)
-            && Transitions.SequenceEqual(other.Transitions) && PartOrder.SequenceEqual(other.PartOrder) && Music == other.Music);
+            && Transitions.SequenceEqual(other.Transitions) && PartOrder.SequenceEqual(other.PartOrder) && Music == other.Music
+            && Clips.SequenceEqual(other.Clips));
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -732,11 +735,11 @@ internal sealed class EditDecisionList
 
     /// <summary>Plays the parts in the order they were recorded again.</summary>
     public EditDecisionList InRecordedOrder() => IsReordered ? new EditDecisionList(
-        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, music: Music) : this;
+        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, music: Music, clips: Clips) : this;
 
     /// <summary>The same edit with <paramref name="music"/> under the whole result; null takes the music away.</summary>
     public EditDecisionList WithMusic(BackgroundMusic? music) => new(
-        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, music);
+        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, music, Clips);
 
     /// <summary>Why this list cannot be saved, in words for the user, or null when it can.</summary>
     public string? WhyNotSavable =>
@@ -908,7 +911,8 @@ internal sealed class EditDecisionList
             partFades ?? PartFades,
             transitions ?? Transitions,
             order ?? (IsReordered ? PartOrder : null),
-            Music);
+            Music,
+            Clips);
 
     /// <summary>
     /// The transitions still at a join, none of them plain cuts, each no longer than half the result's share of either
