@@ -136,7 +136,7 @@ internal sealed class AttachmentService(
                 FileName = FileNameSanitizer.CreateStoredName(attachmentId, storedExtension),
                 ContentType = isImage
                     ? ImageProbe.GetContentType(FormatForExtension(extension))
-                    : isRecording ? AppConstants.RECORDING_CONTENT_TYPE : AppConstants.GENERIC_FILE_CONTENT_TYPE,
+                    : isRecording ? AppConstants.RECORDING_CONTENT_TYPE : FileContentType(extension),
                 ByteSize = info.Length,
                 CreatedUtc = DateTime.UtcNow,
                 LinkedPath = fullPath
@@ -157,6 +157,10 @@ internal sealed class AttachmentService(
 
         return ProbedImageFormat.Unknown;
     }
+
+    /// <summary>A plain file's content type: a video's own (so it gets a picture and an MP4 can be edited), else generic.</summary>
+    internal static string FileContentType(string extension) =>
+        AppConstants.VideoContentTypes.TryGetValue(extension, out var video) ? video : AppConstants.GENERIC_FILE_CONTENT_TYPE;
 
     /// <summary>Keeps any other file with the note, byte for byte, under a non-executable stored name.</summary>
     private async Task<Attachment> ImportGenericFileAsync(
@@ -179,7 +183,7 @@ internal sealed class AttachmentService(
                 Kind = AttachmentKind.File,
                 DisplayName = BuildDisplayName(Path.GetFileName(sourcePath), storedExtension),
                 FileName = fileName,
-                ContentType = AppConstants.GENERIC_FILE_CONTENT_TYPE,
+                ContentType = FileContentType(extension),
                 ByteSize = storedSize > 0 ? storedSize : byteSize,
                 CreatedUtc = DateTime.UtcNow
             },

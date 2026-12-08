@@ -4,6 +4,7 @@ using NotPad.Core.Data;
 using NotPad.Core.Data.Ef;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
+using NotPad.Core.Recording.Editing;
 using NotPad.Core.Services;
 using NotPad.Core.Storage;
 using Xunit;
@@ -241,6 +242,64 @@ public sealed class AttachmentServiceTests : IAsyncLifetime
         Assert.Equal(48, attachment.Height);
         Assert.True(_fileStore.Exists(attachment.FileName));
         Assert.True(File.Exists(sourcePath), "importing copies rather than moving the user's file");
+    }
+
+    [Fact]
+    public async Task ImportFileAsync_Mp4_IsKeptAsAVideoTheEditorCanOpenAsync()
+    {
+        var sourcePath = _environment.CreateScratchFile("Recording.MP4", "\0\0\0\u0018ftypisom not really a movie"u8);
+
+        var attachment = await _service.ImportFileAsync(_noteId, sourcePath, CancellationToken.None);
+
+        Assert.Equal(AttachmentKind.File, attachment.Kind);
+        Assert.Equal(AppConstants.MP4_CONTENT_TYPE, attachment.ContentType);
+        Assert.True(RecordingEditService.IsEditableKind(attachment));
+    }
+
+    [Fact]
+    public async Task ImportFileAsync_OtherVideo_GetsItsOwnTypeButIsNotEditableAsync()
+    {
+        var sourcePath = _environment.CreateScratchFile("clip.webm", "webm bytes"u8);
+
+        var attachment = await _service.ImportFileAsync(_noteId, sourcePath, CancellationToken.None);
+
+        Assert.Equal("video/webm", attachment.ContentType);
+        Assert.False(RecordingEditService.IsEditableKind(attachment));
+    }
+
+    [Fact]
+    public async Task ImportFileAsync_PlainFile_KeepsTheGenericTypeAsync()
+    {
+        var sourcePath = _environment.CreateScratchFile("notes.txt", "hello"u8);
+
+        var attachment = await _service.ImportFileAsync(_noteId, sourcePath, CancellationToken.None);
+
+        Assert.Equal(AppConstants.GENERIC_FILE_CONTENT_TYPE, attachment.ContentType);
+        Assert.False(RecordingEditService.IsEditableKind(attachment));
+    }
+
+    [Fact]
+    public async Task LinkFileAsync_Mp4_IsLinkedAsAVideoAsync()
+    {
+        var sourcePath = _environment.CreateScratchFile("linked.mp4", "\0\0\0\u0018ftypisom"u8);
+
+        var attachment = await _service.LinkFileAsync(_noteId, sourcePath, CancellationToken.None);
+
+        Assert.Equal(AppConstants.MP4_CONTENT_TYPE, attachment.ContentType);
+    }
+
+    [Fact]
+    public void IsEditableKind_OlderMp4KeptAsAPlainFile_IsStillEditable()
+    {
+        Attachment older = new()
+        {
+            Kind = AttachmentKind.File,
+            FileName = "0f3c.mp4",
+            DisplayName = "Recording.mp4",
+            ContentType = AppConstants.GENERIC_FILE_CONTENT_TYPE
+        };
+
+        Assert.True(RecordingEditService.IsEditableKind(older));
     }
 
     [Fact]

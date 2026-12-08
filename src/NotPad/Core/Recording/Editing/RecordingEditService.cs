@@ -111,8 +111,14 @@ internal sealed class RecordingEditService(
 
     private static bool IsNxrec(Attachment attachment) => attachment.Kind == AttachmentKind.Recording;
 
+    /// <remarks>
+    /// An MP4 imported before imports named its type was kept as a plain file; its stored <c>.mp4</c> name still says
+    /// what it is, so it can be edited too.
+    /// </remarks>
     private static bool IsMp4(Attachment attachment) =>
-        string.Equals(attachment.ContentType, AppConstants.MP4_CONTENT_TYPE, StringComparison.OrdinalIgnoreCase);
+        string.Equals(attachment.ContentType, AppConstants.MP4_CONTENT_TYPE, StringComparison.OrdinalIgnoreCase)
+        || (attachment.Kind == AttachmentKind.File && attachment.LinkedPath == null
+            && attachment.FileName?.EndsWith(AppConstants.MP4_EXTENSION, StringComparison.OrdinalIgnoreCase) == true);
 
     private string RequireSourcePath(Attachment attachment) =>
         AttachmentLocator.Exists(fileStore, attachment)

@@ -401,6 +401,21 @@ internal static class AppConstants
     internal const string MP4_EXTENSION = ".mp4";
 
     internal const string MP4_CONTENT_TYPE = "video/mp4";
+
+    /// <summary>
+    /// The video files a note keeps as videos, by extension: their tiles get a picture and an MP4 can be edited.
+    /// Anything else is kept as a plain file.
+    /// </summary>
+    internal static readonly FrozenDictionary<string, string> VideoContentTypes =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [MP4_EXTENSION] = MP4_CONTENT_TYPE,
+            [".m4v"] = MP4_CONTENT_TYPE,
+            [".mov"] = "video/quicktime",
+            [".webm"] = "video/webm",
+            [".mkv"] = "video/x-matroska",
+            [".avi"] = "video/x-msvideo",
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     internal const string PNG_EXTENSION = ".png";
     internal const string PNG_CONTENT_TYPE = "image/png";
 
