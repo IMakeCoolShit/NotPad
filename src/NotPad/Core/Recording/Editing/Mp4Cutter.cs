@@ -799,8 +799,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         }
 
         // The window is the shape's width at the picture's full height; its middle follows the focus, kept inside the picture.
-        var share = Number(canvas.Width * picture.Height / (double)(canvas.Height * picture.Width));
-        var focus = Reframe.Expression(Reframe.FocusTrack(edits), string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})"));
+        var width = canvas.Width * picture.Height / (double)(canvas.Height * picture.Width);
+        var share = Number(width);
+        var focus = Reframe.Expression(Reframe.FocusTrack(edits, width), string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})"));
         var left = $"clip(({focus})-{share}/2,0,1-{share})*W";
         var right = $"{left}+{share}*W";
         return string.Create(

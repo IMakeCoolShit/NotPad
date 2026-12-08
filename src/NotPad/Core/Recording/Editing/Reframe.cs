@@ -25,14 +25,19 @@ internal static class Reframe
     /// The window's middle over the result, as moments (result milliseconds) and shares of the frame's width (the
     /// picture as cropped, after any close-up): straight lines between them.
     /// </summary>
-    public static IReadOnlyList<(long Ms, double X)> FocusTrack(EditDecisionList edits)
+    /// <param name="windowShare">
+    /// The window's width as a share of the frame's: a focus nearer the edge than half of it is taken as the nearest place
+    /// the window can reach, before smoothing, so a glide to the edge eases to a stop rather than hitting the edge.
+    /// </param>
+    public static IReadOnlyList<(long Ms, double X)> FocusTrack(EditDecisionList edits, double windowShare = 0)
     {
+        var lowest = Math.Clamp(windowShare / 2, 0, CENTRE);
         var looks = edits.Looks;
         var length = Math.Max(0, edits.ResultDurationMs);
         List<double?> seen = [];
         for (long at = 0; at <= length; at += STEP_MS)
         {
-            seen.Add(FocusAt(edits, looks, at));
+            seen.Add(FocusAt(edits, looks, at) is { } wanted ? Math.Clamp(wanted, lowest, 1 - lowest) : null);
         }
 
         // Before the first thing to follow the window waits where that is; after, it holds the last.

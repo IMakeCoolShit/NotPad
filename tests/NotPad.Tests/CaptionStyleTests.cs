@@ -15,6 +15,7 @@ public sealed class CaptionStyleTests
     private const int SECONDS = 3;
     private const int WIDTH = 640;
     private const int HEIGHT = 360;
+    private const double WINDOW_SHARE = 0.32;
 
     [Fact]
     public void Styles_SitWhereTheyBelong()
@@ -110,6 +111,20 @@ public sealed class CaptionStyleTests
         Assert.True(travel > 0.2, $"{travel}");
         Assert.True(StepAt(2_400) < StepAt(2_950) * 0.6, $"starts {StepAt(2_400)} vs middle {StepAt(2_950)}");
         Assert.True(StepAt(3_500) < StepAt(2_950) * 0.6, $"ends {StepAt(3_500)} vs middle {StepAt(2_950)}");
+    }
+
+    [Fact]
+    public void FocusTrack_ToAMarkAtTheEdge_EasesToWhereTheWindowCanReach()
+    {
+        var edits = EditDecisionList.Whole(8_000);
+        edits = edits.WithLooks(edits.Looks.WithMark(new PictureMark(Guid.NewGuid(), MarkShape.Box, new PictureRect(0.6, 0.4, 0.1, 0.1), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium, new TimeRange(500, 3_000))));
+        edits = edits.WithLooks(edits.Looks.WithMark(new PictureMark(Guid.NewGuid(), MarkShape.Box, new PictureRect(0.0, 0.9, 0.04, 0.05), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium, new TimeRange(3_000, 6_000))));
+
+        var track = Reframe.FocusTrack(edits, WINDOW_SHARE);
+        double StepAt(long ms) => ValueAt(track, ms) - ValueAt(track, ms + 100);
+
+        Assert.Equal(WINDOW_SHARE / 2, ValueAt(track, 5_000), 3);
+        Assert.True(StepAt(3_500) < StepAt(2_950) * 0.6, $"arrives {StepAt(3_500)} vs middle {StepAt(2_950)}");
     }
 
     [Fact]
