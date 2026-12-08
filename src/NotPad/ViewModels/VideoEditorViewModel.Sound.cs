@@ -201,14 +201,17 @@ internal sealed partial class VideoEditorViewModel
         // Before the waveform is read the sound is assumed to be there; a file without it just plays silence. Music is
         // heard whether the recording has sound or not, from where the playhead is in the result.
         var hasOwnSound = _soundOutcome != AudioPeaksOutcome.NoAudio;
-        var music = Edits.Music is { } song ? new PlaybackMusic(song, Edits.ToResultMs(segments[0].StartMs) ?? 0, Edits.ResultDurationMs) : null;
+        var startResultMs = Edits.ToResultMs(segments[0].StartMs) ?? 0;
+        var music = Edits.Music is { } song ? new PlaybackMusic(song, startResultMs, Edits.ResultDurationMs) : null;
+        var voices = Edits.Voices.Count > 0 ? new PlaybackVoices(Edits.Voices, startResultMs) : null;
         Mp4PlaybackRequest request = new(
-            mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), hasOwnSound || music != null, SelectedSpeed.Value)
+            mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), hasOwnSound || music != null || voices != null, SelectedSpeed.Value)
         {
             Muted = Edits.Muted,
             SpedUp = Edits.SpedUp,
             Sound = Edits.Sound,
             Music = music,
+            Voices = voices,
             SourceHasSound = hasOwnSound
         };
         var edits = Edits;
@@ -332,7 +335,7 @@ internal sealed partial class VideoEditorViewModel
             if (_streamEdits == null || !_streamEdits.Runs.SequenceEqual(Edits.Runs) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
                 || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp) || _streamEdits.Sound != Edits.Sound
                 || !_streamEdits.Volumes.SequenceEqual(Edits.Volumes) || !_streamEdits.PartFades.SequenceEqual(Edits.PartFades)
-                || _streamEdits.Music != Edits.Music)
+                || _streamEdits.Music != Edits.Music || !_streamEdits.Voices.SequenceEqual(Edits.Voices))
             {
                 RestartStream();
                 return;

@@ -171,7 +171,8 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
         IReadOnlyList<JoinTransition>? Transitions,
         IReadOnlyList<TimeRange>? PartOrder,
         BackgroundMusic? Music,
-        IReadOnlyList<AddedClip>? Clips)
+        IReadOnlyList<AddedClip>? Clips,
+        IReadOnlyList<VoiceOver>? Voices)
     {
         public static EditFile From(EditParts parts) => new(
             parts.SourceDurationMs,
@@ -186,7 +187,8 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
             parts.Transitions,
             parts.PartOrder,
             parts.Music,
-            parts.Clips);
+            parts.Clips,
+            parts.Voices);
 
         public EditParts ToParts() => new(
             SourceDurationMs,
@@ -201,7 +203,8 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
             Transitions ?? [],
             PartOrder ?? [],
             Music,
-            Clips ?? []);
+            Clips ?? [],
+            Voices ?? []);
     }
 
     private sealed record LooksFile(

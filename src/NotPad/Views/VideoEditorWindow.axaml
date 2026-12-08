@@ -1981,6 +1981,41 @@
                 <CheckBox x:Name="MusicFadeInBox" IsChecked="{Binding MusicFadesIn, Mode=TwoWay}" Content="Fade the music in at the start" />
                 <CheckBox x:Name="MusicFadeOutBox" IsChecked="{Binding MusicFadesOut, Mode=TwoWay}" Content="Fade the music out at the end" />
               </StackPanel>
+              <TextBlock Classes="sectionTitle" Text="Voice-over" />
+              <TextBlock x:Name="VoiceSummary" Classes="pageHelp" Text="{Binding VoiceSummaryText}" />
+              <Button x:Name="AddVoiceButton"
+                      Classes="ed outline"
+                      HorizontalAlignment="Stretch"
+                      Command="{Binding AddVoiceCommand}"
+                      AutomationProperties.Name="Add a voice-over"
+                      ToolTip.Tip="{Binding AddVoiceToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon" Data="{StaticResource EditorMusicIcon}" />
+                  <TextBlock Classes="label" Text="Add voice-over here…" />
+                </StackPanel>
+              </Button>
+              <StackPanel Spacing="6" IsVisible="{Binding HasVoices}">
+                <TextBlock Classes="popHeading" Text="Voice-over volume" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <Slider x:Name="VoiceVolumeSlider"
+                          Minimum="0"
+                          Maximum="200"
+                          SmallChange="5"
+                          LargeChange="10"
+                          Value="{Binding VoiceVolumePercent, Mode=TwoWay}"
+                          AutomationProperties.Name="Voice-over volume"
+                          ToolTip.Tip="How loud the voice-overs are; 100% is as the file is" />
+                  <TextBlock Grid.Column="1"
+                             MinWidth="48"
+                             Margin="8,0,0,0"
+                             VerticalAlignment="Center"
+                             TextAlignment="Right"
+                             Classes="choiceTitle"
+                             Text="{Binding VoiceVolumeText}" />
+                </Grid>
+                <TextBlock Classes="pageHelp" Text="To take one away, press × beside it in Changes." />
+              </StackPanel>
               <TextBlock Classes="sectionTitle" Text="Mute" />
               <Button x:Name="MutePartButton"
                       Classes="ed bigTool"

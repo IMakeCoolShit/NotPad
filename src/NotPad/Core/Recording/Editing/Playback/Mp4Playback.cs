@@ -27,6 +27,9 @@ internal sealed record Mp4PlaybackRequest(
     /// <summary>The edit's music, mixed in from where playback starts in the result; null for none.</summary>
     public PlaybackMusic? Music { get; init; }
 
+    /// <summary>The edit's voice-overs, mixed in before the music from where playback starts in the result; null for none.</summary>
+    public PlaybackVoices? Voices { get; init; }
+
     /// <summary>False when the recording has no sound of its own, so only the music (if any) is decoded.</summary>
     public bool SourceHasSound { get; init; } = true;
 
@@ -102,6 +105,7 @@ internal sealed class Mp4Playback : IDisposable
     private long _lastHeardAt;
     private int _disposed;
     private MusicMixer? _mixer;
+    private VoiceMixer? _voiceMixer;
     private byte[]? _mixBuffer;
 
     /// <param name="audio">The speaker, owned from here on; null plays silently on a wall clock.</param>
@@ -405,8 +409,16 @@ internal sealed class Mp4Playback : IDisposable
         _mixer = _request.Music is { } music
             ? new MusicMixer(_request.FfmpegPath, music, audio.SampleRate, audio.Channels, Speed, _log)
             : null;
+        _voiceMixer = _request.Voices is { Voices.Count: > 0 } voices
+            ? new VoiceMixer(_request.FfmpegPath, voices, audio.SampleRate, audio.Channels, Speed, _log)
+            : null;
         var mixer = _mixer;
-        using var stopping = token.Register(() => mixer?.Dispose());
+        var voiceMixer = _voiceMixer;
+        using var stopping = token.Register(() =>
+        {
+            mixer?.Dispose();
+            voiceMixer?.Dispose();
+        });
         try
         {
             foreach (var segment in _request.Segments)
@@ -442,6 +454,7 @@ internal sealed class Mp4Playback : IDisposable
         finally
         {
             _mixer?.Dispose();
+            _voiceMixer?.Dispose();
         }
     }
 
@@ -525,12 +538,21 @@ internal sealed class Mp4Playback : IDisposable
     /// <summary>Hands sound to the speaker, with the music mixed in first when there is any.</summary>
     private async Task FeedAsync(IPcmOutput audio, byte[] pcm, int count, CancellationToken token)
     {
-        if (_mixer is { } mixer)
+        if (_mixer != null || _voiceMixer != null)
         {
-            // Mixed in a copy: the caller's buffer may be the shared silence.
+            // Mixed in a copy: the caller's buffer may be the shared silence. Voices first, so the music ducks under them.
             _mixBuffer ??= new byte[AUDIO_CHUNK_BYTES];
             pcm.AsSpan(0, count).CopyTo(_mixBuffer);
-            await mixer.MixAsync(_mixBuffer, count, token);
+            if (_voiceMixer is { } voices)
+            {
+                await voices.MixAsync(_mixBuffer, count, token);
+            }
+
+            if (_mixer is { } mixer)
+            {
+                await mixer.MixAsync(_mixBuffer, count, token);
+            }
+
             pcm = _mixBuffer;
         }
 

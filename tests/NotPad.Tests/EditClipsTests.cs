@@ -4,6 +4,7 @@ using NotPad.Core.Imaging;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Playback;
 using NotPad.Core.Services;
 using NotPad.Core.Storage;
 using Xunit;
@@ -322,6 +323,43 @@ public sealed class EditClipsTests : IAsyncLifetime
         var recording = await AddMp4Async("recording.mp4", 4, 320, 240);
         var saved = await NewService().SaveAsync(recording, edits, VideoSaveOptions.Default, _noteId, "recording (edited).mp4", null, CancellationToken.None);
         Assert.InRange(saved.DurationMs ?? 0, 3_750, 4_250);
+    }
+
+    [Fact]
+    public async Task VoiceOver_IsMixedAtItsMoment_UnderMusicThatDucks_AndComesBackAsync()
+    {
+        VoiceOver voice = new(Guid.NewGuid(), "voice.mp4", "voice.mp4", 1_000, 1_500, 1.5);
+        var edits = EditDecisionList.Whole(3_000).WithMusic(new BackgroundMusic("m.wav", "m.wav", 5_000)).WithVoice(voice);
+        var arguments = string.Join(' ', Mp4Cutter.BuildArguments("in.mp4", edits, true, FfmpegArgumentsBuilder.LIBX264, "out.mp4", null, 240, 320));
+        var playback = string.Join(' ', VoiceMixer.Arguments(new PlaybackVoices([voice], 1_000), 48_000, 2, 1));
+
+        Assert.Contains("voice.mp4", arguments, StringComparison.Ordinal);
+        Assert.Contains("adelay=delays=1500", arguments, StringComparison.Ordinal);
+        Assert.Contains("sidechaincompress", arguments, StringComparison.Ordinal);
+        Assert.Contains("adelay=delays=1500", playback, StringComparison.Ordinal);
+        Assert.Contains("atrim=start=1", playback, StringComparison.Ordinal);
+        Assert.Equal(1_500, Assert.Single(edits.WithVoice(voice with { AtResultMs = -5 }).WithVoice(voice).Voices).AtResultMs);
+        Assert.Empty(edits.WithoutVoice(voice.Id).Voices);
+
+        EditProjectStore store = new(_environment.Paths.RootDirectory, NullLogSink.Instance);
+        var source = Guid.NewGuid();
+        await store.SaveAsync(source, edits, CancellationToken.None);
+        var back = await store.LoadAsync(source, 3_000, CancellationToken.None);
+        Assert.Equal(voice, Assert.Single(back!.Voices));
+
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var recording = await AddMp4Async("recording.mp4", 3, 320, 240);
+        var voicePath = Path.Combine(_environment.Paths.RootDirectory, "voice.mp4");
+        await TestFfmpeg.MakeClipAsync(voicePath, 1, 64, 48, 30, withAudio: true, fragmented: false, CancellationToken.None);
+        var spoken = EditDecisionList.Whole(3_000).WithVoice(voice with { Path = voicePath });
+
+        var saved = await NewService().SaveAsync(recording, spoken, VideoSaveOptions.Default, _noteId, "recording (edited).mp4", null, CancellationToken.None);
+
+        Assert.InRange(saved.DurationMs ?? 0, 2_750, 3_250);
     }
 
     private RecordingEditService NewService() =>

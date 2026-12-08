@@ -61,6 +61,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>A hidden area smaller than this, in pixels, is covered rather than blurred: there is nothing to blur.</summary>
     internal const int MIN_BLUR_PIXELS = 8;
 
+    internal const string VOICE_MISSING_FORMAT = "The voice-over “{0}” is no longer where it was. Add it again, or take it away, to save.";
+
+    /// <summary>The sample rate voice-overs are mixed at, whatever their files have.</summary>
+    private const int VOICE_SAMPLE_RATE = 48_000;
+
     internal const string MUSIC_MISSING_FORMAT = "The music “{0}” is no longer where it was. Add it again, or take it away, to save.";
 
     internal const string NO_PICTURE_SIZE_MESSAGE = "The video's picture size could not be read, so its picture cannot be changed.";
@@ -109,6 +114,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         if (edits.Music is { } music && !options.WithoutSound && !File.Exists(music.Path))
         {
             return Mp4CutResult.Failed(Mp4CutFailure.FileError, string.Format(CultureInfo.CurrentCulture, MUSIC_MISSING_FORMAT, music.Name));
+        }
+
+        if (!options.WithoutSound && !options.IsGif && edits.Voices.FirstOrDefault(voice => !File.Exists(voice.Path)) is { } gone)
+        {
+            return Mp4CutResult.Failed(Mp4CutFailure.FileError, string.Format(CultureInfo.CurrentCulture, VOICE_MISSING_FORMAT, gone.Name));
         }
 
         var clock = Stopwatch.StartNew();
@@ -183,7 +193,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         // With music the recording's own sound is mixed under it, so its chain ends one step short of the output.
         var music = choices.WithoutSound || choices.IsGif ? null : edits.Music;
-        var soundLabel = music != null ? "[as]" : "[a]";
+        IReadOnlyList<VoiceOver> voices = choices.WithoutSound || choices.IsGif ? [] : [.. edits.Voices.Where(voice => voice.AtResultMs < edits.ResultDurationMs)];
+        var soundLabel = music != null || voices.Count > 0 ? "[as]" : "[a]";
         StringBuilder graph = new();
         StringBuilder concatInputs = new();
         for (var index = 0; index < edits.Pieces.Count; index++)
@@ -228,16 +239,28 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         var captions = captionImages ?? [];
         var marks = markImages ?? [];
+        // What is said: the recording's own sound and the voice-overs over it, which the music is lowered under.
+        var speech = withAudio ? soundLabel : null;
+        if (voices.Count > 0)
+        {
+            var firstVoice = 1 + captions.Count + marks.Count + (music != null ? 1 : 0);
+            speech = AppendVoices(graph, voices, firstVoice, edits.ResultDurationMs, speech);
+        }
+
         if (music != null)
         {
             // The music is the input after every picture; looped by -stream_loop, then cut to the result's length.
             var input = 1 + captions.Count + marks.Count;
-            var musicLabel = withAudio ? "[mus]" : "[a]";
+            var musicLabel = speech != null ? "[mus]" : "[a]";
             graph.Append(CultureInfo.InvariantCulture, $";[{input}:a]").Append(music.Filters(edits.ResultDurationMs)).Append(musicLabel);
-            if (withAudio)
+            if (speech != null)
             {
-                graph.Append(';').Append(music.MixGraph(soundLabel, musicLabel, "[a]"));
+                graph.Append(';').Append(music.MixGraph(speech, musicLabel, "[a]"));
             }
+        }
+        else if (voices.Count > 0)
+        {
+            graph.Append(';').Append(speech).Append("anull[a]");
         }
 
         var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count);
@@ -285,7 +308,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             inputs.AddRange(["-stream_loop", "-1", "-i", music.Path]);
         }
 
-        var anySound = withAudio || music != null;
+        foreach (var voice in voices)
+        {
+            inputs.AddRange(["-i", voice.Path]);
+        }
+
+        var anySound = withAudio || music != null || voices.Count > 0;
 
         if (choices.IsGif)
         {
@@ -315,6 +343,40 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
         arguments.AddRange(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4", destinationPath]);
         return arguments;
+    }
+
+    /// <summary>
+    /// The voice-overs (inputs from <paramref name="firstInput"/> on), each at its volume from its moment of the result,
+    /// together the result's length; mixed over <paramref name="sound"/> when there is one. Returns the label of what is
+    /// said.
+    /// </summary>
+    private static string AppendVoices(StringBuilder graph, IReadOnlyList<VoiceOver> voices, int firstInput, long resultDurationMs, string? sound)
+    {
+        var format = string.Create(CultureInfo.InvariantCulture, $"aformat=sample_fmts=fltp:sample_rates={VOICE_SAMPLE_RATE}:channel_layouts=stereo");
+        for (var index = 0; index < voices.Count; index++)
+        {
+            var voice = voices[index];
+            graph.Append(CultureInfo.InvariantCulture, $";[{firstInput + index}:a]{format},volume=volume={voice.ClampedVolume:0.####},")
+                .Append(CultureInfo.InvariantCulture, $"adelay=delays={voice.AtResultMs}:all=1,apad[vo{index}]");
+        }
+
+        graph.Append(';');
+        for (var index = 0; index < voices.Count; index++)
+        {
+            graph.Append(CultureInfo.InvariantCulture, $"[vo{index}]");
+        }
+
+        graph.Append(voices.Count > 1
+                ? string.Create(CultureInfo.InvariantCulture, $"amix=inputs={voices.Count}:duration=first:dropout_transition=0:normalize=0,")
+                : string.Empty)
+            .Append(CultureInfo.InvariantCulture, $"atrim=end={FfmpegProcess.Seconds(resultDurationMs)},asetpts=PTS-STARTPTS[vox]");
+        if (sound == null)
+        {
+            return "[vox]";
+        }
+
+        graph.Append(';').Append(sound).Append(format).Append("[vsp];[vsp][vox]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[spk]");
+        return "[spk]";
     }
 
     /// <summary>

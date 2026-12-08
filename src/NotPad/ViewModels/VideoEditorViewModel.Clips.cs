@@ -373,6 +373,7 @@ internal sealed partial class VideoEditorViewModel
         SetPosition(Math.Min(PositionMs, DurationMs));
         OnPropertyChanged(nameof(CanAddMusic));
         AddMusicCommand.NotifyCanExecuteChanged();
+        RaiseVoicesChanged();
     }
 
     private void CancelClipWork()

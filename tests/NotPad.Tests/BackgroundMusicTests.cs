@@ -230,6 +230,55 @@ public sealed class BackgroundMusicTests
             dialogs);
     }
 
+    [Fact]
+    public Task Editor_AddVoiceOver_StartsAtThePlayhead_IsListed_AndUndoableAsync()
+    {
+        ScriptedDialogs dialogs = new();
+        return HeadlessShell.RunAsync(
+            async (_, viewModel, services) =>
+            {
+                if (TestFfmpeg.Path == null)
+                {
+                    return;
+                }
+
+                var directory = TestFfmpeg.CreateScratchDirectory();
+                try
+                {
+                    dialogs.OpenFilesAnswer = [await MakeMusicAsync(directory)];
+                    var noteId = await ActiveNoteAsync(viewModel);
+                    var original = await AddMp4Async(services, noteId);
+                    await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+                    var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+                    await HeadlessShell.SettleUntilAsync(() => editor.SoundStatusText.Length > 0);
+
+                    Assert.False(editor.HasVoices);
+                    editor.PositionMs = 1_000;
+                    await editor.AddVoiceCommand.ExecuteAsync(null);
+
+                    var voice = Assert.Single(editor.Edits!.Voices);
+                    Assert.Equal(1_000, voice.AtResultMs);
+                    Assert.True(editor.HasVoices);
+                    var change = Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Voice);
+                    Assert.Equal("Voice-over: music.wav", change.Title);
+
+                    editor.VoiceVolumePercent = 150;
+                    Assert.Equal(1.5, Assert.Single(editor.Edits.Voices).Volume, 3);
+
+                    editor.RemoveChangeCommand.Execute(Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Voice));
+                    Assert.False(editor.HasVoices);
+                    editor.UndoCommand.Execute(null);
+                    Assert.True(editor.HasVoices);
+                    window.Close();
+                }
+                finally
+                {
+                    TestFfmpeg.DeleteScratchDirectory(directory);
+                }
+            },
+            dialogs);
+    }
+
     private static async Task<string> MakeMusicAsync(string directory)
     {
         var music = Path.Combine(directory, "music.wav");

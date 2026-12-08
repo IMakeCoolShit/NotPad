@@ -64,6 +64,9 @@ internal enum EditorChangeKind
 
     /// <summary>Another recording, video or picture added after the recording.</summary>
     Clip,
+
+    /// <summary>Words from a sound file spoken over the video.</summary>
+    Voice,
 }
 
 /// <summary>

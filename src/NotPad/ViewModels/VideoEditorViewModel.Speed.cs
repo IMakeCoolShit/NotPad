@@ -233,6 +233,7 @@ internal sealed partial class VideoEditorViewModel
         RaiseVolumeChanged();
         RaiseEffectsChanged();
         RaiseMusicChanged();
+        RaiseVoicesChanged();
         SpeedUpSelectionCommand.NotifyCanExecuteChanged();
         NormalSpeedSelectionCommand.NotifyCanExecuteChanged();
         SpeedUpHereCommand.NotifyCanExecuteChanged();
