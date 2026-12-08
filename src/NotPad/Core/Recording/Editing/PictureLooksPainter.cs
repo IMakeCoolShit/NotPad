@@ -197,9 +197,18 @@ internal static class PictureLooksPainter
     private static readonly Dictionary<CaptionFont, string[]> _fontFamilies = new()
     {
         [CaptionFont.Poster] = ["Impact", "Anton", "Bebas Neue", "Oswald", "Arial Black", "DejaVu Sans Condensed"],
-        [CaptionFont.Classic] = ["Georgia", "Cambria", "Times New Roman", "DejaVu Serif", "Liberation Serif", "Noto Serif"],
-        [CaptionFont.Typewriter] = ["Consolas", "Cascadia Mono", "Courier New", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono"],
+        [CaptionFont.Classic] = ["Georgia", "Cambria", "Times New Roman", "DejaVu Serif", "Liberation Serif", "Noto Serif", "serif"],
+        [CaptionFont.Typewriter] = ["Consolas", "Cascadia Mono", "Courier New", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "monospace"],
         [CaptionFont.Friendly] = ["Nunito", "Quicksand", "Varela Round", "Trebuchet MS", "Ubuntu", "Verdana"],
+    };
+
+    /// <summary>How the plain face is drawn for a lettering none of whose families this computer has, so it still differs from Clean.</summary>
+    private static readonly Dictionary<CaptionFont, (SKFontStyleWeight Weight, SKFontStyleWidth Width)> _fallbackStyles = new()
+    {
+        [CaptionFont.Poster] = (SKFontStyleWeight.Black, SKFontStyleWidth.Condensed),
+        [CaptionFont.Classic] = (SKFontStyleWeight.ExtraLight, SKFontStyleWidth.Normal),
+        [CaptionFont.Typewriter] = (SKFontStyleWeight.Light, SKFontStyleWidth.Normal),
+        [CaptionFont.Friendly] = (SKFontStyleWeight.Normal, SKFontStyleWidth.Normal),
     };
 
     /// <summary>True when <paramref name="moment"/> changes the picture at all; if not, it can be shown as it is.</summary>
@@ -1439,7 +1448,11 @@ internal static class PictureLooksPainter
             }
         }
 
-        return SKTypeface.FromFamilyName(null, SKFontStyle.Bold) ?? SKTypeface.Default;
+        // None of its families here (a bare Linux has few): the plain face drawn so the lettering still looks its own,
+        // never the same as Clean.
+        var (fallbackWeight, fallbackWidth) = _fallbackStyles.GetValueOrDefault(face, (SKFontStyleWeight.Bold, SKFontStyleWidth.Normal));
+        var fallback = new SKFontStyle(fallbackWeight, fallbackWidth, SKFontStyleSlant.Upright);
+        return SKTypeface.FromFamilyName(null, fallback) ?? SKTypeface.Default;
     });
 
     /// <summary>Words in a bold font of <paramref name="size"/>, made smaller (then cut short) to fit across <paramref name="room"/>.</summary>
