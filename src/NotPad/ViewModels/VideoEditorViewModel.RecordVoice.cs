@@ -53,7 +53,7 @@ internal sealed partial class VideoEditorViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRecordingVoice), nameof(IsCountingDown), nameof(RecordVoiceText), nameof(RecordVoiceToolTip), nameof(RecordVoiceHelpText))]
+    [NotifyPropertyChangedFor(nameof(IsRecordingVoice), nameof(IsCountingDown), nameof(IsTakeRecording), nameof(RecordVoiceText), nameof(RecordVoiceToolTip), nameof(RecordVoiceHelpText))]
     [NotifyCanExecuteChangedFor(nameof(RecordVoiceCommand))]
     public partial VoiceTakeStage VoiceTake { get; private set; }
 
@@ -74,6 +74,9 @@ internal sealed partial class VideoEditorViewModel
     public bool IsRecordingVoice => VoiceTake != VoiceTakeStage.Idle;
 
     public bool IsCountingDown => VoiceTake == VoiceTakeStage.CountingDown;
+
+    /// <summary>True while the microphone is recording: the red Recording badge with Stop shows over the picture.</summary>
+    public bool IsTakeRecording => VoiceTake == VoiceTakeStage.Recording;
 
     public string RecordVoiceText => VoiceTake switch
     {

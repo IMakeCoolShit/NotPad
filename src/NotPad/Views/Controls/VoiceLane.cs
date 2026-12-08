@@ -108,6 +108,11 @@ internal sealed class VoiceLane : Control
         AffectsRender<VoiceLane>(EditsProperty, PeaksProperty, DurationMsProperty, PositionMsProperty, ViewportProperty);
     }
 
+    public VoiceLane()
+    {
+        // The lane's colours come from the theme: a switch to dark or light draws it again in the new ones.
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
     /// <summary>Raised once a voice-over has been moved, trimmed or made louder or quieter by dragging.</summary>
     public event EventHandler<VoiceEditedEventArgs>? VoiceEdited;
 

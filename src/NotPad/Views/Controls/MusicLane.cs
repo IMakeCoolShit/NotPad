@@ -67,6 +67,11 @@ internal sealed class MusicLane : Control
         AffectsRender<MusicLane>(PeaksProperty, EditsProperty, DurationMsProperty, PositionMsProperty, ViewportProperty, VolumePercentProperty);
     }
 
+    public MusicLane()
+    {
+        // The lane's colours come from the theme: a switch to dark or light draws it again in the new ones.
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
     /// <summary>The music file's waveform, or null while it is read.</summary>
     public AudioPeaks? Peaks
     {
