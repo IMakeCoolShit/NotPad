@@ -67,6 +67,25 @@ internal enum CaptionColor
     Pink,
 }
 
+/// <summary>The lettering words are set in: each a family most computers have, with others like it to fall back on.</summary>
+internal enum CaptionFont
+{
+    /// <summary>A plain bold sans-serif, the system's own: clear at any size.</summary>
+    Clean,
+
+    /// <summary>A very heavy, narrow sans-serif, like a poster's or a thumbnail's.</summary>
+    Poster,
+
+    /// <summary>A bold serif, like a book's or a magazine's title.</summary>
+    Classic,
+
+    /// <summary>A bold typewriter face, every letter the same width, like code on a screen.</summary>
+    Typewriter,
+
+    /// <summary>A rounded, friendly sans-serif.</summary>
+    Friendly,
+}
+
 /// <summary>A box on the picture hidden over <paramref name="Shown"/> (source time), for privacy.</summary>
 /// <param name="Id">Which one it is, so it can be moved or removed whatever else has changed.</param>
 /// <param name="Area">Where, as fractions of the picture.</param>
@@ -79,6 +98,7 @@ internal sealed record HiddenArea(Guid Id, PictureRect Area, HideStyle Style, Ti
 /// <param name="Subtitle">A card's smaller second line, or empty.</param>
 /// <param name="Color">The words' colour, or the bar's and panels' for a styled caption.</param>
 /// <param name="Outlined">Words outlined with a shadow instead of on a box, or panels with a shadow under them.</param>
+/// <param name="Font">The lettering the words are set in.</param>
 internal sealed record Caption(
     Guid Id,
     string Text,
@@ -89,7 +109,8 @@ internal sealed record Caption(
     CaptionCard Card = CaptionCard.None,
     string Subtitle = "",
     CaptionColor Color = CaptionColor.White,
-    bool Outlined = false)
+    bool Outlined = false,
+    CaptionFont Font = CaptionFont.Clean)
 {
     /// <summary>True for a card filling the picture (a title or end card), with a background of its own.</summary>
     public bool IsCard => Card is CaptionCard.Solid or CaptionCard.Blurred;

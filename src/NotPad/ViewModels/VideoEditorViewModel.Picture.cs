@@ -115,6 +115,7 @@ internal sealed partial class VideoEditorViewModel
     [NotifyPropertyChangedFor(nameof(SelectedHiddenArea), nameof(SelectedCaption), nameof(HasSelectedHiddenArea), nameof(HasSelectedCaption), nameof(HasSelectedLook), nameof(ShowTextSafeArea))]
     [NotifyPropertyChangedFor(nameof(SelectedLookShownText), nameof(IsSelectedBlur), nameof(IsSelectedSolid))]
     [NotifyPropertyChangedFor(nameof(SelectedHideStyleChoice), nameof(SelectedCaptionPlacementChoice), nameof(SelectedCaptionSizeChoice))]
+    [NotifyPropertyChangedFor(nameof(SelectedCaptionFontChoice), nameof(SelectedCaptionColorChoice))]
     [NotifyPropertyChangedFor(nameof(SelectedMark), nameof(SelectedZoom), nameof(HasSelectedMark), nameof(HasSelectedZoom), nameof(SelectedMarkTitle))]
     [NotifyPropertyChangedFor(nameof(SelectedMarkColorChoice), nameof(SelectedMarkThicknessChoice), nameof(SelectedZoomText), nameof(ShowPictureTools))]
     [NotifyCanExecuteChangedFor(nameof(RemoveSelectedLookCommand))]
@@ -301,7 +302,8 @@ internal sealed partial class VideoEditorViewModel
             NewCaptionStyle.Value,
             NewStyleHasSecondLine ? NewCaptionSubtitle : string.Empty,
             NewCaptionColor.Value,
-            NewCaptionOutlined);
+            NewCaptionOutlined,
+            NewCaptionFont.Value);
         if (Apply(ADD_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(caption))))
         {
             NewCaptionText = string.Empty;
@@ -335,6 +337,24 @@ internal sealed partial class VideoEditorViewModel
         if (SelectedCaption is { } caption)
         {
             ChangeCaption(caption with { Size = size });
+        }
+    }
+
+    [RelayCommand]
+    private void SetCaptionFont(CaptionFont font)
+    {
+        if (SelectedCaption is { } caption)
+        {
+            ChangeCaption(caption with { Font = font });
+        }
+    }
+
+    [RelayCommand]
+    private void SetCaptionColor(CaptionColor color)
+    {
+        if (SelectedCaption is { } caption)
+        {
+            ChangeCaption(caption with { Color = color });
         }
     }
 
@@ -561,6 +581,8 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SelectedHideStyleChoice));
         OnPropertyChanged(nameof(SelectedCaptionPlacementChoice));
         OnPropertyChanged(nameof(SelectedCaptionSizeChoice));
+        OnPropertyChanged(nameof(SelectedCaptionFontChoice));
+        OnPropertyChanged(nameof(SelectedCaptionColorChoice));
         OnPropertyChanged(nameof(ShowPictureTools));
         RemoveSelectedLookCommand.NotifyCanExecuteChanged();
         UpdateCaptionTextCommand.NotifyCanExecuteChanged();

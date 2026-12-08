@@ -50,6 +50,16 @@ internal sealed partial class VideoEditorViewModel
         new(CaptionColor.Pink, "Pink", "Pink"),
     ];
 
+    /// <summary>The letterings words can be set in.</summary>
+    private static readonly IReadOnlyList<EditorChoice<CaptionFont>> _captionFonts =
+    [
+        new(CaptionFont.Clean, "Clean", "Plain bold letters, clear at any size"),
+        new(CaptionFont.Poster, "Poster", "Heavy, tall letters, like a poster or a video thumbnail"),
+        new(CaptionFont.Classic, "Classic", "Bold letters with serifs, like a magazine title"),
+        new(CaptionFont.Typewriter, "Typewriter", "Every letter the same width, like code on a screen"),
+        new(CaptionFont.Friendly, "Friendly", "Soft, rounded letters"),
+    ];
+
     private static readonly IReadOnlyList<EditorChoice<CaptionCard>> _cardStyles =
     [
         new(CaptionCard.Solid, "Plain", "Big words on a dark background"),
@@ -70,6 +80,38 @@ internal sealed partial class VideoEditorViewModel
     public partial bool NewCaptionOutlined { get; set; }
 
     public IReadOnlyList<EditorChoice<CaptionColor>> CaptionColorChoices => _captionColors;
+
+    /// <summary>The lettering new words (and cards) are set in.</summary>
+    [ObservableProperty]
+    public partial EditorChoice<CaptionFont> NewCaptionFont { get; set; } = _captionFonts[0];
+
+    public IReadOnlyList<EditorChoice<CaptionFont>> CaptionFontChoices => _captionFonts;
+
+    /// <summary>The selected words' lettering as a choice; picking another sets them in it, one undo step.</summary>
+    public EditorChoice<CaptionFont>? SelectedCaptionFontChoice
+    {
+        get => SelectedCaption is { } caption ? _captionFonts.First(choice => choice.Value == caption.Font) : null;
+        set
+        {
+            if (value != null)
+            {
+                SetCaptionFont(value.Value);
+            }
+        }
+    }
+
+    /// <summary>The selected words' colour as a choice; picking another recolours them, one undo step.</summary>
+    public EditorChoice<CaptionColor>? SelectedCaptionColorChoice
+    {
+        get => SelectedCaption is { } caption ? _captionColors.First(choice => choice.Value == caption.Color) : null;
+        set
+        {
+            if (value != null)
+            {
+                SetCaptionColor(value.Value);
+            }
+        }
+    }
 
     /// <summary>True when the style chosen for new words has a second line to type.</summary>
     public bool NewStyleHasSecondLine => new Caption(Guid.Empty, string.Empty, default, default, default, Card: NewCaptionStyle.Value).HasSubtitle;
@@ -136,7 +178,8 @@ internal sealed partial class VideoEditorViewModel
             CardShown(edits, atEnd),
             new LookMotion(LookAnimation.SlideUp, CARD_MOTION_MS),
             NewCardStyle.Value,
-            NewCardSubtitle);
+            NewCardSubtitle,
+            Font: NewCaptionFont.Value);
         if (Apply(atEnd ? ADD_END_CARD_TITLE : ADD_TITLE_CARD_TITLE, current => current.WithLooks(current.Looks.WithCaption(caption))))
         {
             NewCaptionText = string.Empty;

@@ -82,6 +82,7 @@
     <StreamGeometry x:Key="EditorCleanSoundIcon">M2,6.2 H4.3 L7.6,3.3 V12.7 L4.3,9.8 H2 Z M11.5,3 V5.4 M10.3,4.2 H12.7 M12.3,8.6 V11.4 M10.9,10 H13.7</StreamGeometry>
     <views:VideoEditorMarkColorConverter x:Key="MarkColorBrush" />
     <views:VideoEditorCaptionStyleConverter x:Key="CaptionStyleSample" />
+    <views:VideoEditorCaptionFontConverter x:Key="CaptionFontFamily" />
     <views:VideoEditorChangeIconConverter x:Key="ChangeIcon"
                                           TrimmedStart="{StaticResource EditorHandlesIcon}"
                                           TrimmedEnd="{StaticResource EditorHandlesIcon}"
@@ -1375,6 +1376,37 @@
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
+                  <ListBox x:Name="CaptionColors"
+                           Classes="segments"
+                           ItemsSource="{Binding CaptionColorChoices}"
+                           SelectedItem="{Binding SelectedCaptionColorChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Colour">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <Ellipse Classes="swatch"
+                                 Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                                 AutomationProperties.Name="{Binding Label}"
+                                 ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <ComboBox x:Name="CaptionFonts"
+                            ItemsSource="{Binding CaptionFontChoices}"
+                            SelectedItem="{Binding SelectedCaptionFontChoice, Mode=TwoWay}"
+                            MinWidth="120"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Lettering"
+                            ToolTip.Tip="The lettering the words are set in">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}"
+                                   FontWeight="Bold"
+                                   FontFamily="{Binding Choice, Converter={StaticResource CaptionFontFamily}}"
+                                   ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
                   <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
                   <Button Classes="ed outline"
                           Content="Only the selection"
@@ -2481,6 +2513,28 @@
                              Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
                              AutomationProperties.Name="{Binding Label}"
                              ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Classes="popHeading" Text="Lettering" />
+              <ListBox x:Name="NewCaptionFonts"
+                       Classes="segments"
+                       ItemsSource="{Binding CaptionFontChoices}"
+                       SelectedItem="{Binding NewCaptionFont, Mode=TwoWay}"
+                       SelectionMode="Single,AlwaysSelected"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="Lettering">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorChoice">
+                    <TextBlock Text="{Binding Label}"
+                               FontWeight="Bold"
+                               FontFamily="{Binding Choice, Converter={StaticResource CaptionFontFamily}}"
+                               ToolTip.Tip="{Binding Description}" />
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>

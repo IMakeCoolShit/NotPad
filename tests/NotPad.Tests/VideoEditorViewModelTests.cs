@@ -1802,6 +1802,33 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Text_LetteringAndColour_PickedBeforeAdding_ChangedAfter_AndUndoneAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 500, 1_500);
+        editor.NewCaptionText = "Sale";
+        editor.NewCaptionFont = editor.CaptionFontChoices.Single(choice => choice.Value == CaptionFont.Poster);
+        editor.NewCaptionColor = editor.CaptionColorChoices.Single(choice => choice.Value == CaptionColor.Yellow);
+        editor.AddCaptionCommand.Execute(null);
+        var caption = Assert.Single(editor.Captions);
+        Assert.Equal((CaptionFont.Poster, CaptionColor.Yellow), (caption.Font, caption.Color));
+        Assert.Equal(CaptionFont.Poster, editor.SelectedCaptionFontChoice?.Value);
+        Assert.Equal(CaptionColor.Yellow, editor.SelectedCaptionColorChoice?.Value);
+
+        editor.SelectedCaptionFontChoice = editor.CaptionFontChoices.Single(choice => choice.Value == CaptionFont.Classic);
+        editor.SelectedCaptionColorChoice = editor.CaptionColorChoices.Single(choice => choice.Value == CaptionColor.White);
+        var changed = Assert.Single(editor.Captions);
+        Assert.Equal((CaptionFont.Classic, CaptionColor.White), (changed.Font, changed.Color));
+        Assert.Equal(CaptionFont.Classic, editor.SelectedCaptionFontChoice?.Value);
+
+        editor.UndoCommand.Execute(null);
+        editor.UndoCommand.Execute(null);
+        var undone = Assert.Single(editor.Captions);
+        Assert.Equal((CaptionFont.Poster, CaptionColor.Yellow), (undone.Font, undone.Color));
+        Assert.Equal(EditorChangeKind.Text, Assert.Single(editor.Changes).Kind);
+    });
+
+    [Fact]
     public Task Fades_AreChanges_TheirXTurnsThemOff_AndTheSaveCarriesEveryLookAsync() => RunAsync(async (editor, service) =>
     {
         await LoadAsync(editor);

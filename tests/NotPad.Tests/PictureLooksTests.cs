@@ -259,6 +259,17 @@ public sealed class PictureLooksTests
     }
 
     [Fact]
+    public void RenderCaptionPng_EachLettering_DrawsTheWordsDifferently()
+    {
+        var pictures = Enum.GetValues<CaptionFont>()
+            .Select(font => Caption("Hello Wild", CaptionPlacement.Middle, CaptionSize.Large) with { Font = font })
+            .Select(caption => Convert.ToBase64String(PictureLooksPainter.RenderCaptionPng(caption, WIDTH, HEIGHT)))
+            .ToList();
+
+        Assert.Equal(pictures.Count, pictures.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
     public void BuildArguments_Blur_CropsBlursAndLaysTheBoxBack_WhileItShowsInResultTime()
     {
         var area = new HiddenArea(Guid.NewGuid(), new PictureRect(0.1, 0.2, 0.3, 0.4), HideStyle.Blur, new TimeRange(1_000, 3_000));

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using NotPad.Core.Imaging;
 using SkiaSharp;
@@ -189,8 +190,17 @@ internal static class PictureLooksPainter
     private static readonly SKColor _cardSubtitle = new(0xB9, 0xC3, 0xD6);
     private static readonly SKColor _cardAccent = new(0x4D, 0x9D, 0xFF);
     private static readonly SKColor _headlinePanel = new(0x10, 0x12, 0x17, HEADLINE_PANEL_ALPHA);
-    private static readonly Lazy<SKTypeface> _captionTypeface =
-        new(() => SKTypeface.FromFamilyName(null, SKFontStyle.Bold) ?? SKTypeface.Default);
+    /// <summary>Each lettering's typeface, found once.</summary>
+    private static readonly ConcurrentDictionary<CaptionFont, SKTypeface> _captionTypefaces = new();
+
+    /// <summary>The families tried for each lettering, the first this computer has winning; none found, the plain one.</summary>
+    private static readonly Dictionary<CaptionFont, string[]> _fontFamilies = new()
+    {
+        [CaptionFont.Poster] = ["Impact", "Anton", "Bebas Neue", "Oswald", "Arial Black", "DejaVu Sans Condensed"],
+        [CaptionFont.Classic] = ["Georgia", "Cambria", "Times New Roman", "DejaVu Serif", "Liberation Serif", "Noto Serif"],
+        [CaptionFont.Typewriter] = ["Consolas", "Cascadia Mono", "Courier New", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono"],
+        [CaptionFont.Friendly] = ["Nunito", "Quicksand", "Varela Round", "Trebuchet MS", "Ubuntu", "Verdana"],
+    };
 
     /// <summary>True when <paramref name="moment"/> changes the picture at all; if not, it can be shown as it is.</summary>
     public static bool Changes(PictureMoment moment) =>
@@ -982,7 +992,7 @@ internal static class PictureLooksPainter
         }
 
         var wanted = Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * SizeOf(caption.Size));
-        SKFont font = new(_captionTypeface.Value, wanted) { Subpixel = true, Edging = SKFontEdging.Antialias };
+        SKFont font = new(TypefaceOf(caption.Font), wanted) { Subpixel = true, Edging = SKFontEdging.Antialias };
         var textWidth = font.MeasureText(text);
         var room = (frame.Width * CAPTION_MAX_WIDTH) - (2 * wanted * CAPTION_PAD_X);
         if (textWidth > room && textWidth > 0)
@@ -1050,8 +1060,8 @@ internal static class PictureLooksPainter
         }
 
         var room = frame.Width * CARD_MAX_WIDTH;
-        var (titleText, title) = Fitted(text, Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * CARD_TITLE), room);
-        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * CARD_SUBTITLE), room);
+        var (titleText, title) = Fitted(text, Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * CARD_TITLE), room, caption.Font);
+        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * CARD_SUBTITLE), room, caption.Font);
         var gap = Unit(frame) * CARD_GAP;
         var barHeight = Math.Max(MIN_MARK_PIXELS, Unit(frame) * CARD_BAR_HEIGHT);
         var titleHeight = title.Metrics.Descent - title.Metrics.Ascent;
@@ -1119,8 +1129,8 @@ internal static class PictureLooksPainter
         var padY = size * HEADLINE_PAD_Y;
         var bar = Math.Max(MIN_MARK_PIXELS, size * HEADLINE_BAR);
         var room = (frame.Width * HEADLINE_MAX_WIDTH) - bar - (2 * padX);
-        var (titleText, title) = Fitted(text, size, room);
-        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, size * HEADLINE_SUBTITLE), room);
+        var (titleText, title) = Fitted(text, size, room, caption.Font);
+        var (subtitleText, subtitle) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, size * HEADLINE_SUBTITLE), room, caption.Font);
         var titleHeight = title.Metrics.Descent - title.Metrics.Ascent;
         var gap = size * HEADLINE_LINE_GAP;
         var subtitleHeight = subtitleText.Length > 0 ? gap + subtitle.Metrics.Descent - subtitle.Metrics.Ascent : 0;
@@ -1175,8 +1185,8 @@ internal static class PictureLooksPainter
         var padX = size * LOWER_THIRD_PAD_X;
         var padY = size * LOWER_THIRD_PAD_Y;
         var room = (frame.Width * LOWER_THIRD_MAX_WIDTH) - (2 * padX);
-        var (nameText, name) = Fitted(text, size, room);
-        var (roleText, role) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, size * LOWER_THIRD_ROLE), room);
+        var (nameText, name) = Fitted(text, size, room, caption.Font);
+        var (roleText, role) = Fitted(PictureLooks.CleanCaption(caption.Subtitle), Math.Max(MIN_CAPTION_PIXELS, size * LOWER_THIRD_ROLE), room, caption.Font);
         var nameHeight = name.Metrics.Descent - name.Metrics.Ascent;
         var roleHeight = roleText.Length > 0 ? role.Metrics.Descent - role.Metrics.Ascent : 0;
         var namePanel = SKRect.Create(0, 0, name.MeasureText(nameText) + (2 * padX), nameHeight + (2 * padY));
@@ -1214,7 +1224,7 @@ internal static class PictureLooksPainter
         var size = Math.Max(MIN_CAPTION_PIXELS, Unit(frame) * SizeOf(caption.Size) * LABEL_SCALE);
         var padX = size * LABEL_PAD_X;
         var padY = size * LABEL_PAD_Y;
-        var (words, font) = Fitted(text.ToUpper(CultureInfo.CurrentCulture), size, (frame.Width * CAPTION_MAX_WIDTH) - (2 * padX));
+        var (words, font) = Fitted(text.ToUpper(CultureInfo.CurrentCulture), size, (frame.Width * CAPTION_MAX_WIDTH) - (2 * padX), caption.Font);
         var height = font.Metrics.Descent - font.Metrics.Ascent + (2 * padY);
         var width = font.MeasureText(words) + (2 * padX);
         var left = frame.Left + (frame.Width * LOWER_THIRD_LEFT);
@@ -1240,10 +1250,10 @@ internal static class PictureLooksPainter
     private static StyledLayout LinesOf(Caption caption, string text, SKRectI frame, float size, int maxLines, bool centred)
     {
         var room = frame.Width * CAPTION_MAX_WIDTH;
-        var (lines, font) = Wrapped(text, Math.Max(MIN_CAPTION_PIXELS, size), room, maxLines);
+        var (lines, font) = Wrapped(text, Math.Max(MIN_CAPTION_PIXELS, size), room, maxLines, caption.Font);
         var lineHeight = (font.Metrics.Descent - font.Metrics.Ascent) * LINE_SPACING;
         var second = centred ? PictureLooks.CleanCaption(caption.Subtitle) : string.Empty;
-        var (secondText, secondFont) = Fitted(second, Math.Max(MIN_CAPTION_PIXELS, font.Size * STATEMENT_SECOND), room);
+        var (secondText, secondFont) = Fitted(second, Math.Max(MIN_CAPTION_PIXELS, font.Size * STATEMENT_SECOND), room, caption.Font);
         var secondHeight = secondText.Length > 0 ? (font.Size * CARD_GAP * 4) + secondFont.Metrics.Descent - secondFont.Metrics.Ascent : 0;
         var height = (lineHeight * lines.Count) + secondHeight;
         var margin = frame.Height * (centred ? CAPTION_MARGIN : SUBTITLE_MARGIN);
@@ -1311,9 +1321,9 @@ internal static class PictureLooksPainter
     }
 
     /// <summary>Words broken into at most <paramref name="maxLines"/> lines across <paramref name="room"/>, smaller (then cut short) until they fit.</summary>
-    private static (IReadOnlyList<string> Lines, SKFont Font) Wrapped(string text, float size, float room, int maxLines)
+    private static (IReadOnlyList<string> Lines, SKFont Font) Wrapped(string text, float size, float room, int maxLines, CaptionFont face)
     {
-        SKFont font = new(_captionTypeface.Value, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
+        SKFont font = new(TypefaceOf(face), size) { Subpixel = true, Edging = SKFontEdging.Antialias };
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         while (true)
         {
@@ -1417,10 +1427,25 @@ internal static class PictureLooksPainter
         CaptionSize.Large => LARGE_STATEMENT,
         _ => MEDIUM_STATEMENT
     };
-    /// <summary>Words in a bold font of <paramref name="size"/>, made smaller (then cut short) to fit across <paramref name="room"/>.</summary>
-    internal static (string Text, SKFont Font) Fitted(string text, float size, float room)
+    /// <summary>The typeface for <paramref name="font"/>: bold, from the first of its families this computer has.</summary>
+    internal static SKTypeface TypefaceOf(CaptionFont font) => _captionTypefaces.GetOrAdd(font, static face =>
     {
-        SKFont font = new(_captionTypeface.Value, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
+        var bold = face == CaptionFont.Poster ? new SKFontStyle(SKFontStyleWeight.Black, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright) : SKFontStyle.Bold;
+        foreach (var family in _fontFamilies.GetValueOrDefault(face) ?? [])
+        {
+            if (SKFontManager.Default.MatchFamily(family, bold) is { } typeface)
+            {
+                return typeface;
+            }
+        }
+
+        return SKTypeface.FromFamilyName(null, SKFontStyle.Bold) ?? SKTypeface.Default;
+    });
+
+    /// <summary>Words in a bold font of <paramref name="size"/>, made smaller (then cut short) to fit across <paramref name="room"/>.</summary>
+    internal static (string Text, SKFont Font) Fitted(string text, float size, float room, CaptionFont face = CaptionFont.Clean)
+    {
+        SKFont font = new(TypefaceOf(face), size) { Subpixel = true, Edging = SKFontEdging.Antialias };
         var width = font.MeasureText(text);
         if (width > room && width > 0)
         {
