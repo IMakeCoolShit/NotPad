@@ -198,13 +198,18 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        // Before the waveform is read the sound is assumed to be there; a file without it just plays silence.
+        // Before the waveform is read the sound is assumed to be there; a file without it just plays silence. Music is
+        // heard whether the recording has sound or not, from where the playhead is in the result.
+        var hasOwnSound = _soundOutcome != AudioPeaksOutcome.NoAudio;
+        var music = Edits.Music is { } song ? new PlaybackMusic(song, Edits.ToResultMs(segments[0].StartMs) ?? 0, Edits.ResultDurationMs) : null;
         Mp4PlaybackRequest request = new(
-            mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), _soundOutcome != AudioPeaksOutcome.NoAudio, SelectedSpeed.Value)
+            mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), hasOwnSound || music != null, SelectedSpeed.Value)
         {
             Muted = Edits.Muted,
             SpedUp = Edits.SpedUp,
-            Sound = Edits.Sound
+            Sound = Edits.Sound,
+            Music = music,
+            SourceHasSound = hasOwnSound
         };
         var edits = Edits;
         if (SoundShaping.Shapes(edits))
@@ -326,7 +331,8 @@ internal sealed partial class VideoEditorViewModel
             // it again.
             if (_streamEdits == null || !_streamEdits.Runs.SequenceEqual(Edits.Runs) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
                 || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp) || _streamEdits.Sound != Edits.Sound
-                || !_streamEdits.Volumes.SequenceEqual(Edits.Volumes) || !_streamEdits.PartFades.SequenceEqual(Edits.PartFades))
+                || !_streamEdits.Volumes.SequenceEqual(Edits.Volumes) || !_streamEdits.PartFades.SequenceEqual(Edits.PartFades)
+                || _streamEdits.Music != Edits.Music)
             {
                 RestartStream();
                 return;

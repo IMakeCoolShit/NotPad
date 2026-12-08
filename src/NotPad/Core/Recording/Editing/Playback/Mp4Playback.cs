@@ -24,6 +24,12 @@ internal sealed record Mp4PlaybackRequest(
     /// <summary>How loud each source moment plays (volumes and part fades), or null when nothing changes it.</summary>
     public Func<double, double>? Gain { get; init; }
 
+    /// <summary>The edit's music, mixed in from where playback starts in the result; null for none.</summary>
+    public PlaybackMusic? Music { get; init; }
+
+    /// <summary>False when the recording has no sound of its own, so only the music (if any) is decoded.</summary>
+    public bool SourceHasSound { get; init; } = true;
+
     /// <summary>The speed asked for, within what the decoders can do.</summary>
     public double ClampedSpeed => Math.Clamp(Speed, Mp4Playback.MIN_SPEED, Mp4Playback.MAX_SPEED);
 }
@@ -95,6 +101,8 @@ internal sealed class Mp4Playback : IDisposable
     private double _lastHeardMs = -1;
     private long _lastHeardAt;
     private int _disposed;
+    private MusicMixer? _mixer;
+    private byte[]? _mixBuffer;
 
     /// <param name="audio">The speaker, owned from here on; null plays silently on a wall clock.</param>
     public Mp4Playback(Mp4PlaybackRequest request, IPcmOutput? audio, TimeProvider time, ILogSink log)
@@ -394,6 +402,11 @@ internal sealed class Mp4Playback : IDisposable
     {
         var buffer = new byte[AUDIO_CHUNK_BYTES];
         var silence = new byte[AUDIO_CHUNK_BYTES];
+        _mixer = _request.Music is { } music
+            ? new MusicMixer(_request.FfmpegPath, music, audio.SampleRate, audio.Channels, Speed, _log)
+            : null;
+        var mixer = _mixer;
+        using var stopping = token.Register(() => mixer?.Dispose());
         try
         {
             foreach (var segment in _request.Segments)
@@ -401,7 +414,7 @@ internal sealed class Mp4Playback : IDisposable
                 var expected = AudioBytesFor(segment.LengthMs / RateOf(segment), audio.SampleRate, audio.Channels);
 
                 // Sped up past what can be followed, the part plays silent, as it is saved.
-                var written = SpeedRange.KeepsSound(PlaybackSegments.FactorOf(segment, _request.SpedUp))
+                var written = _request.SourceHasSound && SpeedRange.KeepsSound(PlaybackSegments.FactorOf(segment, _request.SpedUp))
                     ? await StreamSegmentAsync(audio, segment, buffer, expected, token)
                     : 0;
 
@@ -414,7 +427,7 @@ internal sealed class Mp4Playback : IDisposable
                     }
 
                     var count = (int)Math.Min(silence.Length, expected - written);
-                    Feed(audio, silence, count);
+                    await FeedAsync(audio, silence, count, token);
                     written += count;
                 }
             }
@@ -425,6 +438,10 @@ internal sealed class Mp4Playback : IDisposable
         catch (OperationCanceledException)
         {
             // Stopped.
+        }
+        finally
+        {
+            _mixer?.Dispose();
         }
     }
 
@@ -462,7 +479,7 @@ internal sealed class Mp4Playback : IDisposable
                     SoundShaping.Apply(buffer.AsSpan(0, read), audio.Channels, audio.SampleRate, firstSourceMs, rate, gainAt);
                 }
 
-                Feed(audio, buffer, read);
+                await FeedAsync(audio, buffer, read, token);
                 written += read;
             }
 
@@ -487,7 +504,7 @@ internal sealed class Mp4Playback : IDisposable
         {
             var pad = (int)Math.Min(audio.Channels * BYTES_PER_SAMPLE - misaligned, expected - written);
             Array.Clear(buffer, 0, pad);
-            Feed(audio, buffer, pad);
+            await FeedAsync(audio, buffer, pad, token);
             written += pad;
         }
 
@@ -503,6 +520,21 @@ internal sealed class Mp4Playback : IDisposable
         }
 
         return !SpeakerLost();
+    }
+
+    /// <summary>Hands sound to the speaker, with the music mixed in first when there is any.</summary>
+    private async Task FeedAsync(IPcmOutput audio, byte[] pcm, int count, CancellationToken token)
+    {
+        if (_mixer is { } mixer)
+        {
+            // Mixed in a copy: the caller's buffer may be the shared silence.
+            _mixBuffer ??= new byte[AUDIO_CHUNK_BYTES];
+            pcm.AsSpan(0, count).CopyTo(_mixBuffer);
+            await mixer.MixAsync(_mixBuffer, count, token);
+            pcm = _mixBuffer;
+        }
+
+        Feed(audio, pcm, count);
     }
 
     private void Feed(IPcmOutput audio, byte[] pcm, int count)

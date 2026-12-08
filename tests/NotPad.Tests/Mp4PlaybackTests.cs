@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using NotPad.Core;
+using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Playback;
 using Xunit;
@@ -228,6 +229,35 @@ public sealed class Mp4PlaybackTests
 
             Assert.Equal(Mp4Playback.AudioBytesFor(400, speaker.SampleRate, speaker.Channels), speaker.Written);
             Assert.False(speaker.HeardSound);
+        });
+
+    [Fact]
+    public Task Stream_FileWithoutSound_WithMusic_PlaysTheMusicAsync() =>
+        WithClipAsync(withAudio: false, async path =>
+        {
+            var music = Path.Combine(Path.GetDirectoryName(path)!, "music.wav");
+            var made = await FfmpegProcess.RunAsync(
+                TestFfmpeg.Path!,
+                FfmpegProcess.Quiet("-y", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000", "-t", "1", music),
+                TimeSpan.FromMinutes(1),
+                null,
+                CancellationToken.None);
+            Assert.True(made.Succeeded, made.StderrTail);
+
+            CollectingOutput speaker = new();
+            BackgroundMusic song = new(music, "music.wav", 1_000, Volume: 1, FadeInMs: 0, FadeOutMs: 0);
+            Mp4PlaybackRequest request = new(TestFfmpeg.Path!, path, [new TimeRange(0, 600)], PreviewSize.Fit(160, 120), WithAudio: true)
+            {
+                SourceHasSound = false,
+                Music = new PlaybackMusic(song, 200, 600)
+            };
+            using Mp4Playback playback = new(request, speaker, TimeProvider.System, NullLogSink.Instance);
+            playback.Start();
+
+            await WaitUntilAsync(() => playback.IsEnded);
+
+            Assert.Equal(Mp4Playback.AudioBytesFor(600, speaker.SampleRate, speaker.Channels), speaker.Written);
+            Assert.True(speaker.HeardSound);
         });
 
     [Fact]

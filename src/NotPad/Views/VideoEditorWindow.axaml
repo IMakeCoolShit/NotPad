@@ -43,6 +43,7 @@
     <StreamGeometry x:Key="EditorZoomInIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9 M7,5 V9</StreamGeometry>
     <StreamGeometry x:Key="EditorZoomOutIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9</StreamGeometry>
     <StreamGeometry x:Key="EditorFitIcon">M2.5,6 V2.5 H6 M10,2.5 H13.5 V6 M13.5,10 V13.5 H10 M6,13.5 H2.5 V10</StreamGeometry>
+    <StreamGeometry x:Key="EditorMusicIcon">M6,12 A2,2 0 1 1 6,11.9 Z M13,10.5 A2,2 0 1 1 13,10.4 Z M8,12 V3.5 L15,2 V10.5</StreamGeometry>
     <StreamGeometry x:Key="EditorSpeakerIcon">M2,6 C2,5.6 2.3,5.3 2.7,5.3 H4.8 L8,2.8 C8.3,2.6 8.7,2.8 8.7,3.2 V12.8 C8.7,13.2 8.3,13.4 8,13.2 L4.8,10.7 H2.7 C2.3,10.7 2,10.4 2,10 Z</StreamGeometry>
     <StreamGeometry x:Key="EditorSoundWavesIcon">M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
     <StreamGeometry x:Key="EditorMutedIcon">M10.8,6 L14.3,9.5 M14.3,6 L10.8,9.5</StreamGeometry>
@@ -1820,6 +1821,62 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
               <TextBlock Classes="pageHelp" Text="Press the same length again to take the fade away. You can also drag the round handles at the corners of each part on the sound lane." />
+              <TextBlock Classes="sectionTitle" Text="Music" />
+              <TextBlock x:Name="MusicSummary" Classes="pageHelp" Text="{Binding MusicSummaryText}" />
+              <Grid ColumnDefinitions="*,Auto">
+                <Button x:Name="AddMusicButton"
+                        Classes="ed outline"
+                        HorizontalAlignment="Stretch"
+                        Command="{Binding AddMusicCommand}"
+                        AutomationProperties.Name="Add music"
+                        ToolTip.Tip="{Binding AddMusicToolTip}"
+                        ToolTip.ShowOnDisabled="True">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource EditorMusicIcon}" />
+                    <TextBlock Classes="label" Text="Add music…" IsVisible="{Binding !HasMusic}" />
+                    <TextBlock Classes="label" Text="Change music…" IsVisible="{Binding HasMusic}" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="RemoveMusicButton"
+                        Grid.Column="1"
+                        Classes="ed muted"
+                        Margin="4,0,0,0"
+                        Content="Remove"
+                        IsVisible="{Binding HasMusic}"
+                        Command="{Binding RemoveMusicCommand}"
+                        AutomationProperties.Name="Remove the music"
+                        ToolTip.Tip="Take the music away (Undo brings it back)" />
+              </Grid>
+              <StackPanel Spacing="6" IsVisible="{Binding HasMusic}">
+                <TextBlock Classes="popHeading" Text="Music volume" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <Slider x:Name="MusicVolumeSlider"
+                          Minimum="0"
+                          Maximum="100"
+                          SmallChange="5"
+                          LargeChange="10"
+                          Value="{Binding MusicVolumePercent, Mode=TwoWay}"
+                          AutomationProperties.Name="Music volume"
+                          ToolTip.Tip="How loud the music plays under the video; 100% is as the file is" />
+                  <TextBlock Grid.Column="1"
+                             MinWidth="48"
+                             Margin="8,0,0,0"
+                             VerticalAlignment="Center"
+                             TextAlignment="Right"
+                             Classes="choiceTitle"
+                             Text="{Binding MusicVolumeText}" />
+                </Grid>
+                <CheckBox x:Name="MusicDuckingBox"
+                          IsChecked="{Binding MusicLowersUnderSpeech, Mode=TwoWay}"
+                          AutomationProperties.Name="Lower the music while someone talks">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="choiceTitle" Text="Lower the music while someone talks" />
+                    <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="The music steps back whenever the recording has sound of its own." />
+                  </StackPanel>
+                </CheckBox>
+                <CheckBox x:Name="MusicFadeInBox" IsChecked="{Binding MusicFadesIn, Mode=TwoWay}" Content="Fade the music in at the start" />
+                <CheckBox x:Name="MusicFadeOutBox" IsChecked="{Binding MusicFadesOut, Mode=TwoWay}" Content="Fade the music out at the end" />
+              </StackPanel>
               <TextBlock Classes="sectionTitle" Text="Mute" />
               <Button x:Name="MutePartButton"
                       Classes="ed bigTool"
@@ -2456,7 +2513,7 @@
             <MenuItem Header="Show the whole recording" InputGesture="D0" Command="{Binding ZoomToFitCommand}" />
           </ContextMenu>
         </Border.ContextMenu>
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
           <!-- The lanes' header: the selection and the result's length, and how much of the recording is shown. -->
           <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="8,0,0,2">
             <TextBlock Grid.Column="0" Classes="laneCaption roomy wide" Margin="0,0,8,0" Text="TIMELINE" />
@@ -2552,9 +2609,33 @@
           </Panel>
           <!-- The sound lane, the same width as the timeline so the two share one time scale. -->
           <views:SoundLaneView x:Name="SoundLane" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" />
+          <!-- The music, once there is some: its own lane on the same scale, looping under the result. -->
+          <Path Grid.Row="3"
+                Grid.Column="0"
+                Margin="0,6,0,0"
+                Classes="laneIcon solid"
+                Data="{StaticResource EditorMusicIcon}"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                IsVisible="{Binding HasMusic}"
+                ToolTip.Tip="Music" />
+          <controls:MusicLane x:Name="MusicLane"
+                              Grid.Row="3"
+                              Grid.Column="1"
+                              Margin="0,6,0,0"
+                              Height="30"
+                              IsVisible="{Binding HasMusic}"
+                              AutomationProperties.Name="Music"
+                              ToolTip.Tip="The music under the video · click to move the playhead · change it on the Sound page"
+                              ToolTip.ShowDelay="1200"
+                              Viewport="{Binding Viewport}"
+                              Peaks="{Binding MusicPeaks}"
+                              Edits="{Binding Edits}"
+                              DurationMs="{Binding DurationMs}"
+                              PositionMs="{Binding PositionMs, Mode=TwoWay}" />
           <!-- Zoomed in, the rest of the recording is a scroll away; the wheel over either lane scrolls too. -->
           <ScrollBar x:Name="TimelineScroll"
-                     Grid.Row="3"
+                     Grid.Row="4"
                      Grid.Column="1"
                      Orientation="Horizontal"
                      Margin="8,6,8,0"

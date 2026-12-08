@@ -52,8 +52,11 @@ internal sealed class ScriptedDialogs : IDialogService
 
     public Task<string?> OpenFolderAsync(string title) => Task.FromResult(FolderAnswer);
 
+    /// <summary>The files every open-file picker answers with; none (cancel) by default.</summary>
+    public IReadOnlyList<string> OpenFilesAnswer { get; set; } = [];
+
     public Task<IReadOnlyList<string>> OpenFilesAsync(string title, bool allowMultiple, IReadOnlyList<FilePickerFileType> filters) =>
-        Task.FromResult<IReadOnlyList<string>>([]);
+        Task.FromResult(OpenFilesAnswer);
 
     /// <summary>The path every Save as picker answers with; null (cancel) by default.</summary>
     public string? SaveFileAnswer { get; set; }

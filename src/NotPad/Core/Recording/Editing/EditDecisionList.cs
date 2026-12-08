@@ -40,9 +40,11 @@ internal sealed class EditDecisionList
         IEnumerable<VolumeRange>? volumes = null,
         IEnumerable<PartSoundFade>? partFades = null,
         IEnumerable<JoinTransition>? transitions = null,
-        IEnumerable<TimeRange>? order = null)
+        IEnumerable<TimeRange>? order = null,
+        BackgroundMusic? music = null)
     {
         SourceDurationMs = sourceDurationMs;
+        Music = music;
         Kept = Normalise(kept, sourceDurationMs);
         IsUnchanged = Kept.Count == 1 && Kept[0].StartMs == 0 && Kept[0].EndMs == sourceDurationMs;
         SplitPoints = KeepInside(splitPoints, Kept);
@@ -119,10 +121,13 @@ internal sealed class EditDecisionList
     /// <summary>What a save does to the picture: hidden areas, a crop, captions and fades.</summary>
     public PictureLooks Looks { get; }
 
+    /// <summary>Music under the whole result, or null for none.</summary>
+    public BackgroundMusic? Music { get; }
+
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
     public bool HasChanges =>
         !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0
-        || Transitions.Count > 0 || IsReordered;
+        || Transitions.Count > 0 || IsReordered || Music != null;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -162,7 +167,7 @@ internal sealed class EditDecisionList
         || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted)
             && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound
             && Volumes.SequenceEqual(other.Volumes) && PartFades.SequenceEqual(other.PartFades)
-            && Transitions.SequenceEqual(other.Transitions) && PartOrder.SequenceEqual(other.PartOrder));
+            && Transitions.SequenceEqual(other.Transitions) && PartOrder.SequenceEqual(other.PartOrder) && Music == other.Music);
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -727,7 +732,11 @@ internal sealed class EditDecisionList
 
     /// <summary>Plays the parts in the order they were recorded again.</summary>
     public EditDecisionList InRecordedOrder() => IsReordered ? new EditDecisionList(
-        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions) : this;
+        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, music: Music) : this;
+
+    /// <summary>The same edit with <paramref name="music"/> under the whole result; null takes the music away.</summary>
+    public EditDecisionList WithMusic(BackgroundMusic? music) => new(
+        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, music);
 
     /// <summary>Why this list cannot be saved, in words for the user, or null when it can.</summary>
     public string? WhyNotSavable =>
@@ -898,7 +907,8 @@ internal sealed class EditDecisionList
             volumes ?? Volumes,
             partFades ?? PartFades,
             transitions ?? Transitions,
-            order ?? (IsReordered ? PartOrder : null));
+            order ?? (IsReordered ? PartOrder : null),
+            Music);
 
     /// <summary>
     /// The transitions still at a join, none of them plain cuts, each no longer than half the result's share of either

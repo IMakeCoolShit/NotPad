@@ -6,6 +6,9 @@ namespace NotPad.Core.Recording.Editing;
 /// <summary>What an MP4 holds, as far as cutting and previewing it care.</summary>
 internal readonly record struct Mp4StreamInfo(bool HasAudio, int? Width, int? Height);
 
+/// <summary>What a file offered as music holds: whether it has sound, and how long it plays (null when unknown).</summary>
+internal readonly record struct SoundFileInfo(bool HasAudio, long? DurationMs);
+
 /// <summary>Reads an MP4's stream listing from ffmpeg itself, so no ffprobe is needed.</summary>
 /// <remarks>
 /// <c>ffmpeg -i file</c> with no output prints the streams on stderr and exits non-zero; the exit code is ignored and
@@ -21,25 +24,11 @@ internal static partial class Mp4Probe
 
     public static async Task<Mp4StreamInfo> ProbeAsync(string ffmpegPath, string sourcePath, ILogSink log, CancellationToken cancellationToken)
     {
-        FfmpegRunResult run;
-        try
+        if (await ListAsync(ffmpegPath, sourcePath, log, cancellationToken) is not { } run)
         {
-            run = await FfmpegProcess.RunAsync(
-                ffmpegPath,
-                // Not FfmpegProcess.Quiet: "-loglevel error" would hide the stream listing this reads from stderr.
-                ["-hide_banner", "-nostdin", "-i", sourcePath],
-                TimeSpan.FromMilliseconds(PROBE_TIMEOUT_MS),
-                null,
-                LISTING_STDERR_CHARS,
-                cancellationToken);
-        }
-        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
-        {
-            log.Warn($"Mp4Probe - ffmpeg could not start. Reason={exception.Message}");
             return new Mp4StreamInfo(false, null, null);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
         var size = ParseVideoSize(run.StderrTail);
         if (run.TimedOut || size == null)
         {
@@ -48,6 +37,52 @@ internal static partial class Mp4Probe
         }
 
         return new Mp4StreamInfo(HasAudioStream(run.StderrTail), size?.Width, size?.Height);
+    }
+
+    /// <summary>Whether a file (audio or video, any format ffmpeg reads) has sound, and how long it plays.</summary>
+    public static async Task<SoundFileInfo> ProbeSoundAsync(string ffmpegPath, string path, ILogSink log, CancellationToken cancellationToken) =>
+        await ListAsync(ffmpegPath, path, log, cancellationToken) is { } run
+            ? new SoundFileInfo(HasAudioStream(run.StderrTail), ParseDuration(run.StderrTail))
+            : new SoundFileInfo(false, null);
+
+    /// <summary>The "Duration: 00:01:02.34" of the listing in milliseconds, or null when it has none.</summary>
+    internal static long? ParseDuration(string listing)
+    {
+        var match = Duration().Match(listing);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var hours = int.Parse(match.Groups["h"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var minutes = int.Parse(match.Groups["m"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var seconds = double.Parse(match.Groups["s"].ValueSpan, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        return (long)Math.Round(((((hours * 60L) + minutes) * 60) + seconds) * 1_000);
+    }
+
+    /// <summary>ffmpeg's listing of <paramref name="path"/> (its exit code ignored), or null when ffmpeg could not start.</summary>
+    private static async Task<FfmpegRunResult?> ListAsync(string ffmpegPath, string path, ILogSink log, CancellationToken cancellationToken)
+    {
+        FfmpegRunResult run;
+        try
+        {
+            run = await FfmpegProcess.RunAsync(
+                ffmpegPath,
+                // Not FfmpegProcess.Quiet: "-loglevel error" would hide the stream listing this reads from stderr.
+                ["-hide_banner", "-nostdin", "-i", path],
+                TimeSpan.FromMilliseconds(PROBE_TIMEOUT_MS),
+                null,
+                LISTING_STDERR_CHARS,
+                cancellationToken);
+        }
+        catch (Exception exception) when (ExceptionFilters.IsProcessStartFailure(exception))
+        {
+            log.Warn($"Mp4Probe - ffmpeg could not start. Reason={exception.Message}");
+            return null;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return run;
     }
 
     /// <summary>True when the listing has an audio stream.</summary>
@@ -64,6 +99,9 @@ internal static partial class Mp4Probe
             ? (width, height)
             : null;
     }
+
+    [GeneratedRegex(@"Duration: (?<h>\d+):(?<m>\d{2}):(?<s>\d{2}(?:\.\d+)?)", RegexOptions.CultureInvariant)]
+    private static partial Regex Duration();
 
     [GeneratedRegex(@"Stream #\d+:\d+.*?: Audio:", RegexOptions.CultureInvariant)]
     private static partial Regex AudioStream();

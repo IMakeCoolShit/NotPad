@@ -94,7 +94,7 @@ internal sealed partial class VideoEditorViewModel
     private void RemoveChange(EditorChange? change)
     {
         if (change == null || IsSaving || RemovePictureChange(change) || RemoveSpeedOrSoundChange(change) || RemoveVolumeChange(change) || RemoveTransitionChange(change)
-            || RemoveOrderChange(change))
+            || RemoveOrderChange(change) || RemoveMusicChange(change))
         {
             return;
         }
@@ -185,6 +185,7 @@ internal sealed partial class VideoEditorViewModel
         changes.AddRange(ToVolumeChanges(edits));
         changes.AddRange(ToTransitionChanges(edits));
         changes.AddRange(ToOrderChanges(edits));
+        changes.AddRange(ToMusicChanges(edits));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
 

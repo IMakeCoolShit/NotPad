@@ -68,6 +68,7 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
             EditorChangeKind.SoundFadeOut => FadeOut,
             EditorChangeKind.Transition => Split,
             EditorChangeKind.MovedPart => MovedPart,
+            EditorChangeKind.Music => VolumeEvened,
             _ => null
         };
 

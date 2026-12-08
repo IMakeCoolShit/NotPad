@@ -58,6 +58,9 @@ internal enum EditorChangeKind
 
     /// <summary>A part played at another place in the result than where it was recorded.</summary>
     MovedPart,
+
+    /// <summary>Music under the whole video.</summary>
+    Music,
 }
 
 /// <summary>

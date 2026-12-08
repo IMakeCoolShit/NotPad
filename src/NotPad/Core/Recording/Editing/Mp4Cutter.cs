@@ -61,6 +61,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>A hidden area smaller than this, in pixels, is covered rather than blurred: there is nothing to blur.</summary>
     internal const int MIN_BLUR_PIXELS = 8;
 
+    internal const string MUSIC_MISSING_FORMAT = "The music “{0}” is no longer where it was. Add it again, or take it away, to save.";
+
     internal const string NO_PICTURE_SIZE_MESSAGE = "The video's picture size could not be read, so its picture cannot be changed.";
 
     /// <summary>The blur's reach against the picture's height: twenty pixels on a 1080-line picture.</summary>
@@ -95,6 +97,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         if (!edits.IsSavable)
         {
             return Mp4CutResult.Failed(Mp4CutFailure.NothingToSave, edits.WhyNotSavable);
+        }
+
+        if (edits.Music is { } music && !options.WithoutSound && !File.Exists(music.Path))
+        {
+            return Mp4CutResult.Failed(Mp4CutFailure.FileError, string.Format(CultureInfo.CurrentCulture, MUSIC_MISSING_FORMAT, music.Name));
         }
 
         var clock = Stopwatch.StartNew();
@@ -140,7 +147,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 + $"Audio={info.HasAudio} Muted={edits.Muted.Count} Hidden={edits.Looks.Hidden.Count} Cropped={edits.Looks.Crop != null} "
                 + $"Captions={edits.Looks.Captions.Count} Marks={edits.Looks.Marks.Count} Zooms={edits.Looks.Zooms.Count} SpedUp={edits.SpedUp.Count} "
                 + $"ReduceNoise={edits.Sound.ReduceNoise} EvenVolume={edits.Sound.EvenVolume} "
-                + $"FadeIn={edits.Looks.FadeIn} FadeOut={edits.Looks.FadeOut} Quality={options.Quality} Size={options.Size} WithoutSound={options.WithoutSound} "
+                + $"FadeIn={edits.Looks.FadeIn} FadeOut={edits.Looks.FadeOut} Music={edits.Music != null} Quality={options.Quality} Size={options.Size} WithoutSound={options.WithoutSound} "
                 + $"Outcome={result.Failure} ElapsedMs={(long)clock.Elapsed.TotalMilliseconds}");
             return result;
         }
@@ -166,6 +173,10 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     {
         var choices = options ?? VideoSaveOptions.Default;
         var withAudio = hasAudio && !choices.WithoutSound;
+
+        // With music the recording's own sound is mixed under it, so its chain ends one step short of the output.
+        var music = choices.WithoutSound ? null : edits.Music;
+        var soundLabel = music != null ? "[as]" : "[a]";
         StringBuilder graph = new();
         StringBuilder concatInputs = new();
         for (var index = 0; index < edits.Pieces.Count; index++)
@@ -194,22 +205,34 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         var audio = withAudio ? 1 : 0;
         if (edits.Transitions.Count > 0)
         {
-            AppendTransitions(graph, edits, withAudio, audioAfter.Count > 0 ? "[ac]" : "[a]");
+            AppendTransitions(graph, edits, withAudio, audioAfter.Count > 0 ? "[ac]" : soundLabel);
         }
         else
         {
             graph.Append(concatInputs)
                 .Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=1:a={audio}[vc]")
-                .Append(!withAudio ? string.Empty : audioAfter.Count > 0 ? "[ac]" : "[a]");
+                .Append(!withAudio ? string.Empty : audioAfter.Count > 0 ? "[ac]" : soundLabel);
         }
 
         if (audioAfter.Count > 0)
         {
-            graph.Append(";[ac]").AppendJoin(',', audioAfter).Append("[a]");
+            graph.Append(";[ac]").AppendJoin(',', audioAfter).Append(soundLabel);
         }
 
         var captions = captionImages ?? [];
         var marks = markImages ?? [];
+        if (music != null)
+        {
+            // The music is the input after every picture; looped by -stream_loop, then cut to the result's length.
+            var input = 1 + captions.Count + marks.Count;
+            var musicLabel = withAudio ? "[mus]" : "[a]";
+            graph.Append(CultureInfo.InvariantCulture, $";[{input}:a]").Append(music.Filters(edits.ResultDurationMs)).Append(musicLabel);
+            if (withAudio)
+            {
+                graph.Append(';').Append(music.MixGraph(soundLabel, musicLabel, "[a]"));
+            }
+        }
+
         var picture = AppendLooks(graph, edits, sourceWidth, sourceHeight, captions.Count, marks.Count);
         var shownHeight = edits.Looks.Crop is { } crop && sourceWidth is > 0 && sourceHeight is > 0
             ? crop.ToPixels(sourceWidth.Value, sourceHeight.Value, even: true).Height
@@ -237,8 +260,15 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             inputs.AddRange(["-i", images[index]]);
         }
 
+        if (music != null)
+        {
+            inputs.AddRange(["-stream_loop", "-1", "-i", music.Path]);
+        }
+
+        var anySound = withAudio || music != null;
+
         List<string> arguments = [.. FfmpegProcess.Quiet([.. inputs, "-filter_complex", graph.ToString(), "-map", "[v]"])];
-        if (withAudio)
+        if (anySound)
         {
             arguments.AddRange(["-map", "[a]"]);
         }
@@ -248,7 +278,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             ? ["-preset", choices.Quality == SaveQuality.Best ? VideoSaveOptions.BEST_PRESET : FfmpegArgumentsBuilder.SOFTWARE_PRESET, "-crf", choices.Crf]
             : FfmpegArgumentsBuilder.EncoderTuning(encoder, TUNING_FPS));
         arguments.AddRange(["-pix_fmt", FfmpegArgumentsBuilder.PixelFormat(encoder)]);
-        if (withAudio)
+        if (anySound)
         {
             arguments.AddRange(["-c:a", FfmpegArgumentsBuilder.AUDIO_CODEC, "-b:a", FfmpegArgumentsBuilder.AUDIO_BITRATE]);
         }
