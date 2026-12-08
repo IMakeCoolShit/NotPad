@@ -53,6 +53,7 @@ public partial class VideoEditorWindow : Window
         Timeline.JoinRequested += OnJoinRequested;
         Timeline.PartMoveRequested += OnPartMoveRequested;
         Timeline.MenuRequested += OnLaneMenuRequested;
+        VoiceLane.VoiceEdited += OnVoiceEdited;
         SoundLane.Waveform.MenuRequested += OnLaneMenuRequested;
         PictureOverlay.AreaDrawn += OnAreaDrawn;
         PictureOverlay.AreaMoved += OnAreaMoved;
@@ -167,6 +168,7 @@ public partial class VideoEditorWindow : Window
         Timeline.JoinRequested -= OnJoinRequested;
         Timeline.PartMoveRequested -= OnPartMoveRequested;
         Timeline.MenuRequested -= OnLaneMenuRequested;
+        VoiceLane.VoiceEdited -= OnVoiceEdited;
         SoundLane.Waveform.MenuRequested -= OnLaneMenuRequested;
         PictureOverlay.AreaDrawn -= OnAreaDrawn;
         PictureOverlay.AreaMoved -= OnAreaMoved;
@@ -215,6 +217,25 @@ public partial class VideoEditorWindow : Window
     private void OnJoinRequested(object? sender, PartClickedEventArgs e) => _editor?.JoinAt(e.SourceMs);
 
     private void OnPartMoveRequested(object? sender, PartMoveRequestedEventArgs e) => _editor?.MovePartBefore(e.Part, e.Before);
+
+    /// <summary>A voice-over dragged on its lane becomes one change, undoable like any other.</summary>
+    private void OnVoiceEdited(object? sender, VoiceEditedEventArgs e)
+    {
+        switch (e.Kind)
+        {
+            case VoiceEdit.Move:
+                _editor?.MoveVoice(e.After.Id, e.After.AtResultMs);
+                break;
+
+            case VoiceEdit.Trim:
+                _editor?.TrimVoice(e.After.Id, e.After.AtResultMs, e.After.InResult.EndMs);
+                break;
+
+            case VoiceEdit.Volume:
+                _editor?.SetVoiceVolume(e.After.Id, e.After.Volume);
+                break;
+        }
+    }
 
     private void OnLaneMenuRequested(object? sender, PartClickedEventArgs e)
     {

@@ -15,13 +15,16 @@ internal sealed partial class VideoEditorViewModel
     internal const string ADD_VOICE_TITLE = "Add voice-over";
     internal const string VOICE_VOLUME_TITLE = "Voice-over volume";
     internal const string VOICE_CHANGE_FORMAT = "Voice-over: {0}";
+    internal const string MOVE_VOICE_TITLE = "Move voice-over";
+    internal const string TRIM_VOICE_TITLE = "Trim voice-over";
+    private const string TRIMMED_DETAIL_SUFFIX = " · trimmed";
     internal const string VOICE_UNREADABLE_MESSAGE = "That file could not be read as a voice-over.";
     internal const string VOICE_TOO_SHORT_MESSAGE = "That voice-over is too short to hear.";
     private const string PICK_VOICE_TITLE = "Add a voice-over";
     private const string VOICE_DETAIL_FORMAT = "From {0} · {1} long · {2}%";
-    private const string NO_VOICE_TEXT = "No voice-over yet. Move the playhead to where the words should start, then add a sound file.";
-    private const string ONE_VOICE_TEXT = "One voice-over. It starts where the playhead was when it was added; to add another, move the playhead first.";
-    private const string VOICES_FORMAT = "{0} voice-overs. Each starts where the playhead was when it was added.";
+    private const string NO_VOICE_TEXT = "No voice-over yet. Move the playhead to where the words should start, then record your voice or add a sound file.";
+    private const string ONE_VOICE_TEXT = "One voice-over, on its own lane under the timeline: drag it to move it, drag its ends to trim it, drag its line up or down for its volume.";
+    private const string VOICES_FORMAT = "{0} voice-overs, on their own lane under the timeline: drag one to move it, drag its ends to trim it, drag its line up or down for its volume.";
     private const string ADD_VOICE_TIP = "Pick a sound file to be spoken from the playhead on";
     private const string VOICE_NEEDS_MP4_TIP = "Voice-overs can be added to MP4 videos; this recording is saved as a .nxrec";
     private const string REMOVE_VOICE_TIP = "Take this voice-over away";
@@ -69,7 +72,7 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>Speaks <paramref name="path"/>'s sound from <paramref name="atResultMs"/> of the result, after checking it has some.</summary>
-    internal async Task<bool> AddVoiceFromFileAsync(string path, long atResultMs)
+    internal async Task<bool> AddVoiceFromFileAsync(string path, long atResultMs, string? name = null, string? title = null)
     {
         if (!CanAddVoice || _streamSource is not { } mp4)
         {
@@ -88,8 +91,36 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var volume = Edits.Voices.LastOrDefault()?.Volume ?? 1;
-        VoiceOver voice = new(Guid.NewGuid(), path, Path.GetFileName(path), info.DurationMs!.Value, Math.Max(0, atResultMs), volume);
-        return Apply(ADD_VOICE_TITLE, edits => edits.WithVoice(voice));
+        VoiceOver voice = new(Guid.NewGuid(), path, name ?? Path.GetFileName(path), info.DurationMs!.Value, Math.Max(0, atResultMs), volume, FileLengthMs: info.DurationMs!.Value);
+        return Apply(title ?? ADD_VOICE_TITLE, edits => edits.WithVoice(voice));
+    }
+
+    /// <summary>Moves the voice-over <paramref name="id"/> to start at <paramref name="atResultMs"/> of the result: one undo step.</summary>
+    public bool MoveVoice(Guid id, long atResultMs) =>
+        Edits?.Voices.FirstOrDefault(voice => voice.Id == id) is { } voice && voice.AtResultMs != Math.Max(0, atResultMs)
+        && Apply(MOVE_VOICE_TITLE, edits => edits.WithVoice(voice with { AtResultMs = Math.Max(0, atResultMs) }));
+
+    /// <summary>
+    /// Trims (or brings back) the ends of the voice-over <paramref name="id"/> so it plays from
+    /// <paramref name="resultStartMs"/> to <paramref name="resultEndMs"/> of the result, its words staying put.
+    /// </summary>
+    public bool TrimVoice(Guid id, long resultStartMs, long resultEndMs)
+    {
+        if (Edits?.Voices.FirstOrDefault(voice => voice.Id == id) is not { } voice)
+        {
+            return false;
+        }
+
+        var trimmed = voice.TrimmedTo(resultStartMs, resultEndMs);
+        return trimmed != voice && Apply(TRIM_VOICE_TITLE, edits => edits.WithVoice(trimmed));
+    }
+
+    /// <summary>Sets one voice-over's volume (0 to <see cref="VoiceOver.MAX_VOLUME"/>), as dragged on its lane.</summary>
+    public bool SetVoiceVolume(Guid id, double volume)
+    {
+        var clamped = Math.Round(Math.Clamp(volume, 0, VoiceOver.MAX_VOLUME), 2);
+        return Edits?.Voices.FirstOrDefault(voice => voice.Id == id) is { } voice && Math.Abs(voice.Volume - clamped) > 0.001
+            && Apply(VOICE_VOLUME_TITLE, edits => edits.WithVoice(voice with { Volume = clamped }));
     }
 
     /// <summary>The voice-overs, as Changes lists them: one row each, over the stretch it is spoken.</summary>
@@ -100,7 +131,8 @@ internal sealed partial class VideoEditorViewModel
             var startMs = edits.ToSourceMs(voice.AtResultMs);
             var endMs = Math.Max(startMs, edits.ToSourceMs(Math.Min(voice.InResult.EndMs, edits.ResultDurationMs)));
             var detail = string.Format(
-                CultureInfo.CurrentCulture, VOICE_DETAIL_FORMAT, FormatLength(voice.AtResultMs), FormatLength(voice.LengthMs), Math.Round(voice.ClampedVolume * MUSIC_PERCENT));
+                CultureInfo.CurrentCulture, VOICE_DETAIL_FORMAT, FormatLength(voice.AtResultMs), FormatLength(voice.LengthMs), Math.Round(voice.ClampedVolume * MUSIC_PERCENT))
+                + (voice.IsTrimmed ? TRIMMED_DETAIL_SUFFIX : string.Empty);
             yield return new EditorChange(
                 EditorChangeKind.Voice, startMs, endMs, string.Format(CultureInfo.CurrentCulture, VOICE_CHANGE_FORMAT, voice.Name), detail, REMOVE_VOICE_TIP, voice.Id);
         }

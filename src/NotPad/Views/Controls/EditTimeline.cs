@@ -148,6 +148,9 @@ internal sealed partial class EditTimeline : Control
     public static readonly StyledProperty<EditorFilmstrip?> FilmstripProperty =
         AvaloniaProperty.Register<EditTimeline, EditorFilmstrip?>(nameof(Filmstrip));
 
+    public static readonly StyledProperty<IReadOnlyList<long>?> SnapTargetsProperty =
+        AvaloniaProperty.Register<EditTimeline, IReadOnlyList<long>?>(nameof(SnapTargets));
+
     public static readonly StyledProperty<IReadOnlyList<SpeedRange>?> SpedUpRangesProperty =
         AvaloniaProperty.Register<EditTimeline, IReadOnlyList<SpeedRange>?>(nameof(SpedUpRanges));
 
@@ -161,6 +164,9 @@ internal sealed partial class EditTimeline : Control
     private Shapes? _shapes;
     private (double Width, double StartMs, double LengthMs) _rulerFor;
     private DragKind _drag;
+    private bool _snapOn = true;
+    private long? _snappedMs;
+    private long _pressPlayheadMs;
     private double _pressX;
     private long _selectAnchorMs;
     private long _trimDragMs;
@@ -281,6 +287,16 @@ internal sealed partial class EditTimeline : Control
     }
 
     /// <summary>The parts played faster, drawn as a labelled band along the bottom of the track.</summary>
+    /// <summary>The moments a drag snaps to (see <see cref="TimelineSnap"/>): edges, marks, captions, voice-overs.</summary>
+    public IReadOnlyList<long>? SnapTargets
+    {
+        get => GetValue(SnapTargetsProperty);
+        set => SetValue(SnapTargetsProperty, value);
+    }
+
+    /// <summary>Where the drag under way has snapped, in source time, or null; for tests.</summary>
+    internal long? SnappedMs => _snappedMs;
+
     public IReadOnlyList<SpeedRange>? SpedUpRanges
     {
         get => GetValue(SpedUpRangesProperty);
@@ -468,6 +484,8 @@ internal sealed partial class EditTimeline : Control
         }
 
         _drag = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? DragKind.Select : HitTest(x);
+        _snapOn = TimelineSnap.IsOn(e.KeyModifiers);
+        _pressPlayheadMs = (long)PositionMs;
         _pressX = x;
         _selectAnchorMs = (long)MsAt(x, Bounds.Width);
         _moved = false;
@@ -483,6 +501,7 @@ internal sealed partial class EditTimeline : Control
         var x = e.GetPosition(this).X;
         if (_drag != DragKind.None)
         {
+            _snapOn = TimelineSnap.IsOn(e.KeyModifiers);
             DragTo(x);
             _autoScroll.Track(x, Bounds.Width);
             return;
@@ -599,6 +618,11 @@ internal sealed partial class EditTimeline : Control
         if (pointer is { } shown)
         {
             DrawPointerTime(context, palette, trackRect, shown);
+        }
+
+        if (_drag != DragKind.None && _snappedMs is { } snappedAt && InView(snappedAt))
+        {
+            TimelineSnap.DrawLine(context, palette.Accent, XAt(snappedAt, width), height);
         }
 
         DrawPlayhead(context, palette, shapes, width, height);
@@ -752,10 +776,28 @@ internal sealed partial class EditTimeline : Control
         }
     }
 
+    /// <summary>
+    /// What a drag of <paramref name="drag"/> snaps to: the marked part's own ends move with a drag that sets them, so
+    /// that drag leaves them out rather than snapping to itself.
+    /// </summary>
+    private IEnumerable<long> SnapTargetsFor(DragKind drag) =>
+        drag is DragKind.Select or DragKind.MoveIn or DragKind.MoveOut
+            ? (SnapTargets ?? []).Where(target => target != InMs && target != OutMs)
+            : SnapTargets ?? [];
+
     private void DragTo(double x)
     {
         var duration = DurationMs;
-        var ms = (long)MsAt(x, Bounds.Width);
+        var at = MsAt(x, Bounds.Width);
+        _snappedMs = _snapOn && _drag is not DragKind.MovePart and not DragKind.None
+            ? TimelineSnap.Nearest(at, SnapTargetsFor(_drag), ReachMs(TimelineSnap.REACH_PIXELS), _drag == DragKind.Scrub ? null : _pressPlayheadMs)
+            : null;
+        if (_snappedMs is { } snapped)
+        {
+            at = snapped;
+        }
+
+        var ms = (long)at;
 
         // A grab moves nothing until the pointer does: a click on or near a handle or flag is not a drag.
         if (_drag is not DragKind.Scrub and not DragKind.None)
@@ -773,7 +815,7 @@ internal sealed partial class EditTimeline : Control
             case DragKind.Scrub:
                 // A press that wanders is a scrub, not a click on a part.
                 _moved |= Math.Abs(x - _pressX) >= DRAG_THRESHOLD;
-                PositionMs = MsAt(x, Bounds.Width);
+                PositionMs = at;
                 break;
 
             case DragKind.Select:
@@ -874,6 +916,7 @@ internal sealed partial class EditTimeline : Control
         }
 
         _drag = DragKind.None;
+        _snappedMs = null;
         _autoScroll.Stop();
         SeekEnded?.Invoke(this, EventArgs.Empty);
         InvalidateVisual();

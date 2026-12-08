@@ -43,6 +43,7 @@
     <StreamGeometry x:Key="EditorZoomInIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9 M7,5 V9</StreamGeometry>
     <StreamGeometry x:Key="EditorZoomOutIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9</StreamGeometry>
     <StreamGeometry x:Key="EditorFitIcon">M2.5,6 V2.5 H6 M10,2.5 H13.5 V6 M13.5,10 V13.5 H10 M6,13.5 H2.5 V10</StreamGeometry>
+    <StreamGeometry x:Key="EditorMicIcon">M8,1.5 A2.5,2.5 0 0 1 10.5,4 V8 A2.5,2.5 0 0 1 5.5,8 V4 A2.5,2.5 0 0 1 8,1.5 Z M3.5,7.5 A4.5,4.5 0 0 0 12.5,7.5 M8,12 V14.5 M5.5,14.5 H10.5</StreamGeometry>
     <StreamGeometry x:Key="EditorMusicIcon">M6,12 A2,2 0 1 1 6,11.9 Z M13,10.5 A2,2 0 1 1 13,10.4 Z M8,12 V3.5 L15,2 V10.5</StreamGeometry>
     <StreamGeometry x:Key="EditorSpeakerIcon">M2,6 C2,5.6 2.3,5.3 2.7,5.3 H4.8 L8,2.8 C8.3,2.6 8.7,2.8 8.7,3.2 V12.8 C8.7,13.2 8.3,13.4 8,13.2 L4.8,10.7 H2.7 C2.3,10.7 2,10.4 2,10 Z</StreamGeometry>
     <StreamGeometry x:Key="EditorSoundWavesIcon">M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
@@ -2726,7 +2727,7 @@
             <MenuItem Header="Show the whole recording" InputGesture="D0" Command="{Binding ZoomToFitCommand}" />
           </ContextMenu>
         </Border.ContextMenu>
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
           <!-- The lanes' header: the selection and the result's length, and how much of the recording is shown. -->
           <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="8,0,0,2">
             <TextBlock Grid.Column="0" Classes="laneCaption roomy wide" Margin="0,0,8,0" Text="TIMELINE" />
@@ -2804,7 +2805,7 @@
                                  Grid.Column="1"
                                  Height="76"
                                  AutomationProperties.Name="Timeline"
-                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue handles at either end to trim · click a part to select it · right-click for more"
+                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue handles at either end to trim · click a part to select it · right-click for more · things snap together while you drag; hold Alt to drag freely"
                                  ToolTip.ShowDelay="1200"
                                  Viewport="{Binding Viewport}"
                                  Filmstrip="{Binding Filmstrip}"
@@ -2815,7 +2816,8 @@
                                  KeptRanges="{Binding KeptRanges}"
                                  Segments="{Binding Segments}"
                                  PartOrder="{Binding PartOrder}"
-                                 SpedUpRanges="{Binding SpedUpRanges}" />
+                                 SpedUpRanges="{Binding SpedUpRanges}"
+                                 SnapTargets="{Binding SnapTargets}" />
           <Panel Grid.Row="2" Grid.Column="0" Margin="0,6,0,0">
             <Path Classes="laneIcon solid" Data="{StaticResource EditorSpeakerIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip.Tip="Sound" />
             <Path Classes="laneIcon" Data="{StaticResource EditorSoundWavesIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" />
@@ -2839,16 +2841,42 @@
                               Height="30"
                               IsVisible="{Binding HasMusic}"
                               AutomationProperties.Name="Music"
-                              ToolTip.Tip="The music under the video · click to move the playhead · change it on the Sound page"
+                              ToolTip.Tip="The music under the video · click to move the playhead · drag its line up or down for volume · change it on the Sound page"
                               ToolTip.ShowDelay="1200"
                               Viewport="{Binding Viewport}"
                               Peaks="{Binding MusicPeaks}"
+                              VolumePercent="{Binding MusicVolumePercent, Mode=TwoWay}"
                               Edits="{Binding Edits}"
                               DurationMs="{Binding DurationMs}"
                               PositionMs="{Binding PositionMs, Mode=TwoWay}" />
+          <!-- The voice-overs, once there are some: drag one to move it, its ends to trim, its line to set its volume. -->
+          <Path Grid.Row="4"
+                Grid.Column="0"
+                Margin="0,6,0,0"
+                Classes="laneIcon solid"
+                Data="{StaticResource EditorMicIcon}"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                IsVisible="{Binding HasVoices}"
+                ToolTip.Tip="Voice-overs" />
+          <controls:VoiceLane x:Name="VoiceLane"
+                              Grid.Row="4"
+                              Grid.Column="1"
+                              Margin="0,6,0,0"
+                              Height="40"
+                              IsVisible="{Binding HasVoices}"
+                              AutomationProperties.Name="Voice-overs"
+                              ToolTip.Tip="Your voice-overs · drag one to move it · drag its ends to trim · drag its line up or down for volume · things snap together while you drag; hold Alt to drag freely"
+                              ToolTip.ShowDelay="1200"
+                              Viewport="{Binding Viewport}"
+                              Peaks="{Binding VoicePeaks}"
+                              Edits="{Binding Edits}"
+                              DurationMs="{Binding DurationMs}"
+                              PositionMs="{Binding PositionMs, Mode=TwoWay}"
+                              SnapTargets="{Binding SnapTargets}" />
           <!-- Zoomed in, the rest of the recording is a scroll away; the wheel over either lane scrolls too. -->
           <ScrollBar x:Name="TimelineScroll"
-                     Grid.Row="4"
+                     Grid.Row="5"
                      Grid.Column="1"
                      Orientation="Horizontal"
                      Margin="8,6,8,0"

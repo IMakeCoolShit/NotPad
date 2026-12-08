@@ -265,6 +265,26 @@ public sealed class BackgroundMusicTests
                     editor.VoiceVolumePercent = 150;
                     Assert.Equal(1.5, Assert.Single(editor.Edits.Voices).Volume, 3);
 
+                    // On its own lane: moved, trimmed and made quieter there, each one undo step, the trim listed.
+                    using (window.CaptureRenderedFrame())
+                    {
+                        Assert.True(window.FindControl<VoiceLane>("VoiceLane")!.IsEffectivelyVisible);
+                    }
+
+                    Assert.Contains(editor.SnapTargets, target => target == 1_000);
+                    Assert.True(editor.MoveVoice(voice.Id, 1_500));
+                    Assert.True(editor.TrimVoice(voice.Id, 1_700, 2_500));
+                    Assert.True(editor.SetVoiceVolume(voice.Id, 0.5));
+                    var shaped = Assert.Single(editor.Edits.Voices);
+                    Assert.Equal((1_700L, 200L, 800L, 0.5), (shaped.AtResultMs, shaped.FromMs, shaped.LengthMs, shaped.Volume));
+                    Assert.Contains("trimmed", Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Voice).Detail, StringComparison.Ordinal);
+                    Assert.Contains(editor.SnapTargets, target => target == 2_500);
+                    editor.UndoCommand.Execute(null);
+                    editor.UndoCommand.Execute(null);
+                    Assert.Equal(1_500, Assert.Single(editor.Edits.Voices).AtResultMs);
+                    editor.UndoCommand.Execute(null);
+                    Assert.Equal(1_000, Assert.Single(editor.Edits.Voices).AtResultMs);
+
                     editor.RemoveChangeCommand.Execute(Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Voice));
                     Assert.False(editor.HasVoices);
                     editor.UndoCommand.Execute(null);

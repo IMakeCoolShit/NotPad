@@ -444,6 +444,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         RaisePictureChanged();
         RaiseSpeedAndSoundChanged();
         OnEditsChangedForClips(value);
+        RaiseLanesChanged();
     }
 
     partial void OnIsSavingChanged(bool value)
@@ -477,6 +478,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     partial void OnInMsChanged(long? value)
     {
+        RaiseLanesChanged();
         Notice = string.Empty;
         RefreshActionsAtPlayhead();
         RaiseSpeedAndSoundChanged();
@@ -484,6 +486,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     partial void OnOutMsChanged(long? value)
     {
+        RaiseLanesChanged();
         Notice = string.Empty;
         RefreshActionsAtPlayhead();
         RaiseSpeedAndSoundChanged();

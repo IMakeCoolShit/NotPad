@@ -382,7 +382,7 @@ public sealed class EditClipsTests : IAsyncLifetime
         var recording = await AddMp4Async("recording.mp4", 3, 320, 240);
         var voicePath = Path.Combine(_environment.Paths.RootDirectory, "voice.mp4");
         await TestFfmpeg.MakeClipAsync(voicePath, 1, 64, 48, 30, withAudio: true, fragmented: false, CancellationToken.None);
-        var spoken = EditDecisionList.Whole(3_000).WithVoice(voice with { Path = voicePath });
+        var spoken = EditDecisionList.Whole(3_000).WithVoice((voice with { Path = voicePath }).TrimmedTo(1_700, 2_300));
 
         var saved = await NewService().SaveAsync(recording, spoken, VideoSaveOptions.Default, _noteId, "recording (edited).mp4", null, CancellationToken.None);
 

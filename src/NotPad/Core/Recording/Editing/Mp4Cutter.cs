@@ -359,7 +359,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         for (var index = 0; index < voices.Count; index++)
         {
             var voice = voices[index];
-            graph.Append(CultureInfo.InvariantCulture, $";[{firstInput + index}:a]{format},volume=volume={voice.ClampedVolume:0.####},")
+            graph.Append(CultureInfo.InvariantCulture, $";[{firstInput + index}:a]{VoiceTrim(voice)}{format},volume=volume={voice.ClampedVolume:0.####},")
                 .Append(CultureInfo.InvariantCulture, $"adelay=delays={voice.AtResultMs}:all=1,apad[vo{index}]");
         }
 
@@ -381,6 +381,11 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         graph.Append(';').Append(sound).Append(format).Append("[vsp];[vsp][vox]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[spk]");
         return "[spk]";
     }
+
+    /// <summary>The part of a voice-over's file it plays, its ends trimmed: <c>atrim</c> and a fresh clock, before anything else.</summary>
+    internal static string VoiceTrim(VoiceOver voice) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"atrim=start={FfmpegProcess.Seconds(voice.FromMs)}:end={FfmpegProcess.Seconds(voice.FromMs + voice.LengthMs)},asetpts=PTS-STARTPTS,");
 
     /// <summary>
     /// Joins the pieces with the edit's transitions: the pieces between two transitions are concatenated as before, each

@@ -16,7 +16,8 @@ namespace NotPad.Views.Controls;
 /// </summary>
 /// <remarks>
 /// The music runs in result time, so a cut part has no music under it (drawn as a gap) and the music carries on
-/// across the cut. A click or drag moves the playhead, as on the other lanes.
+/// across the cut. A click or drag moves the playhead, as on the other lanes; the thin line across the lane is the
+/// music's volume, and dragging it up or down sets it.
 /// </remarks>
 internal sealed class MusicLane : Control
 {
@@ -33,6 +34,9 @@ internal sealed class MusicLane : Control
     private const string ACCENT_BRUSH_KEY = "AccentForegroundBrush";
     private const string FOREGROUND_BRUSH_KEY = "ForegroundBrush";
     private const string LABEL_FORMAT = "♪ {0}";
+    private const double LINE_REACH = 5;
+    private const double LINE_THICKNESS = 1.5;
+    private const double PERCENT = 100;
 
     /// <summary>The music's colour: a green apart from the sound lane's blue, so the two never read as one.</summary>
     private static readonly Color _musicColor = Color.FromRgb(0x3C, 0xC8, 0x8C);
@@ -52,11 +56,15 @@ internal sealed class MusicLane : Control
     public static readonly StyledProperty<TimelineViewport?> ViewportProperty =
         AvaloniaProperty.Register<MusicLane, TimelineViewport?>(nameof(Viewport));
 
+    public static readonly StyledProperty<double> VolumePercentProperty =
+        AvaloniaProperty.Register<MusicLane, double>(nameof(VolumePercent), defaultBindingMode: BindingMode.TwoWay);
+
     private bool _dragging;
+    private bool _draggingVolume;
 
     static MusicLane()
     {
-        AffectsRender<MusicLane>(PeaksProperty, EditsProperty, DurationMsProperty, PositionMsProperty, ViewportProperty);
+        AffectsRender<MusicLane>(PeaksProperty, EditsProperty, DurationMsProperty, PositionMsProperty, ViewportProperty, VolumePercentProperty);
     }
 
     /// <summary>The music file's waveform, or null while it is read.</summary>
@@ -89,6 +97,20 @@ internal sealed class MusicLane : Control
         get => GetValue(ViewportProperty);
         set => SetValue(ViewportProperty, value);
     }
+
+    /// <summary>The music's volume as a percentage, its line across the lane; dragging the line sets it.</summary>
+    public double VolumePercent
+    {
+        get => GetValue(VolumePercentProperty);
+        set => SetValue(VolumePercentProperty, value);
+    }
+
+    /// <summary>How far down the lane the volume line sits: the top is the loudest the music goes, the bottom silence.</summary>
+    internal double VolumeLineY => Bounds.Height * (1 - Math.Clamp(VolumePercent / (BackgroundMusic.MAX_VOLUME * PERCENT), 0, 1));
+
+    /// <summary>The volume a drag to <paramref name="y"/> sets, as a whole percentage.</summary>
+    internal double VolumePercentAt(double y) =>
+        Bounds.Height <= 0 ? VolumePercent : Math.Round(Math.Clamp(1 - (y / Bounds.Height), 0, 1) * BackgroundMusic.MAX_VOLUME * PERCENT);
 
     /// <summary>The pixel columns that drew music in the last render; for tests.</summary>
     internal int DrawnColumns { get; private set; }
@@ -161,6 +183,9 @@ internal sealed class MusicLane : Control
             this.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White));
         context.DrawText(label, new Point(LABEL_LEFT, LABEL_TOP));
 
+        var lineY = VolumeLineY;
+        context.DrawLine(new Pen(new SolidColorBrush(_musicColor), LINE_THICKNESS), new Point(0, lineY), new Point(width, lineY));
+
         var playheadX = EditTimeline.XAtMs(PositionMs, width, shownStartMs, shownLengthMs);
         if (playheadX >= 0 && playheadX <= width)
         {
@@ -179,18 +204,37 @@ internal sealed class MusicLane : Control
             return;
         }
 
-        _dragging = true;
+        var point = e.GetPosition(this);
+        _draggingVolume = Edits?.Music != null && Math.Abs(point.Y - VolumeLineY) <= LINE_REACH;
+        _dragging = !_draggingVolume;
         e.Pointer.Capture(this);
-        SeekTo(e.GetPosition(this).X);
+        if (_draggingVolume)
+        {
+            VolumePercent = VolumePercentAt(point.Y);
+        }
+        else
+        {
+            SeekTo(point.X);
+        }
+
         e.Handled = true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_dragging)
+        var point = e.GetPosition(this);
+        if (_draggingVolume)
         {
-            SeekTo(e.GetPosition(this).X);
+            VolumePercent = VolumePercentAt(point.Y);
+        }
+        else if (_dragging)
+        {
+            SeekTo(point.X);
+        }
+        else
+        {
+            Cursor = Edits?.Music != null && Math.Abs(point.Y - VolumeLineY) <= LINE_REACH ? new Cursor(StandardCursorType.SizeNorthSouth) : null;
         }
     }
 
@@ -198,6 +242,7 @@ internal sealed class MusicLane : Control
     {
         base.OnPointerReleased(e);
         _dragging = false;
+        _draggingVolume = false;
         e.Pointer.Capture(null);
     }
 
