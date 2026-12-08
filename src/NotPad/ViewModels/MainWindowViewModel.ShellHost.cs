@@ -1,4 +1,6 @@
 using NotPad.Core.Models;
+using NotPad.Core.Recording;
+using NotPad.Core.Recording.Microphone;
 
 namespace NotPad.ViewModels;
 
@@ -117,7 +119,10 @@ internal sealed partial class MainWindowViewModel
     /// <summary>A fresh editor ViewModel for one recording. The window disposes it.</summary>
     internal VideoEditorViewModel CreateVideoEditor(
         Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames) =>
-        new(source, noteId, _recordingEdits, _codec, onSaved, existingNames, Dialogs, Log);
+        new(source, noteId, _recordingEdits, _codec, onSaved, existingNames, Dialogs, Log)
+        {
+            Microphone = new FfmpegMicrophone(Mp4Exporter.FindFfmpeg, new FfmpegCapabilities(Log, TimeProvider.System), () => CaptureOptions.ChosenMicrophoneDevice, Log)
+        };
 
     /// <summary>Puts the editor on screen; its window disposes it from then on.</summary>
     private async Task ShowVideoEditorAsync(VideoEditorViewModel editor)

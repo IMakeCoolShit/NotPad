@@ -757,6 +757,16 @@
       <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
     </Style>
 
+    <!-- Record voice while a take is under way: red, so it is plain the microphone is live. -->
+    <Style Selector="Button.ed.primary.recording /template/ ContentPresenter">
+      <Setter Property="Background" Value="#D93B3B" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.ed.primary.recording:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#D93B3B" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+
     <!-- The sound tools in the lanes' header, sized like the zoom buttons beside them. -->
     <Style Selector="Button.ed.laneTool">
       <Setter Property="Height" Value="26" />
@@ -1989,6 +1999,48 @@
               </StackPanel>
               <TextBlock Classes="sectionTitle" Text="Voice-over" />
               <TextBlock x:Name="VoiceSummary" Classes="pageHelp" Text="{Binding VoiceSummaryText}" />
+              <Button x:Name="RecordVoiceButton"
+                      Classes="ed primary"
+                      Classes.recording="{Binding IsRecordingVoice}"
+                      MinHeight="40"
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center"
+                      Command="{Binding RecordVoiceCommand}"
+                      AutomationProperties.Name="{Binding RecordVoiceText}"
+                      ToolTip.Tip="{Binding RecordVoiceToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Classes="icon" Data="{StaticResource EditorMicIcon}" />
+                  <TextBlock Classes="label" FontWeight="SemiBold" Text="{Binding RecordVoiceText}" />
+                </StackPanel>
+              </Button>
+              <Border x:Name="VoiceTakePanel"
+                      IsVisible="{Binding IsRecordingVoice}"
+                      Classes="card"
+                      Padding="10"
+                      CornerRadius="8"
+                      Background="{DynamicResource TileBackgroundBrush}">
+                <StackPanel Spacing="8">
+                  <TextBlock x:Name="CountdownText"
+                             IsVisible="{Binding IsCountingDown}"
+                             HorizontalAlignment="Center"
+                             FontSize="40"
+                             FontWeight="Bold"
+                             Text="{Binding CountdownNumber}" />
+                  <StackPanel Spacing="4" IsVisible="{Binding !IsCountingDown}">
+                    <TextBlock Classes="choiceTitle" Text="Microphone" />
+                    <ProgressBar x:Name="MicLevelMeter"
+                                 Minimum="0"
+                                 Maximum="1"
+                                 Height="10"
+                                 Value="{Binding MicLevel}"
+                                 Foreground="#3CC88C"
+                                 AutomationProperties.Name="How loud the microphone hears you"
+                                 ToolTip.Tip="How loud the microphone hears you" />
+                  </StackPanel>
+                  <TextBlock Classes="pageHelp" TextWrapping="Wrap" Text="{Binding RecordVoiceHelpText}" />
+                </StackPanel>
+              </Border>
               <Button x:Name="AddVoiceButton"
                       Classes="ed outline"
                       HorizontalAlignment="Stretch"
@@ -1998,7 +2050,7 @@
                       ToolTip.ShowOnDisabled="True">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Path Classes="icon" Data="{StaticResource EditorMusicIcon}" />
-                  <TextBlock Classes="label" Text="Add voice-over here…" />
+                  <TextBlock Classes="label" Text="Add a sound file here…" />
                 </StackPanel>
               </Button>
               <StackPanel Spacing="6" IsVisible="{Binding HasVoices}">

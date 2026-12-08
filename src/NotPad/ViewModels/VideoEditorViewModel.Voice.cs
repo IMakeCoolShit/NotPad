@@ -178,5 +178,7 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(VoiceVolumePercent));
         OnPropertyChanged(nameof(VoiceVolumeText));
         AddVoiceCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(RecordVoiceToolTip));
+        RecordVoiceCommand.NotifyCanExecuteChanged();
     }
 }
