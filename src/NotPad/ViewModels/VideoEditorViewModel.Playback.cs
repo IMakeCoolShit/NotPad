@@ -349,8 +349,15 @@ internal sealed partial class VideoEditorViewModel
 
         // Playing a mostly static recording asks for the same picture every tick; it is already on screen, unless what
         // is drawn on it has changed (a caption coming on, a fade, a box just drawn).
-        return _frames.FrameKeyAt((long)positionMs) == _shownFrameKey && LooksKeyAt((long)positionMs) == _shownLooksKey ? null : positionMs;
+        return _frames.FrameKeyAt((long)ShownMomentMs(_frames, positionMs)) == _shownFrameKey && LooksKeyAt((long)positionMs) == _shownLooksKey ? null : positionMs;
     }
+
+    /// <summary>
+    /// The source moment whose picture the saved video shows where the playhead is (<see cref="SavedFrames"/>), so the
+    /// preview is the saved frame; the playhead itself where it is cut, or where a save keeps the video's own frames.
+    /// </summary>
+    private double ShownMomentMs(IVideoFrameSource frames, double positionMs) =>
+        frames.SavedFps is { } fps && Edits is { } edits && SavedFrames.ShownSourceMs(edits, positionMs, fps) is { } shown ? shown : positionMs;
 
     private async Task LoadPreviewAsync(double positionMs)
     {
@@ -359,14 +366,15 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        var frameKey = frames.FrameKeyAt((long)positionMs);
+        var shownMs = ShownMomentMs(frames, positionMs);
+        var frameKey = frames.FrameKeyAt((long)shownMs);
         var looksKey = LooksKeyAt((long)positionMs);
         PictureMoment? moment = Edits is { } edits && PaintsPicture(edits) ? PreviewMoment(edits, (long)positionMs) : null;
         try
         {
             // Off the UI thread from the start: an MP4 grab starts ffmpeg, and starting a process takes tens of
             // milliseconds that a pause or a seek would otherwise freeze the window for. The looks are drawn there too.
-            var encoded = await Task.Run(() => frames.GetFrameAsync((long)positionMs, _lifetime.Token), _lifetime.Token);
+            var encoded = await Task.Run(() => frames.GetFrameAtAsync(shownMs, _lifetime.Token), _lifetime.Token);
             using var decoded = await Task.Run(
                 () =>
                 {

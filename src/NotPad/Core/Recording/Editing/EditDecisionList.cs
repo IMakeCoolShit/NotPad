@@ -565,7 +565,10 @@ internal sealed partial class EditDecisionList
         return null;
     }
 
-    /// <summary>Edited time to source time, clamped into the result.</summary>
+    /// <summary>
+    /// Edited time to source time, clamped into the result; a moment part-way through a source millisecond (a slowed
+    /// part) rounds down, to the moment whose frame is on screen.
+    /// </summary>
     public long ToSourceMs(long resultMs)
     {
         var wanted = Math.Clamp(resultMs, 0, ResultDurationMs);
@@ -574,7 +577,7 @@ internal sealed partial class EditDecisionList
             if (wanted < piece.ResultEndMs)
             {
                 var into = Math.Max(0, wanted - piece.ResultStartMs) * piece.Factor;
-                return Math.Min(piece.Source.EndMs - 1, piece.Source.StartMs + (long)Math.Round(into));
+                return Math.Min(piece.Source.EndMs - 1, piece.Source.StartMs + (long)Math.Floor(into + 1e-9));
             }
         }
 

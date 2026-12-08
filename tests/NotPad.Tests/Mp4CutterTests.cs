@@ -37,24 +37,24 @@ public sealed class Mp4CutterTests
         var arguments = Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: false, FfmpegArgumentsBuilder.LIBX264, "out.part");
 
         var graph = GraphOf(arguments);
-        Assert.StartsWith("[0:v]trim=start=1:end=4.5,", graph, StringComparison.Ordinal);
+        Assert.StartsWith("[0:v]trim=start=1:end=5.5,", graph, StringComparison.Ordinal);
         Assert.EndsWith(FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER + "[v]", graph, StringComparison.Ordinal);
         Assert.Equal("out.part", arguments[^1]);
         Assert.Contains("mp4", arguments);
     }
 
     [Fact]
-    public void BuildArguments_TwoRanges_WithAudio_InterleavesVideoAndAudioPads()
+    public void BuildArguments_TwoRanges_WithAudio_JoinsExactPicturesAndSoundsApart()
     {
         var edits = EditDecisionList.Whole(6_000).Cut(2_000, 3_000);
 
         var arguments = Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part");
 
         var graph = GraphOf(arguments);
-        Assert.Contains("[0:a]atrim=start=0:end=2,asetpts=PTS-STARTPTS,afade=t=out:st=1.98:d=0.02[a0];", graph, StringComparison.Ordinal);
-        Assert.Contains("[0:a]atrim=start=3:end=6,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.02[a1];", graph, StringComparison.Ordinal);
-        Assert.Contains("[0:v]trim=start=3:end=6,setpts=PTS-STARTPTS[v1];", graph, StringComparison.Ordinal);
-        Assert.Contains("[v0][a0][v1][a1]concat=n=2:v=1:a=1[vc][a];", graph, StringComparison.Ordinal);
+        Assert.Contains("[0:a]atrim=start=0:end=2,asetpts=PTS-STARTPTS,aresample=48000,afade=t=out:st=1.98:d=0.02,apad=whole_len=96000,atrim=end_sample=96000[a0];", graph, StringComparison.Ordinal);
+        Assert.Contains("[0:a]atrim=start=3:end=6,asetpts=PTS-STARTPTS,aresample=48000,afade=t=in:st=0:d=0.02,apad=whole_len=144000,atrim=end_sample=144000[a1];", graph, StringComparison.Ordinal);
+        Assert.Contains("[0:v]trim=start=3:end=7,settb=1/30000,setpts='if(isnan(PREV_INPTS),0,round(PREV_INPTS-90000)+1)',fps=30:round=up:start_time=0,tpad=stop_mode=clone:stop=3,trim=end_frame=90[v1];", graph, StringComparison.Ordinal);
+        Assert.Contains("[v0][v1]concat=n=2:v=1:a=0[vc];[a0][a1]concat=n=2:v=0:a=1[a]", graph, StringComparison.Ordinal);
         Assert.Contains("[a]", arguments);
         Assert.Contains("aac", arguments);
     }
@@ -81,7 +81,7 @@ public sealed class Mp4CutterTests
         {
             var arguments = Mp4Cutter.BuildArguments("in.mp4", EditDecisionList.Whole(6_000).Trim(1_250, 4_500), false, FfmpegArgumentsBuilder.LIBX264, "out.part");
 
-            Assert.StartsWith("[0:v]trim=start=1.25:end=4.5,", GraphOf(arguments), StringComparison.Ordinal);
+            Assert.StartsWith("[0:v]trim=start=1.25:end=5.5,", GraphOf(arguments), StringComparison.Ordinal);
         }
         finally
         {
@@ -252,7 +252,7 @@ public sealed class Mp4CutterTests
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part"));
 
-        Assert.Contains("concat=n=2:v=1:a=1[vc][ac];[ac]volume=volume=0:enable='between(t,0.5,0.8)+between(t,3,4)'[a];", graph, StringComparison.Ordinal);
+        Assert.Contains("concat=n=2:v=0:a=1[ac];[ac]volume=volume=0:enable='between(t,0.5,0.8)+between(t,3,4)'[a];", graph, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -276,7 +276,7 @@ public sealed class Mp4CutterTests
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.part"));
 
-        Assert.Contains("afade=t=in:st=0:d=0.015,afade=t=out:st=0.015:d=0.015[a0]", graph, StringComparison.Ordinal);
+        Assert.Contains("afade=t=in:st=0:d=0.016,afade=t=out:st=0.017:d=0.016,apad=whole_len=1600,atrim=end_sample=1600[a0]", graph, StringComparison.Ordinal);
     }
 
     [Fact]

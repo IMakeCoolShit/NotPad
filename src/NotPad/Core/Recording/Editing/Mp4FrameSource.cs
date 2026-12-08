@@ -16,9 +16,13 @@ namespace NotPad.Core.Recording.Editing;
 /// the keyframes are decoded. Very far apart, a seek per picture reads least, so those are grabbed one at a time.
 /// </para>
 /// </remarks>
-internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long durationMs, int width, int height, ILogSink log)
+internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long durationMs, int width, int height, ILogSink log, int savedFps = Mp4Cutter.ZOOM_FPS)
     : IVideoFrameSource
 {
+    private const double MICROSECONDS_PER_MILLISECOND = 1_000;
+    private const double MICROSECONDS_PER_SECOND = 1_000_000;
+    private const string MICROSECONDS_FORMAT = "0.######";
+
     private const long STEP_MS = 100;
     private const int CACHE_ENTRIES = 24;
     private const int GRAB_TIMEOUT_MS = 10_000;
@@ -65,17 +69,24 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
         }
 
         var probe = await Mp4Probe.ProbeAsync(ffmpegPath, sourcePath, log, cancellationToken).ConfigureAwait(false);
-        return new Mp4FrameSource(ffmpegPath, sourcePath, layout.DurationMs, probe.Width ?? 0, probe.Height ?? 0, log);
+        return new Mp4FrameSource(ffmpegPath, sourcePath, layout.DurationMs, probe.Width ?? 0, probe.Height ?? 0, log, SavedFrames.FpsFor(probe.FramesPerSecond));
     }
+
+    public int? SavedFps => savedFps;
 
     public long StepMs(long fromMs, int direction) => Math.Clamp(fromMs + (Math.Sign(direction) * STEP_MS), 0, durationMs);
 
     // The very end has no frame to decode; the moment just before it is what is on screen there.
     public long FrameKeyAt(long positionMs) => Math.Clamp(positionMs, 0, Math.Max(0, durationMs - 1));
 
-    public async Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken)
+    public Task<byte[]> GetFrameAsync(long positionMs, CancellationToken cancellationToken) => GetFrameAtAsync(positionMs, cancellationToken);
+
+    /// <summary>The picture at a moment to the microsecond: a saved frame's moment is rarely a whole millisecond.</summary>
+    public async Task<byte[]> GetFrameAtAsync(double positionMs, CancellationToken cancellationToken)
     {
-        var key = FrameKeyAt(positionMs);
+        // Half a microsecond is taken off before rounding up, so a moment a hair past a frame's start still shows it.
+        var clamped = Math.Clamp(positionMs, 0, Math.Max(0, durationMs - 1));
+        var key = (long)Math.Ceiling((clamped * MICROSECONDS_PER_MILLISECOND) - 0.5);
         lock (_cacheLock)
         {
             if (_cache.TryGetValue(key, out var hit))
@@ -86,7 +97,9 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
             }
         }
 
-        var image = await GrabAsync(key, maxHeight: null, cancellationToken).ConfigureAwait(false);
+        var seconds = (key / MICROSECONDS_PER_SECOND).ToString(MICROSECONDS_FORMAT, CultureInfo.InvariantCulture);
+        var image = await RunGrabAsync((long)(key / MICROSECONDS_PER_MILLISECOND), GrabArguments(sourcePath, seconds, maxHeight: null), cancellationToken)
+            .ConfigureAwait(false);
         lock (_cacheLock)
         {
             if (!_cache.ContainsKey(key))
@@ -227,9 +240,12 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
             "-f", "image2pipe", "-c:v", "png", "pipe:1");
 
     /// <summary>The ffmpeg arguments for one grab: the whole frame, or one scaled down to <paramref name="maxHeight"/> pixels tall.</summary>
-    internal static IReadOnlyList<string> GrabArguments(string sourcePath, long positionMs, int? maxHeight)
+    internal static IReadOnlyList<string> GrabArguments(string sourcePath, long positionMs, int? maxHeight) =>
+        GrabArguments(sourcePath, FfmpegProcess.Seconds(positionMs), maxHeight);
+
+    private static IReadOnlyList<string> GrabArguments(string sourcePath, string seconds, int? maxHeight)
     {
-        List<string> arguments = ["-ss", FfmpegProcess.Seconds(positionMs), "-i", sourcePath, "-frames:v", "1"];
+        List<string> arguments = ["-ss", seconds, "-i", sourcePath, "-frames:v", "1"];
         if (maxHeight is { } height)
         {
             // Never scaled up; -2 keeps the width even, as mjpeg's 4:2:0 wants.

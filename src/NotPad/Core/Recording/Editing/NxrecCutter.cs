@@ -210,16 +210,23 @@ internal static class NxrecCutter
 
             // FindFrameIndexAt gives the frame on screen at the cut-in, which may be stamped well before it.
             var first = source.FindFrameIndexAt((int)range.StartMs);
-            Add(plan, first, (int)Math.Round(piece.ResultStartMs), 1);
+            Add(plan, first, OnOrAfter(piece.ResultStartMs), 1);
 
             for (var index = first + 1; index < source.FrameCount && source.Frames[index].TimestampMs < range.EndMs; index++)
             {
-                Add(plan, index, (int)Math.Round(piece.ToResult(source.Frames[index].TimestampMs)), gap);
+                Add(plan, index, OnOrAfter(piece.ToResult(source.Frames[index].TimestampMs)), gap);
             }
         }
 
         return plan;
     }
+
+    /// <summary>
+    /// The first whole millisecond at or after <paramref name="resultMs"/>: a frame due part-way through a millisecond
+    /// shows from the next, so at every millisecond the saved frame is the one the preview shows there
+    /// (<see cref="EditDecisionList.ToSourceMs"/> rounds down into the source).
+    /// </summary>
+    private static int OnOrAfter(double resultMs) => (int)Math.Ceiling(resultMs - 1e-9);
 
     /// <summary>
     /// Plans <paramref name="index"/> at <paramref name="timestampMs"/>; closer than <paramref name="gap"/> to the frame

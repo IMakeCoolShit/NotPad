@@ -133,11 +133,11 @@ public sealed class SpeedZoomMarksTests
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.mp4"));
 
-        Assert.Contains("setpts=(PTS-STARTPTS)/4", graph, StringComparison.Ordinal);
+        Assert.Contains("round((PREV_INPTS-60000)/4)+1", graph, StringComparison.Ordinal);
         Assert.Contains("atempo=2,atempo=2,apad", graph, StringComparison.Ordinal);
         Assert.Contains("atempo=2,atempo=2,atempo=2,volume=volume=0", graph, StringComparison.Ordinal);
         // Each piece made exactly its frames on the steady rate, and picture and sound joined apart so neither drifts.
-        Assert.Contains("setpts=(PTS-STARTPTS)/4,fps=30,tpad=stop_mode=clone:stop=2,trim=end_frame=15[v1]", graph, StringComparison.Ordinal);
+        Assert.Contains("round((PREV_INPTS-60000)/4)+1)',fps=30:round=up:start_time=0,tpad=stop_mode=clone:stop=3,trim=end_frame=15[v1]", graph, StringComparison.Ordinal);
         Assert.Contains("concat=n=5:v=1:a=0[vc]", graph, StringComparison.Ordinal);
         Assert.Contains("concat=n=5:v=0:a=1", graph, StringComparison.Ordinal);
     }
@@ -190,7 +190,7 @@ public sealed class SpeedZoomMarksTests
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: true, FfmpegArgumentsBuilder.LIBX264, "out.mp4"));
 
-        Assert.Contains("setpts=(PTS-STARTPTS)/0.5", graph, StringComparison.Ordinal);
+        Assert.Contains("round((PREV_INPTS-30000)/0.5)+1", graph, StringComparison.Ordinal);
         Assert.Contains("atempo=0.5", graph, StringComparison.Ordinal);
         Assert.Contains("fps=30", graph, StringComparison.Ordinal);
     }

@@ -304,7 +304,7 @@ public sealed class PictureLooksTests
         Assert.Contains("[vc]crop=960:540:960:540[p0]", graph, StringComparison.Ordinal);
         Assert.Contains("[p0][1:v]overlay=0:0:enable='between(t,1,2)'[p1]", graph, StringComparison.Ordinal);
         Assert.Contains("[p1]fade=t=in:st=0:d=1,fade=t=out:st=5:d=1[p2]", graph, StringComparison.Ordinal);
-        Assert.Contains("concat=n=1:v=1:a=1[vc][ac];[ac]afade=t=in:st=0:d=1,afade=t=out:st=5:d=1[a]", graph, StringComparison.Ordinal);
+        Assert.Contains("concat=n=1:v=0:a=1[ac];[ac]afade=t=in:st=0:d=1,afade=t=out:st=5:d=1[a]", graph, StringComparison.Ordinal);
 
         // The cropped picture is 540 lines, under 720: nothing to scale down.
         Assert.DoesNotContain("scale=", graph, StringComparison.Ordinal);

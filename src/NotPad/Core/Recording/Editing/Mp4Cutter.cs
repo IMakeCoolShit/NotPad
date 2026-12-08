@@ -12,7 +12,9 @@ namespace NotPad.Core.Recording.Editing;
 /// <remarks>
 /// <para>
 /// One filter graph trims each kept range of the video (and audio, when there is any) and concatenates them, so the
-/// whole edit is a single ffmpeg run with one progress stream. The encoder is the one recording uses; a hardware
+/// whole edit is a single ffmpeg run with one progress stream. Each piece is cut to whole frames of one steady rate and
+/// its sound to exactly as many samples (<see cref="SavedFrames"/>), so a save with hundreds of cuts is still the edit's
+/// length to the frame, its sound in step at every join, and each frame the one the preview shows. The encoder is the one recording uses; a hardware
 /// encoder that fails is retried once with libx264 before the cut is reported as failed. A quality other than
 /// Balanced always uses libx264, whose quality number means the same on every machine.
 /// </para>
@@ -31,7 +33,7 @@ namespace NotPad.Core.Recording.Editing;
 /// <para>
 /// A sped-up part is its own piece of the join: its picture retimed with <c>setpts</c> and its sound with
 /// <c>atempo</c> (the pitch kept), up to <see cref="SpeedRange.MAX_SOUND_FACTOR"/> times; faster than that it is
-/// silent. Its sound is padded or trimmed to the picture's exact length, so later parts stay in step. Cleaning the
+/// silent. Cleaning the
 /// sound up (<c>afftdn</c> for noise, <c>dynaudnorm</c> for an even volume) runs on the joined sound.
 /// </para>
 /// <para>
@@ -47,9 +49,13 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>The keyframe spacing assumed for hardware tuning: the recorder's two-second GOP at 30 fps.</summary>
     private const int TUNING_FPS = 30;
 
-    /// <summary>The frame rate both sides of a transition are made, as xfade needs them alike.</summary>
-    private const int TRANSITION_FPS = 30;
     private const long MICROSECONDS_PER_MILLISECOND = 1_000;
+
+    /// <summary>A piece's times are counted in this many parts of a saved frame, fine enough that the frame grid is exact.</summary>
+    private const int FRAME_UNITS = 1_000;
+
+    /// <summary>How far past its end a piece's picture is read, so its last frame can be the source frame just after the end.</summary>
+    private const long PIECE_REACH_MS = 1_000;
 
     /// <summary>How far the written length may stray from the edit's: AAC priming and frame rounding, nothing more.</summary>
     private const long MIN_DURATION_TOLERANCE_MS = 200;
@@ -226,7 +232,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         int? sourceHeight = null,
         int? sourceWidth = null,
         IReadOnlyList<string>? captionImages = null,
-        IReadOnlyList<string>? markImages = null)
+        IReadOnlyList<string>? markImages = null,
+        int fps = ZOOM_FPS)
     {
         var choices = options ?? VideoSaveOptions.Default;
         var withAudio = hasAudio && !choices.WithoutSound && !choices.IsGif;
@@ -236,60 +243,44 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         IReadOnlyList<VoiceOver> voices = choices.WithoutSound || choices.IsGif ? [] : [.. edits.Voices.Where(voice => voice.AtResultMs < edits.ResultDurationMs)];
         var soundLabel = music != null || voices.Count > 0 ? "[as]" : "[a]";
         StringBuilder graph = new();
-        StringBuilder concatInputs = new();
+
+        // Every piece is cut to its exact frames on the saved frame rate, and its sound to exactly as many samples, so
+        // picture and sound are joined apart and stay in step at every join (SavedFrames). A piece shorter than half a
+        // frame has no frames and is left out.
+        List<int> played = [];
         for (var index = 0; index < edits.Pieces.Count; index++)
         {
             var piece = edits.Pieces[index];
-            var range = piece.Source;
-            var start = FfmpegProcess.Seconds(range.StartMs);
-            var end = FfmpegProcess.Seconds(range.EndMs);
-            var retime = piece.Factor == 1
-                ? "PTS-STARTPTS"
-                : string.Create(CultureInfo.InvariantCulture, $"(PTS-STARTPTS)/{piece.Factor}");
-            graph.Append(CultureInfo.InvariantCulture, $"[0:v]trim=start={start}:end={end},setpts={retime}")
-                .Append(edits.SpedUp.Count > 0 ? ExactFrames(piece) : string.Empty)
-                .Append(CultureInfo.InvariantCulture, $"[v{index}];");
-            concatInputs.Append(CultureInfo.InvariantCulture, $"[v{index}]");
+            if (SavedFrames.Frames(piece, fps).Count == 0)
+            {
+                continue;
+            }
+
+            played.Add(index);
+            graph.Append(CultureInfo.InvariantCulture, $"[0:v]{PieceFrames(piece, fps)}[v{index}];");
             if (withAudio)
             {
-                graph.Append(CultureInfo.InvariantCulture, $"[0:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS")
-                    .Append(Retime(piece))
-                    .Append(Fades(piece, edits))
-                    .Append(CultureInfo.InvariantCulture, $"[a{index}];");
-                concatInputs.Append(CultureInfo.InvariantCulture, $"[a{index}]");
+                graph.Append(CultureInfo.InvariantCulture, $"[0:a]{PieceSound(piece, edits, fps)}[a{index}];");
             }
         }
 
-        // One concat even for one range keeps a single code path; the pad makes odd sizes legal for H.264.
         var audioAfter = withAudio ? AudioAfterJoin(edits) : [];
-        var audio = withAudio ? 1 : 0;
+        var joinedSound = audioAfter.Count > 0 ? "[ac]" : soundLabel;
         if (edits.Transitions.Count > 0)
         {
-            AppendTransitions(graph, edits, withAudio, audioAfter.Count > 0 ? "[ac]" : soundLabel);
-        }
-        else if (withAudio && edits.SpedUp.Count > 0)
-        {
-            // Every piece is already its exact length (ExactFrames, Retime), so picture and sound are joined apart: one
-            // concat of both pads each piece to the longer of its two by its own reckoning, and a few dozen speed
-            // changes ran the save most of a second long.
-            for (var index = 0; index < edits.Pieces.Count; index++)
-            {
-                graph.Append(CultureInfo.InvariantCulture, $"[v{index}]");
-            }
-
-            graph.Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=1:a=0[vc];");
-            for (var index = 0; index < edits.Pieces.Count; index++)
-            {
-                graph.Append(CultureInfo.InvariantCulture, $"[a{index}]");
-            }
-
-            graph.Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=0:a=1").Append(audioAfter.Count > 0 ? "[ac]" : soundLabel);
+            AppendTransitions(graph, edits, played, withAudio, joinedSound, fps);
         }
         else
         {
-            graph.Append(concatInputs)
-                .Append(CultureInfo.InvariantCulture, $"concat=n={edits.Pieces.Count}:v=1:a={audio}[vc]")
-                .Append(!withAudio ? string.Empty : audioAfter.Count > 0 ? "[ac]" : soundLabel);
+            // One concat even for one piece keeps a single code path.
+            graph.AppendJoin(string.Empty, played.Select(index => string.Create(CultureInfo.InvariantCulture, $"[v{index}]")))
+                .Append(CultureInfo.InvariantCulture, $"concat=n={played.Count}:v=1:a=0[vc]");
+            if (withAudio)
+            {
+                graph.Append(';')
+                    .AppendJoin(string.Empty, played.Select(index => string.Create(CultureInfo.InvariantCulture, $"[a{index}]")))
+                    .Append(CultureInfo.InvariantCulture, $"concat=n={played.Count}:v=0:a=1").Append(joinedSound);
+            }
         }
 
         if (audioAfter.Count > 0)
@@ -436,43 +427,39 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         $"atrim=start={FfmpegProcess.Seconds(voice.FromMs)}:end={FfmpegProcess.Seconds(voice.FromMs + voice.LengthMs)},asetpts=PTS-STARTPTS,");
 
     /// <summary>
-    /// Joins the pieces with the edit's transitions: the pieces between two transitions are concatenated as before, each
-    /// such group made one frame rate and time base, then every group is blended into the result so far with
-    /// <c>xfade</c> at its place in the result (and the sound with <c>acrossfade</c>), ending in <c>[vc]</c> and
-    /// <paramref name="audioLabel"/>.
+    /// Joins the <paramref name="played"/> pieces with the edit's transitions: the pieces between two transitions are
+    /// concatenated (picture and sound apart), each such group given one time base, then every group is blended into the
+    /// result so far with <c>xfade</c> from its first frame, over exactly the frames the two overlap (and the sound with
+    /// <c>acrossfade</c> over exactly as many samples), ending in <c>[vc]</c> and <paramref name="audioLabel"/>.
     /// </summary>
-    private static void AppendTransitions(StringBuilder graph, EditDecisionList edits, bool withAudio, string audioLabel)
+    private static void AppendTransitions(StringBuilder graph, EditDecisionList edits, IReadOnlyList<int> played, bool withAudio, string audioLabel, int fps)
     {
-        List<(int First, int Count, JoinTransition? Into)> groups = [];
-        for (var index = 0; index < edits.Pieces.Count; index++)
+        List<(List<int> Pieces, JoinTransition? Into)> groups = [];
+        foreach (var index in played)
         {
             var transition = edits.TransitionAt(edits.Pieces[index].Source.StartMs);
             if (groups.Count == 0 || transition != null)
             {
-                groups.Add((index, 1, transition));
+                groups.Add(([index], transition));
             }
             else
             {
-                groups[^1] = groups[^1] with { Count = groups[^1].Count + 1 };
+                groups[^1].Pieces.Add(index);
             }
         }
 
-        var audio = withAudio ? 1 : 0;
+        string Labels(IEnumerable<int> pieces, char kind) =>
+            string.Concat(pieces.Select(index => string.Create(CultureInfo.InvariantCulture, $"[{kind}{index}]")));
+
         for (var group = 0; group < groups.Count; group++)
         {
-            var (first, count, _) = groups[group];
-            for (var index = first; index < first + count; index++)
+            var pieces = groups[group].Pieces;
+            graph.Append(Labels(pieces, 'v'))
+                .Append(CultureInfo.InvariantCulture, $"concat=n={pieces.Count}:v=1:a=0,fps={fps},settb=AVTB,format=yuv420p[gv{group}];");
+            if (withAudio)
             {
-                graph.Append(CultureInfo.InvariantCulture, $"[v{index}]");
-                if (withAudio)
-                {
-                    graph.Append(CultureInfo.InvariantCulture, $"[a{index}]");
-                }
+                graph.Append(Labels(pieces, 'a')).Append(CultureInfo.InvariantCulture, $"concat=n={pieces.Count}:v=0:a=1[ga{group}];");
             }
-
-            graph.Append(CultureInfo.InvariantCulture, $"concat=n={count}:v=1:a={audio}[gc{group}]")
-                .Append(withAudio ? string.Create(CultureInfo.InvariantCulture, $"[ga{group}]") : string.Empty)
-                .Append(CultureInfo.InvariantCulture, $";[gc{group}]fps={TRANSITION_FPS},settb=AVTB,format=yuv420p[gv{group}];");
         }
 
         var video = "[gv0]";
@@ -480,17 +467,31 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         for (var group = 1; group < groups.Count; group++)
         {
             var transition = groups[group].Into!.Value;
-            var length = FfmpegProcess.Seconds(transition.LengthMs);
-            var offset = FfmpegProcess.Seconds((long)Math.Round(edits.Pieces[groups[group].First].ResultStartMs));
+            var start = SavedFrames.Frames(edits.Pieces[groups[group].Pieces[0]], fps).First;
+            var (lastFirst, lastCount) = SavedFrames.Frames(edits.Pieces[groups[group - 1].Pieces[^1]], fps);
+            var overlap = Math.Max(1, lastFirst + lastCount - start);
+            var length = Number((double)overlap / fps);
+            var offset = Number((double)start / fps);
             var last = group == groups.Count - 1;
             var videoOut = last ? "[vc]" : string.Create(CultureInfo.InvariantCulture, $"[xv{group}]");
             graph.Append(CultureInfo.InvariantCulture, $"{video}[gv{group}]xfade=transition={JoinTransition.FfmpegName(transition.Kind)}:duration={length}:offset={offset}{videoOut};");
             video = videoOut;
             if (withAudio)
             {
+                var samples = SavedFrames.SampleAt(start + overlap, fps) - SavedFrames.SampleAt(start, fps);
                 var soundOut = last ? audioLabel : string.Create(CultureInfo.InvariantCulture, $"[xa{group}]");
-                graph.Append(CultureInfo.InvariantCulture, $"{sound}[ga{group}]acrossfade=d={length}{soundOut};");
+                graph.Append(CultureInfo.InvariantCulture, $"{sound}[ga{group}]acrossfade=ns={samples}{soundOut};");
                 sound = soundOut;
+            }
+        }
+
+        if (groups.Count == 1)
+        {
+            // Every transition fell on a piece too short to save: the one group is the whole result.
+            graph.Append("[gv0]null[vc];");
+            if (withAudio)
+            {
+                graph.Append("[ga0]anull").Append(audioLabel).Append(';');
             }
         }
 
@@ -499,14 +500,54 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>
+    /// A piece's picture, made exactly its frames on the saved <paramref name="fps"/>: each frame the first source frame
+    /// at or after its moment (<see cref="SavedFrames"/>), the frames between dropped or repeated as the piece's speed
+    /// asks, the last one held if the source runs out.
+    /// </summary>
+    /// <remarks>
+    /// Times are counted in thousandths of a frame, where a source frame on the frame grid lands exactly. Each source
+    /// frame is stamped just after the frame before it, and <c>fps</c> (rounding up) then shows, at every saved frame, the
+    /// last one stamped at or before it: the first source frame at or after that moment. The cut reaches a little past
+    /// the piece's end, so its last frame can be the one just after the end, as a grab there would show.
+    /// </remarks>
+    internal static string PieceFrames(KeptPiece piece, int fps)
+    {
+        var count = SavedFrames.Frames(piece, fps).Count;
+        var startUnits = piece.Source.StartMs * fps;
+        var sinceStart = piece.Factor == 1
+            ? string.Create(CultureInfo.InvariantCulture, $"PREV_INPTS-{startUnits}")
+            : string.Create(CultureInfo.InvariantCulture, $"(PREV_INPTS-{startUnits})/{Number(piece.Factor)}");
+        var held = HELD_FRAMES + (int)Math.Ceiling(1 / piece.Factor);
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"trim=start={FfmpegProcess.Seconds(piece.Source.StartMs)}:end={FfmpegProcess.Seconds(piece.Source.EndMs + PIECE_REACH_MS)},settb=1/{fps * FRAME_UNITS},"
+            + $"setpts='if(isnan(PREV_INPTS),0,round({sinceStart})+1)',fps={fps}:round=up:start_time=0,"
+            + $"tpad=stop_mode=clone:stop={held},trim=end_frame={count}");
+    }
+
+    /// <summary>
+    /// A piece's sound: cut from the source, retimed as its speed asks, faded where it meets a cut, then padded or cut to
+    /// exactly as many samples as its frames last.
+    /// </summary>
+    internal static string PieceSound(KeptPiece piece, EditDecisionList edits, int fps)
+    {
+        var samples = SavedFrames.Samples(piece, fps);
+        return string.Create(
+                CultureInfo.InvariantCulture,
+                $"atrim=start={FfmpegProcess.Seconds(piece.Source.StartMs)}:end={FfmpegProcess.Seconds(piece.Source.EndMs)},asetpts=PTS-STARTPTS,aresample={SavedFrames.SAMPLE_RATE}")
+            + Retime(piece)
+            + Fades(piece, edits, samples * 1_000 / SavedFrames.SAMPLE_RATE)
+            + string.Create(CultureInfo.InvariantCulture, $",apad=whole_len={samples},atrim=end_sample={samples}");
+    }
+
+    /// <summary>
     /// The fades on one piece's sound where it meets a cut: in at the start of a run unless the result opens on the
     /// recording's start, out at the end of one unless the result closes on the recording's end; a change of speed
     /// inside a run is not a join. Each is at
     /// most half the piece, so a very short piece still fades both ways.
     /// </summary>
-    private static string Fades(KeptPiece piece, EditDecisionList edits)
+    private static string Fades(KeptPiece piece, EditDecisionList edits, long lengthMs)
     {
-        var lengthMs = (long)Math.Round(piece.ResultLengthMs);
         var fadeMs = Math.Min(FADE_MS, lengthMs / 2);
         if (fadeMs <= 0)
         {
@@ -531,8 +572,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     }
 
     /// <summary>
-    /// A sped-up piece's sound: faster with its pitch kept, silent past <see cref="SpeedRange.MAX_SOUND_FACTOR"/>, and
-    /// made exactly as long as its picture. Nothing for a piece at normal speed.
+    /// A sped-up piece's sound: faster with its pitch kept, and silent past <see cref="SpeedRange.MAX_SOUND_FACTOR"/>.
+    /// Nothing for a piece at normal speed.
     /// </summary>
     private static string Retime(KeptPiece piece)
     {
@@ -541,7 +582,6 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             return string.Empty;
         }
 
-        var length = FfmpegProcess.Seconds((long)Math.Round(piece.ResultLengthMs));
         StringBuilder filters = new(",");
         filters.Append(AtempoChain(piece.Factor));
         if (!SpeedRange.KeepsSound(piece.Factor))
@@ -549,21 +589,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             filters.Append(",volume=volume=0");
         }
 
-        filters.Append(CultureInfo.InvariantCulture, $",apad=whole_dur={length},atrim=end={length}");
         return filters.ToString();
-    }
-
-    /// <summary>
-    /// A retimed piece made exactly the frames it covers on the result's steady <see cref="ZOOM_FPS"/>: its frames
-    /// picked at that rate, the last held, cut at the count. Each piece would otherwise round up to its own whole frames
-    /// (a quarter-second stretch at twice the speed is 4.5 frames), and a few dozen speed changes ran the picture
-    /// seconds longer than the sound.
-    /// </summary>
-    private static string ExactFrames(KeptPiece piece)
-    {
-        static long FrameAt(double ms) => (long)Math.Round(ms * ZOOM_FPS / 1_000);
-        var frames = Math.Max(1, FrameAt(piece.ResultEndMs) - FrameAt(piece.ResultStartMs));
-        return string.Create(CultureInfo.InvariantCulture, $",fps={ZOOM_FPS},tpad=stop_mode=clone:stop={HELD_FRAMES},trim=end_frame={frames}");
     }
 
     /// <summary><c>atempo</c> steps that together play <paramref name="speed"/> times faster, each within what one can do.</summary>
@@ -658,15 +684,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         var step = 0;
         string Next() => string.Create(CultureInfo.InvariantCulture, $"[p{step++}]");
 
-        if (edits.SpedUp.Count > 0)
-        {
-            // A part played faster or slower comes out at another frame rate (twice as fast, twice as many frames a
-            // second): one steady rate, frames picked evenly, so a player does not stutter between the two.
-            var steady = Next();
-            graph.Append(';').Append(picture).Append(CultureInfo.InvariantCulture, $"fps={ZOOM_FPS}").Append(steady);
-            picture = steady;
-        }
-
+        // Every piece, sped up or not, is already on the saved frame rate (PieceFrames), so the picture is steady here.
         if (sourceWidth is > 0 && sourceHeight is > 0)
         {
             var (width, height) = (sourceWidth.Value, sourceHeight.Value);
@@ -1006,7 +1024,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             var item = layers[layer].Items[0];
             if (item < motions.Count && !motions[item].IsNone)
             {
-                inputs.AddRange(["-loop", "1", "-framerate", TRANSITION_FPS.ToString(CultureInfo.InvariantCulture), "-t", FfmpegProcess.Seconds(resultDurationMs)]);
+                inputs.AddRange(["-loop", "1", "-framerate", ZOOM_FPS.ToString(CultureInfo.InvariantCulture), "-t", FfmpegProcess.Seconds(resultDurationMs)]);
             }
 
             inputs.AddRange(["-i", images[item]]);
@@ -1256,7 +1274,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     {
         var edits = cut.Edits;
         var arguments = BuildArguments(
-            cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions, cut.Marks);
+            cut.SourcePath, edits, cut.Info.HasAudio, encoder, cut.DestinationPath, cut.Options, cut.Info.Height, cut.Info.Width, cut.Captions, cut.Marks,
+            SavedFrames.FpsFor(cut.Info.FramesPerSecond));
         string? graphPath = null;
         FfmpegRunResult run;
         try
