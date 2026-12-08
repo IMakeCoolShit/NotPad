@@ -138,7 +138,7 @@ internal sealed partial class EditDecisionList
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
     public bool HasChanges =>
         !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0
-        || Transitions.Count > 0 || IsReordered || Music != null || Clips.Count > 0 || Voices.Count > 0;
+        || Transitions.Count > 0 || IsReordered || Music != null || Clips.Count > 0 || Voices.Count > 0 || Looks.Aims.Count > 0;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }

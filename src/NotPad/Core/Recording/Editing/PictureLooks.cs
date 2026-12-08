@@ -170,6 +170,13 @@ internal sealed record PictureZoom(Guid Id, PictureRect Area, TimeRange Shown, P
 }
 
 /// <summary>
+/// Where a phone's or a square's frame is aimed, from <paramref name="AtMs"/> (source time) on: its middle across the
+/// picture as it shows (after the crop and any close-up), as a share of its width. It holds to the end of its part;
+/// between two in the same part the frame glides from one to the other.
+/// </summary>
+internal sealed record FrameAim(Guid Id, long AtMs, double X);
+
+/// <summary>
 /// What a save does to the picture besides cutting it: hidden areas, a crop, marks, close-ups, captions and fades.
 /// Immutable, like the edit it belongs to; every change returns a new one.
 /// </summary>
@@ -218,7 +225,8 @@ internal sealed class PictureLooks
         bool fadeOut,
         IReadOnlyList<PictureMark> marks,
         IReadOnlyList<PictureZoom> zooms,
-        long fadeMs = FADE_MS)
+        long fadeMs = FADE_MS,
+        IReadOnlyList<FrameAim>? aims = null)
     {
         Hidden = hidden;
         FadeMs = Math.Clamp(fadeMs, MIN_FADE_MS, MAX_FADE_MS);
@@ -228,6 +236,7 @@ internal sealed class PictureLooks
         FadeOut = fadeOut;
         Marks = marks;
         Zooms = zooms;
+        Aims = aims ?? [];
     }
 
     /// <summary>Nothing done to the picture.</summary>
@@ -253,6 +262,9 @@ internal sealed class PictureLooks
     /// <summary>Close-ups, never two at once.</summary>
     public IReadOnlyList<PictureZoom> Zooms { get; }
 
+    /// <summary>Where a phone's or a square's frame is aimed, in time order; only a save for one of those shapes uses them.</summary>
+    public IReadOnlyList<FrameAim> Aims { get; }
+
     /// <summary>True when nothing is done to the picture, so a save can copy it as it is.</summary>
     public bool IsEmpty =>
         Hidden.Count == 0 && Crop == null && Captions.Count == 0 && !FadeIn && !FadeOut && Marks.Count == 0 && Zooms.Count == 0;
@@ -261,7 +273,8 @@ internal sealed class PictureLooks
     public bool IsSame(PictureLooks other) =>
         ReferenceEquals(this, other)
         || (Hidden.SequenceEqual(other.Hidden) && Crop == other.Crop && Captions.SequenceEqual(other.Captions)
-            && FadeIn == other.FadeIn && FadeOut == other.FadeOut && FadeMs == other.FadeMs && Marks.SequenceEqual(other.Marks) && Zooms.SequenceEqual(other.Zooms));
+            && FadeIn == other.FadeIn && FadeOut == other.FadeOut && FadeMs == other.FadeMs && Marks.SequenceEqual(other.Marks) && Zooms.SequenceEqual(other.Zooms)
+            && Aims.SequenceEqual(other.Aims));
 
     /// <summary>Adds <paramref name="area"/>, or puts it in place of the one with its id.</summary>
     public PictureLooks WithHidden(HiddenArea area) => Copy(hidden: [.. Replace(Hidden, area, item => item.Id)]);
@@ -269,7 +282,13 @@ internal sealed class PictureLooks
     public PictureLooks WithoutHidden(Guid id) => Copy(hidden: [.. Hidden.Where(item => item.Id != id)]);
 
     /// <summary>Keeps only <paramref name="crop"/> of the picture; null (or the whole picture) keeps all of it.</summary>
-    public PictureLooks WithCrop(PictureRect? crop) => new(Hidden, crop, Captions, FadeIn, FadeOut, Marks, Zooms, FadeMs);
+    public PictureLooks WithCrop(PictureRect? crop) => new(Hidden, crop, Captions, FadeIn, FadeOut, Marks, Zooms, FadeMs, Aims);
+
+    /// <summary>Adds <paramref name="aim"/>, or puts it in place of the one with its id; its place is kept inside the picture.</summary>
+    public PictureLooks WithAim(FrameAim aim) =>
+        Copy(aims: [.. Replace(Aims, aim with { X = Math.Clamp(double.IsFinite(aim.X) ? aim.X : 0.5, 0, 1) }, item => item.Id).OrderBy(item => item.AtMs)]);
+
+    public PictureLooks WithoutAim(Guid id) => Copy(aims: [.. Aims.Where(item => item.Id != id)]);
 
     /// <summary>Adds <paramref name="mark"/>, or puts it in place of the one with its id.</summary>
     public PictureLooks WithMark(PictureMark mark) => Copy(marks: [.. Replace(Marks, mark with { Area = mark.Area.Inside() }, item => item.Id)]);
@@ -299,7 +318,8 @@ internal sealed class PictureLooks
         hidden: [.. Hidden.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<HiddenArea>()],
         captions: [.. Captions.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<Caption>()],
         marks: [.. Marks.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<PictureMark>()],
-        zooms: [.. Zooms.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<PictureZoom>()]);
+        zooms: [.. Zooms.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<PictureZoom>()],
+        aims: [.. Aims.Select(item => map(new TimeRange(item.AtMs, item.AtMs + 1)) is { } at ? item with { AtMs = at.StartMs } : null).OfType<FrameAim>().OrderBy(item => item.AtMs)]);
 
     /// <summary>Looks put back together from their parts, as a saved project holds them.</summary>
     internal static PictureLooks Restore(
@@ -310,8 +330,9 @@ internal sealed class PictureLooks
         bool fadeOut,
         IReadOnlyList<PictureMark> marks,
         IReadOnlyList<PictureZoom> zooms,
-        long fadeMs) =>
-        new(hidden, crop, captions, fadeIn, fadeOut, marks, [.. zooms.OrderBy(item => item.Shown.StartMs)], fadeMs);
+        long fadeMs,
+        IReadOnlyList<FrameAim>? aims = null) =>
+        new(hidden, crop, captions, fadeIn, fadeOut, marks, [.. zooms.OrderBy(item => item.Shown.StartMs)], fadeMs, [.. (aims ?? []).OrderBy(item => item.AtMs)]);
 
     /// <summary>The marks showing at <paramref name="sourceMs"/>.</summary>
     public IEnumerable<PictureMark> MarksAt(long sourceMs) => Marks.Where(item => item.Shown.Contains(sourceMs));
@@ -332,10 +353,10 @@ internal sealed class PictureLooks
 
     public PictureLooks WithoutCaption(Guid id) => Copy(captions: [.. Captions.Where(item => item.Id != id)]);
 
-    public PictureLooks WithFades(bool fadeIn, bool fadeOut) => new(Hidden, Crop, Captions, fadeIn, fadeOut, Marks, Zooms, FadeMs);
+    public PictureLooks WithFades(bool fadeIn, bool fadeOut) => new(Hidden, Crop, Captions, fadeIn, fadeOut, Marks, Zooms, FadeMs, Aims);
 
     /// <summary>The same fades, lasting <paramref name="fadeMs"/> (kept within what can be asked for).</summary>
-    public PictureLooks WithFadeLength(long fadeMs) => new(Hidden, Crop, Captions, FadeIn, FadeOut, Marks, Zooms, fadeMs);
+    public PictureLooks WithFadeLength(long fadeMs) => new(Hidden, Crop, Captions, FadeIn, FadeOut, Marks, Zooms, fadeMs, Aims);
 
     /// <summary>The hidden areas showing at <paramref name="sourceMs"/>.</summary>
     public IEnumerable<HiddenArea> HiddenAt(long sourceMs) => Hidden.Where(item => item.Shown.Contains(sourceMs));
@@ -545,8 +566,9 @@ internal sealed class PictureLooks
         IReadOnlyList<HiddenArea>? hidden = null,
         IReadOnlyList<Caption>? captions = null,
         IReadOnlyList<PictureMark>? marks = null,
-        IReadOnlyList<PictureZoom>? zooms = null) =>
-        new(hidden ?? Hidden, Crop, captions ?? Captions, FadeIn, FadeOut, marks ?? Marks, zooms ?? Zooms, FadeMs);
+        IReadOnlyList<PictureZoom>? zooms = null,
+        IReadOnlyList<FrameAim>? aims = null) =>
+        new(hidden ?? Hidden, Crop, captions ?? Captions, FadeIn, FadeOut, marks ?? Marks, zooms ?? Zooms, FadeMs, aims ?? Aims);
 
     private static List<T> Replace<T>(IReadOnlyList<T> items, T item, Func<T, Guid> idOf)
     {

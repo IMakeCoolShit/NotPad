@@ -67,6 +67,9 @@ internal enum EditorChangeKind
 
     /// <summary>Words from a sound file spoken over the video.</summary>
     Voice,
+
+    /// <summary>Where a phone's or a square's frame is aimed, from a moment on.</summary>
+    FrameAim,
 }
 
 /// <summary>

@@ -21,6 +21,10 @@ namespace NotPad.Core.Recording.Editing;
 /// How much of each card's background shows at this moment, by id (<see cref="PictureLooks.CardLevelAt"/>); null shows
 /// every one in full.
 /// </param>
+/// <param name="Shape">
+/// The shape a save makes the picture into (a phone's, a square), and how; null keeps the picture's own. Only with the
+/// crop applied.
+/// </param>
 internal readonly record struct PictureMoment(
     PictureLooks Looks,
     long SourceMs,
@@ -28,7 +32,20 @@ internal readonly record struct PictureMoment(
     bool ApplyCrop,
     PictureRect? ZoomWindow = null,
     Func<Guid, LookPose>? Poses = null,
-    Func<Guid, double>? CardLevels = null);
+    Func<Guid, double>? CardLevels = null,
+    PictureShape? Shape = null);
+
+/// <summary>
+/// A shape the picture is made into, as a save for it makes it: <paramref name="CanvasWidth"/> by
+/// <paramref name="CanvasHeight"/> (only its proportions count), filled by a window across the picture whose middle is
+/// at <paramref name="WindowX"/> (a share of the frame's width), or, when that is null, with the whole picture fitted
+/// inside over a blurred, darkened copy of itself.
+/// </summary>
+/// <param name="Around">
+/// Filling, keep the rest of the picture round the frame, darkened, so the frame can be seen against what it leaves
+/// out while it is aimed: the frame itself is as saved.
+/// </param>
+internal readonly record struct PictureShape(int CanvasWidth, int CanvasHeight, double? WindowX, bool Around = false);
 
 /// <summary>
 /// Draws the looks onto pictures with SkiaSharp: hidden areas blurred or covered, the crop, marks, a close-up, captions
@@ -57,6 +74,24 @@ internal static class PictureLooksPainter
     private const float LARGE_CAPTION = 0.095f;
     private const byte CAPTION_BOX_ALPHA = 0xB4;
     private const int BGRA_BYTES_PER_PIXEL = 4;
+
+    /// <summary>The smallest side of a shaped picture, in pixels.</summary>
+    private const int MIN_SHAPED_SIDE = 2;
+
+    /// <summary>How dark the picture round an aimed frame is: there, but plainly not in the video.</summary>
+    private const byte AROUND_SHADE_ALPHA = 0xB4;
+
+    /// <summary>
+    /// The blur behind a fitted picture: a save's box blur reaches a twentieth of the shape's short side, twice over,
+    /// which spreads about as far as a Gaussian of 0.82 times that.
+    /// </summary>
+    private const float FIT_BLUR_DIVISOR = 20;
+    private const float FIT_BLUR_SIGMA_PER_RADIUS = 0.82f;
+
+    /// <summary>How much each colour counts towards brightness, for greying a picture.</summary>
+    private const float LUMA_RED = 0.299f;
+    private const float LUMA_GREEN = 0.587f;
+    private const float LUMA_BLUE = 0.114f;
     private const string ELLIPSIS = "…";
 
     /// <summary>A card's words: the title and second line against the picture's height, and the gaps between them.</summary>
@@ -112,6 +147,15 @@ internal static class PictureLooksPainter
     private const int STATEMENT_LINES = 3;
     private const int SUBTITLE_LINES = 2;
     private const float SUBTITLE_MARGIN = 0.07f;
+
+    /// <summary>
+    /// A phone's picture: words a fifth bigger, kept below the strip at its top and above the fifth at its bottom that
+    /// Shorts, Reels and TikTok cover with their own words.
+    /// </summary>
+    private const float PORTRAIT_RATIO = 1.2f;
+    private const float PORTRAIT_WORDS = 1.2f;
+    private const float PORTRAIT_TOP = 0.09f;
+    private const float PORTRAIT_BOTTOM = 0.21f;
     private const float LINE_SPACING = 1.08f;
     private const float OUTLINE_WIDTH = 0.14f;
     private const float SHRINK_STEP = 0.92f;
@@ -128,6 +172,15 @@ internal static class PictureLooksPainter
 
     private static readonly SKSamplingOptions _zoomSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
 
+    /// <summary>A picture fitted into a shape is scaled down smoothly, as a save's lanczos does.</summary>
+    private static readonly SKSamplingOptions _fitSampling = new(SKCubicResampler.CatmullRom);
+
+    /// <summary>
+    /// The copy behind a fitted picture: a little greyer (saturation 0.9) and darker (brightness -0.12 on the video's
+    /// luma, about -0.14 of full scale in RGB), as a save's <c>eq</c> makes it.
+    /// </summary>
+    private static readonly float[] _fitShade = FitShade(0.9f, -0.14f);
+
     private static readonly SKColor _captionBox = new(0, 0, 0, CAPTION_BOX_ALPHA);
 
     /// <summary>A plain card's background: lighter in the middle, darker at the edges, as ffmpeg's vignette draws it.</summary>
@@ -141,7 +194,8 @@ internal static class PictureLooksPainter
 
     /// <summary>True when <paramref name="moment"/> changes the picture at all; if not, it can be shown as it is.</summary>
     public static bool Changes(PictureMoment moment) =>
-        moment.Level < 1
+        Shapes(moment)
+        || moment.Level < 1
         || (moment.ApplyCrop && moment.Looks.Crop != null)
         || moment.ZoomWindow is { IsWhole: false }
         || moment.Looks.HiddenAt(moment.SourceMs).Any()
@@ -174,6 +228,11 @@ internal static class PictureLooksPainter
         PaintHidden(image.Bgra, image.Width, image.Height, image.Stride, moment);
         if (!moment.ApplyCrop || moment.Looks.Crop is not { } crop)
         {
+            if (Shapes(moment))
+            {
+                return Shaped(image, moment, PictureRect.Whole);
+            }
+
             PaintOver(image.Bgra, image.Width, image.Height, image.Stride, moment, FrameOf(image.Width, image.Height, moment), RegionOf(moment));
             return image;
         }
@@ -194,8 +253,95 @@ internal static class PictureLooksPainter
         }
 
         image.Dispose();
+        if (Shapes(moment))
+        {
+            return Shaped(cropped, moment, crop);
+        }
+
         PaintOver(cropped.Bgra, width, height, stride, moment, new SKRectI(0, 0, width, height), crop);
         return cropped;
+    }
+
+    /// <summary>
+    /// The size a picture <paramref name="frameWidth"/> by <paramref name="frameHeight"/> is drawn at in
+    /// <paramref name="shape"/>: as tall as the picture, and the shape's width for that height.
+    /// </summary>
+    public static (int Width, int Height) ShapedSize(PictureShape shape, int frameWidth, int frameHeight)
+    {
+        if (shape.CanvasWidth <= 0 || shape.CanvasHeight <= 0)
+        {
+            return (frameWidth, frameHeight);
+        }
+
+        var height = Math.Max(MIN_SHAPED_SIDE, frameHeight);
+        return (Math.Max(MIN_SHAPED_SIDE, (int)Math.Round(height * (double)shape.CanvasWidth / shape.CanvasHeight)), height);
+    }
+
+    /// <summary>True when the moment makes the picture into another shape.</summary>
+    private static bool Shapes(PictureMoment moment) => moment.ApplyCrop && moment.Shape is { CanvasWidth: > 0, CanvasHeight: > 0 };
+
+    /// <summary>
+    /// <paramref name="framed"/> (the picture as cropped, showing <paramref name="region"/> of the source) made into the
+    /// moment's shape: the marks and close-up drawn on the picture, then the shape made, then the words laid out on the
+    /// shape itself, as a save does. <paramref name="framed"/> is disposed; dispose what is returned.
+    /// </summary>
+    private static DecodedImage Shaped(DecodedImage framed, PictureMoment moment, PictureRect region)
+    {
+        var shape = moment.Shape!.Value;
+        PaintPicture(framed.Bgra, framed.Width, framed.Height, framed.Stride, moment, new SKRectI(0, 0, framed.Width, framed.Height), region);
+        var (width, height) = ShapedSize(shape, framed.Width, framed.Height);
+        var stride = width * BGRA_BYTES_PER_PIXEL;
+        var buffer = DecodedImage.RentBuffer(stride * height);
+        DecodedImage shaped;
+        try
+        {
+            PaintShape(framed.Bgra, framed.Width, framed.Height, framed.Stride, shape, buffer, width, height, stride);
+            shaped = new DecodedImage(width, height, stride, buffer, stride * height);
+        }
+        catch
+        {
+            DecodedImage.ReturnBuffer(buffer);
+            throw;
+        }
+
+        PaintWords(shaped.Bgra, width, height, stride, moment, new SKRectI(0, 0, width, height));
+        if (AroundWindow(shape, framed.Width, framed.Height) is { } window)
+        {
+            using (shaped)
+            {
+                PaintAround(framed.Bgra, framed.Width, framed.Height, framed.Stride, shaped.Bgra, width, height, stride, window);
+            }
+
+            return framed;
+        }
+
+        framed.Dispose();
+        return shaped;
+    }
+
+    /// <summary>
+    /// Where the frame lies on a <paramref name="width"/> by <paramref name="height"/> picture when it is shown with the
+    /// rest of the picture round it, in pixels; null when it is not.
+    /// </summary>
+    private static SKRect? AroundWindow(PictureShape shape, int width, int height) =>
+        shape.Around && shape.WindowX is { } x && Reframe.WindowShare((shape.CanvasWidth, shape.CanvasHeight), (width, height)) is { } share
+            ? SKRect.Create((float)(Reframe.LeftOf(x, share) * width), 0, (float)(share * width), height)
+            : null;
+
+    /// <summary>The picture darkened, with the frame (as saved, words and all) laid back over it at <paramref name="window"/>.</summary>
+    private static unsafe void PaintAround(
+        byte[] picture, int width, int height, int stride, byte[] frame, int frameWidth, int frameHeight, int frameStride, SKRect window)
+    {
+        fixed (byte* pixels = picture)
+        fixed (byte* framePixels = frame)
+        {
+            using var bitmap = Install(pixels, width, height, stride);
+            using SKCanvas canvas = new(bitmap);
+            using SKPaint veil = new() { Color = new SKColor(0, 0, 0, AROUND_SHADE_ALPHA) };
+            canvas.DrawRect(SKRect.Create(0, 0, width, height), veil);
+            using var shaped = SKImage.FromPixels(new SKImageInfo(frameWidth, frameHeight, SKColorType.Bgra8888, SKAlphaType.Premul), (nint)framePixels, frameStride);
+            canvas.DrawImage(shaped, SKRect.Create(0, 0, frameWidth, frameHeight), window, _zoomSampling);
+        }
     }
 
     /// <summary>
@@ -203,7 +349,12 @@ internal static class PictureLooksPainter
     /// frame itself is drawn on and returned; with one, the cropped picture is written to <paramref name="cropBuffer"/>
     /// (grown when too small) and that is returned with its size.
     /// </summary>
-    public static (byte[] Pixels, int Width, int Height) Apply(byte[] pixels, int width, int height, PictureMoment moment, ref byte[]? cropBuffer)
+    /// <remarks>
+    /// Made into a shape (<see cref="PictureMoment.Shape"/>), the shaped picture is written to
+    /// <paramref name="shapeBuffer"/> (grown when too small) and that is returned with its size.
+    /// </remarks>
+    public static (byte[] Pixels, int Width, int Height) Apply(
+        byte[] pixels, int width, int height, PictureMoment moment, ref byte[]? cropBuffer, ref byte[]? shapeBuffer)
     {
         if (!Changes(moment))
         {
@@ -212,22 +363,53 @@ internal static class PictureLooksPainter
 
         var stride = width * BGRA_BYTES_PER_PIXEL;
         PaintHidden(pixels, width, height, stride, moment);
+        var (framed, framedWidth, framedHeight, region) = (pixels, width, height, PictureRect.Whole);
         if (!moment.ApplyCrop || moment.Looks.Crop is not { } crop)
         {
-            PaintOver(pixels, width, height, stride, moment, FrameOf(width, height, moment), RegionOf(moment));
-            return (pixels, width, height);
+            if (!Shapes(moment))
+            {
+                PaintOver(pixels, width, height, stride, moment, FrameOf(width, height, moment), RegionOf(moment));
+                return (pixels, width, height);
+            }
         }
-
-        var (x, y, croppedWidth, croppedHeight) = crop.ToPixels(width, height, even: false);
-        var croppedStride = croppedWidth * BGRA_BYTES_PER_PIXEL;
-        if (cropBuffer == null || cropBuffer.Length < croppedStride * croppedHeight)
+        else
         {
-            cropBuffer = new byte[croppedStride * croppedHeight];
+            var (x, y, croppedWidth, croppedHeight) = crop.ToPixels(width, height, even: false);
+            var croppedStride = croppedWidth * BGRA_BYTES_PER_PIXEL;
+            if (cropBuffer == null || cropBuffer.Length < croppedStride * croppedHeight)
+            {
+                cropBuffer = new byte[croppedStride * croppedHeight];
+            }
+
+            CopyRegion(pixels, stride, x, y, croppedWidth, croppedHeight, cropBuffer, croppedStride);
+            if (!Shapes(moment))
+            {
+                PaintOver(cropBuffer, croppedWidth, croppedHeight, croppedStride, moment, new SKRectI(0, 0, croppedWidth, croppedHeight), crop);
+                return (cropBuffer, croppedWidth, croppedHeight);
+            }
+
+            (framed, framedWidth, framedHeight, region) = (cropBuffer, croppedWidth, croppedHeight, crop);
         }
 
-        CopyRegion(pixels, stride, x, y, croppedWidth, croppedHeight, cropBuffer, croppedStride);
-        PaintOver(cropBuffer, croppedWidth, croppedHeight, croppedStride, moment, new SKRectI(0, 0, croppedWidth, croppedHeight), crop);
-        return (cropBuffer, croppedWidth, croppedHeight);
+        var framedStride = framedWidth * BGRA_BYTES_PER_PIXEL;
+        PaintPicture(framed, framedWidth, framedHeight, framedStride, moment, new SKRectI(0, 0, framedWidth, framedHeight), region);
+        var shape = moment.Shape!.Value;
+        var (shapedWidth, shapedHeight) = ShapedSize(shape, framedWidth, framedHeight);
+        var shapedStride = shapedWidth * BGRA_BYTES_PER_PIXEL;
+        if (shapeBuffer == null || shapeBuffer.Length < shapedStride * shapedHeight)
+        {
+            shapeBuffer = new byte[shapedStride * shapedHeight];
+        }
+
+        PaintShape(framed, framedWidth, framedHeight, framedStride, shape, shapeBuffer, shapedWidth, shapedHeight, shapedStride);
+        PaintWords(shapeBuffer, shapedWidth, shapedHeight, shapedStride, moment, new SKRectI(0, 0, shapedWidth, shapedHeight));
+        if (AroundWindow(shape, framedWidth, framedHeight) is { } window)
+        {
+            PaintAround(framed, framedWidth, framedHeight, framedStride, shapeBuffer, shapedWidth, shapedHeight, shapedStride, window);
+            return (framed, framedWidth, framedHeight);
+        }
+
+        return (shapeBuffer, shapedWidth, shapedHeight);
     }
 
     /// <summary>
@@ -359,12 +541,21 @@ internal static class PictureLooksPainter
     /// Draws the marks showing at the moment, then the close-up, then the captions and the fade, inside
     /// <paramref name="frame"/>, which shows <paramref name="region"/> of the source picture.
     /// </summary>
-    private static unsafe void PaintOver(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame, PictureRect region)
+    private static void PaintOver(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame, PictureRect region)
+    {
+        PaintPicture(bgra, width, height, stride, moment, frame, region);
+        PaintWords(bgra, width, height, stride, moment, frame);
+    }
+
+    /// <summary>
+    /// Draws what belongs to the picture itself at the moment, inside <paramref name="frame"/> (which shows
+    /// <paramref name="region"/> of the source picture): the marks, then the close-up.
+    /// </summary>
+    private static unsafe void PaintPicture(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame, PictureRect region)
     {
         var marks = moment.Looks.MarksAt(moment.SourceMs).ToList();
-        var captions = moment.Looks.CaptionsAt(moment.SourceMs).ToList();
         var zoom = moment.ZoomWindow is { IsWhole: false } window ? window : (PictureRect?)null;
-        if (captions.Count == 0 && marks.Count == 0 && zoom == null && moment.Level >= 1)
+        if (marks.Count == 0 && zoom == null)
         {
             return;
         }
@@ -388,6 +579,25 @@ internal static class PictureLooksPainter
             {
                 ZoomInto(canvas, bitmap, frame, closeUp);
             }
+        }
+    }
+
+    /// <summary>
+    /// Draws what is laid over the finished picture at the moment, inside <paramref name="frame"/>: the cards'
+    /// backgrounds, the captions, then the fade.
+    /// </summary>
+    private static unsafe void PaintWords(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame)
+    {
+        var captions = moment.Looks.CaptionsAt(moment.SourceMs).ToList();
+        if (captions.Count == 0 && moment.Level >= 1)
+        {
+            return;
+        }
+
+        fixed (byte* pixels = bgra)
+        {
+            using var bitmap = Install(pixels, width, height, stride);
+            using SKCanvas canvas = new(bitmap);
 
             // Cards' backgrounds first, under every caption's words.
             foreach (var card in captions.Where(item => item.IsCard))
@@ -410,6 +620,51 @@ internal static class PictureLooksPainter
                 using SKPaint veil = new() { Color = new SKColor(0, 0, 0, alpha) };
                 canvas.DrawRect(SKRect.Create(0, 0, width, height), veil);
             }
+        }
+    }
+
+    /// <summary>
+    /// Makes the <paramref name="width"/> by <paramref name="height"/> picture into <paramref name="shape"/>, written to
+    /// <paramref name="target"/>: the window across it scaled to fill the shape (kept to a fraction of a pixel, as a
+    /// save's <c>perspective</c> keeps it), or the whole picture fitted inside over a copy of itself scaled to cover the
+    /// shape, blurred and darkened, as a save's <see cref="ClipReel.FitOverBlur"/> makes it.
+    /// </summary>
+    private static unsafe void PaintShape(
+        byte[] source, int width, int height, int stride, PictureShape shape, byte[] target, int targetWidth, int targetHeight, int targetStride)
+    {
+        fixed (byte* from = source)
+        fixed (byte* to = target)
+        {
+            using var picture = SKImage.FromPixels(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), (nint)from, stride);
+            using var bitmap = Install(to, targetWidth, targetHeight, targetStride);
+            using SKCanvas canvas = new(bitmap);
+            var whole = SKRect.Create(0, 0, targetWidth, targetHeight);
+            if (shape.WindowX is { } x && Reframe.WindowShare((shape.CanvasWidth, shape.CanvasHeight), (width, height)) is { } share)
+            {
+                var window = SKRect.Create((float)(Reframe.LeftOf(x, share) * width), 0, (float)(share * width), height);
+                canvas.DrawImage(picture, window, whole, _zoomSampling);
+                return;
+            }
+
+            // The copy behind: scaled to cover the shape, its middle kept, blurred, then darkened and a little greyer.
+            var cover = Math.Max((float)targetWidth / width, (float)targetHeight / height);
+            var (coverWidth, coverHeight) = (targetWidth / cover, targetHeight / cover);
+            var middle = SKRect.Create((width - coverWidth) / 2, (height - coverHeight) / 2, coverWidth, coverHeight);
+            canvas.DrawImage(picture, middle, whole, _zoomSampling);
+            using (var behind = SKImage.FromPixelCopy(bitmap.Info, bitmap.GetPixels(), bitmap.RowBytes))
+            {
+                var sigma = Math.Max(1f, Math.Min(targetWidth, targetHeight) / FIT_BLUR_DIVISOR * FIT_BLUR_SIGMA_PER_RADIUS);
+                using var blur = SKImageFilter.CreateBlur(sigma, sigma, SKShaderTileMode.Clamp);
+                using var shade = SKColorFilter.CreateColorMatrix(_fitShade);
+                using SKPaint paint = new() { ImageFilter = blur, ColorFilter = shade };
+                canvas.Clear(SKColors.Black);
+                canvas.DrawImage(behind, 0, 0, paint);
+            }
+
+            var fit = Math.Min((float)targetWidth / width, (float)targetHeight / height);
+            var (fitWidth, fitHeight) = ((float)Math.Round(width * fit), (float)Math.Round(height * fit));
+            var place = SKRect.Create((float)Math.Floor((targetWidth - fitWidth) / 2), (float)Math.Floor((targetHeight - fitHeight) / 2), fitWidth, fitHeight);
+            canvas.DrawImage(picture, SKRect.Create(0, 0, width, height), place, _fitSampling);
         }
     }
 
@@ -723,9 +978,9 @@ internal static class PictureLooksPainter
         var left = frame.Left + ((frame.Width - boxWidth) / 2);
         var top = caption.Placement switch
         {
-            CaptionPlacement.Top => frame.Top + margin,
+            CaptionPlacement.Top => frame.Top + TopRoom(frame, margin),
             CaptionPlacement.Middle => frame.Top + ((frame.Height - boxHeight) / 2),
-            _ => frame.Bottom - margin - boxHeight
+            _ => frame.Bottom - BottomRoom(frame, margin) - boxHeight
         };
 
         return new CaptionLayout(text, font, SKRect.Create(left, top, boxWidth, boxHeight), new SKPoint(left + padX, top + padY - metrics.Ascent));
@@ -843,9 +1098,9 @@ internal static class PictureLooksPainter
         var left = frame.Left + (frame.Width * HEADLINE_LEFT);
         var top = caption.Placement switch
         {
-            CaptionPlacement.Top => frame.Top + (frame.Height * HEADLINE_TOP),
+            CaptionPlacement.Top => frame.Top + TopRoom(frame, frame.Height * HEADLINE_TOP),
             CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
-            _ => frame.Bottom - (frame.Height * HEADLINE_BOTTOM) - height
+            _ => frame.Bottom - BottomRoom(frame, frame.Height * HEADLINE_BOTTOM) - height
         };
         var textLeft = left + bar + padX;
         var titleTop = top + padY;
@@ -898,9 +1153,9 @@ internal static class PictureLooksPainter
         var left = frame.Left + (frame.Width * LOWER_THIRD_LEFT);
         var top = caption.Placement switch
         {
-            CaptionPlacement.Top => frame.Top + (frame.Height * HEADLINE_TOP),
+            CaptionPlacement.Top => frame.Top + TopRoom(frame, frame.Height * HEADLINE_TOP),
             CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
-            _ => frame.Bottom - (frame.Height * LOWER_THIRD_BOTTOM) - height
+            _ => frame.Bottom - BottomRoom(frame, frame.Height * LOWER_THIRD_BOTTOM) - height
         };
         namePanel.Offset(left, top);
         var accent = AccentOf(caption.Color);
@@ -933,9 +1188,9 @@ internal static class PictureLooksPainter
         var left = frame.Left + (frame.Width * LOWER_THIRD_LEFT);
         var top = caption.Placement switch
         {
-            CaptionPlacement.Top => frame.Top + (frame.Height * HEADLINE_TOP),
+            CaptionPlacement.Top => frame.Top + TopRoom(frame, frame.Height * HEADLINE_TOP),
             CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
-            _ => frame.Bottom - (frame.Height * HEADLINE_BOTTOM) - height
+            _ => frame.Bottom - BottomRoom(frame, frame.Height * HEADLINE_BOTTOM) - height
         };
         var pill = SKRect.Create(left, top, width, height);
         var colour = caption.Color == CaptionColor.White ? SKColors.White : ColorOf(caption.Color);
@@ -962,9 +1217,9 @@ internal static class PictureLooksPainter
         var margin = frame.Height * (centred ? CAPTION_MARGIN : SUBTITLE_MARGIN);
         var top = caption.Placement switch
         {
-            CaptionPlacement.Top => frame.Top + margin,
+            CaptionPlacement.Top => frame.Top + TopRoom(frame, margin),
             CaptionPlacement.Middle => frame.Top + ((frame.Height - height) / 2),
-            _ => frame.Bottom - margin - height
+            _ => frame.Bottom - BottomRoom(frame, margin) - height
         };
         var middle = frame.Left + (frame.Width / 2f);
         var colour = ColorOf(caption.Color);
@@ -1070,11 +1325,36 @@ internal static class PictureLooksPainter
         }
     }
 
+    /// <summary>A colour matrix taking saturation to <paramref name="saturation"/> and adding <paramref name="brightness"/> (full scale 1) to each channel.</summary>
+    private static float[] FitShade(float saturation, float brightness)
+    {
+        var rest = 1 - saturation;
+        return
+        [
+            (LUMA_RED * rest) + saturation, LUMA_GREEN * rest, LUMA_BLUE * rest, 0, brightness,
+            LUMA_RED * rest, (LUMA_GREEN * rest) + saturation, LUMA_BLUE * rest, 0, brightness,
+            LUMA_RED * rest, LUMA_GREEN * rest, (LUMA_BLUE * rest) + saturation, 0, brightness,
+            0, 0, 0, 1, 0,
+        ];
+    }
+
     /// <summary>One more line of words on a picture taller than it is wide, where lines are short.</summary>
     private static int Taller(SKRectI frame) => frame.Height > frame.Width ? 1 : 0;
 
-    /// <summary>The short side of <paramref name="frame"/>: words are sized against it, so a tall video's words are not huge.</summary>
-    private static float Unit(SKRectI frame) => Math.Min(frame.Width, frame.Height);
+    /// <summary>
+    /// The short side of <paramref name="frame"/>: words are sized against it, so a tall video's words are not huge. A
+    /// phone is held close and its words are read at a glance, so on a tall picture they are a little bigger.
+    /// </summary>
+    private static float Unit(SKRectI frame) => Math.Min(frame.Width, frame.Height) * (IsPortrait(frame) ? PORTRAIT_WORDS : 1);
+
+    /// <summary>True for a picture clearly taller than it is wide: a phone's.</summary>
+    private static bool IsPortrait(SKRectI frame) => frame.Height > frame.Width * PORTRAIT_RATIO;
+
+    /// <summary>The room above words at the top: on a phone, clear of the strip its app keeps there.</summary>
+    private static float TopRoom(SKRectI frame, float wide) => IsPortrait(frame) ? Math.Max(wide, frame.Height * PORTRAIT_TOP) : wide;
+
+    /// <summary>The room under words at the bottom: on a phone, clear of the name and words its app lays over the video there.</summary>
+    private static float BottomRoom(SKRectI frame, float wide) => IsPortrait(frame) ? Math.Max(wide, frame.Height * PORTRAIT_BOTTOM) : wide;
 
     /// <summary>The colour a caption's words take.</summary>
     public static SKColor ColorOf(CaptionColor color) => color switch

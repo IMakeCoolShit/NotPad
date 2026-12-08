@@ -484,7 +484,8 @@ internal sealed partial class VideoEditorViewModel
         var zoom = PictureMode == PictureEditMode.None && SelectedLookId == null ? edits.Looks.ZoomWindowAt(resultMs, edits) : null;
         var poses = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.For(edits, resultMs) : null;
         var cards = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.CardLevels(edits, resultMs) : null;
-        return new PictureMoment(edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses, CardLevels: cards);
+        return new PictureMoment(
+            edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses, CardLevels: cards, Shape: PreviewShape(edits, resultMs ?? 0));
     }
 
     /// <summary>What the preview draws at a moment, as one number: when it differs, the picture is drawn again.</summary>
@@ -519,6 +520,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         key.Add(moment.ZoomWindow);
+        key.Add(moment.Shape);
         key.Add(SelectedLookId);
 
         return key.ToHashCode();
@@ -600,6 +602,7 @@ internal sealed partial class VideoEditorViewModel
 
         RaiseDrawingModeChanged();
         RedrawPreview();
+        RaiseShapePreviewChanged();
     }
 
     partial void OnSelectedLookIdChanged(Guid? value)
@@ -612,6 +615,7 @@ internal sealed partial class VideoEditorViewModel
 
         // A selected close-up shows the whole picture with its box on it, so the picture is drawn again.
         RedrawPreview();
+        RaiseShapePreviewChanged();
     }
 
     partial void OnSelectedCropShapeChanged(EditorChoice<double> value)
@@ -726,6 +730,7 @@ internal sealed partial class VideoEditorViewModel
             EditorChangeKind.FadeOut => edits => edits.WithLooks(edits.Looks.WithFades(edits.Looks.FadeIn, false)),
             EditorChangeKind.Arrow or EditorChangeKind.Box when change.LookId is { } id => edits => edits.WithLooks(edits.Looks.WithoutMark(id)),
             EditorChangeKind.Zoom when change.LookId is { } id => edits => edits.WithLooks(edits.Looks.WithoutZoom(id)),
+            EditorChangeKind.FrameAim when change.LookId is { } id => edits => edits.WithLooks(edits.Looks.WithoutAim(id)),
             _ => null
         };
         if (operation == null)
@@ -750,6 +755,16 @@ internal sealed partial class VideoEditorViewModel
                 SelectedLookId = null;
                 PictureMode = PictureEditMode.Crop;
                 break;
+            case EditorChangeKind.FrameAim:
+                // An aim only shows in a phone's or a square's shape: the picture is shown in one.
+                PictureMode = PictureEditMode.None;
+                SelectedLookId = null;
+                if (SelectedShape.Value is not (SaveShape.Tall or SaveShape.Square))
+                {
+                    SelectedPreviewShape = _previewShapeChoices.First(choice => choice.Value == SaveShape.Tall);
+                }
+
+                break;
         }
     }
 
@@ -759,5 +774,6 @@ internal sealed partial class VideoEditorViewModel
         _pictureSize = (width, height);
         _pictureAspect = width > 0 && height > 0 ? (double)width / height : _pictureAspect;
         OnPropertyChanged(nameof(PictureAspect));
+        RaiseShapePreviewChanged();
     }
 }

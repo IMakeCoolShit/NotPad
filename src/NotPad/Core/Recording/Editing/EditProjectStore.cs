@@ -217,12 +217,13 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
         bool FadeOut,
         IReadOnlyList<PictureMark>? Marks,
         IReadOnlyList<PictureZoom>? Zooms,
-        long FadeMs)
+        long FadeMs,
+        IReadOnlyList<FrameAim>? Aims = null)
     {
         public static LooksFile From(PictureLooks looks) =>
-            new(looks.Hidden, looks.Crop, looks.Captions, looks.FadeIn, looks.FadeOut, looks.Marks, looks.Zooms, looks.FadeMs);
+            new(looks.Hidden, looks.Crop, looks.Captions, looks.FadeIn, looks.FadeOut, looks.Marks, looks.Zooms, looks.FadeMs, looks.Aims);
 
         public PictureLooks ToLooks() =>
-            PictureLooks.Restore(Hidden ?? [], Crop, Captions ?? [], FadeIn, FadeOut, Marks ?? [], Zooms ?? [], FadeMs);
+            PictureLooks.Restore(Hidden ?? [], Crop, Captions ?? [], FadeIn, FadeOut, Marks ?? [], Zooms ?? [], FadeMs, Aims);
     }
 }

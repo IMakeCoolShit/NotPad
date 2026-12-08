@@ -816,6 +816,20 @@
     <Style Selector="Border.pictureBar">
       <Setter Property="Padding" Value="12,8,12,0" />
     </Style>
+    <Style Selector="WrapPanel#ShapeBar > :is(Control)">
+      <Setter Property="Margin" Value="0,0,8,4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.shapeLabel">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.shapeHint">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="MaxWidth" Value="260" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
     <Style Selector="Button.ed.pictureTool">
       <Setter Property="Height" Value="30" />
       <Setter Property="Padding" Value="10,0" />
@@ -1182,6 +1196,37 @@
         <Grid RowDefinitions="Auto,*">
           <Border Grid.Row="0" Classes="pictureBar" IsVisible="{Binding HasRecording}">
             <Panel>
+              <!-- Nothing being drawn or adjusted: the shape the picture is shown in, as the save will make it, and for a
+                   phone or square, aiming its frame. -->
+              <WrapPanel x:Name="ShapeBar" Orientation="Horizontal" HorizontalAlignment="Center" IsVisible="{Binding ShowShapeBar}">
+                <TextBlock Classes="shapeLabel" Text="Preview as" />
+                <ListBox x:Name="PreviewShapes"
+                         Classes="segments"
+                         ItemsSource="{Binding PreviewShapeChoices}"
+                         SelectedItem="{Binding SelectedPreviewShape, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         AutomationProperties.Name="Preview as">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <CheckBox x:Name="ShapeFillBox"
+                          Content="Fill the frame"
+                          IsVisible="{Binding ShowShapeFill}"
+                          IsChecked="{Binding FillFrame, Mode=TwoWay}"
+                          ToolTip.Tip="Fill the shape with a window on the picture you can aim, instead of the whole picture on a blurred copy" />
+                <Button x:Name="AimHereButton"
+                        Classes="ed pictureTool"
+                        Content="Aim here"
+                        IsVisible="{Binding CanDragAim}"
+                        Command="{Binding AimHereCommand}"
+                        ToolTip.Tip="{Binding AimHereToolTip}"
+                        ToolTip.ShowOnDisabled="True" />
+                <TextBlock x:Name="ShapeHint" Classes="shapeHint" IsVisible="{Binding HasShapeHint}" Text="{Binding ShapeHintText}" />
+              </WrapPanel>
+
               <!-- Hide, Arrow, Box or Zoom in: one line on what to do, and a way out. -->
               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" IsVisible="{Binding IsDrawing}">
                 <Border Classes="modeHint">
@@ -1500,7 +1545,11 @@
                                          PictureAspect="{Binding PictureAspect}"
                                          PositionMs="{Binding PositionMs}"
                                          DurationMs="{Binding DurationMs}"
-                                         ShowSafeArea="{Binding ShowTextSafeArea}" />
+                                         ShowSafeArea="{Binding ShowTextSafeArea}"
+                                         IsShaped="{Binding IsShapePreview}"
+                                         CanAim="{Binding CanDragAim}"
+                                         ShowPhoneSafeArea="{Binding ShowPhoneSafeArea}"
+                                         AimWindow="{Binding AimWindow}" />
             <!-- Recording a voice: the count and then a red "Recording" with Stop, over the picture where the eyes are. -->
             <Border x:Name="CountdownBadge"
                     IsVisible="{Binding IsCountingDown}"

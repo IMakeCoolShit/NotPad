@@ -793,13 +793,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     private static string ShapeFilter(EditDecisionList edits, (int Width, int Height) canvas, (int Width, int Height)? frame, bool fill)
     {
         var size = string.Create(CultureInfo.InvariantCulture, $"{canvas.Width}:{canvas.Height}");
-        if (!fill || frame is not { } picture || picture.Width * canvas.Height <= picture.Height * canvas.Width)
+        if (!fill || frame is not { } picture || Reframe.WindowShare(canvas, picture) is not { } width)
         {
             return ClipReel.FitOverBlur(canvas.Width, canvas.Height, "s") + "setsar=1";
         }
 
         // The window is the shape's width at the picture's full height; its middle follows the focus, kept inside the picture.
-        var width = canvas.Width * picture.Height / (double)(canvas.Height * picture.Width);
         var share = Number(width);
         var focus = Reframe.Expression(Reframe.FocusTrack(edits, width), string.Create(CultureInfo.InvariantCulture, $"(on/{ZOOM_FPS})"));
         var left = $"clip(({focus})-{share}/2,0,1-{share})*W";

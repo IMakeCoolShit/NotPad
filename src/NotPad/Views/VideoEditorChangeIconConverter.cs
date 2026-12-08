@@ -54,7 +54,7 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
             EditorChangeKind.Muted => Muted,
             EditorChangeKind.Split => Split,
             EditorChangeKind.HiddenArea => HiddenArea,
-            EditorChangeKind.Crop => Crop,
+            EditorChangeKind.Crop or EditorChangeKind.FrameAim => Crop,
             EditorChangeKind.Text => Text,
             EditorChangeKind.FadeIn => FadeIn,
             EditorChangeKind.FadeOut => FadeOut,

@@ -182,6 +182,7 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(SaveToolTip));
         SaveCommand.NotifyCanExecuteChanged();
+        RaiseShapePreviewChanged();
     }
 
     partial void OnSelectedQualityChanged(EditorChoice<SaveQuality> value)

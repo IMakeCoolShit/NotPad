@@ -40,6 +40,7 @@ internal sealed partial class VideoEditorViewModel
     private WriteableBitmap? _streamFront;
     private WriteableBitmap? _streamBack;
     private byte[]? _streamCropBuffer;
+    private byte[]? _streamShapeBuffer;
 
     /// <summary>Bumped by every stop, so a start still opening the speaker knows it is no longer wanted.</summary>
     private int _streamGeneration;
@@ -378,7 +379,7 @@ internal sealed partial class VideoEditorViewModel
     private void ShowStreamFrame(PreviewSize size, PlaybackFrame frame)
     {
         var (pixels, width, height) = Edits is { } edits && PaintsPicture(edits)
-            ? PictureLooksPainter.Apply(frame.Pixels, size.Width, size.Height, PreviewMoment(edits, (long)frame.SourceMs), ref _streamCropBuffer)
+            ? PictureLooksPainter.Apply(frame.Pixels, size.Width, size.Height, PreviewMoment(edits, (long)frame.SourceMs), ref _streamCropBuffer, ref _streamShapeBuffer)
             : (frame.Pixels, size.Width, size.Height);
 
         // A crop makes a smaller picture; the back bitmap is made again whenever the size it must hold changes.

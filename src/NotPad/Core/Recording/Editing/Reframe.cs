@@ -5,9 +5,11 @@ namespace NotPad.Core.Recording.Editing;
 
 /// <summary>
 /// "Fill the frame" for a shape narrower than the picture (a phone's 9:16): where across the picture the window should
-/// sit at each moment, following what the edit points at. A mark (an arrow or a box) is followed while it shows; a
-/// close-up already fills the frame with what matters, so the window centres on it; between them it holds still. The
-/// path is smoothed, so the window glides rather than jumps.
+/// sit at each moment. Where it has been aimed (<see cref="FrameAim"/>), it goes there for the rest of that part,
+/// gliding between two aims in one part; elsewhere it follows what the edit points at: a mark (an arrow or a box)
+/// while it shows, and a close-up, which already fills the frame with what matters, in its middle; between them it
+/// holds still. The path is smoothed, so the window glides rather than jumps. The editor's preview and a save both
+/// work it out here, so they agree.
 /// </summary>
 internal static class Reframe
 {
@@ -35,24 +37,112 @@ internal static class Reframe
         var looks = edits.Looks;
         var length = Math.Max(0, edits.ResultDurationMs);
         List<double?> seen = [];
+        List<double?> aimed = [];
         for (long at = 0; at <= length; at += STEP_MS)
         {
             seen.Add(FocusAt(edits, looks, at) is { } wanted ? Math.Clamp(wanted, lowest, 1 - lowest) : null);
+            aimed.Add(looks.Aims.Count > 0 && AimedAt(edits, edits.ToSourceMs(at)) is { } aim ? Math.Clamp(aim, lowest, 1 - lowest) : null);
         }
 
-        // Before the first thing to follow the window waits where that is; after, it holds the last.
+        // Before the first thing to follow the window waits where that is; after, it holds the last. An aimed part goes
+        // where it is aimed and leaves the parts around it as they would be without it.
         var held = seen.FirstOrDefault(value => value != null) ?? CENTRE;
         List<double> focus = [];
-        foreach (var value in seen)
+        for (var index = 0; index < seen.Count; index++)
         {
-            held = value ?? held;
-            focus.Add(held);
+            held = seen[index] ?? held;
+            focus.Add(aimed[index] ?? held);
         }
 
         // Averaged twice: once turns a jump into a steady slide, which starts and stops dead; twice eases it in and out.
         var reach = (int)(SMOOTH_MS / STEP_MS / 4);
         var smooth = Averaged(Averaged(focus, reach), reach);
         return Simplified([.. smooth.Select((x, index) => (index * STEP_MS, x))]);
+    }
+
+    /// <summary>
+    /// The window's width as a share of the frame's when a <paramref name="canvas"/>-shaped video is filled from a
+    /// <paramref name="frame"/>-sized picture at its full height; null when the shape is not narrower than the picture,
+    /// so it is fitted inside instead.
+    /// </summary>
+    public static double? WindowShare((int Width, int Height) canvas, (int Width, int Height) frame) =>
+        canvas.Width <= 0 || canvas.Height <= 0 || frame.Width <= 0 || frame.Height <= 0 || (long)frame.Width * canvas.Height <= (long)frame.Height * canvas.Width
+            ? null
+            : canvas.Width * frame.Height / (double)(canvas.Height * frame.Width);
+
+    /// <summary>
+    /// The window's middle at <paramref name="resultMs"/> on <paramref name="track"/>, as <see cref="Expression"/> has a
+    /// save work it out: straight lines between the points, the ends held.
+    /// </summary>
+    public static double ValueAt(IReadOnlyList<(long Ms, double X)> track, double resultMs)
+    {
+        if (track.Count == 0)
+        {
+            return CENTRE;
+        }
+
+        for (var index = 0; index < track.Count - 1; index++)
+        {
+            var (fromMs, fromX) = track[index];
+            var (toMs, toX) = track[index + 1];
+            if (resultMs < toMs)
+            {
+                return fromX + ((toX - fromX) * Math.Clamp((resultMs - fromMs) / Math.Max(1, toMs - fromMs), 0, 1));
+            }
+        }
+
+        return track[^1].X;
+    }
+
+    /// <summary>The window's left edge, as a share of the frame, for its middle at <paramref name="x"/>: kept inside the picture.</summary>
+    public static double LeftOf(double x, double windowShare) => Math.Clamp(x - (windowShare / 2), 0, Math.Max(0, 1 - windowShare));
+
+    /// <summary>
+    /// Where the frame is aimed at <paramref name="sourceMs"/>: the aim before it in its part (the first, before any),
+    /// gliding (eased) to the next one; null in a part that has not been aimed.
+    /// </summary>
+    public static double? AimedAt(EditDecisionList edits, long sourceMs)
+    {
+        var part = edits.Segments.FirstOrDefault(segment => segment.Contains(sourceMs));
+        if (part.LengthMs <= 0)
+        {
+            return null;
+        }
+
+        FrameAim? before = null;
+        FrameAim? after = null;
+        foreach (var aim in edits.Looks.Aims.Where(aim => part.Contains(aim.AtMs)))
+        {
+            if (aim.AtMs <= sourceMs)
+            {
+                before = aim;
+            }
+            else
+            {
+                after ??= aim;
+            }
+        }
+
+        return (before, after) switch
+        {
+            (null, null) => null,
+            (null, { } next) => next.X,
+            ({ } last, null) => last.X,
+            ({ } last, { } next) => last.X + ((next.X - last.X) * PictureLooks.Ease((sourceMs - last.AtMs) / (double)Math.Max(1, next.AtMs - last.AtMs))),
+        };
+    }
+
+    /// <summary>The aim the frame follows at <paramref name="sourceMs"/>: the last at or before it in its part, else its part's first; null when none.</summary>
+    public static FrameAim? AimInForce(EditDecisionList edits, long sourceMs)
+    {
+        var part = edits.Segments.FirstOrDefault(segment => segment.Contains(sourceMs));
+        if (part.LengthMs <= 0)
+        {
+            return null;
+        }
+
+        var inPart = edits.Looks.Aims.Where(aim => part.Contains(aim.AtMs)).ToList();
+        return inPart.LastOrDefault(aim => aim.AtMs <= sourceMs) ?? inPart.FirstOrDefault();
     }
 
     /// <summary>Each value as the mean of those within <paramref name="reach"/> steps of it.</summary>

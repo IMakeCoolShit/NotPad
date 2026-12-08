@@ -54,14 +54,15 @@ public sealed class CaptionStyleTests
     }
 
     [Fact]
-    public void Words_OnATallPicture_AreAsBigAsOnAWideOne()
+    public void Words_OnATallPicture_AreAFifthBigger_AndClearOfThePhonesOwnWords()
     {
         var caption = new Caption(Guid.Empty, "Hello", CaptionPlacement.Bottom, CaptionSize.Medium, new TimeRange(0, 1));
 
         var wide = PictureLooksPainter.CaptionArea(caption, 1920, 1080)!.Value;
         var tall = PictureLooksPainter.CaptionArea(caption, 1080, 1920)!.Value;
 
-        Assert.Equal(wide.Height * 1080, tall.Height * 1920, 1);
+        Assert.Equal(wide.Height * 1080 * 1.2, tall.Height * 1920, 1);
+        Assert.True(tall.Bottom <= 0.8, $"{tall}");
     }
 
     [Fact]

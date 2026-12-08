@@ -180,9 +180,12 @@ internal sealed partial class VideoEditorViewModel
         return 1;
     }
 
-    /// <summary>True when the preview draws over the picture: something done to it, or a dip to black at a join.</summary>
-    private static bool PaintsPicture(EditDecisionList edits) =>
-        !edits.Looks.IsEmpty || edits.Transitions.Any(transition => transition.Kind == TransitionKind.DipToBlack);
+    /// <summary>
+    /// True when the preview draws over the picture: something done to it, a dip to black at a join, or the picture
+    /// shown in another shape.
+    /// </summary>
+    private bool PaintsPicture(EditDecisionList edits) =>
+        !edits.Looks.IsEmpty || edits.Transitions.Any(transition => transition.Kind == TransitionKind.DipToBlack) || IsShapePreview;
 
     private static string ChoiceLabel(TransitionKind kind) => _transitionChoices.First(choice => choice.Value == kind).Label;
 

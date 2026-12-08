@@ -19,6 +19,12 @@ internal sealed class PictureAreaEventArgs(Guid? id, PictureRect area, ArrowTip 
     public ArrowTip Tip { get; } = tip;
 }
 
+/// <summary>How far the picture has been dragged across while aiming a phone's or square's frame, as a share of its width (right is positive).</summary>
+internal sealed class AimDragEventArgs(double share) : EventArgs
+{
+    public double Share { get; } = share;
+}
+
 /// <summary>
 /// Lies over the editor's picture and makes its looks handleable with the mouse: a box dragged out to hide, a hidden
 /// area clicked to select it and dragged to move or resize it, a caption clicked to select it, and in Crop mode the
@@ -105,6 +111,28 @@ internal sealed class PictureEditOverlay : Control
     public static readonly StyledProperty<bool> ShowSafeAreaProperty =
         AvaloniaProperty.Register<PictureEditOverlay, bool>(nameof(ShowSafeArea));
 
+    public static readonly StyledProperty<bool> IsShapedProperty =
+        AvaloniaProperty.Register<PictureEditOverlay, bool>(nameof(IsShaped));
+
+    public static readonly StyledProperty<bool> CanAimProperty =
+        AvaloniaProperty.Register<PictureEditOverlay, bool>(nameof(CanAim));
+
+    public static readonly StyledProperty<bool> ShowPhoneSafeAreaProperty =
+        AvaloniaProperty.Register<PictureEditOverlay, bool>(nameof(ShowPhoneSafeArea));
+
+    public static readonly StyledProperty<PictureRect?> AimWindowProperty =
+        AvaloniaProperty.Register<PictureEditOverlay, PictureRect?>(nameof(AimWindow));
+
+    /// <summary>
+    /// What a phone's own buttons and words cover on a tall video (Shorts, Reels, TikTok), as shares of the picture:
+    /// a strip at the top, the right edge's buttons and the bottom's name and words.
+    /// </summary>
+    internal const double PHONE_SAFE_TOP = 0.08;
+    internal const double PHONE_SAFE_RIGHT = 0.14;
+    internal const double PHONE_SAFE_BOTTOM = 0.2;
+    internal const double PHONE_SAFE_LEFT = 0.05;
+    private const byte PHONE_COVER_ALPHA = 0x38;
+
     /// <summary>The share of the picture kept clear at each edge by the safe-area guide: words inside it are never cut off.</summary>
     internal const double SAFE_MARGIN = 0.05;
     private const double SAFE_DASH = 4;
@@ -133,7 +161,7 @@ internal sealed class PictureEditOverlay : Control
     {
         AffectsRender<PictureEditOverlay>(
             ModeProperty, RegionProperty, HiddenAreasProperty, CaptionsProperty, MarksProperty, ZoomsProperty, SelectedIdProperty, CropRectProperty,
-            PositionMsProperty, ShowSafeAreaProperty);
+            PositionMsProperty, ShowSafeAreaProperty, IsShapedProperty, ShowPhoneSafeAreaProperty, AimWindowProperty);
     }
 
     public PictureEditOverlay()
@@ -159,6 +187,15 @@ internal sealed class PictureEditOverlay : Control
     /// <summary>The crop's frame was dragged and let go in Crop mode.</summary>
     public event EventHandler<PictureAreaEventArgs>? CropChanged;
 
+    /// <summary>The picture is being dragged across to aim a phone's or square's frame: how far, so far.</summary>
+    public event EventHandler<AimDragEventArgs>? AimDragged;
+
+    /// <summary>The aiming drag was let go.</summary>
+    public event EventHandler? AimDropped;
+
+    /// <summary>The aiming drag ended without being let go (the pointer was taken away): nothing should change.</summary>
+    public event EventHandler? AimCancelled;
+
     /// <summary>A box that can be selected, moved and resized, whatever it is.</summary>
     private readonly record struct EditBox(Guid Id, PictureRect Area, TimeRange Shown, bool IsZoom);
 
@@ -168,6 +205,7 @@ internal sealed class PictureEditOverlay : Control
         None,
         Draw,
         Move,
+        Aim,
         Left,
         Top,
         Right,
@@ -176,6 +214,40 @@ internal sealed class PictureEditOverlay : Control
         TopRight,
         BottomLeft,
         BottomRight,
+    }
+
+    /// <summary>
+    /// True while the picture is shown in a phone's or square's shape: its looks are not where the source picture has
+    /// them, so they are neither outlined nor picked here.
+    /// </summary>
+    public bool IsShaped
+    {
+        get => GetValue(IsShapedProperty);
+        set => SetValue(IsShapedProperty, value);
+    }
+
+    /// <summary>True when a drag across the picture aims the shape's frame (<see cref="AimDragged"/>).</summary>
+    public bool CanAim
+    {
+        get => GetValue(CanAimProperty);
+        set => SetValue(CanAimProperty, value);
+    }
+
+    /// <summary>
+    /// Where the phone's or square's frame lies on the picture (fractions of it) when the rest of the picture is shown
+    /// round it: it is outlined there, and its safe area drawn inside it. Null when the picture is the frame itself.
+    /// </summary>
+    public PictureRect? AimWindow
+    {
+        get => GetValue(AimWindowProperty);
+        set => SetValue(AimWindowProperty, value);
+    }
+
+    /// <summary>Shades what a phone's own buttons and words cover, so words can be kept clear of it.</summary>
+    public bool ShowPhoneSafeArea
+    {
+        get => GetValue(ShowPhoneSafeAreaProperty);
+        set => SetValue(ShowPhoneSafeAreaProperty, value);
     }
 
     /// <summary>Shows a dashed line inside the picture's edges while words are placed: keep them inside it and no screen cuts them off.</summary>
@@ -358,6 +430,25 @@ internal sealed class PictureEditOverlay : Control
 
                     break;
                 default:
+                    if (IsShaped)
+                    {
+                        var frame = AimWindow is { } window
+                            ? new Rect(bounds.X + (window.X * bounds.Width), bounds.Y, window.Width * bounds.Width, bounds.Height)
+                            : bounds;
+                        if (ShowPhoneSafeArea)
+                        {
+                            DrawPhoneSafeArea(context, frame);
+                        }
+
+                        if (AimWindow != null)
+                        {
+                            context.DrawRectangle(null, _shadowPen, frame);
+                            context.DrawRectangle(null, new ImmutablePen(_white, OUTLINE), frame);
+                        }
+
+                        break;
+                    }
+
                     if (ShowSafeArea)
                     {
                         DrawSafeArea(context, bounds);
@@ -374,6 +465,26 @@ internal sealed class PictureEditOverlay : Control
     {
         var inset = Math.Min(bounds.Width, bounds.Height) * SAFE_MARGIN;
         var safe = bounds.Deflate(inset);
+        ImmutablePen pen = new(new ImmutableSolidColorBrush(Color.FromArgb(SAFE_ALPHA, 0xFF, 0xFF, 0xFF)), 1, new ImmutableDashStyle([SAFE_DASH, SAFE_DASH], 0));
+        context.DrawRectangle(null, pen, safe);
+    }
+
+    /// <summary>
+    /// A phone's covered edges, faintly shaded, inside a dashed line: words kept within it are never under the app's
+    /// buttons, name or description.
+    /// </summary>
+    private static void DrawPhoneSafeArea(DrawingContext context, Rect bounds)
+    {
+        var safe = new Rect(
+            bounds.X + (bounds.Width * PHONE_SAFE_LEFT),
+            bounds.Y + (bounds.Height * PHONE_SAFE_TOP),
+            bounds.Width * (1 - PHONE_SAFE_LEFT - PHONE_SAFE_RIGHT),
+            bounds.Height * (1 - PHONE_SAFE_TOP - PHONE_SAFE_BOTTOM));
+        ImmutableSolidColorBrush cover = new(Color.FromArgb(PHONE_COVER_ALPHA, 0, 0, 0));
+        context.FillRectangle(cover, new Rect(bounds.X, bounds.Y, bounds.Width, safe.Y - bounds.Y));
+        context.FillRectangle(cover, new Rect(bounds.X, safe.Bottom, bounds.Width, bounds.Bottom - safe.Bottom));
+        context.FillRectangle(cover, new Rect(bounds.X, safe.Y, safe.X - bounds.X, safe.Height));
+        context.FillRectangle(cover, new Rect(safe.Right, safe.Y, bounds.Right - safe.Right, safe.Height));
         ImmutablePen pen = new(new ImmutableSolidColorBrush(Color.FromArgb(SAFE_ALPHA, 0xFF, 0xFF, 0xFF)), 1, new ImmutableDashStyle([SAFE_DASH, SAFE_DASH], 0));
         context.DrawRectangle(null, pen, safe);
     }
@@ -420,6 +531,18 @@ internal sealed class PictureEditOverlay : Control
 
                 break;
             default:
+                if (IsShaped)
+                {
+                    if (CanAim && bounds.Contains(point.Position))
+                    {
+                        _grip = Grip.Aim;
+                        e.Pointer.Capture(this);
+                        e.Handled = true;
+                    }
+
+                    break;
+                }
+
                 PressOnLooks(e, point.Position, bounds);
                 break;
         }
@@ -443,6 +566,13 @@ internal sealed class PictureEditOverlay : Control
 
         _moved = true;
         _lastAt = position;
+        if (_grip == Grip.Aim)
+        {
+            AimDragged?.Invoke(this, new AimDragEventArgs((position.X - _pressAt.X) / bounds.Width));
+            e.Handled = true;
+            return;
+        }
+
         var start = ToPicture(_pressAt, bounds, Region);
         var now = ToPicture(position, bounds, Region);
         _draft = _grip switch
@@ -472,6 +602,16 @@ internal sealed class PictureEditOverlay : Control
         CancelDrag();
         e.Pointer.Capture(null);
         e.Handled = true;
+        if (grip == Grip.Aim)
+        {
+            if (moved)
+            {
+                AimDropped?.Invoke(this, EventArgs.Empty);
+            }
+
+            return;
+        }
+
         if (!moved || draft is not { } area || bounds.Width <= 0)
         {
             return;
@@ -510,6 +650,11 @@ internal sealed class PictureEditOverlay : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_grip == Grip.Aim)
+        {
+            AimCancelled?.Invoke(this, EventArgs.Empty);
+        }
+
         CancelDrag();
     }
 
@@ -679,6 +824,13 @@ internal sealed class PictureEditOverlay : Control
                 grip = GripAt(point, ToScreen(CropRect, bounds, Region), bounds.Contains(point));
                 break;
             default:
+                if (IsShaped)
+                {
+                    SetHover(null);
+                    Cursor = CanAim && bounds.Contains(point) ? _sideCursor : null;
+                    return;
+                }
+
                 if (SelectedBox() is { } selected)
                 {
                     grip = GripAt(point, ToScreen(selected.Area, bounds, Region), bounds.Contains(point));

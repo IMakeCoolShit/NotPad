@@ -445,6 +445,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         RaiseSpeedAndSoundChanged();
         OnEditsChangedForClips(value);
         RaiseLanesChanged();
+        RaiseShapePreviewChanged();
     }
 
     partial void OnIsSavingChanged(bool value)
@@ -461,6 +462,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanAddClip));
         AddClipCommand.NotifyCanExecuteChanged();
         AddClipFromFileCommand.NotifyCanExecuteChanged();
+        RaiseAimHereChanged();
         if (value)
         {
             PictureMode = PictureEditMode.None;
@@ -501,6 +503,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         Viewport.Reveal(value, IsPlaying);
         RefreshFadePart();
         RefreshActionsAtPlayhead();
+        RaiseAimHereChanged();
     }
 
     public void Dispose()

@@ -188,6 +188,7 @@ internal sealed partial class VideoEditorViewModel
         changes.AddRange(ToMusicChanges(edits));
         changes.AddRange(ToVoiceChanges(edits));
         changes.AddRange(ToClipChanges(edits));
+        changes.AddRange(ToAimChanges(edits));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
 

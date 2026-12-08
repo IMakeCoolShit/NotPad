@@ -59,6 +59,9 @@ public partial class VideoEditorWindow : Window
         PictureOverlay.AreaMoved += OnAreaMoved;
         PictureOverlay.LookClicked += OnLookClicked;
         PictureOverlay.CropChanged += OnCropChanged;
+        PictureOverlay.AimDragged += OnAimDragged;
+        PictureOverlay.AimDropped += OnAimDropped;
+        PictureOverlay.AimCancelled += OnAimCancelled;
     }
 
     /// <summary>
@@ -174,6 +177,9 @@ public partial class VideoEditorWindow : Window
         PictureOverlay.AreaMoved -= OnAreaMoved;
         PictureOverlay.LookClicked -= OnLookClicked;
         PictureOverlay.CropChanged -= OnCropChanged;
+        PictureOverlay.AimDragged -= OnAimDragged;
+        PictureOverlay.AimDropped -= OnAimDropped;
+        PictureOverlay.AimCancelled -= OnAimCancelled;
         var editor = _editor;
         DataContext = null;
         editor?.Dispose();
@@ -259,6 +265,12 @@ public partial class VideoEditorWindow : Window
     private void OnClipChosen(object? sender, RoutedEventArgs e) => AddClipButton.Flyout?.Hide();
 
     private void OnAreaDrawn(object? sender, PictureAreaEventArgs e) => _editor?.AddDrawn(e.Area, e.Tip);
+
+    private void OnAimDragged(object? sender, AimDragEventArgs e) => _editor?.DragAim(e.Share);
+
+    private void OnAimDropped(object? sender, EventArgs e) => _editor?.DropAim();
+
+    private void OnAimCancelled(object? sender, EventArgs e) => _editor?.CancelAim();
 
     private void OnAreaMoved(object? sender, PictureAreaEventArgs e)
     {
