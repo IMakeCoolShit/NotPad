@@ -67,6 +67,9 @@ internal interface IMainWindowView
 
     public Task<RegionSelection> SelectCaptureRegionAsync();
 
+    /// <summary>A capture backend that draws only NotPad's own window in front, for a "NotPad window only" recording.</summary>
+    public Core.Capture.IScreenCaptureFactory CreateAppWindowCapture();
+
     public void ShowRecordingIndicator(Func<Task> stopAsync);
 
     public void UpdateRecordingIndicator(RecordingIndicatorState state);

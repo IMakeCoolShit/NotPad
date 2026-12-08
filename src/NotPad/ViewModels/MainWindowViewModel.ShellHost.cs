@@ -48,6 +48,8 @@ internal sealed partial class MainWindowViewModel
     public Task<RegionSelection> SelectCaptureRegionAsync() =>
         View?.SelectCaptureRegionAsync() ?? Task.FromResult(RegionSelection.WholeScreen);
 
+    public Core.Capture.IScreenCaptureFactory? CreateAppWindowCapture() => View?.CreateAppWindowCapture();
+
     public void ShowRecordingIndicator(Func<Task> stopAsync) => View?.ShowRecordingIndicator(stopAsync);
 
     public void UpdateRecordingIndicator(RecordingIndicatorState state) => View?.UpdateRecordingIndicator(state);

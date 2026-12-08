@@ -19,6 +19,9 @@ internal sealed class CaptureService(
     FfmpegCapabilities capabilities,
     ILogSink log) : ICaptureService
 {
+    /// <summary>JPEG quality for app-window recordings: mostly text, mostly still, so sharp edges are worth the bytes.</summary>
+    internal const int APP_WINDOW_JPEG_QUALITY = 90;
+
     public Task WarmUpRecordingAsync(CancellationToken cancellationToken = default) => Task.Run(
         async () =>
         {
@@ -164,6 +167,54 @@ internal sealed class CaptureService(
         {
             // The session never took ownership of the staging write, so this method still owns it
             // and must not leave a zero-byte .part file behind.
+            await staging.DisposeAsync();
+            throw;
+        }
+    }
+
+    public async Task<IRecordingSession> StartAppWindowRecordingAsync(
+        Guid noteId,
+        RecordingOptions options,
+        int delaySeconds,
+        IScreenCaptureFactory windowCapture,
+        CancellationToken cancellationToken = default)
+    {
+        var delay = Math.Clamp(delaySeconds, 0, AppConstants.MAX_CAPTURE_DELAY_SECONDS);
+        if (delay > 0)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(delay), cancellationToken);
+        }
+
+        var region = await Task.Run(
+            () =>
+            {
+                using var capture = windowCapture.Create(CaptureIntent.Recording);
+                if (!capture.IsSupported)
+                {
+                    throw new ScreenCaptureUnsupportedException(capture.UnsupportedReason ?? CaptureSupport.Unavailable.Reason!);
+                }
+
+                return capture.GetVirtualScreenBounds();
+            },
+            cancellationToken);
+
+        var fileName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.RECORDING_EXTENSION);
+        var staging = fileStore.BeginWrite(fileName);
+
+        try
+        {
+            // The frame loop, never ffmpeg: ffmpeg can only grab the screen, and this must not see anything but NotPad.
+            var session = RecordingSession.Start(windowCapture, codec, staging, options with { Codec = RecordingCodec.Jpeg, JpegQuality = APP_WINDOW_JPEG_QUALITY }, region, log);
+
+            log.Info(
+                $"CaptureService - app window recording started - NoteId={noteId} FileName={fileName} "
+                + $"Frame={region.Width.ToString(CultureInfo.InvariantCulture)}x{region.Height.ToString(CultureInfo.InvariantCulture)} "
+                + $"Fps={options.FramesPerSecond.ToString(CultureInfo.InvariantCulture)}");
+
+            return session;
+        }
+        catch
+        {
             await staging.DisposeAsync();
             throw;
         }

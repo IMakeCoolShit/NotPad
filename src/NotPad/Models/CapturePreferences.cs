@@ -28,6 +28,9 @@ internal sealed class CapturePreferences
 
     public bool RecordSystemAudio { get; set; }
 
+    /// <summary>Recordings draw only NotPad's own window instead of grabbing the screen.</summary>
+    public bool RecordAppWindowOnly { get; set; }
+
     /// <summary>Whether a completed screenshot/recording is also copied to the clipboard.</summary>
     public bool AutoAddCapturesToClipboard { get; set; }
 

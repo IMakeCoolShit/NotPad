@@ -331,6 +331,10 @@
                   ToggleType="CheckBox"
                   IsChecked="{Binding CaptureOptions.RecordMicrophone, Mode=OneWay}"
                   Command="{Binding CaptureOptions.ToggleMicrophoneCommand}" />
+        <MenuItem Header="Record: NotPad window only"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding CaptureOptions.RecordAppWindowOnly, Mode=OneWay}"
+                  Command="{Binding CaptureOptions.ToggleAppWindowOnlyCommand}" />
         <MenuItem Header="Hide window during capture"
                   ToggleType="CheckBox"
                   IsChecked="{Binding CaptureOptions.HideMainWindow, Mode=OneWay}"

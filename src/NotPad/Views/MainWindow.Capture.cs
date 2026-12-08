@@ -1,6 +1,8 @@
 using Avalonia.Controls;
+using NotPad.Core.Capture;
 using NotPad.Core.Capture.Windows;
 using NotPad.Models;
+using NotPad.Services;
 using NotPad.ViewModels;
 
 namespace NotPad.Views;
@@ -109,6 +111,42 @@ public partial class MainWindow
         _videoEditors.Add(window);
         window.Show();
         return Task.CompletedTask;
+    }
+
+    IScreenCaptureFactory IMainWindowView.CreateAppWindowCapture()
+    {
+        TopLevel recorded = this;
+        return new AppWindowCaptureFactory(() => recorded = PickRecordedWindow(recorded), this);
+    }
+
+    /// <summary>The NotPad window a "NotPad window only" recording shows now: the one in front, or the last one that was.</summary>
+    /// <remarks>
+    /// When another application has the focus the recording keeps showing NotPad's last window rather than anything
+    /// else, which is the whole promise of the option. The recording pill and the region overlay are never picked.
+    /// </remarks>
+    internal TopLevel PickRecordedWindow(TopLevel previous)
+    {
+        foreach (var editor in _videoEditors)
+        {
+            if (editor is { IsActive: true, IsVisible: true })
+            {
+                return editor;
+            }
+        }
+
+        if (_viewerWindow is { IsActive: true, IsVisible: true } viewer)
+        {
+            return viewer;
+        }
+
+        if (IsActive)
+        {
+            return this;
+        }
+
+        return previous is Window { IsVisible: true } && (ReferenceEquals(previous, _viewerWindow) || (previous is VideoEditorWindow shown && _videoEditors.Contains(shown)))
+            ? previous
+            : this;
     }
 
     /// <summary>The open editor window showing <paramref name="viewModel"/>, or null; dialogs use it as their owner.</summary>

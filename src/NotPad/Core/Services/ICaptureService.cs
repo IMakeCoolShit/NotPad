@@ -63,4 +63,20 @@ internal interface ICaptureService
     /// <remarks>The caller owns the returned session and must stop or abort it.</remarks>
     public Task<IRecordingSession> StartRecordingAsync(
         Guid noteId, RecordingOptions options, CaptureRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Records only what <paramref name="windowCapture"/> draws (NotPad's own windows), after honouring the delay,
+    /// into an <c>.nxrec</c> with the in-process frame loop.
+    /// </summary>
+    /// <remarks>
+    /// Nothing outside the app is ever read, so this works where screen capture is refused (Wayland without a portal,
+    /// a locked-down desktop, a headless session). The caller owns the returned session and must stop or abort it.
+    /// </remarks>
+    public Task<IRecordingSession> StartAppWindowRecordingAsync(
+        Guid noteId,
+        RecordingOptions options,
+        int delaySeconds,
+        IScreenCaptureFactory windowCapture,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<IRecordingSession>(new NotSupportedException("This capture service cannot record NotPad's window."));
 }

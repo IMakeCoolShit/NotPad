@@ -73,6 +73,10 @@ internal sealed partial class CaptureOptionsViewModel(
     [ObservableProperty]
     public partial bool RecordSystemAudio { get; set; }
 
+    /// <summary>Record only NotPad's own window, drawn by the app itself, never the screen. Off until the user says so.</summary>
+    [ObservableProperty]
+    public partial bool RecordAppWindowOnly { get; set; }
+
     /// <summary>Label for the entry that uses whichever microphone is found first.</summary>
     internal const string DEFAULT_MICROPHONE_NAME = "Default microphone";
 
@@ -147,6 +151,7 @@ internal sealed partial class CaptureOptionsViewModel(
         HideMainWindow = preferences.HideMainWindow;
         RecordMicrophone = preferences.RecordMicrophone;
         RecordSystemAudio = preferences.RecordSystemAudio;
+        RecordAppWindowOnly = preferences.RecordAppWindowOnly;
         _loadingMicrophone = true;
         if (!string.IsNullOrEmpty(preferences.MicrophoneDevice))
         {
@@ -314,6 +319,15 @@ internal sealed partial class CaptureOptionsViewModel(
         nameof(ToggleSystemAudioAsync));
 
     [RelayCommand]
+    private Task ToggleAppWindowOnlyAsync() => ExecuteGuardedAsync(
+        async () =>
+        {
+            RecordAppWindowOnly = !RecordAppWindowOnly;
+            await PersistAsync(CancellationToken.None);
+        },
+        nameof(ToggleAppWindowOnlyAsync));
+
+    [RelayCommand]
     private Task ToggleMicrophoneAsync() => ExecuteGuardedAsync(
         async () =>
         {
@@ -411,6 +425,7 @@ internal sealed partial class CaptureOptionsViewModel(
             RecordMicrophone = RecordMicrophone,
             MicrophoneDevice = ChosenMicrophoneDevice,
             RecordSystemAudio = RecordSystemAudio,
+            RecordAppWindowOnly = RecordAppWindowOnly,
             AutoAddCapturesToClipboard = AutoAddCapturesToClipboard,
             ClipboardPromptShown = ClipboardPromptShown
         };

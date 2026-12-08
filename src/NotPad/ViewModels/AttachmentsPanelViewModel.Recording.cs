@@ -194,6 +194,12 @@ internal sealed partial class AttachmentsPanelViewModel
     private async Task StartSessionAsync(CancellationToken cancellationToken)
     {
         await EnsureCaptureNoteAsync();
+        if (_captureOptions.RecordAppWindowOnly)
+        {
+            await StartAppWindowSessionAsync(cancellationToken);
+            return;
+        }
+
         if (!TryBeginCapture(out var noteId, out var host) || !EnsureCaptureSupported())
         {
             return;
@@ -231,12 +237,44 @@ internal sealed partial class AttachmentsPanelViewModel
         }
 
         _recordingHoldsWindow = true;
+        BeginRecordingReadout();
+    }
+
+    /// <summary>Records only NotPad's own window: nothing is hidden, no region is asked for, and the screen is never read.</summary>
+    /// <remarks>Works where screen capture is refused, so the platform's capture support is not consulted.</remarks>
+    private async Task StartAppWindowSessionAsync(CancellationToken cancellationToken)
+    {
+        if (!TryBeginCapture(out var noteId, out var host))
+        {
+            return;
+        }
+
+        var windowCapture = host.CreateAppWindowCapture();
+        if (windowCapture == null)
+        {
+            ReportCaptureOutcome("There is no NotPad window to record.");
+            return;
+        }
+
+        _recordingNoteId = noteId;
+        await host.FlushPendingEditsAsync(cancellationToken);
+        AnnounceCaptureDelay();
+
+        _session = await _capture.StartAppWindowRecordingAsync(
+            noteId, _captureOptions.BuildRecordingOptions(), _captureOptions.DelaySeconds, windowCapture, cancellationToken);
+        BeginRecordingReadout();
+    }
+
+    /// <summary>A session has just started: the pill, the status strip and the timer begin following it.</summary>
+    private void BeginRecordingReadout()
+    {
+        var session = _session!;
         RefreshRecordingIndicator();
 
         _softWarningShown = false;
         _dropWarningShown = false;
         _healthWarningShown = false;
-        _session.Failed += OnSessionFailed;
+        session.Failed += OnSessionFailed;
 
         IsRecording = true;
         _statusBar.IsRecording = true;

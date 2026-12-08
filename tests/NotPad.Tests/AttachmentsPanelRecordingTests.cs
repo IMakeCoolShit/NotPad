@@ -79,6 +79,63 @@ public sealed class AttachmentsPanelRecordingTests
             CancellationToken.None);
 
     [Fact]
+    public Task NotPadWindowOnly_NeitherHidesTheShellNorAsksForARegionAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeRecordingSession session = new();
+                FakeCaptureService capture = new(session);
+                FakeWindowCapture windowCapture = new();
+                FakeShellHost host = new() { AppWindowCapture = windowCapture };
+                using var panel = CreatePanel(services, capture, host);
+                await panel.CaptureOptions.ToggleAppWindowOnlyCommand.ExecuteAsync(null);
+
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+
+                Assert.True(panel.IsRecording);
+                Assert.Equal(0, capture.Starts);
+                Assert.Same(windowCapture, Assert.Single(capture.AppWindowStarts));
+                Assert.Equal(0, host.Prepares);
+
+                var stop = panel.ToggleRecordingCommand.ExecuteAsync(null);
+                session.Finish(new RecordingResult(string.Empty, 0, 0, 0, 0, 0, false, RecordingOutcome.DiscardedEmpty));
+                await stop;
+
+                // Nothing was hidden, so nothing is restored.
+                Assert.Equal(0, host.Finishes);
+                Assert.False(panel.IsRecording);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task NotPadWindowOnly_WithNoWindow_SaysSoAndRecordsNothingAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeCaptureService capture = new(new FakeRecordingSession());
+                FakeShellHost host = new() { IsStatusVisibleToUser = true };
+                using var panel = CreatePanel(services, capture, host);
+                await panel.CaptureOptions.ToggleAppWindowOnlyCommand.ExecuteAsync(null);
+
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+
+                Assert.False(panel.IsRecording);
+                Assert.Empty(capture.AppWindowStarts);
+                Assert.Equal(0, capture.Starts);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
     public Task HiddenShell_StaysHiddenUntilTheRecordingStopsAsync() =>
         _session.Value.Dispatch(
             async () =>
@@ -349,6 +406,20 @@ public sealed class AttachmentsPanelRecordingTests
             Starts++;
             return StartFailure == null ? Task.FromResult(session) : Task.FromException<IRecordingSession>(StartFailure);
         }
+
+        /// <summary>The window backend each "NotPad window only" start was given.</summary>
+        public List<IScreenCaptureFactory> AppWindowStarts { get; } = [];
+
+        public Task<IRecordingSession> StartAppWindowRecordingAsync(
+            Guid noteId,
+            RecordingOptions options,
+            int delaySeconds,
+            IScreenCaptureFactory windowCapture,
+            CancellationToken cancellationToken = default)
+        {
+            AppWindowStarts.Add(windowCapture);
+            return Task.FromResult(session);
+        }
     }
 
     private sealed class FakeRecordingSession : IRecordingSession
@@ -444,5 +515,16 @@ public sealed class AttachmentsPanelRecordingTests
         }
 
         public Task NotifyAttachmentRemovedAsync(Guid attachmentId) => Task.CompletedTask;
+
+        /// <summary>What <see cref="CreateAppWindowCapture"/> hands out; null means there is no window.</summary>
+        public IScreenCaptureFactory? AppWindowCapture { get; set; }
+
+        public IScreenCaptureFactory? CreateAppWindowCapture() => AppWindowCapture;
+    }
+
+    /// <summary>Stands in for the window backend; the panel only passes it on.</summary>
+    private sealed class FakeWindowCapture : IScreenCaptureFactory
+    {
+        public IScreenCapture Create(CaptureIntent intent = CaptureIntent.Screenshot) => new UnsupportedScreenCapture("fake");
     }
 }

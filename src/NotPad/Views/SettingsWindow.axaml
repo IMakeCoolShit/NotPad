@@ -237,6 +237,9 @@
 
         <StackPanel Spacing="8">
           <TextBlock Text="RECORDING" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+          <CheckBox Content="Record only NotPad's window (never the rest of the screen)"
+                    IsChecked="{Binding Capture.RecordAppWindowOnly, Mode=OneWay}"
+                    Command="{Binding Capture.ToggleAppWindowOnlyCommand}" />
           <CheckBox Content="Hide NotPad while capturing"
                     IsChecked="{Binding Capture.HideMainWindow, Mode=OneWay}"
                     Command="{Binding Capture.ToggleHideWindowCommand}" />

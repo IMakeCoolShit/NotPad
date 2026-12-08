@@ -38,6 +38,9 @@ internal interface IShellHost
     /// <summary>Shows the capture overlay and waits for a click (whole screen) or a drag (a region).</summary>
     public Task<RegionSelection> SelectCaptureRegionAsync();
 
+    /// <summary>A capture backend that sees only NotPad's own windows, or null when there is no window to record.</summary>
+    public Core.Capture.IScreenCaptureFactory? CreateAppWindowCapture() => null;
+
     /// <summary>Puts the floating REC indicator on screen; its Stop button runs <paramref name="stopAsync"/>.</summary>
     public void ShowRecordingIndicator(Func<Task> stopAsync);
 
