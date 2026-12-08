@@ -94,6 +94,25 @@ public sealed class CaptionStyleTests
     }
 
     [Fact]
+    public void FocusTrack_EasesInAndOut_RatherThanStartingAndStoppingDead()
+    {
+        var edits = EditDecisionList.Whole(8_000);
+        edits = edits.WithLooks(edits.Looks.WithMark(new PictureMark(Guid.NewGuid(), MarkShape.Box, new PictureRect(0.8, 0.4, 0.1, 0.1), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium, new TimeRange(3_000, 5_000))));
+
+        edits = edits.WithLooks(edits.Looks.WithMark(new PictureMark(Guid.NewGuid(), MarkShape.Box, new PictureRect(0.1, 0.4, 0.1, 0.1), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium, new TimeRange(500, 3_000))));
+
+        edits = edits.WithLooks(edits.Looks.WithMark(new PictureMark(Guid.NewGuid(), MarkShape.Box, new PictureRect(0.1, 0.4, 0.1, 0.1), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Medium, new TimeRange(500, 3_000))));
+
+        var track = Reframe.FocusTrack(edits);
+        var travel = ValueAt(track, 4_500) - ValueAt(track, 1_500);
+        double StepAt(long ms) => ValueAt(track, ms + 100) - ValueAt(track, ms);
+
+        Assert.True(travel > 0.2, $"{travel}");
+        Assert.True(StepAt(2_400) < StepAt(2_950) * 0.6, $"starts {StepAt(2_400)} vs middle {StepAt(2_950)}");
+        Assert.True(StepAt(3_500) < StepAt(2_950) * 0.6, $"ends {StepAt(3_500)} vs middle {StepAt(2_950)}");
+    }
+
+    [Fact]
     public async Task TallSave_WithFilledFrame_HasPhoneSizedWordsAsync()
     {
         if (TestFfmpeg.Path == null)

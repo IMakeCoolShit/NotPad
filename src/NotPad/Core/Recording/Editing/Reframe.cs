@@ -12,7 +12,7 @@ namespace NotPad.Core.Recording.Editing;
 internal static class Reframe
 {
     /// <summary>How often the focus is looked at, and how long the window takes to glide to a new one.</summary>
-    private const long STEP_MS = 250;
+    private const long STEP_MS = 100;
     private const long SMOOTH_MS = 1_200;
 
     /// <summary>A point that a straight line from its neighbours misses by less than this (a share of the width) is left out.</summary>
@@ -44,16 +44,24 @@ internal static class Reframe
             focus.Add(held);
         }
 
-        var reach = (int)(SMOOTH_MS / STEP_MS / 2);
-        List<(long Ms, double X)> smooth = [];
-        for (var index = 0; index < focus.Count; index++)
+        // Averaged twice: once turns a jump into a steady slide, which starts and stops dead; twice eases it in and out.
+        var reach = (int)(SMOOTH_MS / STEP_MS / 4);
+        var smooth = Averaged(Averaged(focus, reach), reach);
+        return Simplified([.. smooth.Select((x, index) => (index * STEP_MS, x))]);
+    }
+
+    /// <summary>Each value as the mean of those within <paramref name="reach"/> steps of it.</summary>
+    private static List<double> Averaged(List<double> values, int reach)
+    {
+        List<double> averaged = [];
+        for (var index = 0; index < values.Count; index++)
         {
             var from = Math.Max(0, index - reach);
-            var to = Math.Min(focus.Count - 1, index + reach);
-            smooth.Add((index * STEP_MS, focus.Skip(from).Take(to - from + 1).Average()));
+            var to = Math.Min(values.Count - 1, index + reach);
+            averaged.Add(values.Skip(from).Take(to - from + 1).Average());
         }
 
-        return Simplified(smooth);
+        return averaged;
     }
 
     /// <summary>An ffmpeg expression for <paramref name="track"/> at the time <paramref name="seconds"/> (an expression in seconds).</summary>
