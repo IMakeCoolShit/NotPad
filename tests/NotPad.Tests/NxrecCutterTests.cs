@@ -27,7 +27,7 @@ public sealed class NxrecCutterTests
 
         using (output)
         {
-            Assert.Equal(new NxrecCutResult(FRAME_COUNT, DURATION_MS), result);
+            Assert.Equal(new NxrecCutResult(FRAME_COUNT, DURATION_MS, WIDTH, HEIGHT), result);
             Assert.Equal(EvenTimestamps(), output.Frames.Select(frame => frame.TimestampMs));
             Assert.Equal(DURATION_MS, output.DurationMs);
         }

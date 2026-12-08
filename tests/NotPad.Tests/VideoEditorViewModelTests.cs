@@ -1498,6 +1498,140 @@ public sealed class VideoEditorViewModelTests
         editor.SplitAtPlayheadCommand.Execute(null);
     }
 
+    [Fact]
+    public Task HideArea_DrawnInHideMode_IsOneChange_MovableRestylable_AndItsXRemovesOnlyItAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.True(editor.ShowGuide);
+        editor.StartHidingCommand.Execute(null);
+        Assert.Equal(PictureEditMode.Hide, editor.PictureMode);
+        Assert.False(editor.ShowGuide);
+
+        editor.AddHiddenArea(new PictureRect(0.1, 0.1, 0.3, 0.3));
+        var area = Assert.Single(editor.HiddenAreas);
+        Assert.Equal(PictureEditMode.None, editor.PictureMode);
+        Assert.Equal(area.Id, editor.SelectedLookId);
+        Assert.Equal(new TimeRange(0, DURATION_MS), area.Shown);
+        var change = Assert.Single(editor.Changes);
+        Assert.Equal((EditorChangeKind.HiddenArea, "Hidden area"), (change.Kind, change.Title));
+
+        editor.MoveHiddenArea(area.Id, new PictureRect(0.5, 0.5, 0.3, 0.3));
+        editor.SetHideStyleCommand.Execute(HideStyle.Solid);
+        Mark(editor, 1_000, 2_000);
+        editor.ShowSelectedOverSelectionCommand.Execute(null);
+        var moved = Assert.Single(editor.HiddenAreas);
+        Assert.Equal((new PictureRect(0.5, 0.5, 0.3, 0.3), HideStyle.Solid, new TimeRange(1_000, 2_000)), (moved.Area, moved.Style, moved.Shown));
+        Assert.Equal("Black box", editor.SelectedHideStyleChoice!.Label);
+
+        editor.FadeIn = true;
+        editor.RemoveChangeCommand.Execute(editor.Changes.Single(item => item.Kind == EditorChangeKind.HiddenArea));
+        Assert.Empty(editor.HiddenAreas);
+        Assert.Equal([EditorChangeKind.FadeIn], editor.Changes.Select(item => item.Kind));
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(moved, Assert.Single(editor.HiddenAreas));
+    });
+
+    [Fact]
+    public Task Crop_ShapeFitsTheFrame_PreviewShowsOnlyTheCrop_AndNoCropTakesItBackAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.StartCropCommand.Execute(null);
+        Assert.True(editor.CropRect.IsWhole);
+
+        editor.SelectedCropShape = editor.CropShapes.Single(shape => shape.Label == "16:9");
+        Assert.Equal(16d / 9, editor.CropRect.Width / editor.CropRect.Height, 2);
+        Assert.Equal(EditorChangeKind.Crop, Assert.Single(editor.Changes).Kind);
+
+        editor.SetCrop(new PictureRect(0, 0, 0.5, 0.5));
+        editor.FinishPictureModeCommand.Execute(null);
+        await TestWait.UntilAsync(() => editor.Preview?.PixelSize.Width == EDGE / 2, "the cropped preview");
+        Assert.Equal(EDGE / 2, editor.Preview!.PixelSize.Height);
+
+        editor.RemoveCropCommand.Execute(null);
+        Assert.False(editor.HasCrop);
+        Assert.Empty(editor.Changes);
+        await TestWait.UntilAsync(() => editor.Preview?.PixelSize.Width == EDGE, "the whole preview");
+    });
+
+    [Fact]
+    public Task Text_AddedOverTheSelection_EditableInPlace_AndRemovedAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        Assert.False(editor.AddCaptionCommand.CanExecute(null));
+
+        Mark(editor, 500, 1_500);
+        editor.NewCaptionText = "  Hello   there ";
+        Assert.Contains("0:00.5 – 0:01.5", editor.NewCaptionWhenText, StringComparison.Ordinal);
+        editor.AddCaptionCommand.Execute(null);
+        var caption = Assert.Single(editor.Captions);
+        Assert.Equal(("Hello   there", CaptionPlacement.Bottom, CaptionSize.Medium, new TimeRange(500, 1_500)),
+            (caption.Text, caption.Placement, caption.Size, caption.Shown));
+        Assert.Equal(caption.Id, editor.SelectedLookId);
+        Assert.Equal(string.Empty, editor.NewCaptionText);
+        Assert.Equal(EditorChangeKind.Text, Assert.Single(editor.Changes).Kind);
+
+        editor.SelectedCaptionText = "Hi";
+        editor.UpdateCaptionTextCommand.Execute(null);
+        editor.SetCaptionPlacementCommand.Execute(CaptionPlacement.Top);
+        editor.SetCaptionSizeCommand.Execute(CaptionSize.Large);
+        editor.ShowSelectedOverWholeCommand.Execute(null);
+        var changed = Assert.Single(editor.Captions);
+        Assert.Equal(("Hi", CaptionPlacement.Top, CaptionSize.Large, new TimeRange(0, DURATION_MS)),
+            (changed.Text, changed.Placement, changed.Size, changed.Shown));
+
+        editor.RemoveSelectedLookCommand.Execute(null);
+        Assert.Empty(editor.Captions);
+        Assert.Null(editor.SelectedLookId);
+        Assert.Empty(editor.Changes);
+    });
+
+    [Fact]
+    public Task Fades_AreChanges_TheirXTurnsThemOff_AndTheSaveCarriesEveryLookAsync() => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        editor.FadeIn = true;
+        editor.FadeOut = true;
+        Assert.Equal([EditorChangeKind.FadeIn, EditorChangeKind.FadeOut], editor.Changes.Select(change => change.Kind));
+
+        editor.RemoveChangeCommand.Execute(editor.Changes[0]);
+        Assert.False(editor.FadeIn);
+        Assert.True(editor.FadeOut);
+
+        editor.AddHiddenArea(new PictureRect(0.1, 0.1, 0.3, 0.3));
+        editor.SetCrop(new PictureRect(0, 0, 0.5, 0.5));
+        editor.NewCaptionText = "Title";
+        editor.AddCaptionCommand.Execute(null);
+        Assert.True(editor.CanSave);
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        var looks = Assert.Single(service.Saves).Edits.Looks;
+        Assert.Equal((1, 1, false, true), (looks.Hidden.Count, looks.Captions.Count, looks.FadeIn, looks.FadeOut));
+        Assert.Equal(new PictureRect(0, 0, 0.5, 0.5), looks.Crop);
+    });
+
+    [Fact]
+    public Task Escape_LeavesTheToolFirst_ThenLetsGoOfTheLook_ThenTheMarksAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.AddHiddenArea(new PictureRect(0.1, 0.1, 0.3, 0.3));
+        Mark(editor, 500, 1_000);
+        editor.StartCropCommand.Execute(null);
+        var closeAsked = false;
+        editor.CloseRequested += (_, _) => closeAsked = true;
+
+        editor.DismissCommand.Execute(null);
+        Assert.Equal(PictureEditMode.None, editor.PictureMode);
+        editor.SelectLook(editor.HiddenAreas[0].Id);
+        editor.DismissCommand.Execute(null);
+        Assert.Null(editor.SelectedLookId);
+        Assert.True(editor.HasSelection);
+        editor.DismissCommand.Execute(null);
+        Assert.False(editor.HasSelection);
+        Assert.False(closeAsked);
+        Assert.Single(editor.HiddenAreas);
+    });
+
     /// <summary>A waveform at half volume everywhere but the given stretches, which are silent, in 5 ms buckets.</summary>
     private static AudioPeaks PeaksQuietBetween(params TimeRange[] quiet)
     {

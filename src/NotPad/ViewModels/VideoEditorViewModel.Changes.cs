@@ -30,14 +30,15 @@ internal sealed partial class VideoEditorViewModel
     private const string NOTHING_TO_REMOVE_TIP = "There are no changes to remove";
     private const string REMOVE_ALL_TITLE = "Remove all changes?";
     private const string REMOVE_ALL_MESSAGE =
-        "Everything you removed comes back, muted sound plays again and the parts are joined. Undo brings your changes back.";
+        "Everything you removed comes back, muted sound plays again, the parts are joined and the picture goes back to how it was. "
+        + "Undo brings your changes back.";
 
     private const string REMOVE_ALL_CONFIRM = "Remove all";
     private const string REMOVE_ALL_CANCEL = "Keep my changes";
 
     private IReadOnlyList<EditorChange> _changes = [];
 
-    /// <summary>The changes in effect, in timeline order: trims, cuts, muted stretches and splits.</summary>
+    /// <summary>The changes in effect, in timeline order: trims, cuts, muted stretches, splits and the picture's changes.</summary>
     public IReadOnlyList<EditorChange> Changes => _changes;
 
     public bool HasAnyChanges => Changes.Count > 0;
@@ -64,12 +65,20 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        JumpTo(change.StartMs);
+        // A hidden area or caption already showing at the playhead stays where it is: the picture shows it selected.
+        var showing = change.LookId != null && PositionMs >= change.StartMs && PositionMs < change.EndMs;
+        if (change.Kind != EditorChangeKind.Crop && !showing)
+        {
+            JumpTo(change.StartMs);
+        }
+
         if (change.EndMs > change.StartMs && Viewport.IsZoomed
             && (change.StartMs < Viewport.StartMs || change.EndMs > Viewport.EndMs))
         {
             Viewport.ShowRange(change.StartMs, Math.Min(edits.SourceDurationMs, change.EndMs));
         }
+
+        FocusPictureChange(change);
     }
 
     /// <summary>
@@ -79,7 +88,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(CanRemoveChange))]
     private void RemoveChange(EditorChange? change)
     {
-        if (change == null || IsSaving)
+        if (change == null || IsSaving || RemovePictureChange(change))
         {
             return;
         }
@@ -119,7 +128,7 @@ internal sealed partial class VideoEditorViewModel
 
     private void RaiseChangesChanged()
     {
-        _changes = Edits is { } edits ? ToChanges(edits) : [];
+        _changes = Edits is { } edits ? ToChanges(edits, _pictureSize) : [];
         OnPropertyChanged(nameof(Changes));
         OnPropertyChanged(nameof(HasAnyChanges));
         OnPropertyChanged(nameof(ChangesCountText));
@@ -130,7 +139,7 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>The edit's changes as the panel lists them, in the order they fall on the timeline.</summary>
-    private static List<EditorChange> ToChanges(EditDecisionList edits)
+    private static List<EditorChange> ToChanges(EditDecisionList edits, (int Width, int Height) pictureSize)
     {
         List<EditorChange> changes = [];
         foreach (var cut in ToCuts(edits.Removed, edits.SourceDurationMs))
@@ -164,6 +173,7 @@ internal sealed partial class VideoEditorViewModel
                 REMOVE_SPLIT_TIP));
         }
 
+        changes.AddRange(ToPictureChanges(edits, pictureSize));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
 

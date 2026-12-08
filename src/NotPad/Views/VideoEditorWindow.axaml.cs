@@ -53,6 +53,10 @@ public partial class VideoEditorWindow : Window
         Timeline.JoinRequested += OnJoinRequested;
         Timeline.MenuRequested += OnLaneMenuRequested;
         SoundLane.Waveform.MenuRequested += OnLaneMenuRequested;
+        PictureOverlay.AreaDrawn += OnAreaDrawn;
+        PictureOverlay.AreaMoved += OnAreaMoved;
+        PictureOverlay.LookClicked += OnLookClicked;
+        PictureOverlay.CropChanged += OnCropChanged;
     }
 
     /// <summary>
@@ -161,6 +165,10 @@ public partial class VideoEditorWindow : Window
         Timeline.JoinRequested -= OnJoinRequested;
         Timeline.MenuRequested -= OnLaneMenuRequested;
         SoundLane.Waveform.MenuRequested -= OnLaneMenuRequested;
+        PictureOverlay.AreaDrawn -= OnAreaDrawn;
+        PictureOverlay.AreaMoved -= OnAreaMoved;
+        PictureOverlay.LookClicked -= OnLookClicked;
+        PictureOverlay.CropChanged -= OnCropChanged;
         var editor = _editor;
         DataContext = null;
         editor?.Dispose();
@@ -221,6 +229,33 @@ public partial class VideoEditorWindow : Window
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
+    private void OnAreaDrawn(object? sender, PictureAreaEventArgs e) => _editor?.AddHiddenArea(e.Area);
+
+    private void OnAreaMoved(object? sender, PictureAreaEventArgs e)
+    {
+        if (e.Id is { } id)
+        {
+            _editor?.MoveHiddenArea(id, e.Area);
+        }
+    }
+
+    private void OnLookClicked(object? sender, PictureAreaEventArgs e) => _editor?.SelectLook(e.Id);
+
+    private void OnCropChanged(object? sender, PictureAreaEventArgs e) => _editor?.SetCrop(e.Area);
+
+    /// <summary>The words are on the picture: the popover has done its job.</summary>
+    private void OnAddCaptionClick(object? sender, RoutedEventArgs e) => AddTextButton.Flyout?.Hide();
+
+    /// <summary>Enter in the selected caption's box applies the words typed.</summary>
+    private void OnCaptionTextKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && _editor is { } editor && editor.UpdateCaptionTextCommand.CanExecute(null))
+        {
+            editor.UpdateCaptionTextCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Handled || _editor is not { } editor)
@@ -232,6 +267,12 @@ public partial class VideoEditorWindow : Window
         if (editor.IsSaving)
         {
             e.Handled = e.Key != Key.Escape;
+            return;
+        }
+
+        // Typing words for a caption: every key is a letter, not a tool.
+        if (e.Source is TextBox)
+        {
             return;
         }
 
@@ -265,6 +306,8 @@ public partial class VideoEditorWindow : Window
             (Key.T, KeyModifiers.None) => editor.TrimToSelectionCommand,
             (Key.S, KeyModifiers.None) => editor.SplitAtPlayheadCommand,
             (Key.Z, KeyModifiers.None) => editor.ZoomToSelectionCommand,
+            (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) when editor.HasSelectedLook && !editor.HasSelection =>
+                editor.RemoveSelectedLookCommand,
             (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) => editor.CutSelectionCommand,
             (Key.Left, KeyModifiers.None) => editor.StepBackCommand,
             (Key.Right, KeyModifiers.None) => editor.StepForwardCommand,

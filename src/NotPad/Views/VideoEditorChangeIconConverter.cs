@@ -21,6 +21,16 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
 
     public Geometry? Split { get; set; }
 
+    public Geometry? HiddenArea { get; set; }
+
+    public Geometry? Crop { get; set; }
+
+    public Geometry? Text { get; set; }
+
+    public Geometry? FadeIn { get; set; }
+
+    public Geometry? FadeOut { get; set; }
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value switch
         {
@@ -29,6 +39,11 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
             EditorChangeKind.Cut => Cut,
             EditorChangeKind.Muted => Muted,
             EditorChangeKind.Split => Split,
+            EditorChangeKind.HiddenArea => HiddenArea,
+            EditorChangeKind.Crop => Crop,
+            EditorChangeKind.Text => Text,
+            EditorChangeKind.FadeIn => FadeIn,
+            EditorChangeKind.FadeOut => FadeOut,
             _ => null
         };
 

@@ -121,11 +121,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectionText), nameof(TrimToolTip), nameof(CutToolTip), nameof(HintText))]
+    [NotifyPropertyChangedFor(nameof(NewCaptionWhenText), nameof(UseSelectionToolTip))]
     [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand), nameof(ZoomToSelectionCommand))]
     public partial long? InMs { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectionText), nameof(TrimToolTip), nameof(CutToolTip), nameof(HintText))]
+    [NotifyPropertyChangedFor(nameof(NewCaptionWhenText), nameof(UseSelectionToolTip))]
     [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand), nameof(ZoomToSelectionCommand))]
     public partial long? OutMs { get; set; }
 
@@ -239,6 +241,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public string HintText =>
         Notice.Length > 0 ? Notice
         : Edits == null ? string.Empty
+        : PictureMode == PictureEditMode.Hide ? HIDE_HINT
+        : PictureMode == PictureEditMode.Crop ? CROP_HINT
         : !Edits.IsUnchanged && Edits.WhyNotSavable is { } whyNot ? whyNot
         : HasSelection ? SELECTION_HINT
         : InMs.HasValue ? MARK_OUT_HINT
@@ -315,6 +319,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                     PreviewMaxHeight = frames.Height * PREVIEW_UPSCALE_LIMIT;
                 }
 
+                SetPictureSize(frames.Width, frames.Height);
                 Filmstrip = new EditorFilmstrip(frames, Log);
                 OfferSizesFor(frames.Width, frames.Height);
                 StartHistory(EditDecisionList.Whole(frames.DurationMs));
@@ -361,10 +366,25 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OutMs = null;
     }
 
-    /// <summary>Escape: drops the marks if there are any, otherwise asks to close (which stops a save, after asking).</summary>
+    /// <summary>
+    /// Escape: leaves Hide or Crop, else lets go of a selected hidden area or caption, else drops the marks; with none
+    /// of those, asks to close (which stops a save, after asking).
+    /// </summary>
     [RelayCommand]
     private void Dismiss()
     {
+        if (!IsSaving && PictureMode != PictureEditMode.None)
+        {
+            PictureMode = PictureEditMode.None;
+            return;
+        }
+
+        if (!IsSaving && SelectedLookId != null)
+        {
+            SelectedLookId = null;
+            return;
+        }
+
         if (!IsSaving && (InMs.HasValue || OutMs.HasValue))
         {
             ClearMarks();
@@ -408,6 +428,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         Notice = string.Empty;
         RefreshActionsAtPlayhead(always: true);
         RefreshQuietParts();
+        RaisePictureChanged();
     }
 
     partial void OnIsSavingChanged(bool value)
@@ -417,6 +438,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         RaiseSoundEditsChanged();
         OnPropertyChanged(nameof(CanSaveFrame));
         SaveFrameCommand.NotifyCanExecuteChanged();
+        StartHidingCommand.NotifyCanExecuteChanged();
+        StartCropCommand.NotifyCanExecuteChanged();
+        AddCaptionCommand.NotifyCanExecuteChanged();
+        if (value)
+        {
+            PictureMode = PictureEditMode.None;
+        }
     }
 
     // Thumbnails wait while playing: the decoder playing the video comes first.

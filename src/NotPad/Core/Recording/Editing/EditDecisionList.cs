@@ -30,7 +30,7 @@ internal sealed class EditDecisionList
     internal const string SPLIT_IN_CUT_MESSAGE = "The playhead is on a part that is cut: move it onto a kept part to split there.";
 
     private EditDecisionList(
-        long sourceDurationMs, List<TimeRange> kept, IEnumerable<long>? splitPoints = null, List<TimeRange>? muted = null)
+        long sourceDurationMs, List<TimeRange> kept, IEnumerable<long>? splitPoints = null, List<TimeRange>? muted = null, PictureLooks? looks = null)
     {
         SourceDurationMs = sourceDurationMs;
         Kept = Normalise(kept, sourceDurationMs);
@@ -39,6 +39,7 @@ internal sealed class EditDecisionList
         SplitPoints = KeepInside(splitPoints, Kept);
         Segments = Divide(Kept, SplitPoints);
         Muted = muted == null ? [] : Normalise(muted, sourceDurationMs);
+        Looks = looks ?? PictureLooks.None;
     }
 
     public long SourceDurationMs { get; }
@@ -54,8 +55,11 @@ internal sealed class EditDecisionList
     /// <summary>Where the sound is silenced in the result, in source time, sorted and merged.</summary>
     public IReadOnlyList<TimeRange> Muted { get; }
 
-    /// <summary>True when a save would differ from the original: something removed, or some sound muted.</summary>
-    public bool HasChanges => !IsUnchanged || Muted.Count > 0;
+    /// <summary>What a save does to the picture: hidden areas, a crop, captions and fades.</summary>
+    public PictureLooks Looks { get; }
+
+    /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
+    public bool HasChanges => !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -92,7 +96,8 @@ internal sealed class EditDecisionList
     /// <summary>True when this and <paramref name="other"/> keep the same ranges with the same split points.</summary>
     public bool IsSameEdit(EditDecisionList other) =>
         ReferenceEquals(this, other)
-        || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted));
+        || (Kept.SequenceEqual(other.Kept) && SplitPoints.SequenceEqual(other.SplitPoints) && Muted.SequenceEqual(other.Muted)
+            && Looks.IsSame(other.Looks));
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -218,7 +223,7 @@ internal sealed class EditDecisionList
 
         return sourceMs == range.StartMs || SplitPoints.Contains(sourceMs)
             ? this
-            : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Append(sourceMs), [.. Muted]);
+            : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Append(sourceMs), [.. Muted], Looks);
     }
 
     /// <summary>
@@ -227,7 +232,7 @@ internal sealed class EditDecisionList
     /// </summary>
     public EditDecisionList Join(long splitMs) =>
         SplitPoints.Contains(splitMs)
-            ? new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Where(point => point != splitMs), [.. Muted])
+            ? new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints.Where(point => point != splitMs), [.. Muted], Looks)
             : this;
 
     /// <summary>
@@ -260,14 +265,14 @@ internal sealed class EditDecisionList
     public EditDecisionList Mute(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
-        return start == end ? this : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints, [.. Muted, new TimeRange(start, end)]);
+        return start == end ? this : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints, [.. Muted, new TimeRange(start, end)], Looks);
     }
 
     /// <summary>Brings the sound back over [startMs, endMs): the muted ranges lose whatever of them lies inside it.</summary>
     public EditDecisionList Unmute(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
-        return start == end ? this : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints, Subtract(Muted, start, end));
+        return start == end ? this : new EditDecisionList(SourceDurationMs, [.. Kept], SplitPoints, Subtract(Muted, start, end), Looks);
     }
 
     /// <summary>The muted range containing <paramref name="sourceMs"/>, or null where the sound plays.</summary>
@@ -298,17 +303,29 @@ internal sealed class EditDecisionList
     public IReadOnlyList<TimeRange> MutedInResult()
     {
         List<TimeRange> result = [];
+        foreach (var muted in Muted)
+        {
+            result.AddRange(InResult(muted));
+        }
+
+        return Normalise(result, ResultDurationMs);
+    }
+
+    /// <summary>
+    /// Where <paramref name="source"/> (a span of source time) falls in the result: its kept share, in result time,
+    /// sorted and merged. Empty when all of it is cut.
+    /// </summary>
+    public IReadOnlyList<TimeRange> InResult(TimeRange source)
+    {
+        List<TimeRange> result = [];
         long offset = 0;
         foreach (var kept in Kept)
         {
-            foreach (var muted in Muted)
+            var from = Math.Max(kept.StartMs, source.StartMs);
+            var to = Math.Min(kept.EndMs, source.EndMs);
+            if (to > from)
             {
-                var from = Math.Max(kept.StartMs, muted.StartMs);
-                var to = Math.Min(kept.EndMs, muted.EndMs);
-                if (to > from)
-                {
-                    result.Add(new TimeRange(offset + (from - kept.StartMs), offset + (to - kept.StartMs)));
-                }
+                result.Add(new TimeRange(offset + (from - kept.StartMs), offset + (to - kept.StartMs)));
             }
 
             offset += kept.LengthMs;
@@ -316,6 +333,10 @@ internal sealed class EditDecisionList
 
         return Normalise(result, ResultDurationMs);
     }
+
+    /// <summary>The same cuts, splits and mutes with <paramref name="looks"/> done to the picture.</summary>
+    public EditDecisionList WithLooks(PictureLooks looks) =>
+        new(SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], looks);
 
     /// <summary>Source time to edited (result) time; null when the source moment was cut or is past the end.</summary>
     public long? ToResultMs(long sourceMs)
@@ -458,7 +479,7 @@ internal sealed class EditDecisionList
 
     private EditDecisionList WithKept(List<TimeRange> kept)
     {
-        EditDecisionList next = new(SourceDurationMs, kept, SplitPoints, [.. Muted]);
+        EditDecisionList next = new(SourceDurationMs, kept, SplitPoints, [.. Muted], Looks);
         if (next.Kept.Count == 0)
         {
             throw new RecordingEditException(NOTHING_LEFT_MESSAGE);

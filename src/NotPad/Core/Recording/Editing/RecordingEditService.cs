@@ -130,27 +130,26 @@ internal sealed class RecordingEditService(
     {
         var storedName = FileNameSanitizer.CreateStoredName(Guid.NewGuid(), AppConstants.RECORDING_EXTENSION);
         NxrecCutResult cut;
-        int width;
-        int height;
         long byteSize;
 
         // Disposing an uncommitted write aborts it, so a throw or cancel anywhere before the commit deletes the staging file.
         await using (var staging = fileStore.BeginWrite(storedName))
         {
-            (cut, width, height) = await Task.Run(
+            cut = await Task.Run(
                 () =>
                 {
                     using var reader = RecordingReader.OpenFile(sourcePath);
-                    var result = NxrecCutter.Cut(reader, edits, staging.Stream, progress, cancellationToken);
-                    return (result, reader.Width, reader.Height);
+                    return NxrecCutter.Cut(reader, edits, staging.Stream, progress, cancellationToken);
                 },
                 cancellationToken).ConfigureAwait(false);
 
             byteSize = await staging.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        log.Info($"RecordingEditService - Saved - SourceId={source.Id} FileName={storedName} Frames={cut.FrameCount} DurationMs={cut.DurationMs}");
-        return await AddRowAsync(noteId, displayName, storedName, byteSize, width, height, cut.FrameCount, cut.DurationMs).ConfigureAwait(false);
+        log.Info(
+            $"RecordingEditService - Saved - SourceId={source.Id} FileName={storedName} Frames={cut.FrameCount} DurationMs={cut.DurationMs} "
+            + $"Hidden={edits.Looks.Hidden.Count} Cropped={edits.Looks.Crop != null} Captions={edits.Looks.Captions.Count}");
+        return await AddRowAsync(noteId, displayName, storedName, byteSize, cut.Width, cut.Height, cut.FrameCount, cut.DurationMs).ConfigureAwait(false);
     }
 
     public async Task<Attachment> SaveFrameAsync(Guid noteId, string displayName, byte[] png, CancellationToken cancellationToken)

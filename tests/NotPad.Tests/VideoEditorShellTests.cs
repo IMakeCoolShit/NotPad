@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NotPad.Core;
@@ -632,6 +633,109 @@ public sealed class VideoEditorShellTests
             Assert.False(delete.IsEffectivelyEnabled);
             Assert.Contains("click a part", ToolTip.GetTip(delete) as string, StringComparison.Ordinal);
             window.Close();
+        });
+
+    [Fact]
+    public Task Nxrec_HideAreaDrawnWithTheMouse_AndACrop_SaveAsASmallerRecordingAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 1_000;
+            window.Height = 640;
+            await HeadlessShell.PumpAsync(50);
+
+            // Hide area, then a drag across the picture draws the box; the guide steps aside for it.
+            Click(window, window.FindControl<Button>("HideAreaButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(PictureEditMode.Hide, editor.PictureMode);
+            Assert.False(window.FindControl<Border>("Guide")!.IsEffectivelyVisible);
+            var image = window.FindControl<Image>("PreviewImage")!;
+            Point At(double x, double y) => image.TranslatePoint(new Point(image.Bounds.Width * x, image.Bounds.Height * y), window)!.Value;
+            window.MouseDown(At(0.2, 0.2), MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(At(0.4, 0.4), RawInputModifiers.LeftMouseButton);
+            window.MouseMove(At(0.6, 0.7), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(At(0.6, 0.7), MouseButton.Left, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+
+            var area = Assert.Single(editor.HiddenAreas).Area;
+            Assert.Equal((0.2, 0.2, 0.4, 0.5), (Math.Round(area.X, 2), Math.Round(area.Y, 2), Math.Round(area.Width, 2), Math.Round(area.Height, 2)));
+            Assert.True(window.FindControl<Border>("HiddenAreaCard")!.IsEffectivelyVisible);
+
+            // Delete with a look selected and no time selection takes away the look, not a part.
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            Assert.Empty(editor.HiddenAreas);
+            Assert.Empty(editor.Cuts);
+            HeadlessShell.Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+            Assert.Single(editor.HiddenAreas);
+
+            Click(window, window.FindControl<Button>("CropButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(window.FindControl<ListBox>("CropShapes")!.IsEffectivelyVisible);
+            editor.SetCrop(new PictureRect(0, 0, 0.5, 0.5));
+            Click(window, window.FindControl<Button>("CropDoneButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(PictureEditMode.None, editor.PictureMode);
+
+            PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
+            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
+            using var reader = RecordingReader.OpenFile(services.FileStore.GetFullPath(saved.FileName));
+            Assert.Equal((WIDTH / 2, HEIGHT / 2), (reader.Width, reader.Height));
+            Assert.Equal(DURATION_MS, reader.DurationMs);
+        });
+
+    [Fact]
+    public Task Mp4_CaptionAndFades_FromTheButtons_SaveAndTypingInTheTextBoxIsNotAToolKeyAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            if (TestFfmpeg.Path == null)
+            {
+                return;
+            }
+
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddMp4Async(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 1_000;
+            window.Height = 640;
+            await HeadlessShell.PumpAsync(50);
+
+            var addText = window.FindControl<Button>("AddTextButton")!;
+            Click(window, addText);
+            await HeadlessShell.PumpAsync(50);
+            editor.NewCaptionText = "Hello";
+            var add = ((Flyout)addText.Flyout!).Content is Control panel
+                ? panel.GetLogicalDescendants().OfType<Button>().Single(button => button.Name == "AddCaptionButton")
+                : throw new InvalidOperationException("No Add text panel.");
+            add.Command!.Execute(null);
+            Assert.Equal("Hello", Assert.Single(editor.Captions).Text);
+            await HeadlessShell.PumpAsync(50);
+
+            // In the caption's own box, S and Delete are letters and editing, not Split and Delete part.
+            var box = window.FindControl<TextBox>("CaptionTextBox")!;
+            Assert.True(box.IsEffectivelyVisible);
+            box.Focus();
+            HeadlessShell.Press(window, PhysicalKey.S, RawInputModifiers.None);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            Assert.Single(editor.Segments);
+            Assert.Single(editor.Captions);
+
+            editor.FadeIn = true;
+            editor.FadeOut = true;
+            Assert.Equal([EditorChangeKind.Text, EditorChangeKind.FadeIn, EditorChangeKind.FadeOut],
+                editor.Changes.Select(change => change.Kind).Order());
+
+            editor.SaveCommand.Execute(null);
+            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
+            Assert.InRange(saved.DurationMs ?? 0, (MP4_SECONDS * 1_000) - 200, (MP4_SECONDS * 1_000) + 200);
+            Assert.True(services.FileStore.Exists(saved.FileName));
         });
 
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>

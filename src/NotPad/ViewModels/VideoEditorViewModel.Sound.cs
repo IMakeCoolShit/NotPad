@@ -39,6 +39,7 @@ internal sealed partial class VideoEditorViewModel
     private EditDecisionList? _streamEdits;
     private WriteableBitmap? _streamFront;
     private WriteableBitmap? _streamBack;
+    private byte[]? _streamCropBuffer;
 
     /// <summary>Bumped by every stop, so a start still opening the speaker knows it is no longer wanted.</summary>
     private int _streamGeneration;
@@ -346,13 +347,33 @@ internal sealed partial class VideoEditorViewModel
         if (stream.SourcePositionMs is { } at)
         {
             PositionMs = at;
+            if (Edits.Looks.FadeIn || Edits.Looks.FadeOut)
+            {
+                // The sound fades with the picture, as the saved video will.
+                stream.Volume = EffectiveVolume * (float)PreviewMoment(Edits, (long)at).Level;
+            }
         }
     }
 
     private void ShowStreamFrame(PreviewSize size, PlaybackFrame frame)
     {
-        var target = _streamBack ?? BitmapFactory.CreateVideoFrame(size.Width, size.Height);
-        BitmapFactory.CopyFrame(frame.Pixels, target);
+        var (pixels, width, height) = Edits is { Looks.IsEmpty: false } edits
+            ? PictureLooksPainter.Apply(frame.Pixels, size.Width, size.Height, PreviewMoment(edits, (long)frame.SourceMs), ref _streamCropBuffer)
+            : (frame.Pixels, size.Width, size.Height);
+
+        // A crop makes a smaller picture; the back bitmap is made again whenever the size it must hold changes.
+        if (_streamBack is { } back && (back.PixelSize.Width != width || back.PixelSize.Height != height))
+        {
+            if (!ReferenceEquals(back, Preview))
+            {
+                back.Dispose();
+            }
+
+            _streamBack = null;
+        }
+
+        var target = _streamBack ?? BitmapFactory.CreateVideoFrame(width, height);
+        BitmapFactory.CopyFrame(pixels, target);
 
         var previous = Preview;
         _streamBack = _streamFront;

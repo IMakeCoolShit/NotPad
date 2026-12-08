@@ -18,6 +18,7 @@ internal sealed partial class VideoEditorViewModel
     private const string SPEED_TIP = "Playback speed: Shift+, slower · Shift+. faster · L again while playing, faster";
 
     private long _shownFrameKey = NO_FRAME_SHOWN;
+    private int _shownLooksKey;
 
     /// <summary>
     /// The speeds offered, the same for a .nxrec and an MP4: half to double, which an MP4's sound can follow with its
@@ -336,8 +337,9 @@ internal sealed partial class VideoEditorViewModel
             return null;
         }
 
-        // Playing a mostly static recording asks for the same picture every tick; it is already on screen.
-        return _frames.FrameKeyAt((long)positionMs) == _shownFrameKey ? null : positionMs;
+        // Playing a mostly static recording asks for the same picture every tick; it is already on screen, unless what
+        // is drawn on it has changed (a caption coming on, a fade, a box just drawn).
+        return _frames.FrameKeyAt((long)positionMs) == _shownFrameKey && LooksKeyAt((long)positionMs) == _shownLooksKey ? null : positionMs;
     }
 
     private async Task LoadPreviewAsync(double positionMs)
@@ -348,12 +350,20 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var frameKey = frames.FrameKeyAt((long)positionMs);
+        var looksKey = LooksKeyAt((long)positionMs);
+        PictureMoment? moment = Edits is { Looks.IsEmpty: false } edits ? PreviewMoment(edits, (long)positionMs) : null;
         try
         {
             // Off the UI thread from the start: an MP4 grab starts ffmpeg, and starting a process takes tens of
-            // milliseconds that a pause or a seek would otherwise freeze the window for.
+            // milliseconds that a pause or a seek would otherwise freeze the window for. The looks are drawn there too.
             var encoded = await Task.Run(() => frames.GetFrameAsync((long)positionMs, _lifetime.Token), _lifetime.Token);
-            using var decoded = await Task.Run(() => _codec.Decode(encoded), _lifetime.Token);
+            using var decoded = await Task.Run(
+                () =>
+                {
+                    var image = _codec.Decode(encoded);
+                    return moment is { } drawn ? PictureLooksPainter.Apply(image, drawn) : image;
+                },
+                _lifetime.Token);
             if (_disposed || IsStreaming)
             {
                 return;
@@ -361,6 +371,7 @@ internal sealed partial class VideoEditorViewModel
 
             var bitmap = BitmapFactory.FromDecodedImage(decoded);
             _shownFrameKey = frameKey;
+            _shownLooksKey = looksKey;
             var previous = Preview;
             Preview = bitmap;
             previous?.Dispose();

@@ -13,11 +13,23 @@ internal enum EditorChangeKind
     Cut,
     Muted,
     Split,
+
+    /// <summary>A box on the picture blurred or covered.</summary>
+    HiddenArea,
+
+    /// <summary>The picture cut down to part of it.</summary>
+    Crop,
+
+    /// <summary>Words on the picture.</summary>
+    Text,
+
+    FadeIn,
+    FadeOut,
 }
 
 /// <summary>
-/// One change in effect now, as the Changes panel lists it: a trim, a cut, a muted stretch or a split, with its place
-/// in the recording and the words for its row. Removing it undoes only that change.
+/// One change in effect now, as the Changes panel lists it: a trim, a cut, a muted stretch, a split, or a change to
+/// the picture, with its place in the recording and the words for its row. Removing it undoes only that change.
 /// </summary>
 /// <param name="Kind">What it is.</param>
 /// <param name="StartMs">Where it starts, in source time; a split's moment.</param>
@@ -25,4 +37,6 @@ internal enum EditorChangeKind
 /// <param name="Title">"Cut 1", "Trimmed start", "Muted", "Split".</param>
 /// <param name="Detail">"0:12.0 – 0:19.0 · 7.0 s", or "at 0:07.0" for a split.</param>
 /// <param name="RemoveToolTip">What removing it does, in words.</param>
-internal sealed record EditorChange(EditorChangeKind Kind, long StartMs, long EndMs, string Title, string Detail, string RemoveToolTip);
+/// <param name="LookId">The hidden area or caption it is, so removing it takes back that one; null for the rest.</param>
+internal sealed record EditorChange(
+    EditorChangeKind Kind, long StartMs, long EndMs, string Title, string Detail, string RemoveToolTip, Guid? LookId = null);
