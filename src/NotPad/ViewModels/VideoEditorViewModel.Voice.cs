@@ -20,7 +20,8 @@ internal sealed partial class VideoEditorViewModel
     private const string PICK_VOICE_TITLE = "Add a voice-over";
     private const string VOICE_DETAIL_FORMAT = "From {0} · {1} long · {2}%";
     private const string NO_VOICE_TEXT = "No voice-over yet. Move the playhead to where the words should start, then add a sound file.";
-    private const string VOICES_FORMAT = "{0} voice-over(s). Each starts where the playhead was when it was added.";
+    private const string ONE_VOICE_TEXT = "One voice-over. It starts where the playhead was when it was added; to add another, move the playhead first.";
+    private const string VOICES_FORMAT = "{0} voice-overs. Each starts where the playhead was when it was added.";
     private const string ADD_VOICE_TIP = "Pick a sound file to be spoken from the playhead on";
     private const string VOICE_NEEDS_MP4_TIP = "Voice-overs can be added to MP4 videos; this recording is saved as a .nxrec";
     private const string REMOVE_VOICE_TIP = "Take this voice-over away";
@@ -34,7 +35,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>What the voice-overs are, or what to do without any.</summary>
     public string VoiceSummaryText => Edits?.Voices.Count is > 0 and var count
-        ? string.Format(CultureInfo.CurrentCulture, VOICES_FORMAT, count)
+        ? count == 1 ? ONE_VOICE_TEXT : string.Format(CultureInfo.CurrentCulture, VOICES_FORMAT, count)
         : NO_VOICE_TEXT;
 
     /// <summary>Every voice-over's volume as a percentage (0 to 200); one undo step per drag.</summary>
