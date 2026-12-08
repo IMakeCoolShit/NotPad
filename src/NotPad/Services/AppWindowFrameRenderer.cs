@@ -80,6 +80,12 @@ internal sealed class AppWindowFrameRenderer(Func<TopLevel?> pickWindow, PixelSi
         _windowTarget?.Dispose();
     }
 
+    /// <summary>How much larger than its own <paramref name="window"/> pixels a window is drawn to fill <paramref name="frame"/>: 1 or more.</summary>
+    internal static double UpscaleFor(PixelSize window, PixelSize frame) =>
+        window.Width <= 0 || window.Height <= 0
+            ? 1
+            : Math.Max(1, Math.Min((double)frame.Width / window.Width, (double)frame.Height / window.Height));
+
     /// <summary>The largest rectangle of <paramref name="content"/>'s shape that fits <paramref name="area"/>, centred.</summary>
     internal static Rect Fit(Size content, Size area)
     {
@@ -94,10 +100,13 @@ internal sealed class AppWindowFrameRenderer(Func<TopLevel?> pickWindow, PixelSi
         return new Rect((area.Width - width) / 2, (area.Height - height) / 2, width, height);
     }
 
-    /// <summary>The window drawn at its own pixel size, or null when it has no size to draw.</summary>
+    /// <summary>
+    /// The window drawn at the size it fills the frame (never smaller than its own pixels), so a window smaller than
+    /// the frame is drawn sharp rather than stretched; null when it has no size to draw.
+    /// </summary>
     private RenderTargetBitmap? RenderWindow(TopLevel window)
     {
-        var scaling = window.RenderScaling;
+        var scaling = window.RenderScaling * UpscaleFor(PixelSize.FromSize(window.ClientSize, window.RenderScaling), frameSize);
         var pixels = PixelSize.FromSize(window.ClientSize, scaling);
         if (pixels.Width <= 0 || pixels.Height <= 0)
         {

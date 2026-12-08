@@ -19,6 +19,15 @@ namespace NotPad.Services;
 /// </remarks>
 internal sealed class AppWindowCaptureFactory : IScreenCaptureFactory
 {
+    /// <summary>
+    /// The fewest lines a recording has: a smaller window is recorded at Full HD, drawn at that size rather than
+    /// stretched, so its words stay sharp in the video.
+    /// </summary>
+    internal const int MIN_FRAME_HEIGHT = 1080;
+
+    /// <summary>The most a small window is enlarged, so a tiny one does not make a huge recording.</summary>
+    internal const double MAX_UPSCALE = 3;
+
     /// <summary>How long a capture tick waits for the UI thread to draw before calling the frame lost.</summary>
     internal static readonly TimeSpan RenderTimeout = TimeSpan.FromSeconds(5);
 
@@ -29,16 +38,27 @@ internal sealed class AppWindowCaptureFactory : IScreenCaptureFactory
         Dispatcher.UIThread.VerifyAccess();
         _pickWindow = pickWindow;
 
-        var pixels = PixelSize.FromSize(sizeFrom.ClientSize, sizeFrom.RenderScaling);
-
-        // Even sides: the MP4 export is 4:2:0, which needs them, and a one-pixel crop is invisible.
-        FrameSize = new PixelSize(Math.Max(2, pixels.Width & ~1), Math.Max(2, pixels.Height & ~1));
+        FrameSize = FrameSizeFor(PixelSize.FromSize(sizeFrom.ClientSize, sizeFrom.RenderScaling));
     }
 
     /// <summary>The size of every frame of the recording, in pixels.</summary>
     public PixelSize FrameSize { get; }
 
     public IScreenCapture Create(CaptureIntent intent = CaptureIntent.Screenshot) => new AppWindowCapture(this);
+
+    /// <summary>
+    /// The frame for a window of <paramref name="window"/> pixels: its own shape, at least
+    /// <see cref="MIN_FRAME_HEIGHT"/> tall (enlarged at most <see cref="MAX_UPSCALE"/> times), with even sides.
+    /// </summary>
+    internal static PixelSize FrameSizeFor(PixelSize window)
+    {
+        var upscale = window.Height > 0 ? Math.Clamp((double)MIN_FRAME_HEIGHT / window.Height, 1, MAX_UPSCALE) : 1;
+        var width = (int)Math.Round(window.Width * upscale);
+        var height = (int)Math.Round(window.Height * upscale);
+
+        // Even sides: the MP4 export is 4:2:0, which needs them, and a one-pixel crop is invisible.
+        return new PixelSize(Math.Max(2, width & ~1), Math.Max(2, height & ~1));
+    }
 
     /// <summary>One capture session's view of the factory; the capture thread owns it.</summary>
     private sealed class AppWindowCapture(AppWindowCaptureFactory owner) : IScreenCapture

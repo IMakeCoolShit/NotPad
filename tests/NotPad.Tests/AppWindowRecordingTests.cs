@@ -42,8 +42,9 @@ public sealed class AppWindowRecordingTests
 
                 Assert.True(result.IsCommitted);
                 Assert.Equal(".nxrec", Path.GetExtension(result.FileName));
-                Assert.Equal(1100, result.Width);
-                Assert.Equal(700, result.Height);
+                // A window under Full HD is recorded at Full HD, its shape kept.
+                Assert.Equal(1696, result.Width);
+                Assert.Equal(1080, result.Height);
 
                 using var reader = RecordingReader.OpenFile(services.FileStore.GetFullPath(result.FileName));
                 Assert.True(reader.IsFinalized);
@@ -53,7 +54,7 @@ public sealed class AppWindowRecordingTests
 
                 using var first = services.Codec.Decode(reader.ReadFramePayload(0));
                 using var last = services.Codec.Decode(reader.ReadFramePayload(reader.FrameCount - 1));
-                Assert.Equal(1100, first.Width);
+                Assert.Equal(1696, first.Width);
                 Assert.True(CountDifferentPixels(first, last) > 200, "The typed text never reached the recording.");
             });
 
@@ -111,20 +112,57 @@ public sealed class AppWindowRecordingTests
                 {
                     AppWindowCaptureFactory factory = new(() => window, window);
 
-                    // Odd sides are rounded down to even ones, which the MP4 export needs.
-                    Assert.Equal(new PixelSize(120, 80), factory.FrameSize);
+                    // A tiny window is enlarged at most three times; odd sides are rounded down to even ones.
+                    Assert.Equal(new PixelSize(360, 242), factory.FrameSize);
 
                     var pixel = await Task.Run(() =>
                     {
                         using var capture = factory.Create(CaptureIntent.Recording);
                         Assert.True(capture.IsSupported);
-                        Assert.Equal(new CaptureRegion(0, 0, 120, 80), capture.GetVirtualScreenBounds());
+                        Assert.Equal(new CaptureRegion(0, 0, 360, 242), capture.GetVirtualScreenBounds());
                         using var frame = capture.Capture(new CaptureRegion(10, 10, 20, 20));
                         Assert.Equal(20, frame.Width);
                         return ReadPixel(frame, 5, 5);
                     });
 
                     Assert.Equal(0xFFFFFFFFu, pixel);
+                }
+                finally
+                {
+                    window.Close();
+                }
+
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public void FrameSize_IsAtLeastFullHd_AndAWindowIsDrawnAtTheSizeItFills()
+    {
+        Assert.Equal(new PixelSize(1920, 1080), AppWindowCaptureFactory.FrameSizeFor(new PixelSize(1280, 720)));
+        Assert.Equal(new PixelSize(2560, 1440), AppWindowCaptureFactory.FrameSizeFor(new PixelSize(2560, 1440)));
+        Assert.Equal(1.5, AppWindowFrameRenderer.UpscaleFor(new PixelSize(1280, 720), new PixelSize(1920, 1080)));
+        Assert.Equal(1, AppWindowFrameRenderer.UpscaleFor(new PixelSize(2560, 1440), new PixelSize(1920, 1080)));
+        Assert.Equal(2, AppWindowFrameRenderer.UpscaleFor(new PixelSize(400, 540), new PixelSize(1920, 1080)));
+    }
+
+    [Fact]
+    public Task ASmallWindow_IsDrawnSharp_NotStretchedAsync() =>
+        _session.Value.Dispatch(
+            () =>
+            {
+                // One-pixel black lines on white: stretched, they would smear into grey; drawn at the frame's scale, they stay black.
+                var lines = new Avalonia.Controls.Shapes.Rectangle { Width = 1, Height = 100, Fill = Brushes.Black, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+                Window window = new() { Width = 200, Height = 100, Background = Brushes.White, Content = lines };
+                window.Show();
+                try
+                {
+                    using AppWindowFrameRenderer renderer = new(() => window, new PixelSize(600, 300));
+                    using CapturedFrame frame = new(600, 300, 600 * CapturedFrame.BYTES_PER_PIXEL);
+                    renderer.RenderInto(frame);
+
+                    Assert.Equal(0xFF000000u, ReadPixel(frame, 1, 150));
+                    Assert.Equal(0xFFFFFFFFu, ReadPixel(frame, 4, 150));
                 }
                 finally
                 {
