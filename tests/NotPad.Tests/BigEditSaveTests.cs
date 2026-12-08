@@ -37,6 +37,8 @@ public sealed class BigEditSaveTests
     private const int MANY_MUTES = 200;
     private const int MANY_SPEEDS = 60;
     private const int MANY_VOLUMES = 120;
+    private const int MANY_ANIMATED = 1_100;
+    private const int ANIMATED_RUN = 100;
 
     [Fact]
     public void Expressions_StayShallow_WhateverTheirLength()
@@ -76,6 +78,62 @@ public sealed class BigEditSaveTests
         Assert.Contains("file 'p1.png'\noption framerate 1000\nduration 0.5\n", list, StringComparison.Ordinal);
         Assert.EndsWith("file 'clear.png'\noption framerate 1000\n", list, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void OverlayTrack_ManyAnimatedItems_ShareTracks_ByKind_WhenTheyNeverShowTogether()
+    {
+        IReadOnlyList<TimeRange> At(long start, long end) => [new TimeRange(start, end)];
+        List<OverlayItem> items = [.. Enumerable.Range(0, OverlayTrack.MAX_SEPARATE_ANIMATED + 4)
+            .Select(index => new OverlayItem(index, At(index * 100, (index * 100) + 100), Still: false, index < 10 ? LookAnimation.Fade : LookAnimation.Pop))];
+
+        // A still item in the middle of the Pop run, and one Pop item showing over the one before it.
+        items.Insert(15, new OverlayItem(100, At(0, 50), Still: true));
+        items[^1] = items[^1] with { Shown = At(((OverlayTrack.MAX_SEPARATE_ANIMATED + 2) * 100) + 50, 5_000) };
+        var layers = OverlayTrack.Plan(items);
+
+        Assert.Equal(5, layers.Count);
+        Assert.True(layers[0].IsAnimatedTrack);
+        Assert.Equal(LookAnimation.Fade, layers[0].Animation);
+        Assert.Equal(Enumerable.Range(0, 10), layers[0].Items);
+        Assert.Equal([new TimeRange(0, 1_000)], layers[0].Shown);
+        Assert.Equal(LookAnimation.Pop, layers[1].Animation);
+        Assert.Equal(Enumerable.Range(10, 5), layers[1].Items);
+        Assert.False(layers[2].IsTrack);
+        Assert.Equal([100], layers[2].Items);
+        Assert.True(layers[3].IsAnimatedTrack);
+        Assert.False(layers[4].IsTrack);
+
+        // Few animated items stay inputs of their own, as they always were.
+        Assert.All(OverlayTrack.Plan([.. items.Take(OverlayTrack.MAX_SEPARATE_ANIMATED)]), layer => Assert.False(layer.IsAnimatedTrack));
+    }
+
+    [Fact]
+    public Task ElevenHundredAnimatedCaptions_SaveAsTheyPreviewAsync() =>
+        WithClipAsync(async (source, directory) =>
+        {
+            // More animated captions than a command line of one input each could hold, a new kind every hundred.
+            LookAnimation[] kinds = [LookAnimation.Fade, LookAnimation.SlideUp, LookAnimation.Pop];
+            var edits = EditDecisionList.Whole(CLIP_SECONDS * 1_000L);
+            var looks = edits.Looks;
+            for (var index = 0; index < MANY_ANIMATED; index++)
+            {
+                var start = 500L + (index * 40);
+                looks = looks.WithCaption(new Caption(
+                    Guid.NewGuid(),
+                    string.Create(CultureInfo.InvariantCulture, $"Word {index}"),
+                    CaptionPlacement.Middle,
+                    CaptionSize.Large,
+                    new TimeRange(start, start + 40),
+                    Motion: new LookMotion(kinds[index / ANIMATED_RUN % kinds.Length], LookMotion.DEFAULT_MS)));
+            }
+
+            edits = edits.WithLooks(looks);
+
+            var saved = await SaveAsync(source, edits, directory);
+
+            // Coming on (fading, rising, growing) and fully on, in runs of each kind, early and late.
+            await AssertLooksAsPreviewedAsync(saved, edits, source, directory, [1_000, 1_033, 6_000, 9_067, 21_033, 43_000]);
+        });
 
     [Fact]
     public Task ThreeHundredCaptions_AndMarks_SaveAsTheyPreviewAsync() =>
@@ -220,7 +278,8 @@ public sealed class BigEditSaveTests
             var sourceMs = edits.ToSourceMs(atMs);
             using var still = codec.Decode(await frames.GetFrameAsync(sourceMs, CancellationToken.None));
             var moment = new PictureMoment(
-                edits.Looks, sourceMs, edits.Looks.LevelAt(atMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(atMs, edits));
+                edits.Looks, sourceMs, edits.Looks.LevelAt(atMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(atMs, edits),
+                Poses: LookPoses.For(edits, atMs), CardLevels: LookPoses.CardLevels(edits, atMs));
             using var preview = PictureLooksPainter.Apply(still, moment);
             var previewRgb = ToRgb(preview);
             for (var by = 0; by < BLOCKS; by++)

@@ -97,6 +97,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     private const string TRACK_PICTURE_FORMAT = "{0}-track-{1}-{2}.png";
     private const string CLEAR_PICTURE_FORMAT = "{0}-clear.png";
 
+    /// <summary>An animated track's commands, named so the mixer they go to can take the same name.</summary>
+    private const string TRACK_COMMANDS_FORMAT = "{0}_track_{1}.cmd";
+
     /// <summary>The frame rate a close-up is worked out at: the recorder's own.</summary>
     internal const int ZOOM_FPS = 30;
 
@@ -728,14 +731,24 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 picture = next;
             }
 
+            var region = looks.Crop ?? PictureRect.Whole;
+            (double X, double Y) MarkCentre(PictureMark mark) =>
+                (((mark.Area.X + (mark.Area.Width / 2)) - region.X) / region.Width, ((mark.Area.Y + (mark.Area.Height / 2)) - region.Y) / region.Height);
             for (var layer = 0; layer < markLayers.Count; layer++)
             {
                 // A track of still marks is laid over as one picture that changes; an animated mark moves about its middle.
+                var input = 1 + captionLayers.Count + layer;
+                if (markLayers[layer].IsAnimatedTrack)
+                {
+                    picture = AppendAnimatedTrack(
+                        graph, picture, input, markLayers[layer], [.. markLayers[layer].Items.Select(item => Animated(edits, looks.Marks[item].Shown, looks.Marks[item].Motion, MarkCentre(looks.Marks[item])))],
+                        CommandsFile(MARK_PREFIX, layer), Next);
+                    continue;
+                }
+
                 var mark = looks.Marks[markLayers[layer].Items[0]];
                 var motion = markLayers[layer].IsTrack ? LookMotion.None : mark.Motion;
-                var region = looks.Crop ?? PictureRect.Whole;
-                var centre = (((mark.Area.X + (mark.Area.Width / 2)) - region.X) / region.Width, ((mark.Area.Y + (mark.Area.Height / 2)) - region.Y) / region.Height);
-                picture = AppendOverlay(graph, picture, 1 + captionLayers.Count + layer, motion, markLayers[layer].Shown, centre, Next);
+                picture = AppendOverlay(graph, picture, input, motion, markLayers[layer].Shown, MarkCentre(mark), Next);
             }
 
             if (ZoomFilter(edits) is { } zoom)
@@ -768,15 +781,24 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             }
         }
 
+        var frame = wordFrame ?? (Width: 0, Height: 0);
+        (double X, double Y) CaptionCentre(Caption caption) => frame.Width > 0
+            ? PictureLooksPainter.MotionCentre(caption, frame.Width, frame.Height)
+            : LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
         for (var layer = 0; layer < captionLayers.Count; layer++)
         {
+            if (captionLayers[layer].IsAnimatedTrack)
+            {
+                picture = AppendAnimatedTrack(
+                    graph, picture, 1 + layer, captionLayers[layer],
+                    [.. captionLayers[layer].Items.Select(item => Animated(edits, looks.Captions[item].Shown, looks.Captions[item].Motion, CaptionCentre(looks.Captions[item])))],
+                    CommandsFile(CAPTION_PREFIX, layer), Next);
+                continue;
+            }
+
             var caption = looks.Captions[captionLayers[layer].Items[0]];
             var motion = captionLayers[layer].IsTrack ? LookMotion.None : caption.Motion;
-            var frame = wordFrame ?? (Width: 0, Height: 0);
-            var centre = frame.Width > 0
-                ? PictureLooksPainter.MotionCentre(caption, frame.Width, frame.Height)
-                : LookMotion.CentreOf(caption.IsCard ? CaptionPlacement.Middle : caption.Placement);
-            picture = AppendOverlay(graph, picture, 1 + layer, motion, captionLayers[layer].Shown, centre, Next);
+            picture = AppendOverlay(graph, picture, 1 + layer, motion, captionLayers[layer].Shown, CaptionCentre(caption), Next);
         }
 
         var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
@@ -931,6 +953,103 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         return laid;
     }
 
+    /// <summary>The name of the commands file of animated track <paramref name="layer"/> of captions or marks.</summary>
+    private static string CommandsFile(string prefix, int layer) => string.Format(CultureInfo.InvariantCulture, TRACK_COMMANDS_FORMAT, prefix, layer);
+
+    /// <summary>One item of an animated track: when it shows in the result, first moment to last, how, and about where.</summary>
+    private static (TimeRange Span, LookMotion Motion, (double X, double Y) Centre) Animated(
+        EditDecisionList edits, TimeRange shown, LookMotion motion, (double X, double Y) centre)
+    {
+        var inResult = edits.InResult(shown);
+        return (new TimeRange(inResult[0].StartMs, inResult[^1].EndMs), motion, centre);
+    }
+
+    /// <summary>
+    /// Lays an animated track (input <paramref name="input"/>) over <paramref name="picture"/>: its pictures made a steady
+    /// stream, each item's see-through set frame by frame as it comes on and goes off (<see cref="AlphaCommands"/>, read
+    /// from <paramref name="commandsFile"/>), and grown about its own middle or risen as the track's kind asks, as
+    /// <see cref="LookMotion.PoseAt"/> has the preview draw it. Each item's amount is nought outside its own time, so the
+    /// track's is their sum. Returns the new label.
+    /// </summary>
+    private static string AppendAnimatedTrack(
+        StringBuilder graph,
+        string picture,
+        int input,
+        OverlayLayer layer,
+        IReadOnlyList<(TimeRange Span, LookMotion Motion, (double X, double Y) Centre)> items,
+        string commandsFile,
+        Func<string> next)
+    {
+        var pop = layer.Animation == LookAnimation.Pop;
+        List<string> amounts = [];
+        List<string> ends = [];
+        List<string> xs = [];
+        List<string> ys = [];
+        foreach (var ((start, end), motion, centre) in items)
+        {
+            var length = (long)Math.Ceiling(motion.EndLengthMs(end - start));
+            ends.Add(During(start, start + length));
+            ends.Add(During(end - length, end));
+            amounts.Add(motion.AmountExpression(start, end));
+            xs.Add(string.Create(CultureInfo.InvariantCulture, $"{During(start, end)}*{centre.X:0.####}"));
+            ys.Add(string.Create(CultureInfo.InvariantCulture, $"{During(start, end)}*{centre.Y:0.####}"));
+        }
+
+        // The mixer setting each frame's see-through runs only while an item comes on or goes off; the rest is solid.
+        var mixer = Path.GetFileNameWithoutExtension(commandsFile);
+        graph.Append(CultureInfo.InvariantCulture, $";[{input}:v]fps={ZOOM_FPS}:round=up,format=rgba,sendcmd=f={commandsFile},")
+            .Append(CultureInfo.InvariantCulture, $"colorchannelmixer@{mixer}=aa=1:enable='{FfmpegExpression.Sum(ends)}'");
+        var amount = $"({FfmpegExpression.Sum(amounts)})";
+        var (x, y) = ("0", "0");
+        if (pop)
+        {
+            var scale = string.Create(CultureInfo.InvariantCulture, $"({LookMotion.POP_FROM}+{1 - LookMotion.POP_FROM}*{amount})");
+            graph.Append(CultureInfo.InvariantCulture, $",scale=w='max(2,iw*{scale})':h='max(2,ih*{scale})':eval=frame");
+            x = $"'({FfmpegExpression.Sum(xs)})*(main_w-overlay_w)'";
+            y = $"'({FfmpegExpression.Sum(ys)})*(main_h-overlay_h)'";
+        }
+        else if (layer.Animation == LookAnimation.SlideUp)
+        {
+            y = string.Create(CultureInfo.InvariantCulture, $"'main_h*{LookMotion.RISE}*(1-{amount})'");
+        }
+
+        var moving = next();
+        var laid = next();
+        graph.Append(moving).Append(';').Append(picture).Append(moving)
+            .Append(CultureInfo.InvariantCulture, $"overlay=x={x}:y={y}:enable='{Enable(layer.Shown)}'{laid}");
+        return laid;
+    }
+
+    /// <summary>
+    /// The commands that set an animated track's see-through for every frame of its items coming on and going off, on
+    /// the steady <see cref="ZOOM_FPS"/>, each as <see cref="LookMotion.PoseAt"/> works it out for the preview, sent to
+    /// the mixer named <paramref name="mixer"/>.
+    /// </summary>
+    internal static string AlphaCommands(IReadOnlyList<(TimeRange Span, LookMotion Motion)> items, string mixer)
+    {
+        StringBuilder commands = new();
+        foreach (var ((start, end), motion) in items)
+        {
+            var length = (long)Math.Ceiling(motion.EndLengthMs(end - start));
+            foreach (var (from, to) in new[] { (start, start + length), (end - length, end) })
+            {
+                for (var frame = (long)Math.Ceiling(from * ZOOM_FPS / 1_000d); frame * 1_000d / ZOOM_FPS < to; frame++)
+                {
+                    // The frame's moment rounded down to the microsecond, so the command is in force as the frame comes.
+                    var seconds = Math.Floor(frame * 1_000_000d / ZOOM_FPS) / 1_000_000;
+                    var alpha = motion.PoseAt(frame * 1_000d / ZOOM_FPS, start, end).Alpha;
+                    commands.Append(CultureInfo.InvariantCulture, $"{seconds:0.######} colorchannelmixer@{mixer} aa {alpha:0.####};").Append('\n');
+                }
+            }
+        }
+
+        return commands.ToString();
+    }
+
+    /// <summary>1 from <paramref name="startMs"/> up to (not at) <paramref name="endMs"/> of the result, else 0.</summary>
+    private static string During(long startMs, long endMs) =>
+        string.Create(CultureInfo.InvariantCulture, $"gte(t,{FfmpegProcess.Seconds(startMs)})*lt(t,{FfmpegProcess.Seconds(endMs)})");
+
     /// <summary>
     /// A card's background laid over <paramref name="picture"/> while <paramref name="shown"/> (result time): a dark
     /// fill lighter in the middle, or the picture blurred and darkened; it comes and goes as
@@ -1000,8 +1119,10 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         EditDecisionList edits, int captionImages, int markImages)
     {
         var looks = edits.Looks;
-        var captions = OverlayTrack.Plan([.. looks.Captions.Take(captionImages).Select((caption, index) => new OverlayItem(index, edits.InResult(caption.Shown), caption.Motion.IsNone))]);
-        var marks = OverlayTrack.Plan([.. looks.Marks.Take(markImages).Select((mark, index) => new OverlayItem(index, edits.InResult(mark.Shown), mark.Motion.IsNone))]);
+        var captions = OverlayTrack.Plan(
+            [.. looks.Captions.Take(captionImages).Select((caption, index) => new OverlayItem(index, edits.InResult(caption.Shown), caption.Motion.IsNone, caption.Motion.Kind))]);
+        var marks = OverlayTrack.Plan(
+            [.. looks.Marks.Take(markImages).Select((mark, index) => new OverlayItem(index, edits.InResult(mark.Shown), mark.Motion.IsNone, mark.Motion.Kind))]);
         return (captions, marks);
     }
 
@@ -1168,7 +1289,28 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             folder, CAPTION_PREFIX, captionLayers, captions, items => PictureLooksPainter.RenderCaptionsPng([.. items.Select(item => allCaptions[item])], wordWidth, wordHeight), cancellationToken);
         await WriteTracksAsync(
             folder, MARK_PREFIX, markLayers, marks, items => PictureLooksPainter.RenderMarksPng([.. items.Select(item => allMarks[item])], width, height, region), cancellationToken);
+        await WriteAlphaCommandsAsync(folder, CAPTION_PREFIX, captionLayers, item => Animated(edits, allCaptions[item].Shown, allCaptions[item].Motion, default), cancellationToken);
+        await WriteAlphaCommandsAsync(folder, MARK_PREFIX, markLayers, item => Animated(edits, allMarks[item].Shown, allMarks[item].Motion, default), cancellationToken);
         return (captions, marks);
+    }
+
+    /// <summary>Each animated track's commands (<see cref="AlphaCommands"/>) in <paramref name="folder"/>.</summary>
+    private static async Task WriteAlphaCommandsAsync(
+        string folder,
+        string prefix,
+        IReadOnlyList<OverlayLayer> layers,
+        Func<int, (TimeRange Span, LookMotion Motion, (double X, double Y) Centre)> itemOf,
+        CancellationToken cancellationToken)
+    {
+        for (var layer = 0; layer < layers.Count; layer++)
+        {
+            if (layers[layer].IsAnimatedTrack)
+            {
+                var name = CommandsFile(prefix, layer);
+                var commands = AlphaCommands([.. layers[layer].Items.Select(itemOf).Select(item => (item.Span, item.Motion))], Path.GetFileNameWithoutExtension(name));
+                await File.WriteAllTextAsync(Path.Combine(folder, name), commands, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
