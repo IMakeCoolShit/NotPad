@@ -47,6 +47,18 @@ internal static class ClipReel
     /// <summary>Shapes closer than this are taken as the same, so a picture a pixel off is scaled, not fitted.</summary>
     private const double SAME_SHAPE = 0.01;
 
+    /// <summary>
+    /// The filters that fit the picture they follow inside <paramref name="width"/> × <paramref name="height"/>, over a
+    /// blurred, darkened copy of itself filling the rest, ending in a comma so more filters can follow. Labels start
+    /// with <paramref name="prefix"/>, so the chain can sit in any graph.
+    /// </summary>
+    internal static string FitOverBlur(int width, int height, string prefix)
+    {
+        var size = string.Create(CultureInfo.InvariantCulture, $"{width}:{height}");
+        return $"split=2[{prefix}fb][{prefix}ff];[{prefix}fb]scale={size}:force_original_aspect_ratio=increase,crop={size},{FILL_BLUR},{FILL_SHADE}[{prefix}fill];"
+            + $"[{prefix}ff]scale={size}:force_original_aspect_ratio=decrease:flags=lanczos[{prefix}fit];[{prefix}fill][{prefix}fit]overlay=(W-w)/2:(H-h)/2,";
+    }
+
     /// <summary>A new stretch's file name, for a clip that is not made yet.</summary>
     public static string NewSegmentName() => SEGMENT_PREFIX + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture) + MP4_EXTENSION;
 
@@ -83,8 +95,7 @@ internal static class ClipReel
             && Math.Abs(((double)input.Width / input.Height) - ((double)width / height)) < SAME_SHAPE * width / height;
         var picture = sameShape
             ? $"[0:v]scale={size}:flags=lanczos,setsar=1"
-            : $"[0:v]split=2[fb][ff];[fb]scale={size}:force_original_aspect_ratio=increase,crop={size},{FILL_BLUR},{FILL_SHADE}[fill];"
-                + $"[ff]scale={size}:force_original_aspect_ratio=decrease:flags=lanczos[fit];[fill][fit]overlay=(W-w)/2:(H-h)/2,setsar=1";
+            : "[0:v]" + FitOverBlur(width, height, "c") + "setsar=1";
         var graph = $"{picture},fps={FPS},format=yuv420p[v];"
             + string.Create(CultureInfo.InvariantCulture, $"[{sound}]aformat=sample_fmts=fltp:sample_rates={SAMPLE_RATE}:channel_layouts=stereo,apad[a]");
         arguments.AddRange(

@@ -246,7 +246,11 @@ internal sealed class RecordingEditService(
         var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var folder = projects?.FolderFor(save.Source.Id) ?? throw new RecordingEditException(NO_CLIPS_MESSAGE);
         var reel = await ClipReel.JoinAsync(ffmpeg, folder, ClipReel.SegmentsOf(save.Edits), log, cancellationToken).ConfigureAwait(false);
-        return await SaveMp4Async(save with { SourcePath = reel }, progress, cancellationToken).ConfigureAwait(false);
+        // A recording with clips is saved as a video, so its name says so.
+        var name = Path.GetExtension(save.DisplayName).Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
+            ? Path.ChangeExtension(save.DisplayName, AppConstants.MP4_EXTENSION)
+            : save.DisplayName;
+        return await SaveMp4Async(save with { SourcePath = reel, DisplayName = name }, progress, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -368,6 +372,11 @@ internal sealed class RecordingEditService(
                 throw new RecordingEditException(MessageFor(cut));
             }
 
+            if (options.IsGif)
+            {
+                return await AddGifAsync(stagingPath, noteId, displayName, cancellationToken).ConfigureAwait(false);
+            }
+
             byteSize = await fileStore.CommitStagedFileAsync(stagingPath, storedName, cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -379,6 +388,34 @@ internal sealed class RecordingEditService(
         var durationMs = (int)Math.Min(int.MaxValue, cut.DurationMs);
         log.Info($"RecordingEditService - Saved - SourceId={source.Id} FileName={storedName} Frames=0 DurationMs={durationMs}");
         return await AddRowAsync(noteId, displayName, storedName, byteSize, cut.Width, cut.Height, frameCount: 0, durationMs).ConfigureAwait(false);
+    }
+
+    /// <summary>Adds a GIF the cutter wrote to <paramref name="gifPath"/> as a picture of the note, under the edit's name.</summary>
+    private async Task<Attachment> AddGifAsync(string gifPath, Guid noteId, string displayName, CancellationToken cancellationToken)
+    {
+        byte[] bytes;
+        try
+        {
+            bytes = await File.ReadAllBytesAsync(gifPath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            TryDelete(gifPath);
+        }
+
+        var name = Path.GetExtension(displayName).Equals(AppConstants.MP4_EXTENSION, StringComparison.OrdinalIgnoreCase)
+            ? Path.GetFileNameWithoutExtension(displayName)
+            : displayName;
+        try
+        {
+            var saved = await attachments.AddImageAsync(noteId, name, bytes, CancellationToken.None).ConfigureAwait(false);
+            log.Info($"RecordingEditService - GIF saved - Id={saved.Id} Bytes={bytes.Length}");
+            return saved;
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new RecordingEditException(FRAME_NOT_SAVED_MESSAGE + exception.Message, exception);
+        }
     }
 
     /// <remarks>A save that got this far is not cancelled: the file is in place and wants its row.</remarks>

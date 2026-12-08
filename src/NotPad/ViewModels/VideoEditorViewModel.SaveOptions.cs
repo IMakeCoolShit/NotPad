@@ -29,11 +29,26 @@ internal sealed partial class VideoEditorViewModel
         new(SaveQuality.Best, "Best", "The sharpest picture and the biggest file. Takes longer to save"),
     ];
 
+    /// <summary>What the video is made for: its own shape first (what saving always did), then the usual places.</summary>
+    private static readonly IReadOnlyList<EditorChoice<SaveShape>> _shapeChoices =
+    [
+        new(SaveShape.Original, "As it is", "The picture's own shape and size"),
+        new(SaveShape.Wide, "YouTube and computers", "Wide, 16:9, 1920 × 1080"),
+        new(SaveShape.Tall, "Phones", "Tall, 9:16, 1080 × 1920: Shorts, Reels, TikTok. The picture sits on a blurred copy of itself"),
+        new(SaveShape.Square, "Square posts", "1:1, 1080 × 1080, on a blurred copy of itself"),
+        new(SaveShape.Gif, "GIF", "A moving picture without sound, for chats and web pages. Saved beside your pictures"),
+    ];
+
     private IReadOnlyList<EditorChoice<SaveSize>> _sizeChoices = [new(SaveSize.Original, "Original", "As recorded")];
     private int _sourceHeight;
 
     [ObservableProperty]
     public partial EditorChoice<SaveQuality> SelectedQuality { get; set; } = _qualityChoices[1];
+
+    [ObservableProperty]
+    public partial EditorChoice<SaveShape> SelectedShape { get; set; } = _shapeChoices[0];
+
+    public IReadOnlyList<EditorChoice<SaveShape>> ShapeChoices => _shapeChoices;
 
     [ObservableProperty]
     public partial EditorChoice<SaveSize> SelectedSize { get; set; } = new(SaveSize.Original, "Original", "As recorded");
@@ -49,20 +64,30 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>What Save as new will use: the choices made here.</summary>
     public VideoSaveOptions SaveOptions => IsVideoSource
-        ? new VideoSaveOptions(SelectedQuality.Value, SelectedSize.Value, WithoutSound && HasSoundToEdit)
+        ? new VideoSaveOptions(
+            SelectedQuality.Value,
+            SelectedShape.Value == SaveShape.Original ? SelectedSize.Value : SaveSize.Original,
+            WithoutSound && HasSoundToEdit && SelectedShape.Value != SaveShape.Gif,
+            SelectedShape.Value)
         : VideoSaveOptions.Default;
 
-    /// <summary>True for an MP4, which is encoded again and so has choices; false for a .nxrec.</summary>
-    public bool IsVideoSource => RecordingEditService.NeedsFfmpeg(_source);
+    /// <summary>
+    /// True for an MP4, which is encoded again and so has choices, and for any edit with clips, which is saved as one;
+    /// false for a .nxrec alone.
+    /// </summary>
+    public bool IsVideoSource => RecordingEditService.NeedsFfmpeg(_source) || Edits?.Clips.Count > 0;
+
+    /// <summary>Quality is offered for an MP4, not a GIF.</summary>
+    public bool ShowQualityChoices => IsVideoSource && SelectedShape.Value != SaveShape.Gif;
 
     /// <summary>A .nxrec's note in place of the choices.</summary>
     public bool ShowRecordingSaveNote => !IsVideoSource;
 
     /// <summary>Only offered when there is a smaller size to pick.</summary>
-    public bool ShowSizeChoices => IsVideoSource && _sizeChoices.Count > 1;
+    public bool ShowSizeChoices => IsVideoSource && _sizeChoices.Count > 1 && SelectedShape.Value == SaveShape.Original;
 
-    /// <summary>Only offered when there is sound to leave out.</summary>
-    public bool ShowWithoutSound => IsVideoSource && HasSoundToEdit;
+    /// <summary>Only offered when there is sound to leave out, and a GIF has none anyway.</summary>
+    public bool ShowWithoutSound => IsVideoSource && HasSoundToEdit && SelectedShape.Value != SaveShape.Gif;
 
     /// <summary>"Estimated size: about 14 MB": a guess from the original's size, the part kept and the choices.</summary>
     public string EstimatedSizeText => Edits is not { } edits
@@ -111,7 +136,12 @@ internal sealed partial class VideoEditorViewModel
     private static string DescribeOptions(VideoSaveOptions options)
     {
         List<string> parts = [];
-        if (options.Quality != SaveQuality.Balanced)
+        if (options.Shape != SaveShape.Original)
+        {
+            parts.Add(_shapeChoices.First(choice => choice.Value == options.Shape).Label);
+        }
+
+        if (options.Quality != SaveQuality.Balanced && !options.IsGif)
         {
             parts.Add(string.Format(CultureInfo.CurrentCulture, QUALITY_SUMMARY_FORMAT, _qualityChoices.First(choice => choice.Value == options.Quality).Label));
         }
@@ -164,6 +194,28 @@ internal sealed partial class VideoEditorViewModel
     }
 
     partial void OnWithoutSoundChanged(bool value) => RaiseSaveOptionsChanged();
+
+    partial void OnSelectedShapeChanged(EditorChoice<SaveShape> value)
+    {
+        if (value == null)
+        {
+            SelectedShape = _shapeChoices[0];
+            return;
+        }
+
+        RaiseSaveOptionsChanged();
+        RaiseSaveChoicesShown();
+    }
+
+    /// <summary>Which choices the options show follows what the video is made for, and whether it has clips.</summary>
+    private void RaiseSaveChoicesShown()
+    {
+        OnPropertyChanged(nameof(IsVideoSource));
+        OnPropertyChanged(nameof(ShowRecordingSaveNote));
+        OnPropertyChanged(nameof(ShowQualityChoices));
+        OnPropertyChanged(nameof(ShowSizeChoices));
+        OnPropertyChanged(nameof(ShowWithoutSound));
+    }
 }
 
 /// <summary>One choice in the save options, as the list shows it: its name, and a line saying what it means.</summary>

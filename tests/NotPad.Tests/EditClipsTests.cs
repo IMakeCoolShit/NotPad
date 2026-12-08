@@ -240,6 +240,63 @@ public sealed class EditClipsTests : IAsyncLifetime
         Assert.True(_fileStore.Exists(recording.FileName));
     }
 
+    [Theory]
+    [InlineData((int)SaveShape.Tall, 1080, 1920)]
+    [InlineData((int)SaveShape.Square, 1080, 1080)]
+    [InlineData((int)SaveShape.Wide, 1920, 1080)]
+    public async Task SaveForAShape_FillsThatPicture_OverABlurAsync(int shapeValue, int width, int height)
+    {
+        var shape = (SaveShape)shapeValue;
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var recording = await AddMp4Async("recording.mp4", 2, 320, 240);
+        var edits = EditDecisionList.Whole(2_000).Cut(500, 1_000);
+
+        var saved = await NewService().SaveAsync(
+            recording, edits, new VideoSaveOptions(Shape: shape), _noteId, "recording (edited).mp4", null, CancellationToken.None);
+
+        Assert.Equal((width, height), (saved.Width, saved.Height));
+        Assert.InRange(saved.DurationMs ?? 0, 1_300, 1_700);
+    }
+
+    [Fact]
+    public async Task SaveAsGif_AddsAPictureWithoutSoundAsync()
+    {
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var recording = await AddMp4Async("recording.mp4", 2, 320, 240);
+
+        var saved = await NewService().SaveAsync(
+            recording, EditDecisionList.Whole(2_000).Trim(0, 1_000), new VideoSaveOptions(Shape: SaveShape.Gif), _noteId, "recording (edited).mp4", null,
+            CancellationToken.None);
+
+        Assert.Equal(AttachmentKind.Image, saved.Kind);
+        Assert.Equal("image/gif", saved.ContentType);
+        Assert.StartsWith("recording (edited)", saved.DisplayName, StringComparison.Ordinal);
+        Assert.Equal(320, saved.Width);
+    }
+
+    [Fact]
+    public void ShapeArguments_GifHasNoSound_ShapesFitOverBlur()
+    {
+        var edits = EditDecisionList.Whole(2_000).WithMusic(new BackgroundMusic("m.wav", "m.wav", 5_000));
+        var gif = string.Join(' ', Mp4Cutter.BuildArguments("in.mp4", edits, true, FfmpegArgumentsBuilder.LIBX264, "out.gif", new VideoSaveOptions(Shape: SaveShape.Gif), 240, 320));
+        var tall = string.Join(' ', Mp4Cutter.BuildArguments("in.mp4", edits, true, FfmpegArgumentsBuilder.LIBX264, "out.mp4", new VideoSaveOptions(Shape: SaveShape.Tall), 240, 320));
+
+        Assert.Contains("palettegen", gif, StringComparison.Ordinal);
+        Assert.Contains("-an", gif, StringComparison.Ordinal);
+        Assert.DoesNotContain("m.wav", gif, StringComparison.Ordinal);
+        Assert.Contains("1080:1920", tall, StringComparison.Ordinal);
+        Assert.Contains("boxblur", tall, StringComparison.Ordinal);
+        Assert.Contains("m.wav", tall, StringComparison.Ordinal);
+    }
+
     private RecordingEditService NewService() =>
         new(_fileStore,
             _attachments,

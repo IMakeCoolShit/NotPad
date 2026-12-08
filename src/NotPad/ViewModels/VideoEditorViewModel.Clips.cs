@@ -260,6 +260,7 @@ internal sealed partial class VideoEditorViewModel
     {
         OnPropertyChanged(nameof(Clips));
         OnPropertyChanged(nameof(HasClips));
+        RaiseSaveChoicesShown();
         OnPropertyChanged(nameof(CanAddClip));
         AddClipCommand.NotifyCanExecuteChanged();
         AddClipFromFileCommand.NotifyCanExecuteChanged();

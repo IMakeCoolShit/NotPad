@@ -23,12 +23,62 @@ internal enum SaveSize
     Hd720,
 }
 
+/// <summary>What the saved video is made for: its shape, or a moving picture (GIF) without sound.</summary>
+internal enum SaveShape
+{
+    /// <summary>The picture's own shape, as recorded (or cropped).</summary>
+    Original,
+
+    /// <summary>Wide, 16:9, 1920 × 1080: YouTube and computer screens.</summary>
+    Wide,
+
+    /// <summary>Tall, 9:16, 1080 × 1920: phones (Shorts, Reels, TikTok).</summary>
+    Tall,
+
+    /// <summary>Square, 1:1, 1080 × 1080: posts.</summary>
+    Square,
+
+    /// <summary>A GIF: a short moving picture without sound, for chats and pages.</summary>
+    Gif,
+}
+
 /// <summary>
 /// The choices for saving an MP4 edit: quality, picture size, and whether the sound is left out. The defaults are what
 /// saving did before there were choices. A .nxrec is copied frame for frame and ignores them all.
 /// </summary>
-internal sealed record VideoSaveOptions(SaveQuality Quality = SaveQuality.Balanced, SaveSize Size = SaveSize.Original, bool WithoutSound = false)
+internal sealed record VideoSaveOptions(
+    SaveQuality Quality = SaveQuality.Balanced, SaveSize Size = SaveSize.Original, bool WithoutSound = false, SaveShape Shape = SaveShape.Original)
 {
+    /// <summary>A GIF's frame rate and widest edge: smooth enough, and small enough to send.</summary>
+    internal const int GIF_FPS = 15;
+
+    internal const int GIF_MAX_EDGE = 640;
+
+    /// <summary>The long and short edges of a shaped video: 1080p, or 720p when the smaller size is picked.</summary>
+    private const int LONG_EDGE_1080 = 1920;
+    private const int SHORT_EDGE_1080 = 1080;
+    private const int LONG_EDGE_720 = 1280;
+    private const int SHORT_EDGE_720 = 720;
+
+    /// <summary>True when the result is a GIF rather than an MP4.</summary>
+    public bool IsGif => Shape == SaveShape.Gif;
+
+    /// <summary>The fixed picture a shape fills, or null for the picture's own shape (and a GIF, which keeps it too).</summary>
+    public (int Width, int Height)? Canvas
+    {
+        get
+        {
+            var (longEdge, shortEdge) = Size == SaveSize.Hd720 ? (LONG_EDGE_720, SHORT_EDGE_720) : (LONG_EDGE_1080, SHORT_EDGE_1080);
+            return Shape switch
+            {
+                SaveShape.Wide => (longEdge, shortEdge),
+                SaveShape.Tall => (shortEdge, longEdge),
+                SaveShape.Square => (shortEdge, shortEdge),
+                _ => null
+            };
+        }
+    }
+
     internal const string SMALLER_CRF = "28";
     internal const string BALANCED_CRF = "20";
     internal const string BEST_CRF = "17";

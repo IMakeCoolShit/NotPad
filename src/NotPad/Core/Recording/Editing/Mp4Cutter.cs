@@ -179,10 +179,10 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         IReadOnlyList<string>? markImages = null)
     {
         var choices = options ?? VideoSaveOptions.Default;
-        var withAudio = hasAudio && !choices.WithoutSound;
+        var withAudio = hasAudio && !choices.WithoutSound && !choices.IsGif;
 
         // With music the recording's own sound is mixed under it, so its chain ends one step short of the output.
-        var music = choices.WithoutSound ? null : edits.Music;
+        var music = choices.WithoutSound || choices.IsGif ? null : edits.Music;
         var soundLabel = music != null ? "[as]" : "[a]";
         StringBuilder graph = new();
         StringBuilder concatInputs = new();
@@ -245,12 +245,25 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             ? crop.ToPixels(sourceWidth.Value, sourceHeight.Value, even: true).Height
             : sourceHeight;
         graph.Append(';').Append(picture);
-        if (choices.TargetHeight(shownHeight) is { } targetHeight)
+        if (choices.Canvas is { } canvas)
+        {
+            // Made for a shape: the picture fitted inside it, over a blurred copy of itself filling the rest.
+            graph.Append(ClipReel.FitOverBlur(canvas.Width, canvas.Height, "s")).Append("setsar=1,");
+        }
+        else if (choices.TargetHeight(shownHeight) is { } targetHeight)
         {
             graph.Append(CultureInfo.InvariantCulture, $"scale=-2:{targetHeight},");
         }
 
         graph.Append(FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER).Append("[v]");
+        if (choices.IsGif)
+        {
+            // One palette made for the whole result, then used with light dithering: clean flat colours for screens.
+            var edge = VideoSaveOptions.GIF_MAX_EDGE.ToString(CultureInfo.InvariantCulture);
+            graph.Append(CultureInfo.InvariantCulture, $";[v]fps={VideoSaveOptions.GIF_FPS},")
+                .Append($"scale='if(gte(iw,ih),min({edge},iw),-2)':'if(gte(iw,ih),-2,min({edge},ih))':flags=lanczos,")
+                .Append("split=2[gs][gp];[gp]palettegen=stats_mode=diff[gpal];[gs][gpal]paletteuse=dither=bayer:bayer_scale=4[g]");
+        }
 
         List<string> inputs = ["-y", "-i", sourcePath];
         // An animated caption or mark is a stream of its still picture, so each frame can be faded, moved or scaled.
@@ -273,6 +286,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         }
 
         var anySound = withAudio || music != null;
+
+        if (choices.IsGif)
+        {
+            return [.. FfmpegProcess.Quiet([.. inputs, "-filter_complex", graph.ToString(), "-map", "[g]", "-an", "-loop", "0",
+                "-progress", "pipe:1", "-nostats", "-f", "gif", destinationPath])];
+        }
 
         List<string> arguments = [.. FfmpegProcess.Quiet([.. inputs, "-filter_complex", graph.ToString(), "-map", "[v]"])];
         if (anySound)
@@ -861,6 +880,19 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             return Mp4CutResult.Failed(Mp4CutFailure.FfmpegFailed, run.StderrTail.Trim());
         }
 
+        if (cut.Options.IsGif)
+        {
+            var written = new FileInfo(cut.DestinationPath);
+            if (!written.Exists || written.Length == 0)
+            {
+                return Mp4CutResult.Failed(Mp4CutFailure.OutputInvalid, null);
+            }
+
+            cut.Progress?.Report(1);
+            var (gifWidth, gifHeight) = WrittenSize(cut);
+            return new Mp4CutResult(Mp4CutFailure.None, null, edits.ResultDurationMs, gifWidth, gifHeight);
+        }
+
         try
         {
             var layout = Mp4BoxInspector.Inspect(cut.DestinationPath);
@@ -890,7 +922,18 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             return (EvenUp(cut.Info.Width), EvenUp(cut.Info.Height));
         }
 
+        if (cut.Options.Canvas is { } canvas)
+        {
+            return canvas;
+        }
+
         var (width, height) = PictureLooksPainter.CroppedSize(sourceWidth, sourceHeight, cut.Edits.Looks, even: true);
+        if (cut.Options.IsGif)
+        {
+            var scale = Math.Min(1, (double)VideoSaveOptions.GIF_MAX_EDGE / Math.Max(width, height));
+            return (EvenUp((int)Math.Round(width * scale)), EvenUp((int)Math.Round(height * scale)));
+        }
+
         if (cut.Options.TargetHeight(height) is { } target)
         {
             return (VideoSaveOptions.ScaledWidth(width, height, target), EvenUp(target));

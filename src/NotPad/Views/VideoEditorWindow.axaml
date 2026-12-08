@@ -1041,6 +1041,27 @@
                                  IsVisible="{Binding ShowRecordingSaveNote}"
                                  Text="A recording is saved exactly as it was captured, frame for frame, so there is nothing to choose here." />
                       <StackPanel Spacing="2" IsVisible="{Binding IsVideoSource}">
+                        <TextBlock Classes="popHeading" Text="Made for" />
+                        <ListBox x:Name="ShapeChoices"
+                                 Classes="choices"
+                                 ItemsSource="{Binding ShapeChoices}"
+                                 SelectedItem="{Binding SelectedShape, Mode=TwoWay}"
+                                 SelectionMode="Single,AlwaysSelected"
+                                 AutomationProperties.Name="Made for">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EditorChoice">
+                              <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding Label}">
+                                <Ellipse Classes="choiceRing" />
+                                <StackPanel Grid.Column="1" Spacing="1">
+                                  <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
+                                  <TextBlock Classes="choiceHelp" Text="{Binding Description}" />
+                                </StackPanel>
+                              </Grid>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </StackPanel>
+                      <StackPanel Spacing="2" IsVisible="{Binding ShowQualityChoices}">
                         <TextBlock Classes="popHeading" Text="Quality" />
                         <ListBox x:Name="QualityChoices"
                                  Classes="choices"
