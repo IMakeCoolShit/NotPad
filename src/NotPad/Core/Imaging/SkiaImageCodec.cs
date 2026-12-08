@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace NotPad.Core.Imaging;
 
-/// <summary>The only file in the application that touches SkiaSharp directly.</summary>
+/// <summary>Encodes and decodes images through SkiaSharp; the editor's picture painter is the only other Core file that touches it.</summary>
 /// <remarks>
 /// Raw surfaces are installed with <c>SKBitmap.InstallPixels</c>, not copied, because they are pooled
 /// multi-megabyte capture frames. Every operation on such a bitmap must therefore finish inside the
