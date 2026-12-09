@@ -291,9 +291,12 @@ internal sealed partial class VideoEditorViewModel
         }
 
         await ResumeExportNameAsync();
-        foreach (var kind in await _edits.LoadKeptLockedTracksAsync(_source, _lifetime.Token))
+        // The tracks open locked as they were left: where the edit starts from, not a step undo would take back.
+        var locked = await _edits.LoadKeptLockedTracksAsync(_source, _lifetime.Token);
+        if (locked.Count > 0 && !_disposed && _historyIndex >= 0)
         {
-            Timeline.TrackOf(kind).IsLocked = true;
+            RestoreLocks([.. LockedTracks(), .. locked]);
+            _history[_historyIndex] = _history[_historyIndex] with { Locked = LockedTracks() };
         }
 
         var kept = await _edits.LoadKeptEditAsync(_source, recordingDurationMs, _lifetime.Token);

@@ -1,9 +1,13 @@
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
 
 namespace NotPad.ViewModels;
 
-/// <summary>One undoable step: its name, for the undo and redo tooltips, and the edit as it stood after it. Never listed.</summary>
-internal sealed record EditorHistoryEntry(string Title, EditDecisionList Edits);
+/// <summary>
+/// One undoable step: its name, for the undo and redo tooltips, and the edit and the locked tracks as they stood after
+/// it, so locking a track is undone like any edit. Never listed.
+/// </summary>
+internal sealed record EditorHistoryEntry(string Title, EditDecisionList Edits, IReadOnlyList<SequenceTrackKind> Locked);
 
 /// <summary>What kind of change a Changes entry is: it picks the entry's icon, and what removing it does.</summary>
 internal enum EditorChangeKind

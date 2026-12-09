@@ -75,7 +75,7 @@ internal sealed partial class VideoEditorViewModel
     private void StartHistory(EditDecisionList opened)
     {
         _history.Clear();
-        _history.Add(new EditorHistoryEntry(OPENED_TITLE, opened));
+        _history.Add(new EditorHistoryEntry(OPENED_TITLE, opened, LockedTracks()));
         _historyIndex = 0;
         Edits = opened;
         RaiseHistoryChanged();
@@ -91,9 +91,41 @@ internal sealed partial class VideoEditorViewModel
 
         _historyIndex = index;
         Edits = _history[index].Edits;
+        RestoreLocks(_history[index].Locked);
         ErrorText = string.Empty;
         RaiseHistoryChanged();
         return true;
+    }
+
+    /// <summary>A track just locked or unlocked, as a step of its own named <paramref name="title"/>: the edit stays as it is.</summary>
+    private void PushLockStep(string title)
+    {
+        if (Edits is not { } edits || _historyIndex < 0)
+        {
+            return;
+        }
+
+        Push(new EditorHistoryEntry(title, edits, LockedTracks()));
+        RaiseHistoryChanged();
+        ShowToast(title);
+    }
+
+    /// <summary>Drops the steps that had been undone, adds <paramref name="entry"/> as the step now, and keeps the stack bounded.</summary>
+    private void Push(EditorHistoryEntry entry, bool mergeWithLast = false)
+    {
+        _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
+        if (mergeWithLast && _historyIndex > 0 && _history[_historyIndex].Title == entry.Title)
+        {
+            _history.RemoveAt(_historyIndex);
+        }
+
+        _history.Add(entry);
+        if (_history.Count > MAX_HISTORY)
+        {
+            _history.RemoveAt(1);
+        }
+
+        _historyIndex = _history.Count - 1;
     }
 
     /// <summary>
@@ -129,19 +161,7 @@ internal sealed partial class VideoEditorViewModel
             return false;
         }
 
-        _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
-        if (mergeWithLast && _historyIndex > 0 && _history[_historyIndex].Title == title)
-        {
-            _history.RemoveAt(_historyIndex);
-        }
-
-        _history.Add(new EditorHistoryEntry(title, next));
-        if (_history.Count > MAX_HISTORY)
-        {
-            _history.RemoveAt(1);
-        }
-
-        _historyIndex = _history.Count - 1;
+        Push(new EditorHistoryEntry(title, next, LockedTracks()), mergeWithLast);
         Edits = next;
         ErrorText = string.Empty;
         _guideDismissed = true;

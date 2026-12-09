@@ -306,14 +306,14 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
 
     private void OnTrackChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(TimelineTrackViewModel.IsLocked))
+        if (e.PropertyName != nameof(TimelineTrackViewModel.IsLocked) || sender is not TimelineTrackViewModel changed)
         {
             return;
         }
 
         DeleteCommand.NotifyCanExecuteChanged();
         _editor.TrimToSelectionCommand.NotifyCanExecuteChanged();
-        _editor.OnTrackLockChanged();
+        _editor.OnTrackLockChanged(changed);
 
         // A clip, cut or aim on a track just locked lets go of its selection: it can't be changed until unlocked.
         if (sender is TimelineTrackViewModel { IsLocked: true } track
