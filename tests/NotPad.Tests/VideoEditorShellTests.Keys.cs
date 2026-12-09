@@ -1,7 +1,10 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
+using NotPad.ViewModels;
+using NotPad.ViewModels.Media;
 using NotPad.Views.Controls;
 using Xunit;
 
@@ -37,6 +40,51 @@ public sealed partial class VideoEditorShellTests
             Assert.Equal(1_000, editor.PositionMs);
             Assert.Same(before, editor.Edits);
             Assert.Empty(editor.Timeline.Markers);
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task Keys_TheEffectsTiles_AreReachedByTab_AndEnterOrSpaceAddsOneAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 1_000;
+            window.Height = 640;
+            await HeadlessShell.PumpAsync(50);
+            await OpenMediaTabAsync(window, "Effects");
+            var tiles = window.FindControl<ItemsControl>("MediaTiles")!;
+
+            // From the media panel's rail, Tab walks on into the tiles.
+            var rail = window.FindControl<ListBox>("MediaRail")!;
+            Assert.True(rail.ContainerFromIndex(rail.SelectedIndex)!.Focus(NavigationMethod.Tab));
+            Control? focused = null;
+            for (var step = 0; step < 12 && focused?.FindAncestorOfType<ItemsControl>() != tiles; step++)
+            {
+                HeadlessShell.Press(window, PhysicalKey.Tab, RawInputModifiers.None);
+                focused = window.FocusManager?.GetFocusedElement() as Control;
+            }
+
+            Assert.NotNull(focused);
+            Assert.Same(tiles, focused.FindAncestorOfType<ItemsControl>());
+            Assert.Equal(MediaAssetKind.Blur, (focused.DataContext as MediaAssetViewModel)?.Kind);
+
+            // Space on it adds it, as a click on its "+" does: the blur starts drawing over the picture, and nothing plays.
+            HeadlessShell.Press(window, PhysicalKey.Space, RawInputModifiers.None);
+            await HeadlessShell.SettleUntilAsync(() => editor.PictureMode == PictureEditMode.Hide);
+            Assert.False(editor.IsPlaying);
+            editor.PictureMode = PictureEditMode.None;
+            await HeadlessShell.PumpAsync(20);
+
+            // Tab on to the next tile, and Enter adds that one.
+            HeadlessShell.Press(window, PhysicalKey.Tab, RawInputModifiers.None);
+            focused = window.FocusManager?.GetFocusedElement() as Control;
+            Assert.Equal(MediaAssetKind.BlackBox, (focused?.DataContext as MediaAssetViewModel)?.Kind);
+            HeadlessShell.Press(window, PhysicalKey.Enter, RawInputModifiers.None);
+            await HeadlessShell.SettleUntilAsync(() => editor.PictureMode == PictureEditMode.Hide);
             window.CloseWithoutAsking();
         });
 
