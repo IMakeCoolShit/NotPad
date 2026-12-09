@@ -86,6 +86,14 @@ internal sealed partial class TrackTimeline
     private const string ACCENT_BRUSH_KEY = "AccentForegroundBrush";
     private const string FOREGROUND_BRUSH_KEY = "ForegroundBrush";
     internal const string ON_ACCENT_BRUSH_KEY = "OnAccentBrush";
+    internal const string TEXT_TRACK_BRUSH_KEY = "TrackTextBrush";
+    internal const string EFFECTS_TRACK_BRUSH_KEY = "TrackEffectsBrush";
+    internal const string SOUND_TRACK_BRUSH_KEY = "TrackSoundBrush";
+    internal const string MUSIC_TRACK_BRUSH_KEY = "TrackMusicBrush";
+    internal const string VOICE_TRACK_BRUSH_KEY = "TrackVoiceBrush";
+    internal const string QUIET_BRUSH_KEY = "TimelineQuietBrush";
+    internal const string MARKER_BRUSH_KEY = "TimelineMarkerBrush";
+    internal const string REFUSED_BRUSH_KEY = "TimelineRefusedBrush";
 
     /// <summary>The dashes of a seam between two parts that play straight on, and of a drag's ghost.</summary>
     private static readonly double[] _seamDashes = [2, 2];
@@ -103,6 +111,10 @@ internal sealed partial class TrackTimeline
     private readonly List<double> _flagXs = [];
     private readonly List<long> _wantedThumbnails = [];
     private readonly Dictionary<SequenceTrackKind, int> _drawnWaveColumns = [];
+
+    /// <summary>The edit's voice-overs by id, found again only when the edit changes, so each A3 clip finds its own at once.</summary>
+    private readonly Dictionary<Guid, VoiceOver> _voices = [];
+    private IReadOnlyList<VoiceOver>? _voicesFrom;
     private Palette? _palette;
     private (double Width, double StartMs, double LengthMs) _rulerFor;
 
@@ -111,6 +123,9 @@ internal sealed partial class TrackTimeline
 
     /// <summary>The colour of words drawn on the accent (a speed band's, a transition's); for tests.</summary>
     internal IBrush OnAccentBrush => (_palette ??= new Palette(this)).OnAccent;
+
+    /// <summary>The colour the track <paramref name="kind"/>'s clips are outlined in, from the theme; for tests.</summary>
+    internal Color TrackColor(SequenceTrackKind kind) => ((ISolidColorBrush)(_palette ??= new Palette(this)).Outline(kind).Brush!).Color;
 
     /// <summary>The thumbnails the last redraw asked the filmstrip for, most wanted first; for tests.</summary>
     internal IReadOnlyList<long> WantedThumbnails => _wantedThumbnails;
@@ -390,6 +405,24 @@ internal sealed partial class TrackTimeline
         }
     }
 
+    /// <summary>The voice-over <paramref name="id"/> of the edit shown, or null.</summary>
+    private VoiceOver? VoiceOf(TimelineViewModel timeline, Guid id)
+    {
+        var voices = timeline.Editor.Edits?.Voices ?? [];
+        if (!ReferenceEquals(voices, _voicesFrom))
+        {
+            _voices.Clear();
+            foreach (var voice in voices)
+            {
+                _voices[voice.Id] = voice;
+            }
+
+            _voicesFrom = voices;
+        }
+
+        return _voices.GetValueOrDefault(id);
+    }
+
     private void DrawClip(DrawingContext context, Palette palette, TimelineViewModel timeline, TimelineClipViewModel clip, Rect rect)
     {
         var kind = clip.Item.Track;
@@ -416,7 +449,7 @@ internal sealed partial class TrackTimeline
                     CountColumns(kind, DrawWave(context, palette.Wave(kind), rect, music, ms => (long)ms % music.DurationMs));
                     DrawLoopSeams(context, palette, timeline, rect);
                     break;
-                case SequenceTrackKind.Voice when timeline.Editor.Edits?.Voices.FirstOrDefault(voice => voice.Id == clip.Id) is { } voice:
+                case SequenceTrackKind.Voice when VoiceOf(timeline, clip.Id) is { } voice:
                     var peaks = VoicePeaks != null && VoicePeaks.TryGetValue(voice.Path, out var found) ? found : null;
                     CountColumns(kind, DrawWave(context, palette.Wave(kind), rect, peaks, ms => voice.FromMs + (long)(ms - voice.AtResultMs)));
                     break;
@@ -852,8 +885,9 @@ internal sealed partial class TrackTimeline
             Ghost = WithAlpha(Accent, GHOST_ALPHA);
             OnAccent = owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20));
             Transition = WithAlpha(Accent, TRANSITION_ALPHA);
-            Quiet = new ImmutableSolidColorBrush(Color.FromRgb(0xE8, 0x9A, 0x2C));
-            var marker = Color.FromRgb(0xF2, 0xC1, 0x2E);
+            var unthemed = ColorOf(Muted);
+            Quiet = owner.ResolveBrush(QUIET_BRUSH_KEY, unthemed);
+            var marker = ColorOf(owner.ResolveBrush(MARKER_BRUSH_KEY, unthemed));
             Marker = new ImmutableSolidColorBrush(marker);
             MarkerLinePen = new Pen(new ImmutableSolidColorBrush(Color.FromArgb(MARKER_LINE_ALPHA, marker.R, marker.G, marker.B)), 1);
             var faint = owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
@@ -872,18 +906,19 @@ internal sealed partial class TrackTimeline
             PlayheadHaloPen = new Pen(halo, PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
             HaloPen = new Pen(halo, 1);
             TileSeparatorPen = new Pen(WithAlpha(lane, TILE_SEPARATOR_ALPHA), 1);
-            var refused = Color.FromRgb(0xE0, 0x4F, 0x4F);
+            var refused = ColorOf(owner.ResolveBrush(REFUSED_BRUSH_KEY, unthemed));
             Refused = new ImmutableSolidColorBrush(Color.FromArgb(REFUSED_ALPHA, refused.R, refused.G, refused.B));
             DashStyle ghostDashes = new(_ghostDashes, 0);
             RefusedPen = new Pen(new ImmutableSolidColorBrush(refused), GHOST_OUTLINE, ghostDashes);
             GhostPen = new Pen(Foreground, GHOST_OUTLINE, ghostDashes);
             CaretPen = new Pen(Accent, CARET_THICKNESS);
-            AddTrack(SequenceTrackKind.Text, Color.FromRgb(0x9B, 0x7B, 0xEA));
-            AddTrack(SequenceTrackKind.Effects, Color.FromRgb(0x2F, 0xB3, 0x9A));
-            AddTrack(SequenceTrackKind.Video, Accent is ISolidColorBrush accent ? accent.Color : Color.FromRgb(0x5E, 0xA0, 0xFF));
-            AddTrack(SequenceTrackKind.RecordingSound, Color.FromRgb(0x4C, 0xAF, 0x6A));
-            AddTrack(SequenceTrackKind.Music, Color.FromRgb(0xE0, 0x97, 0x3A));
-            AddTrack(SequenceTrackKind.Voice, Color.FromRgb(0xDB, 0x5C, 0x9A));
+            // The tracks' colours are the theme's (AppStyles), as the media panel's waveforms draw them too.
+            AddTrack(SequenceTrackKind.Text, ColorOf(owner.ResolveBrush(TEXT_TRACK_BRUSH_KEY, unthemed)));
+            AddTrack(SequenceTrackKind.Effects, ColorOf(owner.ResolveBrush(EFFECTS_TRACK_BRUSH_KEY, unthemed)));
+            AddTrack(SequenceTrackKind.Video, ColorOf(Accent));
+            AddTrack(SequenceTrackKind.RecordingSound, ColorOf(owner.ResolveBrush(SOUND_TRACK_BRUSH_KEY, unthemed)));
+            AddTrack(SequenceTrackKind.Music, ColorOf(owner.ResolveBrush(MUSIC_TRACK_BRUSH_KEY, unthemed)));
+            AddTrack(SequenceTrackKind.Voice, ColorOf(owner.ResolveBrush(VOICE_TRACK_BRUSH_KEY, unthemed)));
         }
 
         public IBrush Foreground { get; }
@@ -978,6 +1013,8 @@ internal sealed partial class TrackTimeline
             _labels[(text, brush, size)] = made;
             return made;
         }
+
+        private static Color ColorOf(IBrush brush) => brush is ISolidColorBrush solid ? solid.Color : Colors.Gray;
 
         private void AddTrack(SequenceTrackKind kind, Color color) =>
             _tracks[kind] = (

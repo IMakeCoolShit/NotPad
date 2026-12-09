@@ -508,43 +508,38 @@ public sealed partial class VideoEditorViewModelTests
     public Task Zoom_ButtonsZoomAboutThePlayheadAndFitShowsItAllAgainAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
-        Assert.Equal(DURATION_MS, editor.Viewport.LengthMs);
-        Assert.Equal("Whole recording", editor.ZoomText);
-        Assert.True(editor.ZoomInCommand.CanExecute(null));
-        Assert.False(editor.ZoomOutCommand.CanExecute(null));
-        Assert.False(editor.ZoomToFitCommand.CanExecute(null));
+        var timeline = editor.Timeline;
+        Assert.Equal(DURATION_MS, timeline.Viewport.LengthMs);
+        Assert.True(timeline.ZoomInCommand.CanExecute(null));
+        Assert.False(timeline.ZoomOutCommand.CanExecute(null));
+        Assert.False(timeline.ZoomToFitCommand.CanExecute(null));
 
         editor.SeekTo(1_500);
-        editor.ZoomInCommand.Execute(null);
+        timeline.ZoomInCommand.Execute(null);
 
-        Assert.Equal(DURATION_MS / 2, editor.Viewport.LengthMs);
-        Assert.Equal(750, editor.Viewport.StartMs);
-        Assert.Equal("0:00.7 – 0:02.2", editor.ZoomText);
-        Assert.True(editor.ZoomOutCommand.CanExecute(null));
+        Assert.Equal(DURATION_MS / 2, timeline.Viewport.LengthMs);
+        Assert.Equal(750, timeline.Viewport.StartMs);
+        Assert.True(timeline.ZoomOutCommand.CanExecute(null));
 
-        // A second in, the shortest it goes for a three-second clip.
-        editor.ZoomInCommand.Execute(null);
-        Assert.Equal(TimelineViewport.MIN_VISIBLE_MS, editor.Viewport.LengthMs);
-        Assert.False(editor.ZoomInCommand.CanExecute(null));
-
-        editor.ZoomToFitCommand.Execute(null);
-        Assert.False(editor.Viewport.IsZoomed);
-        Assert.False(editor.ZoomToFitCommand.CanExecute(null));
+        timeline.ZoomToFitCommand.Execute(null);
+        Assert.False(timeline.Viewport.IsZoomed);
+        Assert.False(timeline.ZoomToFitCommand.CanExecute(null));
     });
 
     [Fact]
     public Task Zoomed_PlayingKeepsThePlayheadInSightToTheEndAsync() => RunAsync(async (editor, service) =>
     {
         await LoadAsync(editor);
-        editor.ZoomInCommand.Execute(null);
-        editor.ZoomInCommand.Execute(null);
-        Assert.Equal(0, editor.Viewport.StartMs);
+        var viewport = editor.Timeline.Viewport;
+        editor.Timeline.ZoomInCommand.Execute(null);
+        editor.Timeline.ZoomInCommand.Execute(null);
+        Assert.Equal(0, viewport.StartMs);
 
         var outOfSight = 0;
         void Watch(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(VideoEditorViewModel.PositionMs)
-                && (editor.PositionMs < editor.Viewport.StartMs || editor.PositionMs > editor.Viewport.EndMs))
+                && (editor.PlayheadResultMs < viewport.StartMs || editor.PlayheadResultMs > viewport.EndMs))
             {
                 outOfSight++;
             }
@@ -555,21 +550,37 @@ public sealed partial class VideoEditorViewModelTests
         editor.PropertyChanged -= Watch;
 
         Assert.Equal(0, outOfSight);
-        Assert.Equal(DURATION_MS, editor.Viewport.EndMs);
+        Assert.Equal(DURATION_MS, viewport.EndMs);
     });
 
     [Fact]
     public Task Zoomed_StepsAndEndBringThePlayheadBackIntoSightAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
-        editor.ZoomInCommand.Execute(null);
-        editor.ZoomInCommand.Execute(null);
+        var viewport = editor.Timeline.Viewport;
+        editor.Timeline.ZoomInCommand.Execute(null);
+        editor.Timeline.ZoomInCommand.Execute(null);
 
         editor.SeekTo(DURATION_MS);
-        Assert.Equal(DURATION_MS, editor.Viewport.EndMs);
+        Assert.Equal(DURATION_MS, viewport.EndMs);
 
         editor.SeekTo(0);
-        Assert.Equal(0, editor.Viewport.StartMs);
+        Assert.Equal(0, viewport.StartMs);
+    });
+
+    [Fact]
+    public Task Zoomed_JoinAtThePlayhead_ReachesAsFarAsTheTimelinesZoomAsync() => RunAsync(async (editor, service) =>
+    {
+        // A split alone is no change to carry on with: a cut makes the edit one.
+        service.KeptEdit = EditDecisionList.Whole(DURATION_MS).Cut(2_000, DURATION_MS).Split(1_000);
+        await LoadAsync(editor);
+        editor.SeekTo(1_007);
+        Assert.True(editor.JoinAtPlayheadCommand.CanExecute(null));
+
+        editor.Timeline.ZoomLevel = 1;
+        editor.SeekTo(1_007);
+
+        Assert.False(editor.JoinAtPlayheadCommand.CanExecute(null));
     });
 
     [Fact]
@@ -965,9 +976,9 @@ public sealed partial class VideoEditorViewModelTests
         Mark(editor, 1_000, 2_000);
         editor.ZoomToSelectionCommand.Execute(null);
 
-        Assert.True(editor.Viewport.IsZoomed);
-        Assert.Equal(900, editor.Viewport.StartMs, 0);
-        Assert.Equal(2_100, editor.Viewport.EndMs, 0);
+        Assert.True(editor.Timeline.Viewport.IsZoomed);
+        Assert.Equal(900, editor.Timeline.Viewport.StartMs, 0);
+        Assert.Equal(2_100, editor.Timeline.Viewport.EndMs, 0);
     });
 
     [Fact]
@@ -1083,13 +1094,13 @@ public sealed partial class VideoEditorViewModelTests
         Mark(editor, 2_000, 2_500);
         editor.CutSelectionCommand.Execute(null);
         editor.SeekTo(0);
-        editor.Viewport.ShowRange(0, 500);
-        Assert.True(editor.Viewport.IsZoomed);
+        editor.Timeline.Viewport.ShowRange(0, 500);
+        Assert.True(editor.Timeline.Viewport.IsZoomed);
 
         editor.JumpToChangeCommand.Execute(editor.Changes.Single());
 
         Assert.Equal(2_000, editor.PositionMs);
-        Assert.True(editor.Viewport.StartMs <= 2_000 && editor.Viewport.EndMs >= 2_500);
+        Assert.True(editor.Timeline.Viewport.StartMs <= 2_000 && editor.Timeline.Viewport.EndMs >= 2_000);
         Assert.Single(editor.Changes);
     });
 

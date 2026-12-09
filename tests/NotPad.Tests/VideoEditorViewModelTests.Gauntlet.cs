@@ -258,6 +258,24 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
+    public Task Gauntlet_TheTracksColours_AreTheThemesAsync() => RunTrackAsync(
+        (_, control, _) =>
+        {
+            foreach (var (kind, key) in new[]
+            {
+                (SequenceTrackKind.Text, TrackTimeline.TEXT_TRACK_BRUSH_KEY),
+                (SequenceTrackKind.Effects, TrackTimeline.EFFECTS_TRACK_BRUSH_KEY),
+                (SequenceTrackKind.RecordingSound, TrackTimeline.SOUND_TRACK_BRUSH_KEY),
+                (SequenceTrackKind.Music, TrackTimeline.MUSIC_TRACK_BRUSH_KEY),
+                (SequenceTrackKind.Voice, TrackTimeline.VOICE_TRACK_BRUSH_KEY),
+            })
+            {
+                Assert.True(control.TryFindResource(key, control.ActualThemeVariant, out var resource), key);
+                Assert.Equal(((ISolidColorBrush)resource!).Color, control.TrackColor(kind));
+            }
+        });
+
+    [Fact]
     public Task Gauntlet_TrackLocks_AreKeptWithTheEdit_AndOpenLockedAgainAsync() => RunAsync(
         async (editor, service) =>
         {

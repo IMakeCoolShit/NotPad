@@ -1268,10 +1268,10 @@
       <Setter Property="Spacing" Value="5" />
     </Style>
     <Style Selector="controls|MiniWaveform">
-      <Setter Property="Brush" Value="#DB5C9A" />
+      <Setter Property="Brush" Value="{DynamicResource TrackVoiceBrush}" />
     </Style>
     <Style Selector="controls|MiniWaveform.music">
-      <Setter Property="Brush" Value="#E0973A" />
+      <Setter Property="Brush" Value="{DynamicResource TrackMusicBrush}" />
     </Style>
     <Style Selector="Border.tileThumb">
       <Setter Property="Height" Value="56" />

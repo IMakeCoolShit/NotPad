@@ -92,7 +92,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _time = time ?? TimeProvider.System;
         _clock = new PlaybackClock(_time, OnTick);
         _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
-        WatchViewport();
         (Timeline, Inspector, Media) = StartSequence();
         Media.PropertyChanged += OnMediaChanged;
     }
@@ -354,7 +353,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 Filmstrip = new EditorFilmstrip(frames, Log);
                 OfferSizesFor(frames.Width, frames.Height);
                 StartHistory(EditDecisionList.Whole(frames.DurationMs));
-                Viewport.Reset(frames.DurationMs);
                 CanPlay = frames.CanPlay || CanStream(frames);
                 SetPosition(0);
                 OpenSound(frames);
@@ -572,7 +570,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
         OnPropertyChanged(nameof(PlayheadResultMs));
-        Viewport.Reveal(value, IsPlaying);
         RefreshFadePart();
         RefreshActionsAtPlayhead();
         RaiseAimHereChanged();
@@ -588,7 +585,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         CancelClipWork();
         _disposed = true;
         DisposeSequence();
-        Viewport.Changed -= OnViewportChanged;
         _clock.Dispose();
         _lifetime.Cancel();
         _saveCancellation?.Cancel();

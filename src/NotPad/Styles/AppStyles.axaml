@@ -22,6 +22,17 @@
       <!-- Theme-invariant. -->
       <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
 
+      <!-- The video editor's tracks, each its own colour wherever it is drawn: the timeline's clips and the media
+           panel's waveforms. V1 takes the accent. Then the timeline's quiet stretches, markers and refused drops. -->
+      <SolidColorBrush x:Key="TrackTextBrush" Color="#9B7BEA" />
+      <SolidColorBrush x:Key="TrackEffectsBrush" Color="#2FB39A" />
+      <SolidColorBrush x:Key="TrackSoundBrush" Color="#4CAF6A" />
+      <SolidColorBrush x:Key="TrackMusicBrush" Color="#E0973A" />
+      <SolidColorBrush x:Key="TrackVoiceBrush" Color="#DB5C9A" />
+      <SolidColorBrush x:Key="TimelineQuietBrush" Color="#E89A2C" />
+      <SolidColorBrush x:Key="TimelineMarkerBrush" Color="#F2C12E" />
+      <SolidColorBrush x:Key="TimelineRefusedBrush" Color="#E04F4F" />
+
       <ResourceDictionary.ThemeDictionaries>
         <!-- Night. The original deep blue-black identity. -->
         <ResourceDictionary x:Key="Dark">

@@ -141,7 +141,7 @@ internal sealed partial class VideoEditorViewModel
             return null;
         }
 
-        var reach = Math.Max(1, (long)(Viewport.LengthMs * JOIN_REACH_SHARE));
+        var reach = Math.Max(1, (long)(Timeline.Viewport.LengthMs * JOIN_REACH_SHARE));
         if (edits.SplitPointNear((long)PositionMs, reach) is { } near)
         {
             return near;

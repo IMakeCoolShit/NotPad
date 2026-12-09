@@ -139,11 +139,8 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void ZoomToSelection()
     {
-        var selection = SelectionRange!.Value;
-        var margin = selection.LengthMs * ZOOM_TO_SELECTION_MARGIN;
-        Viewport.ShowRange(selection.StartMs - margin, selection.EndMs + margin);
-
         // The timeline shows the result: it zooms to where the selection plays in it.
+        var selection = SelectionRange!.Value;
         if (Edits?.InResult(selection) is { Count: > 0 } played)
         {
             var start = played.Min(range => range.StartMs);

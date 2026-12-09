@@ -318,11 +318,6 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        if (Math.Abs(Viewport.DurationMs - edits.SourceDurationMs) > 0.5 && Viewport.DurationMs > 0)
-        {
-            Viewport.Reset(edits.SourceDurationMs);
-        }
-
         ScheduleKeep(edits);
         if (_frames != null && FramesKey(edits) is var key && key != _framesKey && key != _framesOpening)
         {

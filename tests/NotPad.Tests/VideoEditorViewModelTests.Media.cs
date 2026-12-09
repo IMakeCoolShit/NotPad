@@ -93,4 +93,27 @@ public sealed partial class VideoEditorViewModelTests
             Assert.Equal((500L, DURATION_MS), (editor.InMs!.Value, editor.OutMs!.Value));
             Assert.Empty(editor.Edits!.Looks.Hidden);
         });
+
+    [Fact]
+    public Task Media_ClipsLoadingOneByOne_KeepTheTilesAlreadyShownAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var media = editor.Media;
+            ClipChoiceItem Item(string name) => new(new ClipChoice(name, name + ".mp4", ClipKind.Video, 1_000), name, string.Empty);
+
+            editor.ClipChoices.Add(Item("one"));
+            var first = media.Clips[1];
+            editor.ClipChoices.Add(Item("two"));
+            editor.ClipChoices.Insert(0, Item("zero"));
+
+            Assert.Equal(["zero", "one", "two"], media.Clips.Skip(1).Select(asset => asset.Name));
+            Assert.Same(first, media.Clips[2]);
+            Assert.Equal(MediaAssetKind.ImportClip, media.Clips[0].Kind);
+
+            editor.ClipChoices.RemoveAt(0);
+            Assert.Same(first, media.Clips[1]);
+            editor.ClipChoices.Clear();
+            Assert.Equal(MediaAssetKind.ImportClip, Assert.Single(media.Clips).Kind);
+        });
 }
