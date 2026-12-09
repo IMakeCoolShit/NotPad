@@ -2139,6 +2139,22 @@ public sealed partial class VideoEditorViewModelTests
             return ("clip.mp4", clip.LengthMs ?? 1_000);
         }
 
+        /// <summary>Every stretch of the working video asked for as a copy, for a duplicated clip.</summary>
+        public List<TimeRange> Excerpts { get; } = [];
+
+        public async Task<(string Segment, long LengthMs)> MakeExcerptAsync(
+            Attachment source, EditDecisionList edits, TimeRange range, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            if (HoldClip == null)
+            {
+                throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
+            }
+
+            await HoldClip.Task.WaitAsync(cancellationToken);
+            Excerpts.Add(range);
+            return ("copy.mp4", range.LengthMs);
+        }
+
         /// <summary>Makes adding the saved edit's tile fail, after the file itself was written.</summary>
         public bool FailAdding { get; set; }
 

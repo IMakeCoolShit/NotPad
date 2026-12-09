@@ -326,6 +326,28 @@ public sealed class EditClipsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Excerpt_OfThePartAfterAClip_IsThatStretchOfTheWorkingVideo_AndSavesAsync()
+    {
+        if (TestFfmpeg.Path == null)
+        {
+            return;
+        }
+
+        var recording = await AddMp4Async("recording.mp4", 3, 320, 240);
+        var service = NewService();
+
+        // A duplicate of 1-2 s of the recording, with nothing added yet: the recording's own stretch is made first.
+        var edits = EditDecisionList.Whole(3_000).Split(1_000).Split(2_000);
+        var (segment, length) = await service.MakeExcerptAsync(recording, edits, new TimeRange(1_000, 2_000), null, CancellationToken.None);
+        Assert.InRange(length, 950, 1_050);
+        var withCopy = edits.WithClip(Guid.NewGuid(), "copy", segment, ClipKind.Video, length);
+        withCopy = withCopy.MovePart(withCopy.Clips[0].Range, 2);
+
+        var saved = await service.SaveAsync(recording, withCopy, VideoSaveOptions.Default, _noteId, "recording (edited).mp4", null, CancellationToken.None);
+        Assert.InRange(saved.DurationMs ?? 0, 3_750, 4_250);
+    }
+
+    [Fact]
     public async Task Join_AskedForTwiceAtOnce_GivesOneWholeVideoAsync()
     {
         if (TestFfmpeg.Path == null)

@@ -321,19 +321,24 @@ internal sealed partial class TimelineViewModel
         }
     }
 
-    /// <summary>A copy of the selected caption, drawing or voice-over, right after it on the same track.</summary>
+    /// <summary>A copy of the selected clip, caption, drawing or voice-over, right after it on the same track.</summary>
     [RelayCommand(CanExecute = nameof(CanDuplicate))]
-    private void Duplicate()
+    private Task DuplicateAsync()
     {
         if (SelectedClip is not { } clip || _editor.Edits is not { } edits)
         {
-            return;
+            return Task.CompletedTask;
+        }
+
+        if (clip.Item.Track == SequenceTrackKind.Video && clip.Part is { } part)
+        {
+            return _editor.DuplicatePartAsync(part.Source);
         }
 
         if (clip.Item.Track == SequenceTrackKind.Voice)
         {
             _editor.DuplicateVoice(clip.Id, clip.Item.Result.EndMs);
-            return;
+            return Task.CompletedTask;
         }
 
         var start = clip.Item.Result.EndMs;
@@ -342,6 +347,8 @@ internal sealed partial class TimelineViewModel
             var end = Math.Min(span.EndMs, start + clip.Item.Result.LengthMs);
             _editor.DuplicateLook(clip.Id, new TimeRange(edits.SourceInStretch(start, start), edits.SourceInStretch(start, end)));
         }
+
+        return Task.CompletedTask;
     }
 
     private bool CanDelete() =>
@@ -354,7 +361,8 @@ internal sealed partial class TimelineViewModel
 
     private bool CanDuplicate() =>
         !_editor.IsSaving && SelectedClip is { } clip && !clip.Track.IsLocked
-        && clip.Item.Track is SequenceTrackKind.Text or SequenceTrackKind.Effects or SequenceTrackKind.Voice;
+        && (clip.Item.Track is SequenceTrackKind.Text or SequenceTrackKind.Effects or SequenceTrackKind.Voice
+            || (clip.Item.Track == SequenceTrackKind.Video && clip.Part != null && _editor.CanAddClip));
 
     private bool CanChange(TimelineClipViewModel clip) => !clip.Track.IsLocked && !_editor.IsSaving;
 

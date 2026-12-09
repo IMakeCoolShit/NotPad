@@ -81,15 +81,16 @@ internal static class ClipReel
     /// <summary>
     /// The ffmpeg arguments that make one stretch: <paramref name="inputPath"/> fitted to
     /// <paramref name="width"/> × <paramref name="height"/> at <see cref="FPS"/>, with stereo sound (silence when it has
-    /// none), exactly <paramref name="lengthMs"/> long. A picture is shown still for that long.
+    /// none), exactly <paramref name="lengthMs"/> long, from <paramref name="startMs"/> of a video. A picture is shown
+    /// still for that long.
     /// </summary>
     internal static IReadOnlyList<string> SegmentArguments(
-        string inputPath, bool isPicture, bool hasAudio, (int Width, int Height)? inputSize, int width, int height, long lengthMs, string outputPath)
+        string inputPath, bool isPicture, bool hasAudio, (int Width, int Height)? inputSize, int width, int height, long lengthMs, string outputPath, long startMs = 0)
     {
         var length = FfmpegProcess.Seconds(lengthMs);
         List<string> arguments = isPicture
             ? ["-y", "-loop", "1", "-framerate", FPS.ToString(CultureInfo.InvariantCulture), "-t", length, "-i", inputPath]
-            : ["-y", "-i", inputPath];
+            : startMs > 0 ? ["-y", "-ss", FfmpegProcess.Seconds(startMs), "-i", inputPath] : ["-y", "-i", inputPath];
         var sound = hasAudio && !isPicture ? "0:a:0" : "1:a";
         if (!hasAudio || isPicture)
         {
@@ -117,7 +118,8 @@ internal static class ClipReel
 
     /// <summary>
     /// Makes one stretch from <paramref name="inputPath"/> (a video, or a picture when <paramref name="isPicture"/>),
-    /// <paramref name="lengthMs"/> long, or the video's own length when null. Returns how long the stretch is.
+    /// <paramref name="lengthMs"/> long, or the video's own length when null; from <paramref name="startMs"/> of a video.
+    /// Returns how long the stretch is.
     /// </summary>
     /// <exception cref="RecordingEditException">The file is not a video or picture ffmpeg can read, too short, or ffmpeg failed.</exception>
     public static async Task<long> MakeSegmentAsync(
@@ -130,7 +132,8 @@ internal static class ClipReel
         string outputPath,
         ILogSink log,
         IProgress<double>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long startMs = 0)
     {
         var info = await Mp4Probe.ProbeAsync(ffmpegPath, inputPath, log, cancellationToken).ConfigureAwait(false);
         if (info.Width is not > 0 || info.Height is not > 0)
@@ -153,7 +156,7 @@ internal static class ClipReel
         FfmpegProgressParser parser = new();
         var run = await FfmpegProcess.RunAsync(
             ffmpegPath,
-            SegmentArguments(inputPath, isPicture, info.HasAudio, (info.Width.Value, info.Height.Value), width, height, wanted, outputPath),
+            SegmentArguments(inputPath, isPicture, info.HasAudio, (info.Width.Value, info.Height.Value), width, height, wanted, outputPath, startMs),
             TimeSpan.FromMinutes(MAKE_TIMEOUT_MINUTES),
             null,
             FfmpegProcess.DEFAULT_STDERR_TAIL_CHARS,

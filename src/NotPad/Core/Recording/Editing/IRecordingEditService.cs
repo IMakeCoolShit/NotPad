@@ -98,6 +98,15 @@ internal interface IRecordingEditService
         throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
 
     /// <summary>
+    /// A copy of <paramref name="range"/> of <paramref name="edits"/>' working video (the recording, then its clips) made
+    /// into a stretch of its own, for a duplicated clip. Returns the stretch's file name and length.
+    /// </summary>
+    /// <exception cref="RecordingEditException">The copy cannot be made (message is user-facing).</exception>
+    public Task<(string Segment, long LengthMs)> MakeExcerptAsync(
+        Attachment source, EditDecisionList edits, TimeRange range, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
+
+    /// <summary>
     /// The folder <paramref name="source"/>'s edit keeps its own files in (voice takes recorded in the editor), made if
     /// need be, so they go when the recording does; null where edits are not kept.
     /// </summary>

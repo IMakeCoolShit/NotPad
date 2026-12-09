@@ -172,7 +172,46 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>Makes <paramref name="choice"/> a clip and adds it: last, or at <paramref name="place"/> among the parts, as one undo step.</summary>
-    private async Task AddClipCoreAsync(ClipChoice choice, PartPlace? place = null)
+    private Task AddClipCoreAsync(ClipChoice choice, PartPlace? place = null) =>
+        AddStretchAsync(
+            choice.Name,
+            choice.Kind,
+            string.Format(CultureInfo.CurrentCulture, ADD_CLIP_TITLE_FORMAT, choice.Name),
+            (before, progress, cancellation) => _edits.MakeClipAsync(_source, choice, before.RecordingDurationMs, progress, cancellation),
+            place);
+
+    /// <summary>
+    /// Ctrl+D on a V1 clip, as in CapCut: a copy of <paramref name="part"/> plays right after it, one undo step. The copy
+    /// is made from the working video, so it is its own clip to trim, move or remove; it plays at normal speed.
+    /// </summary>
+    internal Task DuplicatePartAsync(TimeRange part)
+    {
+        if (Edits is not { } edits || edits.PlaceOf(part) is not (>= 0 and var at))
+        {
+            return Task.CompletedTask;
+        }
+
+        var next = at + 1 < edits.PartOrder.Count ? edits.PartOrder[at + 1] : (TimeRange?)null;
+        var name = edits.Clips.FirstOrDefault(clip => clip.Range.StartMs <= part.StartMs && part.EndMs <= clip.Range.EndMs)?.Name ?? RecordingName;
+        return AddStretchAsync(
+            name,
+            ClipKind.Video,
+            DUPLICATE_TITLE,
+            (before, progress, cancellation) => _edits.MakeExcerptAsync(_source, before, part, progress, cancellation),
+            new PartPlace(at + 1, next));
+    }
+
+    /// <summary>
+    /// Makes a stretch of the working video with <paramref name="make"/> and adds it as a clip named
+    /// <paramref name="name"/>: last, or at <paramref name="place"/> among the parts, as one undo step called
+    /// <paramref name="title"/>, with progress shown and Cancel offered while it is made.
+    /// </summary>
+    private async Task AddStretchAsync(
+        string name,
+        ClipKind kind,
+        string title,
+        Func<EditDecisionList, IProgress<double>, CancellationToken, Task<(string Segment, long LengthMs)>> make,
+        PartPlace? place)
     {
         if (!CanAddClip || Edits is not { } before)
         {
@@ -181,22 +220,21 @@ internal sealed partial class VideoEditorViewModel
 
         Pause();
         IsAddingClip = true;
-        AddingClipName = choice.Name;
+        AddingClipName = name;
         AddClipProgress = 0;
         ErrorText = string.Empty;
         _addClipCancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         try
         {
             var progress = new Progress<double>(done => AddClipProgress = done);
-            var (segment, length) = await _edits.MakeClipAsync(_source, choice, before.RecordingDurationMs, progress, _addClipCancellation.Token);
+            var (segment, length) = await make(before, progress, _addClipCancellation.Token);
             if (_disposed)
             {
                 return;
             }
 
-            var title = string.Format(CultureInfo.CurrentCulture, ADD_CLIP_TITLE_FORMAT, choice.Name);
             var id = Guid.NewGuid();
-            if (Apply(title, edits => WithClipAt(edits.WithClip(id, choice.Name, segment, choice.Kind, length), place)) && Edits is { } added
+            if (Apply(title, edits => WithClipAt(edits.WithClip(id, name, segment, kind, length), place)) && Edits is { } added
                 && added.Clips.FirstOrDefault(clip => clip.Id == id) is { } clip)
             {
                 SeekTo(clip.Range.StartMs);
