@@ -3456,6 +3456,20 @@
           </Grid>
           <ScrollViewer x:Name="SaveOptionsScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="SaveOptionsPanel" Spacing="6" Margin="20,0,20,8">
+                          <!-- The new video's name, filled in until something else is typed; said plainly when it cannot be used or is taken. -->
+                          <StackPanel x:Name="ExportNamePanel" Spacing="4" Margin="0,0,0,8">
+                            <TextBlock Classes="popHeading" Text="Name" />
+                            <TextBox x:Name="ExportNameBox"
+                                     Text="{Binding ExportName, Mode=TwoWay}"
+                                     MaxLength="180"
+                                     AutomationProperties.Name="Name"
+                                     ToolTip.Tip="What the new video is called in the note" />
+                            <StackPanel x:Name="ExportNameErrorRow" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasExportNameError}">
+                              <Path Classes="icon" Stroke="{DynamicResource AccentForegroundBrush}" Data="{StaticResource EditorWarningIcon}" />
+                              <TextBlock x:Name="ExportNameError" Classes="popHelp" VerticalAlignment="Center" Text="{Binding ExportNameError}" />
+                            </StackPanel>
+                            <TextBlock x:Name="ExportNameNotice" Classes="popHelp" IsVisible="{Binding HasExportNameNotice}" Text="{Binding ExportNameNotice}" />
+                          </StackPanel>
                           <Grid ColumnDefinitions="Auto,Auto">
                             <StackPanel Grid.Column="0" Width="290" Spacing="6" Margin="0,0,16,0" IsVisible="{Binding IsVideoSource}">
                               <StackPanel Spacing="2">

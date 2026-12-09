@@ -717,6 +717,11 @@ public sealed partial class VideoEditorShellTests
                 $"The dialog ({top}, {card.Bounds.Size}) runs past the window ({window.Bounds.Size}).");
             Assert.True(window.FindControl<CheckBox>("FillFrameBox")!.IsEffectivelyVisible);
             Assert.True(window.FindControl<Button>("SaveButton")!.IsEffectivelyVisible);
+
+            // The Name box opens filled in with the usual name.
+            var nameBox = window.FindControl<TextBox>("ExportNameBox")!;
+            Assert.True(nameBox.IsEffectivelyVisible);
+            Assert.EndsWith(" (edited)", nameBox.Text, StringComparison.Ordinal);
             HeadlessShell.Press(window, PhysicalKey.Escape, RawInputModifiers.None);
             Assert.False(editor.IsExportOpen);
             window.CloseWithoutAsking();

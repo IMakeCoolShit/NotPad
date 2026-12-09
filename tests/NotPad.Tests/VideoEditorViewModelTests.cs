@@ -2111,6 +2111,23 @@ public sealed partial class VideoEditorViewModelTests
         public EditedNameReservation ReserveEditedName(string originalDisplayName, IReadOnlyCollection<string> existingNames) =>
             _names.Reserve(originalDisplayName, existingNames);
 
+        public EditedNameReservation ReserveName(string wantedName, IReadOnlyCollection<string> existingNames) =>
+            _names.ReserveAs(wantedName, existingNames);
+
+        /// <summary>The export name kept with <see cref="KeptEdit"/>, opened with it.</summary>
+        public string? KeptExportName { get; set; }
+
+        /// <summary>Every edit kept as it was made, with the export name kept beside it.</summary>
+        public List<(EditDecisionList Edits, string? ExportName)> Kept { get; } = [];
+
+        public Task<string?> LoadKeptExportNameAsync(Attachment source, CancellationToken cancellationToken) => Task.FromResult(KeptExportName);
+
+        public Task KeepEditAsync(Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken)
+        {
+            Kept.Add((edits, exportName));
+            return Task.CompletedTask;
+        }
+
         public Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken) =>
             OpenFailure == null
                 ? Task.FromResult<IVideoFrameSource>(frames)

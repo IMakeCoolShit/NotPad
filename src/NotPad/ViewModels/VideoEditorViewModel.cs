@@ -240,7 +240,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     public string SaveToolTip =>
         IsSaved ? SAVED_TIP
         : Edits == null || !HasSomethingToSave ? NOTHING_TO_SAVE_TIP
-        : Edits.WhyNotSavable ?? SAVE_TIP;
+        : Edits.WhyNotSavable ?? (HasExportNameError ? ExportNameError : SAVE_TIP);
 
     /// <summary>True when the part commands have something to act on: a selected clip, or a marked stretch.</summary>
     public bool HasSelection => SelectionRange != null;
@@ -295,7 +295,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Play's tooltip, which says why it is off before the recording has opened.</summary>
     public string PlayToolTip => CanPlay ? PLAY_TIP : NO_PLAY_TIP;
 
-    public bool CanSave => !IsSaving && !IsSaved && !IsAddingClip && Edits != null && HasSomethingToSave && Edits.IsSavable;
+    public bool CanSave => !IsSaving && !IsSaved && !IsAddingClip && Edits != null && HasSomethingToSave && Edits.IsSavable && !HasExportNameError;
 
     /// <summary>
     /// True when a save would make something new: the edit changed something, or (for an MP4) a save option was picked,

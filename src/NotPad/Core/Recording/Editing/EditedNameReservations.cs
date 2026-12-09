@@ -23,6 +23,20 @@ internal sealed class EditedNameReservations
         }
     }
 
+    /// <summary>
+    /// Holds <paramref name="wantedName"/>, the name typed for the export, or the first numbered name after it
+    /// ("Demo (2)") when a tile or a running save already has it, until the result is disposed.
+    /// </summary>
+    public EditedNameReservation ReserveAs(string wantedName, IReadOnlyCollection<string> existingNames)
+    {
+        lock (_gate)
+        {
+            var name = RecordingEditService.FreeName(wantedName, [.. existingNames, .. _reserved]);
+            _reserved.Add(name);
+            return new EditedNameReservation(name, this);
+        }
+    }
+
     internal void Release(string name)
     {
         lock (_gate)

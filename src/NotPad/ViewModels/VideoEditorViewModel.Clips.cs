@@ -286,6 +286,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
+        await ResumeExportNameAsync();
         var kept = await _edits.LoadKeptEditAsync(_source, recordingDurationMs, _lifetime.Token);
         if (kept == null || _disposed || (!kept.HasChanges && kept.Markers.Count == 0))
         {
@@ -350,7 +351,7 @@ internal sealed partial class VideoEditorViewModel
                     return;
                 }
 
-                await _edits.KeepEditAsync(_source, edits, CancellationToken.None);
+                await _edits.KeepEditAsync(_source, edits, KeptExportName, CancellationToken.None);
             },
             nameof(ScheduleKeep));
     }
@@ -366,7 +367,7 @@ internal sealed partial class VideoEditorViewModel
         _keepDelay.Cancel();
         _keepDelay.Dispose();
         _keepDelay = null;
-        _ = _edits.KeepEditAsync(_source, edits, CancellationToken.None);
+        _ = _edits.KeepEditAsync(_source, edits, KeptExportName, CancellationToken.None);
     }
 
     /// <summary>

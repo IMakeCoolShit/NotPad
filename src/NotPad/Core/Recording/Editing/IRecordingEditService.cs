@@ -15,6 +15,12 @@ internal interface IRecordingEditService
     /// </summary>
     public EditedNameReservation ReserveEditedName(string originalDisplayName, IReadOnlyCollection<string> existingNames);
 
+    /// <summary>
+    /// Reserves <paramref name="wantedName"/>, the name typed in Export, or "<c>{name} (2)</c>" and on when a tile or
+    /// another save already has it. Dispose it when the save has ended.
+    /// </summary>
+    public EditedNameReservation ReserveName(string wantedName, IReadOnlyCollection<string> existingNames);
+
     /// <summary>Writes the edit, adds it to <paramref name="noteId"/> under <paramref name="displayName"/>, returns it.</summary>
     /// <param name="options">Quality, size and sound for an MP4; a .nxrec is copied frame for frame and ignores them.</param>
     /// <exception cref="RecordingEditException">Nothing to save, ffmpeg missing for an MP4, or ffmpeg failed (message is user-facing).</exception>
@@ -42,8 +48,14 @@ internal interface IRecordingEditService
     public Task<EditDecisionList?> LoadKeptEditAsync(Attachment source, long recordingDurationMs, CancellationToken cancellationToken) =>
         Task.FromResult<EditDecisionList?>(null);
 
-    /// <summary>Keeps <paramref name="edits"/> as the edit of <paramref name="source"/>, so closing loses nothing.</summary>
-    public Task KeepEditAsync(Attachment source, EditDecisionList edits, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>
+    /// Keeps <paramref name="edits"/> as the edit of <paramref name="source"/>, so closing loses nothing, with the name typed
+    /// for its export (null when none was).
+    /// </summary>
+    public Task KeepEditAsync(Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>The export name kept with <paramref name="source"/>'s edit, or null when none was typed.</summary>
+    public Task<string?> LoadKeptExportNameAsync(Attachment source, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 
     /// <summary>Forgets the kept edit of <paramref name="source"/>, with its clips.</summary>
     public void ForgetKeptEdit(Attachment source)

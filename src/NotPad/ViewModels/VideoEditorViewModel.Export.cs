@@ -15,7 +15,11 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Export in the top bar, Ctrl+E or Ctrl+S: opens the dialog.</summary>
     [RelayCommand(CanExecute = nameof(HasRecording))]
-    private void OpenExport() => IsExportOpen = true;
+    private void OpenExport()
+    {
+        FillExportName();
+        IsExportOpen = true;
+    }
 
     /// <summary>Cancel in the dialog, or Esc: closes it, nothing saved.</summary>
     [RelayCommand]

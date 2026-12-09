@@ -44,6 +44,9 @@ internal sealed class RecordingEditService(
     public EditedNameReservation ReserveEditedName(string originalDisplayName, IReadOnlyCollection<string> existingNames) =>
         _names.Reserve(originalDisplayName, existingNames);
 
+    public EditedNameReservation ReserveName(string wantedName, IReadOnlyCollection<string> existingNames) =>
+        _names.ReserveAs(wantedName, existingNames);
+
     public async Task<IVideoFrameSource> OpenPreviewAsync(Attachment attachment, CancellationToken cancellationToken)
     {
         var sourcePath = RequireSourcePath(attachment);
@@ -99,8 +102,11 @@ internal sealed class RecordingEditService(
     public Task<EditDecisionList?> LoadKeptEditAsync(Attachment source, long recordingDurationMs, CancellationToken cancellationToken) =>
         projects?.LoadAsync(source.Id, recordingDurationMs, cancellationToken) ?? Task.FromResult<EditDecisionList?>(null);
 
+    public Task<string?> LoadKeptExportNameAsync(Attachment source, CancellationToken cancellationToken) =>
+        projects?.LoadExportNameAsync(source.Id, cancellationToken) ?? Task.FromResult<string?>(null);
+
     /// <remarks>An edit with nothing in it is not kept: the tile then has nothing to carry on with.</remarks>
-    public Task KeepEditAsync(Attachment source, EditDecisionList edits, CancellationToken cancellationToken)
+    public Task KeepEditAsync(Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken)
     {
         if (projects == null)
         {
@@ -117,7 +123,7 @@ internal sealed class RecordingEditService(
             return Task.CompletedTask;
         }
 
-        return projects.SaveAsync(source.Id, edits, cancellationToken);
+        return projects.SaveAsync(source.Id, edits, cancellationToken, exportName);
     }
 
     public void ForgetKeptEdit(Attachment source) => projects?.Forget(source.Id);
@@ -314,6 +320,29 @@ internal sealed class RecordingEditService(
         for (var number = 2; taken.Contains(candidate); number++)
         {
             candidate = Fit(stem, $" ({EDITED_SUFFIX} {number.ToString(CultureInfo.InvariantCulture)}){tail}");
+        }
+
+        return candidate;
+    }
+
+    /// <summary>
+    /// <paramref name="wantedName"/> when no name in <paramref name="existingNames"/> has it, else "<c>{name} (2)</c>",
+    /// "<c>(3)</c>"… the first that is free. A recording or MP4 extension stays at the end.
+    /// </summary>
+    internal static string FreeName(string wantedName, IReadOnlyCollection<string> existingNames)
+    {
+        var trimmed = wantedName.Trim();
+        var extension = Path.GetExtension(trimmed);
+        var keepsExtension = extension.Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(AppConstants.MP4_EXTENSION, StringComparison.OrdinalIgnoreCase);
+        var stem = keepsExtension ? trimmed[..^extension.Length] : trimmed;
+        var tail = keepsExtension ? extension : string.Empty;
+
+        HashSet<string> taken = new(existingNames, StringComparer.OrdinalIgnoreCase);
+        var candidate = Fit(stem, tail);
+        for (var number = 2; taken.Contains(candidate); number++)
+        {
+            candidate = Fit(stem, $" ({number.ToString(CultureInfo.InvariantCulture)}){tail}");
         }
 
         return candidate;

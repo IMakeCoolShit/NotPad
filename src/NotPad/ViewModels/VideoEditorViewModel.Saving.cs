@@ -50,7 +50,7 @@ internal sealed partial class VideoEditorViewModel
             Notice = string.Empty;
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             _saveCancellation = cancellation;
-            using var name = _edits.ReserveEditedName(_source.DisplayName, _existingNames());
+            using var name = ReserveExportName();
             try
             {
                 Progress<double> progress = new(value => SaveProgress = value);
