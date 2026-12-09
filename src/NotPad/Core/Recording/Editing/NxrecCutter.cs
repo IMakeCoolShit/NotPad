@@ -18,8 +18,10 @@ internal readonly record struct NxrecCutResult(int FrameCount, int DurationMs, i
 /// <para>
 /// When the edit changes the picture (hidden areas, a crop, marks, close-ups, captions, fades) the frames are drawn
 /// on instead (<see cref="PictureLooksPainter"/>) and encoded again in the source's own format. The frame on screen is
-/// also written again wherever something starts or stops showing, and every <see cref="FADE_STEP_MS"/> through a fade
-/// or a close-up's easing, so a still picture still fades, glides in and out, and a caption appears on time.
+/// also written again wherever something starts or stops showing, and every <see cref="FADE_STEP_MS"/> through a fade,
+/// a close-up's easing, an animated caption's or mark's coming and going and a card's background fading, each posed as
+/// the preview poses it (<see cref="LookPoses"/>), so a still picture still fades, glides and animates, and a caption
+/// appears on time.
 /// </para>
 /// <para>
 /// A sped-up part is retimed: its frames are stamped closer together, and where they would come closer than
@@ -105,8 +107,15 @@ internal static class NxrecCutter
     /// <summary>One frame as the edit shows it at <paramref name="resultMs"/>: decoded, drawn on, encoded again.</summary>
     private static byte[] Draw(IImageCodec codec, RecordingCodec format, byte[] payload, EditDecisionList edits, int resultMs)
     {
+        // Posed and faded as the preview has them at this moment: animated captions and marks, cards' backgrounds.
         PictureMoment moment = new(
-            edits.Looks, resultMs, edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(resultMs, edits));
+            edits.Looks,
+            resultMs,
+            edits.Looks.LevelAt(resultMs, edits.ResultDurationMs),
+            ApplyCrop: true,
+            edits.Looks.ZoomWindowAt(resultMs, edits),
+            LookPoses.For(edits, resultMs),
+            LookPoses.CardLevels(edits, resultMs));
         using var decoded = codec.Decode(payload);
         using var drawn = PictureLooksPainter.Apply(decoded, moment);
         return format == RecordingCodec.Png
@@ -129,6 +138,29 @@ internal static class NxrecCutter
             {
                 moments.Add(range.StartMs);
                 moments.Add(range.EndMs);
+            }
+        }
+
+        // Through each animated caption's and mark's coming on and going off, and each card's background coming and
+        // going, step by step, as the preview draws them (LookPoses).
+        foreach (var (shown, motion) in edits.Looks.Captions.Select(caption => (caption.Shown, caption.Motion))
+            .Concat(edits.Looks.Marks.Select(mark => (mark.Shown, mark.Motion))))
+        {
+            if (!motion.IsNone && edits.LookInResult(shown) is { } range)
+            {
+                var length = (long)Math.Ceiling(motion.EndLengthMs(range.LengthMs));
+                AddSteps(moments, range.StartMs, range.StartMs + length);
+                AddSteps(moments, range.EndMs - length, range.EndMs);
+            }
+        }
+
+        foreach (var card in edits.Looks.Captions.Where(caption => caption.IsCard))
+        {
+            if (edits.LookInResult(card.Shown) is { } range)
+            {
+                var length = PictureLooks.CardFadeMs(range);
+                AddSteps(moments, range.StartMs, range.StartMs + length);
+                AddSteps(moments, range.EndMs - length, range.EndMs);
             }
         }
 
@@ -196,6 +228,17 @@ internal static class NxrecCutter
         }
 
         return [.. byTime.OrderBy(entry => entry.Key).Select(entry => (entry.Value, entry.Key))];
+    }
+
+    /// <summary>Every <see cref="FADE_STEP_MS"/> from <paramref name="fromMs"/> up to <paramref name="toMs"/>, and that moment itself.</summary>
+    private static void AddSteps(SortedSet<long> moments, long fromMs, long toMs)
+    {
+        for (var at = fromMs; at < toMs; at += FADE_STEP_MS)
+        {
+            moments.Add(at);
+        }
+
+        moments.Add(toMs);
     }
 
     /// <summary>Which source frame goes out at which result timestamp, in order, each timestamp later than the last.</summary>
