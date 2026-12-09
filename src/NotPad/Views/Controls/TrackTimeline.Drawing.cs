@@ -83,6 +83,9 @@ internal sealed partial class TrackTimeline
     private readonly Cursor _volumeCursor = new(StandardCursorType.SizeNorthSouth);
     private readonly Cursor _razorCursor = new(StandardCursorType.Cross);
     private readonly List<(double X, FormattedText? Label)> _ruler = [];
+
+    /// <summary>Where the markers' flags stand on the ruler this frame, so its labels can step clear of them.</summary>
+    private readonly List<double> _flagXs = [];
     private readonly List<long> _wantedThumbnails = [];
     private Palette? _palette;
     private readonly Dictionary<SequenceTrackKind, int> _drawnWaveColumns = [];
@@ -246,17 +249,52 @@ internal sealed partial class TrackTimeline
             BuildRuler(palette, timeline, width);
         }
 
+        var flags = MarkerFlagXs(timeline);
         foreach (var (x, label) in _ruler)
         {
             var tickHeight = label == null ? MINOR_TICK_HEIGHT : MAJOR_TICK_HEIGHT;
             context.DrawLine(palette.TickPen, new Point(x, RulerHeight - tickHeight), new Point(x, RulerHeight));
-            if (label != null && x + LABEL_GAP + label.Width <= width)
+            if (label != null && RulerLabelLeft(x, label.Width, flags) is var left && left + label.Width <= width)
             {
-                context.DrawText(label, new Point(x + LABEL_GAP, 1));
+                context.DrawText(label, new Point(left, 1));
             }
         }
 
         context.DrawLine(palette.TickPen, new Point(0, RulerHeight - 0.5), new Point(width, RulerHeight - 0.5));
+    }
+
+    /// <summary>
+    /// Where a ruler label for the tick at <paramref name="tickX"/> starts: just right of its tick, or, when a marker's flag
+    /// would sit over it, just right of that flag, so the time stays readable beside the marker as in major editors.
+    /// </summary>
+    internal static double RulerLabelLeft(double tickX, double labelWidth, IReadOnlyList<double> flagXs)
+    {
+        var left = tickX + LABEL_GAP;
+        foreach (var flag in flagXs.Order())
+        {
+            var (flagLeft, flagRight) = (flag - MARKER_HALF_WIDTH - 1, flag + MARKER_HALF_WIDTH + 1);
+            if (flagRight > left && flagLeft < left + labelWidth)
+            {
+                left = flagRight + LABEL_GAP;
+            }
+        }
+
+        return left;
+    }
+
+    /// <summary>Where the markers' flags stand on the ruler, for the part shown.</summary>
+    private List<double> MarkerFlagXs(TimelineViewModel timeline)
+    {
+        _flagXs.Clear();
+        foreach (var marker in timeline.Markers)
+        {
+            if (marker.AtResultMs >= timeline.Viewport.StartMs && marker.AtResultMs <= timeline.Viewport.EndMs)
+            {
+                _flagXs.Add(XAt(marker.AtResultMs));
+            }
+        }
+
+        return _flagXs;
     }
 
     /// <summary>The ticks over the part shown; zoomed in, the step shrinks so the labels stay about as far apart.</summary>
