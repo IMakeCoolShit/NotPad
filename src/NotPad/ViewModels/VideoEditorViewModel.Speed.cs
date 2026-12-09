@@ -1,5 +1,4 @@
 using System.Globalization;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Core.Recording.Editing;
 
@@ -15,7 +14,10 @@ internal sealed partial class VideoEditorViewModel
 {
     internal const string SPED_UP_TITLE_FORMAT = "Sped up {0}";
     internal const string SLOW_MOTION_TITLE_FORMAT = "Slow motion {0}";
-    private const string RAMP_DETAIL_SUFFIX = " · eased in and out";
+    internal const string EASED_TITLE = "Speed eased in and out";
+    internal const string RAMP_DETAIL_SUFFIX = " · eased in and out";
+    private const string EASE_TIP = "Glide into this clip's speed and back out of it (a smooth speed ramp), instead of jumping";
+    private const string EASE_NEEDS_SPEED_TIP = "Pick a speed for this clip first; then it can ease in and out of it";
     internal const string NORMAL_SPEED_TITLE = "Normal speed";
     internal const string NOISE_TITLE = "Less background noise";
     internal const string EVEN_VOLUME_TITLE = "Even volume";
@@ -47,11 +49,29 @@ internal sealed partial class VideoEditorViewModel
     public IReadOnlyList<EditorChoice<double>> SpeedUpChoices => _speedUpChoices;
 
     /// <summary>
-    /// True to glide into the chosen speed and back out of it (a speed ramp) rather than jump; applies to the next speed
-    /// picked, and is not an edit itself.
+    /// The selected clip's "Ease in and out": true when its speed glides in and out (a speed ramp) rather than jumps.
+    /// Ticking it eases the clip's speed at once, as one undo step and one row in Changes; a new speed for the clip keeps
+    /// it eased.
     /// </summary>
-    [ObservableProperty]
-    public partial bool EaseSpeedChanges { get; set; }
+    public bool SelectionSpeedEased
+    {
+        get => SelectedSpeeds().Any(speed => speed.Ramp);
+        set
+        {
+            if (value != SelectionSpeedEased && CanEaseSpeed && SelectionRange is { } range)
+            {
+                Apply(value ? EASED_TITLE : Removing(EASED_TITLE), edits => edits.WithSpeedRamp(range.StartMs, range.EndMs, value));
+            }
+
+            // A refused change (nothing sped up, or saving) must put the box back as it was.
+            OnPropertyChanged(nameof(SelectionSpeedEased));
+        }
+    }
+
+    /// <summary>Easing is offered once part of the selection plays at another speed.</summary>
+    public bool CanEaseSpeed => !IsSaving && SelectionIsSpedUp;
+
+    public string EaseSpeedToolTip => SelectionIsSpedUp ? EASE_TIP : EASE_NEEDS_SPEED_TIP;
 
     public bool CanSpeedUp => !IsSaving && HasSelection;
 
@@ -101,7 +121,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
-        var ramp = EaseSpeedChanges;
+        var ramp = SelectionSpeedEased;
         Apply(SpeedTitle(factor), edits => edits.SpeedUp(start, end, factor, ramp));
     }
 
@@ -122,8 +142,8 @@ internal sealed partial class VideoEditorViewModel
     {
         if (MenuPart() is { } part)
         {
-            var ramp = EaseSpeedChanges;
-            Apply(SpeedTitle(factor), edits => edits.SpeedUp(part.StartMs, part.EndMs, factor, ramp));
+            var ramp = Edits is { } edits && edits.SpedUp.Any(speed => speed.Ramp && speed.Range.StartMs < part.EndMs && part.StartMs < speed.Range.EndMs);
+            Apply(SpeedTitle(factor), current => current.SpeedUp(part.StartMs, part.EndMs, factor, ramp));
         }
     }
 
@@ -145,6 +165,12 @@ internal sealed partial class VideoEditorViewModel
     }
 
     private bool CanNormalSpeedHere() => !IsSaving && MenuSpeed() != null;
+
+    /// <summary>The speed changes touching the selection.</summary>
+    private IEnumerable<SpeedRange> SelectedSpeeds() =>
+        SelectionRange is { } range && Edits is { } edits
+            ? edits.SpedUp.Where(speed => speed.Range.StartMs < range.EndMs && range.StartMs < speed.Range.EndMs)
+            : [];
 
     /// <summary>The sped-up stretch the lane menu was opened over, or null over a part at normal speed or a cut.</summary>
     private SpeedRange? MenuSpeed()
@@ -241,6 +267,9 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SpeedUpToolTip));
         OnPropertyChanged(nameof(SpeedUpTargetText));
         OnPropertyChanged(nameof(SelectionIsSpedUp));
+        OnPropertyChanged(nameof(SelectionSpeedEased));
+        OnPropertyChanged(nameof(CanEaseSpeed));
+        OnPropertyChanged(nameof(EaseSpeedToolTip));
         OnPropertyChanged(nameof(SpedUpRanges));
         OnPropertyChanged(nameof(CanCleanUpSound));
         OnPropertyChanged(nameof(CleanUpSoundToolTip));

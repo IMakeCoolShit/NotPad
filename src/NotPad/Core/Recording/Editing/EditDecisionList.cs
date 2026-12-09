@@ -550,6 +550,21 @@ internal sealed partial class EditDecisionList
         return Copy(spedUp: speeds);
     }
 
+    /// <summary>
+    /// Eases into and out of every speed change touching [startMs, endMs), or stops easing them: each keeps its own speed
+    /// and stretch, only <see cref="SpeedRange.Ramp"/> changes. Parts at normal speed are left as they are.
+    /// </summary>
+    public EditDecisionList WithSpeedRamp(long startMs, long endMs, bool ramp)
+    {
+        var (start, end) = Order(startMs, endMs);
+        if (start == end || !SpedUp.Any(speed => speed.Ramp != ramp && speed.Range.StartMs < end && start < speed.Range.EndMs))
+        {
+            return this;
+        }
+
+        return Copy(spedUp: [.. SpedUp.Select(speed => speed.Range.StartMs < end && start < speed.Range.EndMs ? speed with { Ramp = ramp } : speed)]);
+    }
+
     /// <summary>Plays [startMs, endMs) as recorded again: the sped-up ranges lose whatever of them lies inside it.</summary>
     public EditDecisionList NormalSpeed(long startMs, long endMs) => SpeedUp(startMs, endMs, 1);
 

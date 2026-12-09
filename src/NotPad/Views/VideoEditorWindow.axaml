@@ -2717,10 +2717,12 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                   <CheckBox x:Name="EaseSpeedBox"
-                            IsChecked="{Binding EaseSpeedChanges, Mode=TwoWay}"
+                            IsChecked="{Binding SelectionSpeedEased, Mode=TwoWay}"
+                            IsEnabled="{Binding CanEaseSpeed}"
                             Content="Ease in and out (a smooth speed ramp)"
                             AutomationProperties.Name="Ease in and out"
-                            ToolTip.Tip="Glide into the new speed and back out of it, instead of jumping. Pick this before you pick a speed." />
+                            ToolTip.Tip="{Binding EaseSpeedToolTip}"
+                            ToolTip.ShowOnDisabled="True" />
                   <Button x:Name="NormalSpeedButton"
                           Classes="ed outline"
                           Content="Back to normal speed"
