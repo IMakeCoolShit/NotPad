@@ -92,6 +92,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _clock = new PlaybackClock(_time, OnTick);
         _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
         WatchViewport();
+        (Timeline, Inspector, Media) = StartSequence();
     }
 
     /// <summary>Raised once the edit has been saved and its tile added; the window closes on it.</summary>
@@ -453,6 +454,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnEditsChangedForClips(value);
         RaiseLanesChanged();
         RaiseShapePreviewChanged();
+        OnEditsChangedForSequence(value);
     }
 
     partial void OnIsSavingChanged(bool value)
@@ -507,6 +509,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(ResultPositionText));
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
+        OnPropertyChanged(nameof(PlayheadResultMs));
         Viewport.Reveal(value, IsPlaying);
         RefreshFadePart();
         RefreshActionsAtPlayhead();
@@ -522,6 +525,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
         CancelClipWork();
         _disposed = true;
+        DisposeSequence();
         Viewport.Changed -= OnViewportChanged;
         _clock.Dispose();
         _lifetime.Cancel();

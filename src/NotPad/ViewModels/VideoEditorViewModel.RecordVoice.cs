@@ -147,7 +147,7 @@ internal sealed partial class VideoEditorViewModel
         _stopTake = false;
         ErrorText = string.Empty;
         Pause();
-        var atResultMs = PlayheadResultMs();
+        var atResultMs = PlayheadResultMs;
         var startMs = PositionMs;
         string? wavPath = null;
         IMicrophoneTake? take = null;

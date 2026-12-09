@@ -144,6 +144,32 @@ public sealed class TimelineViewportTests
         Assert.Equal(2, changes);
     }
 
+    [Fact]
+    public void Rebase_NotZoomed_ShowsTheWholeNewLength()
+    {
+        var viewport = Make();
+
+        viewport.Rebase(40_000);
+
+        Assert.Equal((0d, 40_000d, 40_000d), (viewport.StartMs, viewport.LengthMs, viewport.DurationMs));
+        Assert.False(viewport.IsZoomed);
+    }
+
+    [Fact]
+    public void Rebase_Zoomed_KeepsTheZoomAndStart_WithinTheNewLength()
+    {
+        var viewport = Make();
+        viewport.ShowRange(20_000, 30_000);
+
+        viewport.Rebase(50_000);
+        Assert.Equal((20_000d, 10_000d), (viewport.StartMs, viewport.LengthMs));
+
+        viewport.Rebase(25_000);
+        Assert.Equal(25_000, viewport.EndMs, 6);
+        Assert.Equal(10_000, viewport.LengthMs, 6);
+        Assert.True(viewport.IsZoomed);
+    }
+
     private static TimelineViewport Make()
     {
         TimelineViewport viewport = new();

@@ -38,6 +38,10 @@ internal sealed partial class VideoEditorViewModel
     [ObservableProperty]
     public partial AudioPeaks? MusicPeaks { get; set; }
 
+    /// <summary>True while the music is selected on the timeline.</summary>
+    [ObservableProperty]
+    public partial bool IsMusicSelected { get; set; }
+
     /// <summary>True when music can be added: an MP4 being edited, not saving.</summary>
     public bool CanAddMusic => !IsSaving && Edits != null && _streamSource != null;
 

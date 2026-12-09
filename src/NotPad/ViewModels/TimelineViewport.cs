@@ -70,6 +70,26 @@ internal sealed class TimelineViewport : ObservableObject
         Show(0, DurationMs, force: true);
     }
 
+    /// <summary>
+    /// The length shown over changed to <paramref name="durationMs"/> (an edit made the result shorter or longer): a
+    /// view showing everything goes on showing everything, a zoomed one keeps its zoom and start, kept within the new
+    /// length, so the timeline does not jump under the pointer on every edit.
+    /// </summary>
+    public void Rebase(double durationMs)
+    {
+        var wasZoomed = IsZoomed;
+        DurationMs = Math.Max(0, durationMs);
+        OnPropertyChanged(nameof(DurationMs));
+        if (wasZoomed)
+        {
+            Show(StartMs, LengthMs, force: true);
+        }
+        else
+        {
+            Show(0, DurationMs, force: true);
+        }
+    }
+
     /// <summary>Shows the whole recording again.</summary>
     public void Fit() => Show(0, DurationMs);
 

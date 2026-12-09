@@ -1,0 +1,221 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
+using NotPad.ViewModels.Timeline;
+
+namespace NotPad.ViewModels.Media;
+
+/// <summary>
+/// The panel of things to add, as a major editor's media browser: the note's clips, music and voice-overs, text
+/// styles, transitions and effects, as tiles to drag onto the timeline or add with "+", and the list of changes.
+/// </summary>
+/// <remarks>
+/// A tile's "+" adds where it makes sense without a drop: a clip at the end, text, effects and a voice-over at the
+/// playhead, a transition on the cut nearest it. Each is one undo step through the timeline's own drop.
+/// </remarks>
+internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposable
+{
+    private const string CHANGES_TAB_FORMAT = "Changes ({0})";
+    private const string CHANGES_TAB_EMPTY = "Changes";
+    private const string IMPORT_CLIP_NAME = "Import…";
+    private const string IMPORT_CLIP_DESCRIPTION = "A video or picture from your computer";
+    private const string MUSIC_FILE_NAME = "Music file…";
+    private const string MUSIC_FILE_DESCRIPTION = "Plays under the whole video, from the start, looping if it is short";
+    private const string VOICE_FILE_NAME = "Voice-over file…";
+    private const string VOICE_FILE_DESCRIPTION = "A sound file spoken over the video from where you drop it";
+    private const string RECORD_VOICE_NAME = "Record voice";
+    private const string RECORD_VOICE_DESCRIPTION = "Talk over the video from the playhead while it plays";
+    private const string TITLE_CARD_NAME = "Title card";
+    private const string TITLE_CARD_DESCRIPTION = "A few seconds of words on their own before the video";
+    private const string END_CARD_NAME = "End card";
+    private const string END_CARD_DESCRIPTION = "A few seconds of words on their own after the video";
+    private const string BLUR_NAME = "Blur area";
+    private const string BLUR_DESCRIPTION = "Blurs an area you draw on the picture, such as a password";
+    private const string BLACK_BOX_NAME = "Black box";
+    private const string BLACK_BOX_DESCRIPTION = "Covers an area you draw on the picture with black";
+    private const string ARROW_NAME = "Arrow";
+    private const string ARROW_DESCRIPTION = "Points at something: drag from the tail to the tip on the picture";
+    private const string BOX_NAME = "Box";
+    private const string BOX_DESCRIPTION = "Rings something: drag a box round it on the picture";
+    private const string ZOOM_NAME = "Zoom in";
+    private const string ZOOM_DESCRIPTION = "A close-up on an area you draw on the picture";
+    private const string ADD_AT_END_TIP = "Add at the end of the video";
+    private const string ADD_AT_PLAYHEAD_TIP = "Add at the playhead";
+    private const string ADD_MUSIC_TIP = "Add music under the whole video";
+    private const string ADD_AT_CUT_TIP = "Put on the cut nearest the playhead";
+    private const string ADD_CARD_TIP = "Add the card";
+
+    private static readonly IReadOnlyList<EditorChoice<MediaTab>> _tabs =
+    [
+        new(MediaTab.Media, "Media", "The note's videos and pictures, and importing one"),
+        new(MediaTab.Audio, "Audio", "Music and voice-overs"),
+        new(MediaTab.Text, "Text", "Captions and cards"),
+        new(MediaTab.Transitions, "Transitions", "How one part turns into the next"),
+        new(MediaTab.Effects, "Effects", "Blur, black box, arrow, box and zoom"),
+        new(MediaTab.Changes, "Changes", "Every change made; each can be taken away on its own"),
+    ];
+
+    private static readonly MediaAssetViewModel _importClip =
+        new(MediaAssetKind.ImportClip, IMPORT_CLIP_NAME, IMPORT_CLIP_DESCRIPTION, null, SequenceTrackKind.Video, ADD_AT_END_TIP);
+
+    private static readonly IReadOnlyList<MediaAssetViewModel> _audioAssets =
+    [
+        new(MediaAssetKind.MusicFile, MUSIC_FILE_NAME, MUSIC_FILE_DESCRIPTION, null, SequenceTrackKind.Music, ADD_MUSIC_TIP),
+        new(MediaAssetKind.VoiceFile, VOICE_FILE_NAME, VOICE_FILE_DESCRIPTION, null, SequenceTrackKind.Voice, ADD_AT_PLAYHEAD_TIP),
+        new(MediaAssetKind.RecordVoice, RECORD_VOICE_NAME, RECORD_VOICE_DESCRIPTION, null, SequenceTrackKind.Voice, ADD_AT_PLAYHEAD_TIP),
+    ];
+
+    private static readonly IReadOnlyList<MediaAssetViewModel> _effects =
+    [
+        new(MediaAssetKind.Blur, BLUR_NAME, BLUR_DESCRIPTION, null, SequenceTrackKind.Effects, ADD_AT_PLAYHEAD_TIP),
+        new(MediaAssetKind.BlackBox, BLACK_BOX_NAME, BLACK_BOX_DESCRIPTION, null, SequenceTrackKind.Effects, ADD_AT_PLAYHEAD_TIP),
+        new(MediaAssetKind.Arrow, ARROW_NAME, ARROW_DESCRIPTION, null, SequenceTrackKind.Effects, ADD_AT_PLAYHEAD_TIP),
+        new(MediaAssetKind.Box, BOX_NAME, BOX_DESCRIPTION, null, SequenceTrackKind.Effects, ADD_AT_PLAYHEAD_TIP),
+        new(MediaAssetKind.Zoom, ZOOM_NAME, ZOOM_DESCRIPTION, null, SequenceTrackKind.Effects, ADD_AT_PLAYHEAD_TIP),
+    ];
+
+    private readonly VideoEditorViewModel _editor;
+    private readonly TimelineViewModel _timeline;
+    private bool _clipsLoaded;
+    private bool _disposed;
+
+    public MediaPanelViewModel(VideoEditorViewModel editor, TimelineViewModel timeline)
+    {
+        _editor = editor;
+        _timeline = timeline;
+        TextStyles =
+        [
+            .. editor.CaptionStyleChoices.Select(style => new MediaAssetViewModel(
+                MediaAssetKind.TextStyle, style.Label, style.Description, style.Value, SequenceTrackKind.Text, ADD_AT_PLAYHEAD_TIP)),
+            new(MediaAssetKind.TitleCard, TITLE_CARD_NAME, TITLE_CARD_DESCRIPTION, null, SequenceTrackKind.Text, ADD_CARD_TIP),
+            new(MediaAssetKind.EndCard, END_CARD_NAME, END_CARD_DESCRIPTION, null, SequenceTrackKind.Text, ADD_CARD_TIP),
+        ];
+        Transitions =
+        [
+            .. editor.TransitionChoices.Where(choice => choice.Value != TransitionKind.None).Select(choice => new MediaAssetViewModel(
+                MediaAssetKind.Transition, choice.Label, choice.Description, choice.Value, SequenceTrackKind.Video, ADD_AT_CUT_TIP)),
+        ];
+        Clips = ClipsOf(editor);
+        editor.ClipChoices.CollectionChanged += OnClipChoicesChanged;
+        editor.PropertyChanged += OnEditorChanged;
+    }
+
+    /// <summary>Media, Audio, Text, Transitions, Effects and Changes.</summary>
+    public IReadOnlyList<EditorChoice<MediaTab>> Tabs => _tabs;
+
+    /// <summary>The page showing; Media to start with.</summary>
+    [ObservableProperty]
+    public partial MediaTab SelectedTab { get; set; }
+
+    /// <summary>True while a page is open as a flyout from the narrow window's rail.</summary>
+    [ObservableProperty]
+    public partial bool IsFlyoutOpen { get; set; }
+
+    /// <summary>Importing a file, then the note's videos and pictures.</summary>
+    public IReadOnlyList<MediaAssetViewModel> Clips { get; private set; }
+
+    /// <summary>A music file, a voice-over file and recording a voice-over.</summary>
+    public IReadOnlyList<MediaAssetViewModel> AudioAssets => _audioAssets;
+
+    /// <summary>The caption styles, then the title and end cards.</summary>
+    public IReadOnlyList<MediaAssetViewModel> TextStyles { get; }
+
+    /// <summary>Every kind of transition.</summary>
+    public IReadOnlyList<MediaAssetViewModel> Transitions { get; }
+
+    /// <summary>Blur, black box, arrow, box and zoom.</summary>
+    public IReadOnlyList<MediaAssetViewModel> Effects => _effects;
+
+    /// <summary>"Changes (3)": the Changes tab's name, with how many there are.</summary>
+    public string ChangesTabText => _editor.Changes.Count == 0
+        ? CHANGES_TAB_EMPTY
+        : string.Format(CultureInfo.CurrentCulture, CHANGES_TAB_FORMAT, _editor.Changes.Count);
+
+    /// <summary>The assets of <paramref name="tab"/>; none for Changes.</summary>
+    public IReadOnlyList<MediaAssetViewModel> AssetsOf(MediaTab tab) => tab switch
+    {
+        MediaTab.Media => Clips,
+        MediaTab.Audio => AudioAssets,
+        MediaTab.Text => TextStyles,
+        MediaTab.Transitions => Transitions,
+        MediaTab.Effects => Effects,
+        _ => []
+    };
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _editor.ClipChoices.CollectionChanged -= OnClipChoicesChanged;
+        _editor.PropertyChanged -= OnEditorChanged;
+    }
+
+    /// <summary>
+    /// A tile's "+": a clip at the end, music under the whole video, text, effects and voice-overs at the playhead, a
+    /// transition on the cut nearest the playhead, a card where cards go.
+    /// </summary>
+    [RelayCommand]
+    private Task<bool> AddAsync(MediaAssetViewModel? asset)
+    {
+        if (asset == null)
+        {
+            return Task.FromResult(false);
+        }
+
+        var at = asset.Kind is MediaAssetKind.Clip or MediaAssetKind.ImportClip ? _timeline.Layout.DurationMs : _timeline.PlayheadMs;
+        return _timeline.DropAssetAsync(asset, asset.Target, at);
+    }
+
+    /// <summary>Shows <paramref name="tab"/>; the first time Media shows, the note's clips are looked for.</summary>
+    [RelayCommand]
+    private void ShowTab(MediaTab tab) => SelectedTab = tab;
+
+    /// <summary>Looks for the note's videos and pictures, once: when the Media page first shows.</summary>
+    [RelayCommand]
+    private Task LoadClipsAsync()
+    {
+        if (_clipsLoaded)
+        {
+            return Task.CompletedTask;
+        }
+
+        _clipsLoaded = true;
+        return _editor.LoadClipChoicesCommand.ExecuteAsync(null);
+    }
+
+    partial void OnSelectedTabChanged(MediaTab value)
+    {
+        if (value == MediaTab.Media)
+        {
+            _ = LoadClipsCommand.ExecuteAsync(null);
+        }
+    }
+
+    private static IReadOnlyList<MediaAssetViewModel> ClipsOf(VideoEditorViewModel editor) =>
+    [
+        _importClip,
+        .. editor.ClipChoices.Select(item => new MediaAssetViewModel(MediaAssetKind.Clip, item.Name, item.Detail, item, SequenceTrackKind.Video, ADD_AT_END_TIP)),
+    ];
+
+    private void OnClipChoicesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        Clips = ClipsOf(_editor);
+        OnPropertyChanged(nameof(Clips));
+    }
+
+    private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(VideoEditorViewModel.Changes))
+        {
+            OnPropertyChanged(nameof(ChangesTabText));
+        }
+    }
+}

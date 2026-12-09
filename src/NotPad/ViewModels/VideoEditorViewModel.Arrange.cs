@@ -111,11 +111,15 @@ internal sealed partial class VideoEditorViewModel
 
     private void MoveTo(TimeRange part, int place)
     {
-        if (Edits is not { } edits)
+        if (Edits is { } edits)
         {
-            return;
+            Apply(MoveTitle(edits, part, place), current => current.MovePart(part, place));
         }
+    }
 
+    /// <summary>"Move part 0:12.0 – 0:19.0 to the start": what moving <paramref name="part"/> to <paramref name="place"/> is called.</summary>
+    private static string MoveTitle(EditDecisionList edits, TimeRange part, int place)
+    {
         var last = edits.PartOrder.Count - 1;
         var where = place <= 0 ? TO_START_TEXT : place >= last ? TO_END_TEXT : null;
         if (where == null)
@@ -124,7 +128,7 @@ internal sealed partial class VideoEditorViewModel
             where = string.Format(CultureInfo.CurrentCulture, AFTER_FORMAT, DurationConverter.FormatTenths(others[place - 1].StartMs));
         }
 
-        Apply(string.Format(CultureInfo.CurrentCulture, MOVE_TITLE_FORMAT, Range(part.StartMs, part.EndMs), where), current => current.MovePart(part, place));
+        return string.Format(CultureInfo.CurrentCulture, MOVE_TITLE_FORMAT, Range(part.StartMs, part.EndMs), where);
     }
 
     /// <summary>The part the order buttons move: the selected part, or with nothing selected the one under the playhead.</summary>

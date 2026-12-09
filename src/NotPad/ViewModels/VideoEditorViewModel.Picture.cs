@@ -418,7 +418,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>A box drawn on the picture in Hide mode: hidden (blurred) over the selection, or the whole recording.</summary>
     public void AddHiddenArea(PictureRect area)
     {
-        HiddenArea hidden = new(Guid.NewGuid(), area.Inside(), HideStyle.Blur, DefaultShown());
+        HiddenArea hidden = new(Guid.NewGuid(), area.Inside(), NextHideStyle(), DefaultShown());
         if (Apply(HIDE_TITLE, edits => edits.WithLooks(edits.Looks.WithHidden(hidden))))
         {
             PictureMode = PictureEditMode.None;
@@ -621,6 +621,11 @@ internal sealed partial class VideoEditorViewModel
         if (value != PictureEditMode.Zoom)
         {
             _zoomEndFor = null;
+        }
+
+        if (value != PictureEditMode.Hide)
+        {
+            _newHideStyle = HideStyle.Blur;
         }
 
         // The guide sits over the picture; once a picture tool is picked it would only be in the way.

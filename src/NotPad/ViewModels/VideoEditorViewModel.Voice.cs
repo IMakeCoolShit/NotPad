@@ -1,4 +1,5 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Core.Recording.Editing;
 using NotPad.Services;
@@ -28,6 +29,10 @@ internal sealed partial class VideoEditorViewModel
     private const string ADD_VOICE_TIP = "Pick a sound file to be spoken from the playhead on";
     private const string VOICE_NEEDS_MP4_TIP = "Voice-overs can be added to MP4 videos; this recording is saved as a .nxrec";
     private const string REMOVE_VOICE_TIP = "Take this voice-over away";
+
+    /// <summary>The voice-over selected on the timeline, or null.</summary>
+    [ObservableProperty]
+    public partial Guid? SelectedVoiceId { get; set; }
 
     /// <summary>True when a voice-over can be added: an MP4 being edited, not saving.</summary>
     public bool CanAddVoice => CanAddMusic;
@@ -67,7 +72,7 @@ internal sealed partial class VideoEditorViewModel
         var paths = await Dialogs.OpenFilesAsync(PICK_VOICE_TITLE, allowMultiple: false, FilePickerFilters.MusicFiles);
         if (paths.Count > 0)
         {
-            await AddVoiceFromFileAsync(paths[0], PlayheadResultMs());
+            await AddVoiceFromFileAsync(paths[0], PlayheadResultMs);
         }
     }
 
@@ -148,24 +153,6 @@ internal sealed partial class VideoEditorViewModel
 
         Apply(Removing(change.Title), edits => edits.WithoutVoice(id));
         return true;
-    }
-
-    /// <summary>Where the playhead is in the result; a playhead in a cut counts from where the result goes on.</summary>
-    private long PlayheadResultMs()
-    {
-        if (Edits is not { } edits)
-        {
-            return 0;
-        }
-
-        var at = (long)PositionMs;
-        if (edits.ToResultMs(at) is { } resultMs)
-        {
-            return resultMs;
-        }
-
-        var next = edits.Kept.Where(range => range.StartMs >= at).Select(range => (long?)range.StartMs).FirstOrDefault();
-        return next is { } start ? edits.ToResultMs(start) ?? edits.ResultDurationMs : edits.ResultDurationMs;
     }
 
     /// <summary>The voice-over section follows the edit.</summary>

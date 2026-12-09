@@ -1,0 +1,379 @@
+using System.Globalization;
+using NotPad.Core.Recording.Editing;
+using NotPad.Services;
+using NotPad.ViewModels.Inspector;
+using NotPad.ViewModels.Media;
+using NotPad.ViewModels.Timeline;
+
+namespace NotPad.ViewModels;
+
+/// <summary>
+/// The editor seen as a major editor's timeline: tracks of clips in result time (<see cref="Timeline"/>), the
+/// properties of what is selected (<see cref="Inspector"/>) and the panel of things to add (<see cref="Media"/>). The
+/// edit itself stays as it is, in source time; this is where a gesture made in result time becomes one undo step on it.
+/// </summary>
+internal sealed partial class VideoEditorViewModel
+{
+    internal const string DUPLICATE_TITLE = "Duplicate";
+    internal const string MOVE_CLIP_TITLE = "Move on the timeline";
+    internal const string TRIM_CLIP_TITLE = "Trim on the timeline";
+
+    /// <summary>The words a caption dropped on the timeline starts with, when none were typed.</summary>
+    internal const string DEFAULT_CAPTION_TEXT = "Your words";
+
+    /// <summary>How a hidden area drawn next is hidden: a Black box from the media panel covers it, else it is blurred.</summary>
+    private HideStyle _newHideStyle = HideStyle.Blur;
+
+    /// <summary>The timeline: tracks of clips in result time, the tools and the gestures.</summary>
+    public TimelineViewModel Timeline { get; }
+
+    /// <summary>The properties of what is selected on the timeline, or of the whole project.</summary>
+    public InspectorViewModel Inspector { get; }
+
+    /// <summary>The panel of things to add: clips, music and voice, text, transitions, effects, and Changes.</summary>
+    public MediaPanelViewModel Media { get; }
+
+    /// <summary>Where the playhead is in the result; a playhead in a cut counts from where the result goes on.</summary>
+    public long PlayheadResultMs
+    {
+        get
+        {
+            if (Edits is not { } edits)
+            {
+                return 0;
+            }
+
+            var at = (long)PositionMs;
+            if (edits.ToResultMs(at) is { } resultMs)
+            {
+                return resultMs;
+            }
+
+            var next = edits.Kept.Where(range => range.StartMs >= at).Select(range => (long?)range.StartMs).FirstOrDefault();
+            return next is { } start ? edits.ToResultMs(start) ?? edits.ResultDurationMs : edits.ResultDurationMs;
+        }
+    }
+
+    /// <summary>
+    /// The edit as preview and save use it. The same as <see cref="Edits"/> for now; hiding or muting a whole track
+    /// will filter it here, at one place.
+    /// </summary>
+    public EditDecisionList? OutputEdits => Edits;
+
+    /// <summary>What the recording's own parts are called on the timeline.</summary>
+    internal string RecordingName => _source.DisplayName;
+
+    /// <summary>Moves the playhead to <paramref name="resultMs"/> of the result, as a click on the ruler does.</summary>
+    public void SeekToResult(double resultMs)
+    {
+        if (Edits is { } edits)
+        {
+            SeekTo(edits.ToSourceMs((long)Math.Round(resultMs)));
+        }
+    }
+
+    /// <summary>
+    /// Runs one edit made on the timeline as one undo step named <paramref name="title"/>: refused while saving; false
+    /// when refused or when it changed nothing.
+    /// </summary>
+    internal bool ApplyEdit(string title, Func<EditDecisionList, EditDecisionList> operation, bool mergeWithLast = false) =>
+        !IsSaving && Apply(title, operation, mergeWithLast);
+
+    /// <summary>"Delete part …" or "Cut …": what removing <paramref name="range"/> is called.</summary>
+    internal string RemovalTitle(TimeRange range) => DescribeRemoval(range.StartMs, range.EndMs);
+
+    internal static string TrimStartTitle(long sourceMs) => At(TRIMMED_START_FORMAT, sourceMs);
+
+    internal static string TrimEndTitle(long sourceMs) => At(TRIMMED_END_FORMAT, sourceMs);
+
+    internal static string SplitTitle(long sourceMs) => At(SPLIT_FORMAT, sourceMs);
+
+    /// <summary>"Crossfade at a join", or "Cut at a join" for taking one away.</summary>
+    internal static string TransitionTitle(TransitionKind kind) => string.Format(CultureInfo.CurrentCulture, TRANSITION_TITLE_FORMAT, ChoiceLabel(kind));
+
+    /// <summary>"Move part … to the start": what moving <paramref name="part"/> to <paramref name="place"/> is called.</summary>
+    internal string PartMoveTitle(TimeRange part, int place) => Edits is { } edits ? MoveTitle(edits, part, place) : MOVE_CLIP_TITLE;
+
+    /// <summary>Selects exactly <paramref name="part"/>: the marks go to its ends, so the part commands act on it.</summary>
+    internal void SelectPart(TimeRange part)
+    {
+        if (InMs == part.StartMs && OutMs == part.EndMs)
+        {
+            return;
+        }
+
+        OutMs = null;
+        InMs = part.StartMs;
+        OutMs = part.EndMs;
+    }
+
+    /// <summary>A caption, drawing, close-up or hidden area shown over <paramref name="shown"/> instead: one undo step.</summary>
+    internal bool ChangeLookShown(Guid id, TimeRange shown, string title)
+    {
+        if (Edits is not { } edits || shown.LengthMs <= 0)
+        {
+            return false;
+        }
+
+        var looks = edits.Looks;
+        PictureLooks? changed = looks.Captions.FirstOrDefault(item => item.Id == id) is { } caption ? looks.WithCaption(caption with { Shown = shown })
+            : looks.Hidden.FirstOrDefault(item => item.Id == id) is { } hidden ? looks.WithHidden(hidden with { Shown = shown })
+            : looks.Marks.FirstOrDefault(item => item.Id == id) is { } mark ? looks.WithMark(mark with { Shown = shown })
+            : null;
+        if (changed == null && looks.Zooms.FirstOrDefault(item => item.Id == id) is { } zoom)
+        {
+            return ApplyEdit(title, current => current.WithLooks(current.Looks.WithZoom(zoom with { Shown = shown })));
+        }
+
+        return changed != null && ApplyEdit(title, current => current.WithLooks(changed));
+    }
+
+    /// <summary>
+    /// Words in <paramref name="style"/> over <paramref name="shown"/>, with the words typed (or a placeholder to change),
+    /// as dropped on the text track: one undo step, and selected so the Inspector shows them.
+    /// </summary>
+    internal bool AddCaptionAt(CaptionCard style, TimeRange shown)
+    {
+        var hasSecondLine = new Caption(Guid.Empty, string.Empty, default, default, default, Card: style).HasSubtitle;
+        Caption caption = new(
+            Guid.NewGuid(),
+            PictureLooks.CleanCaption(NewCaptionText) is { Length: > 0 } typed ? typed : DEFAULT_CAPTION_TEXT,
+            NewCaptionPlacement.Value,
+            NewCaptionSize.Value,
+            shown,
+            default,
+            style,
+            hasSecondLine ? NewCaptionSubtitle : string.Empty,
+            NewCaptionColor.Value,
+            NewCaptionOutlined,
+            NewCaptionFont.Value);
+        if (!ApplyEdit(ADD_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(caption))))
+        {
+            return false;
+        }
+
+        NewCaptionText = string.Empty;
+        NewCaptionSubtitle = string.Empty;
+        PictureMode = PictureEditMode.None;
+        SelectedLookId = caption.Id;
+        return true;
+    }
+
+    /// <summary>
+    /// An effect dropped on the timeline: the next box dragged on the picture draws it (<paramref name="mode"/>), shown
+    /// over <paramref name="shown"/>. Nothing is an edit until it is drawn; that is then one undo step.
+    /// </summary>
+    internal bool StartDrawingOver(TimeRange shown, PictureEditMode mode, HideStyle style = HideStyle.Blur)
+    {
+        if (IsSaving || Edits == null || mode == PictureEditMode.None || shown.LengthMs <= 0)
+        {
+            return false;
+        }
+
+        SelectedLookId = null;
+        SelectPart(shown);
+        _zoomEndFor = null;
+        PictureMode = mode;
+        _newHideStyle = style;
+        return true;
+    }
+
+    /// <summary>A copy of the look <paramref name="id"/> shown over <paramref name="shown"/>: one undo step, the copy selected.</summary>
+    internal bool DuplicateLook(Guid id, TimeRange shown)
+    {
+        if (Edits is not { } edits || shown.LengthMs <= 0)
+        {
+            return false;
+        }
+
+        var copy = Guid.NewGuid();
+        var looks = edits.Looks;
+        Func<EditDecisionList, EditDecisionList>? operation =
+            looks.Captions.FirstOrDefault(item => item.Id == id) is { } caption ? current => current.WithLooks(current.Looks.WithCaption(caption with { Id = copy, Shown = shown }))
+            : looks.Hidden.FirstOrDefault(item => item.Id == id) is { } hidden ? current => current.WithLooks(current.Looks.WithHidden(hidden with { Id = copy, Shown = shown }))
+            : looks.Marks.FirstOrDefault(item => item.Id == id) is { } mark ? current => current.WithLooks(current.Looks.WithMark(mark with { Id = copy, Shown = shown }))
+            : looks.Zooms.FirstOrDefault(item => item.Id == id) is { } zoom ? current => current.WithLooks(current.Looks.WithZoom(zoom with { Id = copy, Shown = shown }))
+            : null;
+        if (operation == null || !ApplyEdit(DUPLICATE_TITLE, operation))
+        {
+            return false;
+        }
+
+        SelectedLookId = copy;
+        return true;
+    }
+
+    /// <summary>Takes the caption, drawing, close-up or hidden area <paramref name="id"/> away: one undo step.</summary>
+    internal bool RemoveLook(Guid id)
+    {
+        if (Edits is not { } edits)
+        {
+            return false;
+        }
+
+        var looks = edits.Looks;
+        var removed = looks.Hidden.Any(item => item.Id == id) ? ApplyEdit(Removing(HIDDEN_TITLE), current => current.WithLooks(current.Looks.WithoutHidden(id)))
+            : looks.Captions.FirstOrDefault(item => item.Id == id) is { } caption ? ApplyEdit(Removing(TextTitle(caption)), current => current.WithLooks(current.Looks.WithoutCaption(id)))
+            : looks.Marks.FirstOrDefault(item => item.Id == id) is { } mark
+                ? ApplyEdit(Removing(mark.Shape == MarkShape.Box ? BOX_TITLE : ARROW_TITLE), current => current.WithLooks(current.Looks.WithoutMark(id)))
+            : looks.Zooms.Any(item => item.Id == id) && ApplyEdit(Removing(ZOOM_TITLE), current => current.WithLooks(current.Looks.WithoutZoom(id)));
+        if (removed && SelectedLookId == id)
+        {
+            SelectedLookId = null;
+        }
+
+        return removed;
+    }
+
+    /// <summary>Takes the voice-over <paramref name="id"/> away: one undo step.</summary>
+    internal bool RemoveVoice(Guid id)
+    {
+        if (Edits?.Voices.FirstOrDefault(voice => voice.Id == id) is not { } voice
+            || !ApplyEdit(Removing(string.Format(CultureInfo.CurrentCulture, VOICE_CHANGE_FORMAT, voice.Name)), edits => edits.WithoutVoice(id)))
+        {
+            return false;
+        }
+
+        if (SelectedVoiceId == id)
+        {
+            SelectedVoiceId = null;
+        }
+
+        return true;
+    }
+
+    /// <summary>A copy of the voice-over <paramref name="id"/> spoken from <paramref name="atResultMs"/>: one undo step, the copy selected.</summary>
+    internal bool DuplicateVoice(Guid id, long atResultMs)
+    {
+        if (Edits?.Voices.FirstOrDefault(voice => voice.Id == id) is not { } voice)
+        {
+            return false;
+        }
+
+        var copy = voice with { Id = Guid.NewGuid(), AtResultMs = Math.Max(0, atResultMs) };
+        if (!ApplyEdit(DUPLICATE_TITLE, edits => edits.WithVoice(copy)))
+        {
+            return false;
+        }
+
+        SelectedVoiceId = copy.Id;
+        return true;
+    }
+
+    /// <summary>The music's fade in or out, as its corner handle is dragged: <paramref name="lengthMs"/> long, 0 for none.</summary>
+    internal bool SetMusicFade(FadeEdge edge, long lengthMs)
+    {
+        if (Edits?.Music is not { } music)
+        {
+            return false;
+        }
+
+        var length = Math.Clamp(lengthMs, 0, BackgroundMusic.MAX_FADE_MS);
+        return edge == FadeEdge.In
+            ? ApplyEdit(MUSIC_FADE_IN_TITLE, edits => edits.WithMusic(music with { FadeInMs = length }), mergeWithLast: true)
+            : ApplyEdit(MUSIC_FADE_OUT_TITLE, edits => edits.WithMusic(music with { FadeOutMs = length }), mergeWithLast: true);
+    }
+
+    /// <summary>The music's volume (0 to <see cref="BackgroundMusic.MAX_VOLUME"/>), as its line is dragged.</summary>
+    internal bool SetMusicVolume(double volume)
+    {
+        var clamped = Math.Round(Math.Clamp(volume, 0, BackgroundMusic.MAX_VOLUME), 2);
+        return Edits?.Music is { } music && Math.Abs(music.Volume - clamped) > 0.001
+            && ApplyEdit(MUSIC_VOLUME_TITLE, edits => edits.WithMusic(music with { Volume = clamped }), mergeWithLast: true);
+    }
+
+    /// <summary>
+    /// The whole video's fade in (at the first clip's start) or out (at the last clip's end), as its corner handle is
+    /// dragged: <paramref name="lengthMs"/> long, 0 for none. The two share one length.
+    /// </summary>
+    internal bool SetVideoFade(FadeEdge edge, long lengthMs)
+    {
+        if (Edits is not { } edits)
+        {
+            return false;
+        }
+
+        var on = lengthMs > 0;
+        var fadeIn = edge == FadeEdge.In ? on : edits.Looks.FadeIn;
+        var fadeOut = edge == FadeEdge.Out ? on : edits.Looks.FadeOut;
+        var length = on ? Math.Clamp(lengthMs, PictureLooks.MIN_FADE_MS, PictureLooks.MAX_FADE_MS) : edits.Looks.FadeMs;
+        var title = edge == FadeEdge.In ? FADE_IN_TITLE : FADE_OUT_TITLE;
+        var changed = ApplyEdit(on ? title : Removing(title), current => current.WithLooks(current.Looks.WithFades(fadeIn, fadeOut).WithFadeLength(length)), mergeWithLast: true);
+        OnPropertyChanged(nameof(FadeIn));
+        OnPropertyChanged(nameof(FadeOut));
+        return changed;
+    }
+
+    /// <summary>Takes the frame's aim <paramref name="id"/> away: one undo step.</summary>
+    internal bool RemoveAim(Guid id) =>
+        Edits is { } edits && edits.Looks.Aims.Any(aim => aim.Id == id)
+        && ApplyEdit(Removing(AIM_TITLE), current => current.WithLooks(current.Looks.WithoutAim(id)));
+
+    /// <summary>Adds one of the note's clips to play at <paramref name="place"/> among the parts (last for null): one undo step.</summary>
+    internal Task AddClipAtAsync(ClipChoiceItem item, int? place) => AddClipCoreAsync(item.Choice, place);
+
+    /// <summary>Asks for a video or picture file and adds it to play at <paramref name="place"/> among the parts.</summary>
+    internal async Task ImportClipAtAsync(int? place)
+    {
+        if (!CanAddClip)
+        {
+            return;
+        }
+
+        var paths = await Dialogs.OpenFilesAsync(PICK_CLIP_TITLE, allowMultiple: false, FilePickerFilters.ClipFiles);
+        if (paths.Count > 0)
+        {
+            await AddClipFromPathAsync(paths[0], place);
+        }
+    }
+
+    /// <summary>Asks for a sound file and has it spoken from <paramref name="atResultMs"/> of the result.</summary>
+    internal async Task<bool> AddVoiceAtAsync(long atResultMs)
+    {
+        if (!CanAddVoice)
+        {
+            return false;
+        }
+
+        var paths = await Dialogs.OpenFilesAsync(PICK_VOICE_TITLE, allowMultiple: false, FilePickerFilters.MusicFiles);
+        return paths.Count > 0 && await AddVoiceFromFileAsync(paths[0], atResultMs);
+    }
+
+    /// <summary>The timeline, the Inspector and the media panel, made once with the editor.</summary>
+    private (TimelineViewModel Timeline, InspectorViewModel Inspector, MediaPanelViewModel Media) StartSequence()
+    {
+        TimelineViewModel timeline = new(this);
+        return (timeline, new InspectorViewModel(this, timeline), new MediaPanelViewModel(this, timeline));
+    }
+
+    private void DisposeSequence()
+    {
+        Media.Dispose();
+        Inspector.Dispose();
+        Timeline.Dispose();
+    }
+
+    /// <summary>The edit changed: the result-time playhead follows, and a voice-over or music no longer there is not selected.</summary>
+    private void OnEditsChangedForSequence(EditDecisionList? edits)
+    {
+        OnPropertyChanged(nameof(PlayheadResultMs));
+        OnPropertyChanged(nameof(OutputEdits));
+        if (SelectedVoiceId is { } id && edits?.Voices.Any(voice => voice.Id == id) != true)
+        {
+            SelectedVoiceId = null;
+        }
+
+        if (IsMusicSelected && edits?.Music == null)
+        {
+            IsMusicSelected = false;
+        }
+    }
+
+    /// <summary>How the hidden area drawn now is hidden; the next one is blurred again unless asked otherwise.</summary>
+    private HideStyle NextHideStyle()
+    {
+        var style = _newHideStyle;
+        _newHideStyle = HideStyle.Blur;
+        return style;
+    }
+}

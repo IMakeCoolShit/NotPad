@@ -2071,6 +2071,11 @@ public sealed partial class VideoEditorViewModelTests
 
         public string? OpenFailure { get; set; }
 
+        /// <summary>An edit kept from before, opened with the recording; edits are kept only while one is set.</summary>
+        public EditDecisionList? KeptEdit { get; set; }
+
+        public bool KeepsEdits => KeptEdit != null;
+
         public string? SaveFailure { get; set; }
 
         public TaskCompletionSource? HoldSave { get; set; }
@@ -2106,6 +2111,9 @@ public sealed partial class VideoEditorViewModelTests
                 ContentType = "image/png"
             });
         }
+
+        public Task<EditDecisionList?> LoadKeptEditAsync(Attachment source, long recordingDurationMs, CancellationToken cancellationToken) =>
+            Task.FromResult(KeptEdit);
 
         public EditedNameReservation ReserveEditedName(string originalDisplayName, IReadOnlyCollection<string> existingNames) =>
             _names.Reserve(originalDisplayName, existingNames);

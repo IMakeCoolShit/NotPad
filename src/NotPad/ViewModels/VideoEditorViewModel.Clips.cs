@@ -126,16 +126,18 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>Adds the video or picture at <paramref name="path"/> after the end; a picture shows for a few seconds.</summary>
-    internal Task AddClipFromPathAsync(string path)
+    /// <remarks>With <paramref name="place"/>, the clip plays there among the parts instead, in the same undo step.</remarks>
+    internal Task AddClipFromPathAsync(string path, int? place = null)
     {
         var extension = Path.GetExtension(path);
         var kind = IsPictureFile(extension) ? ClipKind.Picture
             : extension.Equals(Core.AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase) ? ClipKind.Recording
             : ClipKind.Video;
-        return AddClipCoreAsync(new ClipChoice(Path.GetFileName(path), path, kind, null));
+        return AddClipCoreAsync(new ClipChoice(Path.GetFileName(path), path, kind, null), place);
     }
 
-    private async Task AddClipCoreAsync(ClipChoice choice)
+    /// <summary>Makes <paramref name="choice"/> a clip and adds it: last, or at <paramref name="place"/> among the parts, as one undo step.</summary>
+    private async Task AddClipCoreAsync(ClipChoice choice, int? place = null)
     {
         if (!CanAddClip || Edits is not { } before)
         {
@@ -159,7 +161,7 @@ internal sealed partial class VideoEditorViewModel
 
             var title = string.Format(CultureInfo.CurrentCulture, ADD_CLIP_TITLE_FORMAT, choice.Name);
             var id = Guid.NewGuid();
-            if (Apply(title, edits => edits.WithClip(id, choice.Name, segment, choice.Kind, length)) && Edits is { } added
+            if (Apply(title, edits => WithClipAt(edits.WithClip(id, choice.Name, segment, choice.Kind, length), place)) && Edits is { } added
                 && added.Clips.FirstOrDefault(clip => clip.Id == id) is { } clip)
             {
                 SeekTo(clip.Range.StartMs);
@@ -180,6 +182,10 @@ internal sealed partial class VideoEditorViewModel
             IsAddingClip = false;
         }
     }
+
+    /// <summary>An edit just given a clip, with that clip (the last part) moved to <paramref name="place"/>; as it is without one.</summary>
+    private static EditDecisionList WithClipAt(EditDecisionList added, int? place) =>
+        place is { } at && added.Clips.Count > 0 ? added.MovePart(added.Clips[^1].Range, at) : added;
 
     /// <summary>The clips, as Changes lists them: one row each, × takes the clip out with everything on it.</summary>
     private static IEnumerable<EditorChange> ToClipChanges(EditDecisionList edits)
