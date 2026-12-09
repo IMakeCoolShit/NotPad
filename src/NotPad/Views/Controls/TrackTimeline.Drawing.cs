@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
@@ -64,6 +65,13 @@ internal sealed partial class TrackTimeline
     private const byte VEIL_ALPHA = 0xB0;
     private const byte HALO_ALPHA = 0x99;
     private const byte GHOST_ALPHA = 0x40;
+    private const byte TRANSITION_ALPHA = 0xE0;
+    private const byte SEAM_ALPHA = 0x60;
+    private const byte TILE_SEPARATOR_ALPHA = 0x80;
+    private const byte OPAQUE = 0xFF;
+    private const double MARK_THICKNESS = 2;
+    private const double CUT_THICKNESS = 1.5;
+    private const double VOLUME_THICKNESS = 1.5;
     private const int MAX_CACHED_LABELS = 512;
     private const string SPEED_LABEL_FORMAT = "» {0} faster";
     private const string SLOW_LABEL_FORMAT = "« {0} slow motion";
@@ -75,6 +83,11 @@ internal sealed partial class TrackTimeline
     private const string MUTED_BRUSH_KEY = "MutedForegroundBrush";
     private const string ACCENT_BRUSH_KEY = "AccentForegroundBrush";
     private const string FOREGROUND_BRUSH_KEY = "ForegroundBrush";
+    internal const string ON_ACCENT_BRUSH_KEY = "OnAccentBrush";
+
+    /// <summary>The dashes of a seam between two parts that play straight on, and of a drag's ghost.</summary>
+    private static readonly double[] _seamDashes = [2, 2];
+    private static readonly double[] _ghostDashes = [4, 3];
 
     private static readonly long[] _rulerSteps = [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000];
 
@@ -87,12 +100,15 @@ internal sealed partial class TrackTimeline
     /// <summary>Where the markers' flags stand on the ruler this frame, so its labels can step clear of them.</summary>
     private readonly List<double> _flagXs = [];
     private readonly List<long> _wantedThumbnails = [];
-    private Palette? _palette;
     private readonly Dictionary<SequenceTrackKind, int> _drawnWaveColumns = [];
+    private Palette? _palette;
     private (double Width, double StartMs, double LengthMs) _rulerFor;
 
     /// <summary>How many columns of waveform the last redraw drew on the sound track <paramref name="kind"/>; for tests.</summary>
     internal int DrawnWaveColumns(SequenceTrackKind kind) => _drawnWaveColumns.GetValueOrDefault(kind);
+
+    /// <summary>The colour of words drawn on the accent (a speed band's, a transition's); for tests.</summary>
+    internal IBrush OnAccentBrush => (_palette ??= new Palette(this)).OnAccent;
 
     /// <summary>The thumbnails the last redraw asked the filmstrip for, most wanted first; for tests.</summary>
     internal IReadOnlyList<long> WantedThumbnails => _wantedThumbnails;
@@ -194,8 +210,11 @@ internal sealed partial class TrackTimeline
         }
 
         DrawMarkers(context, palette, timeline);
-        DrawPlayhead(context, palette, timeline);
+        TrackRedraws++;
     }
+
+    /// <summary>How many times the tracks have been drawn; the playhead is drawn on its own layer. For tests.</summary>
+    internal int TrackRedraws { get; private set; }
 
     /// <summary>Each marker as a flag on the ruler, with a faint line down the tracks so clips can be lined up with it.</summary>
     private void DrawMarkers(DrawingContext context, Palette palette, TimelineViewModel timeline)
@@ -783,6 +802,26 @@ internal sealed partial class TrackTimeline
         context.DrawGeometry(palette.Foreground, palette.HaloPen, head);
     }
 
+    /// <summary>The playhead, drawn on a layer of its own over the tracks: as it moves only the line is drawn again.</summary>
+    private sealed class PlayheadLayer : Control
+    {
+        private readonly TrackTimeline _owner;
+
+        public PlayheadLayer(TrackTimeline owner)
+        {
+            _owner = owner;
+            IsHitTestVisible = false;
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            if (_owner.Timeline is { } timeline && _owner.Bounds.Width > 0)
+            {
+                _owner.DrawPlayhead(context, _owner._palette ??= new Palette(_owner), timeline);
+            }
+        }
+    }
+
     /// <summary>The theme's brushes and pens, and each track's colour, looked up once per theme rather than on every redraw.</summary>
     private sealed class Palette
     {
@@ -800,8 +839,8 @@ internal sealed partial class TrackTimeline
             Veil = WithAlpha(lane, VEIL_ALPHA);
             Chip = WithAlpha(Ruler, VEIL_ALPHA);
             Ghost = WithAlpha(Accent, GHOST_ALPHA);
-            OnAccent = new ImmutableSolidColorBrush(Color.FromRgb(0x0B, 0x12, 0x20));
-            Transition = WithAlpha(Accent, 0xE0);
+            OnAccent = owner.ResolveBrush(ON_ACCENT_BRUSH_KEY, Color.FromRgb(0x0B, 0x12, 0x20));
+            Transition = WithAlpha(Accent, TRANSITION_ALPHA);
             Quiet = new ImmutableSolidColorBrush(Color.FromRgb(0xE8, 0x9A, 0x2C));
             var marker = Color.FromRgb(0xF2, 0xC1, 0x2E);
             Marker = new ImmutableSolidColorBrush(marker);
@@ -810,21 +849,22 @@ internal sealed partial class TrackTimeline
             var halo = WithAlpha(Ruler, HALO_ALPHA);
             TickPen = new Pen(faint, 1);
             HatchPen = new Pen(faint, 1);
-            SeamPen = new Pen(WithAlpha(Foreground, 0x60), 1, new DashStyle([2, 2], 0));
-            MarkPen = new Pen(Accent, 2);
-            CutPen = new Pen(Foreground, 1.5);
+            SeamPen = new Pen(WithAlpha(Foreground, SEAM_ALPHA), 1, new DashStyle(_seamDashes, 0));
+            MarkPen = new Pen(Accent, MARK_THICKNESS);
+            CutPen = new Pen(Foreground, CUT_THICKNESS);
             TransitionPen = new Pen(Accent, 1);
-            HandlePen = new Pen(WithAlpha(lane, 0xFF), 1);
-            VolumePen = new Pen(Foreground, 1.5);
+            HandlePen = new Pen(WithAlpha(lane, OPAQUE), 1);
+            VolumePen = new Pen(Foreground, VOLUME_THICKNESS);
             SelectionPen = new Pen(Foreground, SELECTION_OUTLINE);
             PlayheadPen = new Pen(Foreground, PLAYHEAD_THICKNESS);
             PlayheadHaloPen = new Pen(halo, PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
             HaloPen = new Pen(halo, 1);
-            TileSeparatorPen = new Pen(WithAlpha(lane, 0x80), 1);
+            TileSeparatorPen = new Pen(WithAlpha(lane, TILE_SEPARATOR_ALPHA), 1);
             var refused = Color.FromRgb(0xE0, 0x4F, 0x4F);
             Refused = new ImmutableSolidColorBrush(Color.FromArgb(REFUSED_ALPHA, refused.R, refused.G, refused.B));
-            RefusedPen = new Pen(new ImmutableSolidColorBrush(refused), GHOST_OUTLINE, new DashStyle([4, 3], 0));
-            GhostPen = new Pen(Foreground, GHOST_OUTLINE, new DashStyle([4, 3], 0));
+            DashStyle ghostDashes = new(_ghostDashes, 0);
+            RefusedPen = new Pen(new ImmutableSolidColorBrush(refused), GHOST_OUTLINE, ghostDashes);
+            GhostPen = new Pen(Foreground, GHOST_OUTLINE, ghostDashes);
             CaretPen = new Pen(Accent, CARET_THICKNESS);
             AddTrack(SequenceTrackKind.Text, Color.FromRgb(0x9B, 0x7B, 0xEA));
             AddTrack(SequenceTrackKind.Effects, Color.FromRgb(0x2F, 0xB3, 0x9A));

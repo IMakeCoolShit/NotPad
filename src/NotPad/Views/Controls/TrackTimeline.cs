@@ -52,6 +52,7 @@ internal sealed partial class TrackTimeline : Control
         AvaloniaProperty.Register<TrackTimeline, string?>(nameof(SoundStatus));
 
     private readonly LaneAutoScroll _autoScroll;
+    private readonly PlayheadLayer _playheadLayer;
     private TimelineViewModel? _watched;
 
     static TrackTimeline()
@@ -67,11 +68,14 @@ internal sealed partial class TrackTimeline : Control
     {
         _autoScroll = new LaneAutoScroll(() => Timeline?.Viewport, DragTo);
         ClipToBounds = true;
+        _playheadLayer = new PlayheadLayer(this);
+        VisualChildren.Add(_playheadLayer);
         ActualThemeVariantChanged += (_, _) =>
         {
             _palette = null;
             _ruler.Clear();
             InvalidateVisual();
+            _playheadLayer.InvalidateVisual();
         };
 
         // Ahead of the menu's own handler, which is added once the window sets the menu: it opens knowing for what.
@@ -210,8 +214,17 @@ internal sealed partial class TrackTimeline : Control
         return new Point(XAt(resultMs), track.Top + (RowHeightOf(kind) / 2));
     }
 
-    protected override Size MeasureOverride(Size availableSize) =>
-        new(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width, ContentHeight);
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        _playheadLayer.Measure(availableSize);
+        return new Size(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width, ContentHeight);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        _playheadLayer.Arrange(new Rect(finalSize));
+        return finalSize;
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -267,7 +280,7 @@ internal sealed partial class TrackTimeline : Control
         {
             _watched.LayoutChanged -= OnLayoutChanged;
             _watched.PropertyChanged -= OnTimelineChanged;
-            _watched.Viewport.Changed -= OnRedrawNeeded;
+            _watched.Viewport.Changed -= OnViewportChanged;
             _watched.Editor.PropertyChanged -= OnEditorChanged;
         }
 
@@ -276,27 +289,38 @@ internal sealed partial class TrackTimeline : Control
         {
             timeline.LayoutChanged += OnLayoutChanged;
             timeline.PropertyChanged += OnTimelineChanged;
-            timeline.Viewport.Changed += OnRedrawNeeded;
+            timeline.Viewport.Changed += OnViewportChanged;
             timeline.Editor.PropertyChanged += OnEditorChanged;
         }
 
         InvalidateMeasure();
         InvalidateVisual();
+        _playheadLayer.InvalidateVisual();
     }
 
     private void OnLayoutChanged(object? sender, EventArgs e)
     {
         InvalidateMeasure();
         InvalidateVisual();
+        _playheadLayer.InvalidateVisual();
     }
 
     private void OnRedrawNeeded(object? sender, EventArgs e) => InvalidateVisual();
+
+    private void OnViewportChanged(object? sender, EventArgs e)
+    {
+        InvalidateVisual();
+        _playheadLayer.InvalidateVisual();
+    }
 
     private void OnTimelineChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
             case nameof(TimelineViewModel.PlayheadMs):
+                // Only the line moves: the tracks under it, waveforms and all, are not drawn again.
+                _playheadLayer.InvalidateVisual();
+                break;
             case nameof(TimelineViewModel.SelectedClip):
             case nameof(TimelineViewModel.SelectedCut):
             case nameof(TimelineViewModel.SelectedKeyframeId):

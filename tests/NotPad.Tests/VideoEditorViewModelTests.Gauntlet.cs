@@ -1,6 +1,12 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.ViewModels.Timeline;
+using NotPad.Views.Controls;
 using Xunit;
 
 namespace NotPad.Tests;
@@ -8,8 +14,8 @@ namespace NotPad.Tests;
 /// <summary>
 /// What the independent review of the timeline found: a trim let go where the edge is drawn changes nothing next to a
 /// transition; one piece of a caption over a cut trims or moves the whole caption, not just itself; separate drags are
-/// separate undo steps; a locked V1 refuses a split and a cut of the marks; and the ruler's end on a reordered edit is the
-/// end.
+/// separate undo steps; a locked V1 refuses a split and a cut of the marks; the ruler's end on a reordered edit is the
+/// end; the playhead moves without drawing the tracks again; and words on the accent follow the theme.
 /// </summary>
 public sealed partial class VideoEditorViewModelTests
 {
@@ -110,5 +116,39 @@ public sealed partial class VideoEditorViewModelTests
             editor.SeekToResult(DURATION_MS);
 
             Assert.InRange(editor.PlayheadResultMs, DURATION_MS - 2, DURATION_MS);
+        });
+
+    [Fact]
+    public Task Gauntlet_ThePlayheadMoving_DoesNotDrawTheTracksAgainAsync() => RunTrackAsync(
+        (window, control, editor) =>
+        {
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            var drawn = control.TrackRedraws;
+            Assert.True(drawn > 0);
+            for (var ms = 100; ms < 2_000; ms += 100)
+            {
+                editor.SeekTo(ms);
+                Dispatcher.UIThread.RunJobs();
+                using (window.CaptureRenderedFrame())
+                {
+                }
+            }
+
+            Assert.Equal(drawn, control.TrackRedraws);
+        });
+
+    [Fact]
+    public Task Gauntlet_WordsOnTheAccent_FollowTheLightThemeAsync() => RunTrackAsync(
+        (window, control, _) =>
+        {
+            window.RequestedThemeVariant = ThemeVariant.Light;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(control.TryFindResource(TrackTimeline.ON_ACCENT_BRUSH_KEY, control.ActualThemeVariant, out var resource));
+            Assert.Equal(((ISolidColorBrush)resource!).Color, ((ISolidColorBrush)control.OnAccentBrush).Color);
+            Assert.Equal(Colors.White, ((ISolidColorBrush)control.OnAccentBrush).Color);
         });
 }
