@@ -353,10 +353,10 @@ internal sealed partial class VideoEditorViewModel
         && ApplyEdit(Removing(AIM_TITLE), current => current.WithLooks(current.Looks.WithoutAim(id)));
 
     /// <summary>Adds one of the note's clips to play at <paramref name="place"/> among the parts (last for null): one undo step.</summary>
-    internal Task AddClipAtAsync(ClipChoiceItem item, int? place) => AddClipCoreAsync(item.Choice, place);
+    internal Task AddClipAtAsync(ClipChoiceItem item, PartPlace? place) => AddClipCoreAsync(item.Choice, place);
 
     /// <summary>Asks for a video or picture file and adds it to play at <paramref name="place"/> among the parts.</summary>
-    internal async Task ImportClipAtAsync(int? place)
+    internal async Task ImportClipAtAsync(PartPlace? place)
     {
         if (!CanAddClip)
         {

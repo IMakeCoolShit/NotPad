@@ -1,5 +1,6 @@
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
+using NotPad.ViewModels;
 using NotPad.ViewModels.Media;
 using NotPad.ViewModels.Timeline;
 using Xunit;
@@ -80,6 +81,32 @@ public sealed partial class VideoEditorViewModelTests
             var music = editor.Media.AudioAssets.First(asset => asset.Kind == MediaAssetKind.MusicFile);
             Assert.False(await timeline.DropAsync(timeline.PreviewDrop(music, 500, SNAPPING_PIXELS_PER_MS)));
             Assert.Same(before, editor.Edits);
+        });
+
+    [Fact]
+    public Task Drop_AClip_GoesBeforeThePartItWasDroppedInFrontOf_EvenIfTheTimelineChangedWhileItWasMadeAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            service.KeptEdit = EditDecisionList.Whole(DURATION_MS);
+            service.HoldClip = new TaskCompletionSource();
+            await LoadAsync(editor);
+            editor.SeekTo(1_000);
+            editor.SplitAtPlayheadCommand.Execute(null);
+            editor.SeekTo(2_000);
+            editor.SplitAtPlayheadCommand.Execute(null);
+            editor.ClipChoices.Add(new ClipChoiceItem(new ClipChoice("one", "one.mp4", ClipKind.Video, 500), "one", string.Empty));
+            var tile = editor.Media.Clips.First(asset => asset.Kind == MediaAssetKind.Clip);
+
+            // Dropped between the second and third parts: in front of 2-3 s.
+            var drop = editor.Timeline.DropAssetAsync(tile, SequenceTrackKind.Video, 1_600);
+
+            // While it is made, the first part is cut away: its old place (third) would now be last.
+            Assert.True(editor.ApplyEdit("Cut", edits => edits.Cut(0, 1_000)));
+            service.HoldClip.SetResult();
+            Assert.True(await drop);
+
+            var clip = Assert.Single(editor.Edits!.Clips);
+            Assert.Equal([new TimeRange(1_000, 2_000), clip.Range, new TimeRange(2_000, DURATION_MS)], editor.Edits.PartOrder);
         });
 
     [Fact]

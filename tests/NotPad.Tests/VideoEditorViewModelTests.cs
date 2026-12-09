@@ -2113,6 +2113,21 @@ public sealed partial class VideoEditorViewModelTests
 
         public TaskCompletionSource? HoldSave { get; set; }
 
+        /// <summary>Holds making an added clip until set, so a test can change the edit meanwhile; null: no clips.</summary>
+        public TaskCompletionSource? HoldClip { get; set; }
+
+        public async Task<(string Segment, long LengthMs)> MakeClipAsync(
+            Attachment source, ClipChoice clip, long recordingDurationMs, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            if (HoldClip == null)
+            {
+                throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
+            }
+
+            await HoldClip.Task.WaitAsync(cancellationToken);
+            return ("clip.mp4", clip.LengthMs ?? 1_000);
+        }
+
         /// <summary>Makes adding the saved edit's tile fail, after the file itself was written.</summary>
         public bool FailAdding { get; set; }
 

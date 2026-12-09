@@ -108,10 +108,10 @@ internal sealed partial class TimelineViewModel
         switch (asset.Kind)
         {
             case MediaAssetKind.Clip when asset.Payload is ClipChoiceItem item:
-                await _editor.AddClipAtAsync(item, PlaceAt(resultMs));
+                await _editor.AddClipAtAsync(item, PartPlaceAt(resultMs));
                 return !ReferenceEquals(edits, _editor.Edits);
             case MediaAssetKind.ImportClip:
-                await _editor.ImportClipAtAsync(PlaceAt(resultMs));
+                await _editor.ImportClipAtAsync(PartPlaceAt(resultMs));
                 return !ReferenceEquals(edits, _editor.Edits);
             case MediaAssetKind.MusicFile:
                 return await _editor.AddMusicAtAsync((long)Math.Round(Math.Clamp(resultMs, 0, edits.ResultDurationMs)));
@@ -625,6 +625,17 @@ internal sealed partial class TimelineViewModel
     /// <summary>Where among the parts something dropped at <paramref name="resultMs"/> goes: after every clip whose middle is before it.</summary>
     private int PlaceAt(double resultMs) =>
         TrackOf(SequenceTrackKind.Video).Clips.Count(other => (other.StartMs + other.EndMs) / 2 < resultMs);
+
+    /// <summary>
+    /// <see cref="PlaceAt"/>, held as the part the drop goes in front of, so it still lands there once the clip is made
+    /// however the timeline changed meanwhile.
+    /// </summary>
+    private PartPlace PartPlaceAt(double resultMs)
+    {
+        var place = PlaceAt(resultMs);
+        var clips = TrackOf(SequenceTrackKind.Video).Clips;
+        return new PartPlace(place, place < clips.Count ? clips[place].Part?.Source : null);
+    }
 
     /// <summary>Where a V1 clip dragged to start at <paramref name="resultStartMs"/> goes: after every other clip its middle has passed.</summary>
     private int PlaceFor(TimelineClipViewModel clip, double resultStartMs)

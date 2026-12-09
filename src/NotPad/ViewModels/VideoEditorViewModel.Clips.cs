@@ -7,6 +7,7 @@ using NotPad.Converters;
 using NotPad.Core.Imaging;
 using NotPad.Core.Recording.Editing;
 using NotPad.Services;
+using NotPad.ViewModels.Timeline;
 
 namespace NotPad.ViewModels;
 
@@ -161,7 +162,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Adds the video or picture at <paramref name="path"/> after the end; a picture shows for a few seconds.</summary>
     /// <remarks>With <paramref name="place"/>, the clip plays there among the parts instead, in the same undo step.</remarks>
-    internal Task AddClipFromPathAsync(string path, int? place = null)
+    internal Task AddClipFromPathAsync(string path, PartPlace? place = null)
     {
         var extension = Path.GetExtension(path);
         var kind = IsPictureFile(extension) ? ClipKind.Picture
@@ -171,7 +172,7 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>Makes <paramref name="choice"/> a clip and adds it: last, or at <paramref name="place"/> among the parts, as one undo step.</summary>
-    private async Task AddClipCoreAsync(ClipChoice choice, int? place = null)
+    private async Task AddClipCoreAsync(ClipChoice choice, PartPlace? place = null)
     {
         if (!CanAddClip || Edits is not { } before)
         {
@@ -217,9 +218,12 @@ internal sealed partial class VideoEditorViewModel
         }
     }
 
-    /// <summary>An edit just given a clip, with that clip (the last part) moved to <paramref name="place"/>; as it is without one.</summary>
-    private static EditDecisionList WithClipAt(EditDecisionList added, int? place) =>
-        place is { } at && added.Clips.Count > 0 ? added.MovePart(added.Clips[^1].Range, at) : added;
+    /// <summary>
+    /// An edit just given a clip, with that clip (the last part) moved to <paramref name="place"/> as the edit stands now,
+    /// not as it stood when the clip was dropped; as it is without one.
+    /// </summary>
+    private static EditDecisionList WithClipAt(EditDecisionList added, PartPlace? place) =>
+        place is { } at && added.Clips.Count > 0 ? added.MovePart(added.Clips[^1].Range, at.In(added)) : added;
 
     /// <summary>The clips, as Changes lists them: one row each, × takes the clip out with everything on it.</summary>
     private static IEnumerable<EditorChange> ToClipChanges(EditDecisionList edits)
