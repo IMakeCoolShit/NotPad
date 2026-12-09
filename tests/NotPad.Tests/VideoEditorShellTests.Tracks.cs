@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.ViewModels;
 using NotPad.ViewModels.Media;
 using NotPad.Views.Controls;
@@ -180,4 +181,31 @@ public sealed partial class VideoEditorShellTests
 
     private static Rect Rect(Window window, Visual visual) =>
         new(visual.TranslatePoint(default, window)!.Value, visual.TranslatePoint(new Point(visual.Bounds.Width, visual.Bounds.Height), window)!.Value);
+
+    [Fact]
+    public Task HiddenTrack_ItsLooks_AreNotOnThePictureToPickOrDragAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            editor.AddCaptionAt(CaptionCard.LowerThird, new TimeRange(200, 1_800));
+            editor.AddHiddenArea(new PictureRect(0.1, 0.1, 0.2, 0.2));
+            editor.AddMark(new PictureRect(0.5, 0.5, 0.2, 0.2), MarkShape.Box, default);
+            await HeadlessShell.PumpAsync(30);
+            var overlay = window.FindControl<PictureEditOverlay>("PictureOverlay")!;
+            Assert.Single(overlay.Captions!);
+            Assert.Single(overlay.HiddenAreas!);
+
+            Assert.True(editor.SetTrackSilenced(SequenceTrackKind.Text, silenced: true));
+            Assert.True(editor.SetTrackSilenced(SequenceTrackKind.Effects, silenced: true));
+            await HeadlessShell.PumpAsync(30);
+
+            Assert.Empty(overlay.Captions!);
+            Assert.Empty(overlay.HiddenAreas!);
+            Assert.Empty(overlay.Marks!);
+            Assert.Single(editor.Captions);
+            window.CloseWithoutAsking();
+        });
 }
