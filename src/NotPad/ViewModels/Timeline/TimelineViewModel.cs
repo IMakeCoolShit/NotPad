@@ -303,14 +303,20 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
 
     private void OnTrackChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TimelineTrackViewModel.IsLocked))
+        if (e.PropertyName != nameof(TimelineTrackViewModel.IsLocked))
         {
-            DeleteCommand.NotifyCanExecuteChanged();
+            return;
         }
 
-        // A clip on a track just locked lets go of its selection: it can't be changed until unlocked.
-        if (e.PropertyName == nameof(TimelineTrackViewModel.IsLocked) && sender is TimelineTrackViewModel { IsLocked: true } track
-            && SelectedClip?.Track == track)
+        DeleteCommand.NotifyCanExecuteChanged();
+        _editor.TrimToSelectionCommand.NotifyCanExecuteChanged();
+        _editor.OnTrackLockChanged();
+
+        // A clip, cut or aim on a track just locked lets go of its selection: it can't be changed until unlocked.
+        if (sender is TimelineTrackViewModel { IsLocked: true } track
+            && (SelectedClip?.Track == track
+                || (track.Kind == SequenceTrackKind.Video && (SelectedCut != null || SelectedKeyframeId != null))
+                || (_editor.SelectedLookId is { } look && track.Find(look) != null)))
         {
             Select(null);
         }

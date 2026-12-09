@@ -252,6 +252,11 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>A hidden area, mark or close-up dragged to a new place or size on the picture: one undo step per drag.</summary>
     public void MoveLook(Guid id, PictureRect area)
     {
+        if (IsLookLocked(id))
+        {
+            return;
+        }
+
         if (HiddenAreas.Any(hidden => hidden.Id == id))
         {
             MoveHiddenArea(id, area);

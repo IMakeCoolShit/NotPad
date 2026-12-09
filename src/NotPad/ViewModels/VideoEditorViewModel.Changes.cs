@@ -78,10 +78,16 @@ internal sealed partial class VideoEditorViewModel
             JumpTo(firstKept is { } kept && kept < Math.Max(change.EndMs, change.StartMs + 1) ? kept : change.StartMs);
         }
 
-        if (change.EndMs > change.StartMs && Viewport.IsZoomed
-            && (change.StartMs < Viewport.StartMs || change.EndMs > Viewport.EndMs))
+        // The timeline shows the result: zoomed in, it scrolls to where the change plays.
+        var viewport = Timeline.Viewport;
+        if (change.EndMs > change.StartMs && viewport.IsZoomed
+            && edits.InResult(new TimeRange(change.StartMs, Math.Min(edits.SourceDurationMs, change.EndMs))) is { Count: > 0 } played)
         {
-            Viewport.ShowRange(change.StartMs, Math.Min(edits.SourceDurationMs, change.EndMs));
+            var (start, end) = (played[0].StartMs, played[^1].EndMs);
+            if (start < viewport.StartMs || end > viewport.EndMs)
+            {
+                viewport.ShowRange(start, end);
+            }
         }
 
         FocusPictureChange(change);

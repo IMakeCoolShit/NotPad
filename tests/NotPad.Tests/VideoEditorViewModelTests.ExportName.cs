@@ -100,4 +100,32 @@ public sealed partial class VideoEditorViewModelTests
         Assert.Equal("Ad (2)", RecordingEditService.FreeName("Ad", ["ad"]));
         Assert.Equal("Ad (3).mp4", RecordingEditService.FreeName("Ad.mp4", ["Ad.mp4", "Ad (2).mp4"]));
     }
+
+    [Theory]
+    [InlineData(TYPED_NAME + ".mp4")]
+    [InlineData(TYPED_NAME + " .MP4 ")]
+    [InlineData(TYPED_NAME + ".nxrec")]
+    public Task ExportName_TypedWithAVideosEnding_IsSavedWithoutItTwiceAsync(string typed) => RunAsync(async (editor, service) =>
+    {
+        await LoadAsync(editor);
+        Mark(editor, 0, 1000);
+        editor.CutSelectionCommand.Execute(null);
+        editor.OpenExportCommand.Execute(null);
+
+        editor.ExportName = typed;
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(TYPED_NAME, Assert.Single(service.Saves).Name);
+    });
+
+    [Fact]
+    public Task ExportName_OnlyAnEnding_IsNoNameAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.OpenExportCommand.Execute(null);
+
+        editor.ExportName = ".mp4";
+
+        Assert.Equal(VideoEditorViewModel.EXPORT_NAME_EMPTY_MESSAGE, editor.ExportNameError);
+    });
 }

@@ -65,6 +65,27 @@ internal sealed partial class VideoEditorViewModel
             edits => edits.WithSilenced(silenced ? edits.Silenced | flag : edits.Silenced & ~flag));
     }
 
+    /// <summary>True while the track <paramref name="kind"/> is locked on the timeline: nothing on it can be changed.</summary>
+    internal bool IsTrackLocked(SequenceTrackKind kind) => Timeline.TrackOf(kind).IsLocked;
+
+    /// <summary>The tracks locked on the timeline, kept with the edit so they open locked again.</summary>
+    private List<SequenceTrackKind> LockedTracks() => [.. Timeline.Tracks.Where(track => track.IsLocked).Select(track => track.Kind)];
+
+    /// <summary>A track was locked or unlocked: kept with the edit, as the edit itself is.</summary>
+    internal void OnTrackLockChanged()
+    {
+        if (Edits is { } edits && !_disposed)
+        {
+            ScheduleKeep(edits);
+        }
+    }
+
+    /// <summary>True when the caption or effect <paramref name="id"/> is on a locked track, so the picture can't pick or move it.</summary>
+    internal bool IsLookLocked(Guid id) =>
+        (Captions.Any(caption => caption.Id == id) && IsTrackLocked(SequenceTrackKind.Text))
+        || ((HiddenAreas.Any(area => area.Id == id) || Marks.Any(mark => mark.Id == id) || Zooms.Any(zoom => zoom.Id == id))
+            && IsTrackLocked(SequenceTrackKind.Effects));
+
     /// <summary>M: a marker on the ruler where the playhead is, named "Marker n".</summary>
     [RelayCommand]
     private void AddMarker()
@@ -80,7 +101,14 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        var name = string.Format(CultureInfo.CurrentCulture, MARKER_NAME_FORMAT, edits.Markers.Count + 1);
+        // The next number no marker has: one taken off and another added never makes two of the same name.
+        var number = edits.Markers.Count + 1;
+        var name = string.Format(CultureInfo.CurrentCulture, MARKER_NAME_FORMAT, number);
+        while (edits.Markers.Any(marker => marker.Name == name))
+        {
+            name = string.Format(CultureInfo.CurrentCulture, MARKER_NAME_FORMAT, ++number);
+        }
+
         ApplyEdit(ADD_MARKER_TITLE, current => current.WithMarker(new TimelineMarker(Guid.NewGuid(), at, name)));
     }
 

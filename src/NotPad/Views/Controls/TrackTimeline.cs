@@ -167,8 +167,11 @@ internal sealed partial class TrackTimeline : Control
         return TimelineMetrics.TRACK_PADDING + ((resultMs - shown.StartMs) / shown.LengthMs * usable);
     }
 
-    /// <summary>The moment under <paramref name="x"/> in a timeline <paramref name="width"/> wide showing <paramref name="viewport"/>.</summary>
-    internal static double MsAtX(double x, double width, TimelineViewport? viewport)
+    /// <summary>
+    /// The moment under <paramref name="x"/> in a timeline <paramref name="width"/> wide showing <paramref name="viewport"/>;
+    /// past either end of what is shown when <paramref name="clamp"/> is false, as a trim dragged out past the ends is.
+    /// </summary>
+    internal static double MsAtX(double x, double width, TimelineViewport? viewport, bool clamp = true)
     {
         var usable = width - (2 * TimelineMetrics.TRACK_PADDING);
         if (usable <= 0 || viewport is not { LengthMs: > 0 } shown)
@@ -176,7 +179,8 @@ internal sealed partial class TrackTimeline : Control
             return 0;
         }
 
-        return shown.StartMs + (Math.Clamp((x - TimelineMetrics.TRACK_PADDING) / usable, 0, 1) * shown.LengthMs);
+        var fraction = (x - TimelineMetrics.TRACK_PADDING) / usable;
+        return shown.StartMs + ((clamp ? Math.Clamp(fraction, 0, 1) : fraction) * shown.LengthMs);
     }
 
     /// <summary>Where the track <paramref name="kind"/> is drawn, every row of it, across the whole width.</summary>

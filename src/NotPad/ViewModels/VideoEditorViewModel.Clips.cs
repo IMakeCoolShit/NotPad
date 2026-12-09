@@ -287,6 +287,11 @@ internal sealed partial class VideoEditorViewModel
         }
 
         await ResumeExportNameAsync();
+        foreach (var kind in await _edits.LoadKeptLockedTracksAsync(_source, _lifetime.Token))
+        {
+            Timeline.TrackOf(kind).IsLocked = true;
+        }
+
         var kept = await _edits.LoadKeptEditAsync(_source, recordingDurationMs, _lifetime.Token);
         if (kept == null || _disposed || (!kept.HasChanges && kept.Markers.Count == 0))
         {
@@ -311,11 +316,6 @@ internal sealed partial class VideoEditorViewModel
         if (edits == null)
         {
             return;
-        }
-
-        if (Math.Abs(Viewport.DurationMs - edits.SourceDurationMs) > 0.5 && Viewport.DurationMs > 0)
-        {
-            Viewport.Reset(edits.SourceDurationMs);
         }
 
         ScheduleKeep(edits);
@@ -351,7 +351,7 @@ internal sealed partial class VideoEditorViewModel
                     return;
                 }
 
-                await _edits.KeepEditAsync(_source, edits, KeptExportName, CancellationToken.None);
+                await _edits.KeepEditAsync(_source, edits, KeptExportName, CancellationToken.None, LockedTracks());
             },
             nameof(ScheduleKeep));
     }
@@ -367,7 +367,7 @@ internal sealed partial class VideoEditorViewModel
         _keepDelay.Cancel();
         _keepDelay.Dispose();
         _keepDelay = null;
-        _ = _edits.KeepEditAsync(_source, edits, KeptExportName, CancellationToken.None);
+        _ = _edits.KeepEditAsync(_source, edits, KeptExportName, CancellationToken.None, LockedTracks());
     }
 
     /// <summary>

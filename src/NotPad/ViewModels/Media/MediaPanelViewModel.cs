@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
@@ -49,6 +50,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private const string ADD_MUSIC_TIP = "Add music under the whole video (or drag it onto the timeline)";
     private const string ADD_AT_CUT_TIP = "Put on the cut nearest the playhead";
     private const string ADD_CARD_TIP = "Add the card";
+    internal const string TRACK_LOCKED_FORMAT = "The {0} track is locked: unlock it to add to it";
 
     private static readonly IReadOnlyList<EditorChoice<MediaTab>> _tabs =
     [
@@ -62,7 +64,6 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
 
     private static readonly MediaAssetViewModel _importClip =
         new(MediaAssetKind.ImportClip, IMPORT_CLIP_NAME, IMPORT_CLIP_DESCRIPTION, null, SequenceTrackKind.Video, ADD_AT_END_TIP);
-
 
     private static readonly IReadOnlyList<MediaAssetViewModel> _effects =
     [
@@ -108,7 +109,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
             new(MediaAssetKind.RecordVoice, RECORD_VOICE_NAME, RECORD_VOICE_DESCRIPTION, null, SequenceTrackKind.Voice, ADD_AT_PLAYHEAD_TIP),
         ];
         _musicFile.Peaks = editor.MusicPeaks;
-        Clips = ClipsOf(editor);
+        Clips = [_importClip, .. editor.ClipChoices.Select(ClipTile)];
         editor.ClipChoices.CollectionChanged += OnClipChoicesChanged;
         editor.PropertyChanged += OnEditorChanged;
     }
@@ -149,8 +150,11 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     public partial bool IsFlyoutOpen { get; set; }
 
-    /// <summary>Importing a file, then the note's videos and pictures.</summary>
-    public IReadOnlyList<MediaAssetViewModel> Clips { get; private set; }
+    /// <summary>
+    /// Importing a file, then the note's videos and pictures: kept in step with the editor's clips one at a time, so the
+    /// tiles already shown stay as they are while more load.
+    /// </summary>
+    public ObservableCollection<MediaAssetViewModel> Clips { get; }
 
     /// <summary>A music file, a voice-over file and recording a voice-over.</summary>
     public IReadOnlyList<MediaAssetViewModel> AudioAssets { get; }
@@ -210,6 +214,12 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
             return Task.FromResult(false);
         }
 
+        if (_timeline.TrackOf(asset.Target) is { IsLocked: true } track)
+        {
+            _editor.ShowToast(string.Format(CultureInfo.CurrentCulture, TRACK_LOCKED_FORMAT, track.Name));
+            return Task.FromResult(false);
+        }
+
         var at = asset.Kind switch
         {
             MediaAssetKind.Clip or MediaAssetKind.ImportClip => _timeline.Layout.DurationMs,
@@ -262,11 +272,8 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private IReadOnlyList<MediaAssetViewModel> ClipsOf(VideoEditorViewModel editor) =>
-    [
-        _importClip,
-        .. editor.ClipChoices.Select(item => WithThumbnail(new MediaAssetViewModel(MediaAssetKind.Clip, item.Name, item.Detail, item, SequenceTrackKind.Video, ADD_AT_END_TIP))),
-    ];
+    private MediaAssetViewModel ClipTile(ClipChoiceItem item) =>
+        WithThumbnail(new MediaAssetViewModel(MediaAssetKind.Clip, item.Name, item.Detail, item, SequenceTrackKind.Video, ADD_AT_END_TIP));
 
     /// <summary><paramref name="asset"/> with its clip's picture: kept from before, or read once in the background.</summary>
     private MediaAssetViewModel WithThumbnail(MediaAssetViewModel asset)
@@ -305,11 +312,38 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         }
     }
 
+    /// <summary>The editor's clips changed: the tiles follow, one tile for each clip added or taken away; the import tile stays first.</summary>
     private void OnClipChoicesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        Clips = ClipsOf(_editor);
-        OnPropertyChanged(nameof(Clips));
-        OnPropertyChanged(nameof(CurrentAssets));
+        switch (e.Action)
+        {
+            case NotifyCollectionChangedAction.Add when e.NewItems != null:
+                for (var index = 0; index < e.NewItems.Count; index++)
+                {
+                    Clips.Insert(e.NewStartingIndex + 1 + index, ClipTile((ClipChoiceItem)e.NewItems[index]!));
+                }
+
+                break;
+            case NotifyCollectionChangedAction.Remove when e.OldItems != null:
+                for (var index = 0; index < e.OldItems.Count; index++)
+                {
+                    Clips.RemoveAt(e.OldStartingIndex + 1);
+                }
+
+                break;
+            default:
+                while (Clips.Count > 1)
+                {
+                    Clips.RemoveAt(Clips.Count - 1);
+                }
+
+                foreach (var item in _editor.ClipChoices)
+                {
+                    Clips.Add(ClipTile(item));
+                }
+
+                break;
+        }
     }
 
     private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)

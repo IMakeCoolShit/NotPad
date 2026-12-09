@@ -7,6 +7,7 @@ using NotPad.Core;
 using NotPad.Core.Imaging;
 using NotPad.Core.Models;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.Services;
 using NotPad.ViewModels.Media;
 using NotPad.ViewModels.Timeline;
@@ -91,7 +92,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _time = time ?? TimeProvider.System;
         _clock = new PlaybackClock(_time, OnTick);
         _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
-        WatchViewport();
         (Timeline, Inspector, Media) = StartSequence();
         Media.PropertyChanged += OnMediaChanged;
     }
@@ -353,7 +353,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 Filmstrip = new EditorFilmstrip(frames, Log);
                 OfferSizesFor(frames.Width, frames.Height);
                 StartHistory(EditDecisionList.Whole(frames.DurationMs));
-                Viewport.Reset(frames.DurationMs);
                 CanPlay = frames.CanPlay || CanStream(frames);
                 SetPosition(0);
                 OpenSound(frames);
@@ -455,8 +454,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Moves the outer ends of what is kept, as dragging the timeline's end handles does: one undo step.</summary>
     public void TrimEnds(long startMs, long endMs) => Apply(DescribeTrim(startMs, endMs), edits => edits.Reframe(startMs, endMs));
 
-    /// <summary>Keeps only the marked part: both ends trimmed in one step.</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    /// <summary>Keeps only the marked part: both ends trimmed in one step. Not on a locked V1.</summary>
+    [RelayCommand(CanExecute = nameof(CanTrimToSelection))]
     private void TrimToSelection()
     {
         var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
@@ -469,6 +468,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
             JumpTo(Edits?.Kept[0].StartMs ?? start);
         }
     }
+
+    private bool CanTrimToSelection() => HasSelection && !IsTrackLocked(SequenceTrackKind.Video);
 
     /// <summary>Removes the marked part.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -569,7 +570,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
         OnPropertyChanged(nameof(PlayheadResultMs));
-        Viewport.Reveal(value, IsPlaying);
         RefreshFadePart();
         RefreshActionsAtPlayhead();
         RaiseAimHereChanged();
@@ -585,7 +585,6 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         CancelClipWork();
         _disposed = true;
         DisposeSequence();
-        Viewport.Changed -= OnViewportChanged;
         _clock.Dispose();
         _lifetime.Cancel();
         _saveCancellation?.Cancel();

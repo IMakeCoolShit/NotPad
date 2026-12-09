@@ -206,6 +206,18 @@ internal sealed partial class VideoEditorViewModel
 
     public IReadOnlyList<Caption> Captions => Edits?.Looks.Captions ?? [];
 
+    /// <summary>The hidden areas the picture shows and lets be picked: none while the Effects track is hidden.</summary>
+    public IReadOnlyList<HiddenArea> ShownHiddenAreas => OutputEdits?.Looks.Hidden ?? [];
+
+    /// <summary>The captions the picture shows and lets be picked: none while the Text track is hidden.</summary>
+    public IReadOnlyList<Caption> ShownCaptions => OutputEdits?.Looks.Captions ?? [];
+
+    /// <summary>The arrows and boxes the picture shows and lets be picked: none while the Effects track is hidden.</summary>
+    public IReadOnlyList<PictureMark> ShownMarks => OutputEdits?.Looks.Marks ?? [];
+
+    /// <summary>The close-ups the picture shows and lets be picked: none while the Effects track is hidden.</summary>
+    public IReadOnlyList<PictureZoom> ShownZooms => OutputEdits?.Looks.Zooms ?? [];
+
     /// <summary>The crop's frame: the crop, or the whole picture without one.</summary>
     public PictureRect CropRect => Edits?.Looks.Crop ?? PictureRect.Whole;
 
@@ -499,9 +511,14 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     public bool HasUnshownCaptionText => CanUpdateCaptionText();
 
-    /// <summary>A click on the picture: selects the hidden area or caption there, or nothing.</summary>
+    /// <summary>A click on the picture: selects the hidden area or caption there, or nothing; one on a locked track can't be.</summary>
     public void SelectLook(Guid? id)
     {
+        if (id is { } look && IsLookLocked(look))
+        {
+            return;
+        }
+
         SelectedLookId = id;
     }
 
@@ -631,6 +648,10 @@ internal sealed partial class VideoEditorViewModel
 
         OnPropertyChanged(nameof(HiddenAreas));
         OnPropertyChanged(nameof(Captions));
+        OnPropertyChanged(nameof(ShownHiddenAreas));
+        OnPropertyChanged(nameof(ShownCaptions));
+        OnPropertyChanged(nameof(ShownMarks));
+        OnPropertyChanged(nameof(ShownZooms));
         OnPropertyChanged(nameof(CropRect));
         OnPropertyChanged(nameof(HasCrop));
         OnPropertyChanged(nameof(PictureRegion));

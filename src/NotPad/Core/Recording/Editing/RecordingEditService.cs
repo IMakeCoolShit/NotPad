@@ -1,5 +1,6 @@
 using System.Globalization;
 using NotPad.Core.Models;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.Core.Services;
 using NotPad.Core.Storage;
 
@@ -105,8 +106,12 @@ internal sealed class RecordingEditService(
     public Task<string?> LoadKeptExportNameAsync(Attachment source, CancellationToken cancellationToken) =>
         projects?.LoadExportNameAsync(source.Id, cancellationToken) ?? Task.FromResult<string?>(null);
 
+    public Task<IReadOnlyList<SequenceTrackKind>> LoadKeptLockedTracksAsync(Attachment source, CancellationToken cancellationToken) =>
+        projects?.LoadLockedTracksAsync(source.Id, cancellationToken) ?? Task.FromResult<IReadOnlyList<SequenceTrackKind>>([]);
+
     /// <remarks>An edit with nothing in it is not kept: the tile then has nothing to carry on with.</remarks>
-    public Task KeepEditAsync(Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken)
+    public Task KeepEditAsync(
+        Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken, IReadOnlyCollection<SequenceTrackKind>? lockedTracks = null)
     {
         if (projects == null)
         {
@@ -123,7 +128,7 @@ internal sealed class RecordingEditService(
             return Task.CompletedTask;
         }
 
-        return projects.SaveAsync(source.Id, edits, cancellationToken, exportName);
+        return projects.SaveAsync(source.Id, edits, cancellationToken, exportName, lockedTracks);
     }
 
     public void ForgetKeptEdit(Attachment source) => projects?.Forget(source.Id);

@@ -352,11 +352,35 @@ internal sealed partial class EditDecisionList
         return nearest;
     }
 
-    /// <summary>Brings back [startMs, endMs): a part removed before is kept again, joining the parts either side.</summary>
+    /// <summary>
+    /// Brings back [startMs, endMs): a part removed before is kept again, joining the parts either side. To grow one part
+    /// over removed footage next to it, keeping the parts apart and in their order, see <see cref="Extend"/>.
+    /// </summary>
     public EditDecisionList Restore(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
         return start == end ? this : WithKept([.. Kept, new TimeRange(start, end)]);
+    }
+
+    /// <summary>
+    /// Grows <paramref name="part"/> over [startMs, endMs), removed footage next to it, as a trim dragged outward does:
+    /// it keeps its place among the parts, and a part it grows up to stays a part of its own. A range that is not a part,
+    /// or a stretch not next to it, changes nothing.
+    /// </summary>
+    public EditDecisionList Extend(TimeRange part, long startMs, long endMs)
+    {
+        var (start, end) = Order(startMs, endMs);
+        if (start == end || PlaceOf(part) < 0 || (end != part.StartMs && start != part.EndMs))
+        {
+            return this;
+        }
+
+        TimeRange grown = new(Math.Min(start, part.StartMs), Math.Max(end, part.EndMs));
+        var farEdge = start == part.EndMs ? end : start;
+        return Copy(
+            kept: [.. Kept, new TimeRange(start, end)],
+            splitPoints: [.. SplitPoints, farEdge],
+            order: IsReordered ? [.. PartOrder.Select(other => other == part ? grown : other)] : null);
     }
 
     /// <summary>Silences the sound over [startMs, endMs) in the result; the picture there stays.</summary>
