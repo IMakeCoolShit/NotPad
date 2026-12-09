@@ -377,9 +377,9 @@
 
       <Grid Grid.Column="3" RowDefinitions="Auto,Auto,*">
 
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*" Background="{DynamicResource PanelBackgroundBrush}">
+        <Grid x:Name="TabRow" Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*" Background="{DynamicResource PanelBackgroundBrush}">
           <!-- Back and Forward between notes (the switcher, search), like a browser. -->
-          <StackPanel Grid.Column="0" Orientation="Horizontal">
+          <StackPanel x:Name="TabNavButtons" Grid.Column="0" Orientation="Horizontal">
             <Button x:Name="BackButton"
                     Classes="tabNew tabNav"
                     Content="&#8592;"
@@ -396,36 +396,44 @@
                     ToolTip.ShowOnDisabled="True" />
           </StackPanel>
 
-          <TabStrip Grid.Column="1"
-                    ItemsSource="{Binding VisibleTabs}"
-                    SelectedItem="{Binding SelectedTab, Mode=TwoWay}">
-            <TabStrip.ItemTemplate>
-              <DataTemplate x:DataType="vm:NoteTabViewModel">
-                <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip.Tip="{Binding TabTooltip}">
-                  <StackPanel.ContextMenu>
-                    <ContextMenu>
-                      <MenuItem Header="Close" InputGesture="Ctrl+W" Command="{Binding CloseCommand}" />
-                      <MenuItem Header="Close Others" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CloseOthers}" />
-                      <MenuItem Header="Close Tabs to the Right" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CloseToTheRight}" />
-                      <Separator />
-                      <MenuItem Header="Copy File Path" IsEnabled="{Binding HasLinkedFile}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CopyFilePath}" />
-                      <MenuItem Header="Show in Folder" IsEnabled="{Binding HasLinkedFile}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.RevealInFolder}" />
-                      <Separator />
-                      <MenuItem Header="Version History..." InputGesture="Ctrl+Shift+H" IsEnabled="{Binding CanShowHistory}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.ShowHistory}" />
-                    </ContextMenu>
-                  </StackPanel.ContextMenu>
-                  <TextBlock VerticalAlignment="Center" Text="{Binding HeaderText}" />
-                  <Button Classes="tabClose"
-                          Content="x"
-                          Command="{Binding CloseCommand}"
-                          ToolTip.Tip="Close tab (Ctrl+W)" />
-                </StackPanel>
-              </DataTemplate>
-            </TabStrip.ItemTemplate>
-          </TabStrip>
+          <!-- On a window too narrow for every tab the strip scrolls (see FitTabStrip), the selected tab kept in
+               sight and the new-tab button still beside it, rather than both running off the right edge. -->
+          <ScrollViewer x:Name="TabScroller"
+                        Grid.Column="1"
+                        HorizontalScrollBarVisibility="Hidden"
+                        VerticalScrollBarVisibility="Disabled">
+            <TabStrip x:Name="NoteTabStrip"
+                      ItemsSource="{Binding VisibleTabs}"
+                      SelectedItem="{Binding SelectedTab, Mode=TwoWay}">
+              <TabStrip.ItemTemplate>
+                <DataTemplate x:DataType="vm:NoteTabViewModel">
+                  <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip.Tip="{Binding TabTooltip}">
+                    <StackPanel.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Close" InputGesture="Ctrl+W" Command="{Binding CloseCommand}" />
+                        <MenuItem Header="Close Others" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CloseOthers}" />
+                        <MenuItem Header="Close Tabs to the Right" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CloseToTheRight}" />
+                        <Separator />
+                        <MenuItem Header="Copy File Path" IsEnabled="{Binding HasLinkedFile}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.CopyFilePath}" />
+                        <MenuItem Header="Show in Folder" IsEnabled="{Binding HasLinkedFile}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.RevealInFolder}" />
+                        <Separator />
+                        <MenuItem Header="Version History..." InputGesture="Ctrl+Shift+H" IsEnabled="{Binding CanShowHistory}" Command="{Binding RequestTabCommandCommand}" CommandParameter="{x:Static vm:TabCommand.ShowHistory}" />
+                      </ContextMenu>
+                    </StackPanel.ContextMenu>
+                    <TextBlock VerticalAlignment="Center" Text="{Binding HeaderText}" />
+                    <Button Classes="tabClose"
+                            Content="x"
+                            Command="{Binding CloseCommand}"
+                            ToolTip.Tip="Close tab (Ctrl+W)" />
+                  </StackPanel>
+                </DataTemplate>
+              </TabStrip.ItemTemplate>
+            </TabStrip>
+          </ScrollViewer>
 
           <!-- A new-tab button at the end of the strip, like a browser. -->
-          <Button Grid.Column="2"
+          <Button x:Name="NewTabButton"
+                  Grid.Column="2"
                   Classes="tabNew"
                   Content="&#43;"
                   Command="{Binding NewNoteCommand}"
@@ -499,37 +507,47 @@
     </Grid>
 
     <Border Grid.Row="2" Classes="statusBar">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-        <TextBlock Grid.Column="0" Text="{Binding SelectedTab.PositionText}" />
-        <TextBlock Grid.Column="1" Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
-        <TextBlock Grid.Column="2" Text="{Binding SelectedTab.LengthText}" />
-        <TextBlock Grid.Column="4" Margin="6,0,0,0" Text="{Binding SelectedTab.EditorStatusText}" />
-        <TextBlock Grid.Column="5"
-                   Margin="8,0"
-                   TextTrimming="CharacterEllipsis"
-                   IsVisible="{Binding StatusBar.HasMessage}"
-                   Text="{Binding StatusBar.WarningText}" />
-        <Ellipse Grid.Column="6"
-                 Classes="recPulse"
-                 VerticalAlignment="Center"
-                 IsVisible="{Binding StatusBar.IsRecording}" />
-        <TextBlock Grid.Column="7"
-                   Classes="recText"
-                   IsVisible="{Binding StatusBar.IsRecording}"
-                   Text="{Binding StatusBar.RecordingText}" />
-        <TextBlock Grid.Column="8" Text="{Binding SelectedTab.LanguageDisplayName}" />
-        <TextBlock Grid.Column="9" Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
-        <TextBlock Grid.Column="10" Text="{Binding SelectedTab.EncodingName}" />
-        <TextBlock Grid.Column="11" Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
-        <TextBlock Grid.Column="12" Text="{Binding EditorFontSize, StringFormat='{}{0} pt'}" />
-        <TextBlock Grid.Column="13" Classes="statusDot" Text="&#183;" IsVisible="{Binding IsEditorActive}" />
-        <CheckBox Grid.Column="14"
-                  Content="Line numbers"
-                  VerticalAlignment="Center"
-                  IsVisible="{Binding IsEditorActive}"
-                  IsChecked="{Binding ShowLineNumbers, Mode=OneWay}"
-                  Command="{Binding ToggleLineNumbersCommand}" />
-      </Grid>
+      <!-- The right-hand group is docked, so on a narrow window it stays whole and the left-hand text gives way:
+           the save state and any message shorten with an ellipsis rather than pushing "Line numbers" off the edge. -->
+      <DockPanel x:Name="StatusBarRow">
+        <StackPanel x:Name="StatusBarRight" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0">
+          <Ellipse Classes="recPulse"
+                   VerticalAlignment="Center"
+                   IsVisible="{Binding StatusBar.IsRecording}" />
+          <TextBlock Classes="recText"
+                     IsVisible="{Binding StatusBar.IsRecording}"
+                     Text="{Binding StatusBar.RecordingText}" />
+          <TextBlock Text="{Binding SelectedTab.LanguageDisplayName}" />
+          <TextBlock Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
+          <TextBlock Text="{Binding SelectedTab.EncodingName}" />
+          <TextBlock Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
+          <TextBlock Text="{Binding EditorFontSize, StringFormat='{}{0} pt'}" />
+          <TextBlock Classes="statusDot" Text="&#183;" IsVisible="{Binding IsEditorActive}" />
+          <CheckBox Content="Line numbers"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding IsEditorActive}"
+                    IsChecked="{Binding ShowLineNumbers, Mode=OneWay}"
+                    Command="{Binding ToggleLineNumbersCommand}" />
+        </StackPanel>
+        <Grid ColumnSpacing="8" ClipToBounds="True">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" MaxWidth="180" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="{Binding SelectedTab.PositionText}" />
+          <TextBlock Grid.Column="1" Classes="statusDot" Text="&#183;" IsVisible="{Binding HasSelectedTab}" />
+          <TextBlock Grid.Column="2" Text="{Binding SelectedTab.LengthText}" />
+          <TextBlock Grid.Column="3" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" Text="{Binding SelectedTab.EditorStatusText}" />
+          <TextBlock Grid.Column="4"
+                     Margin="8,0"
+                     TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding StatusBar.HasMessage}"
+                     Text="{Binding StatusBar.WarningText}" />
+        </Grid>
+      </DockPanel>
     </Border>
 
     <!-- Ctrl+P. A click on the dimmed backdrop dismisses it. -->
