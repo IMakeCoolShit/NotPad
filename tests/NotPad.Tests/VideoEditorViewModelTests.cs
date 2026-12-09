@@ -1987,7 +1987,8 @@ public sealed partial class VideoEditorViewModelTests
         Func<VideoEditorViewModel, FakeEditService, Task> body,
         bool canPlay = true,
         IReadOnlyCollection<string>? existingNames = null,
-        bool mp4 = false) =>
+        bool mp4 = false,
+        string sourceName = SOURCE_NAME) =>
         _session.Value.Dispatch(
             async () =>
             {
@@ -1995,7 +1996,7 @@ public sealed partial class VideoEditorViewModelTests
                 FakeEditService service = new(new FakeFrameSource(codec, canPlay));
                 Attachment source = new()
                 {
-                    DisplayName = SOURCE_NAME,
+                    DisplayName = sourceName,
                     Kind = AttachmentKind.Recording,
                     FileName = mp4 ? "source.mp4" : "source.nxrec",
                     ContentType = mp4 ? AppConstants.MP4_CONTENT_TYPE : AppConstants.RECORDING_CONTENT_TYPE,

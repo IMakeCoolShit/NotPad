@@ -119,6 +119,30 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task ExportName_ARecordingWithClips_IsCheckedAsTheMp4ItIsSavedAs_NotAsANxrecAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            service.KeptEdit = EditDecisionList.Whole(DURATION_MS);
+            service.HoldClip = new TaskCompletionSource();
+            service.HoldClip.SetResult();
+            await LoadAsync(editor);
+            await editor.AddClipFromPathAsync("one.mp4");
+            Assert.Single(editor.Edits!.Clips);
+
+            // Filled in: "Demo (edited).mp4" is taken, so the box offers the next free name, which is saved as an .mp4.
+            editor.OpenExportCommand.Execute(null);
+            Assert.Equal("Demo (edited 2)", editor.ExportName);
+
+            // Typed: the notice numbers it against the .mp4 already there.
+            editor.ExportName = "Ad";
+            Assert.Contains("“Ad (2).mp4”", editor.ExportNameNotice, StringComparison.Ordinal);
+            await editor.SaveCommand.ExecuteAsync(null);
+            Assert.Equal("Ad (2).mp4", Assert.Single(service.Saves).Name);
+        },
+        existingNames: ["Demo.nxrec", "Demo (edited).mp4", "Ad.mp4"],
+        sourceName: "Demo.nxrec");
+
+    [Fact]
     public Task ExportName_OnlyAnEnding_IsNoNameAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);

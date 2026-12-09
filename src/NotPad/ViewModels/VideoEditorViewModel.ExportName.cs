@@ -80,16 +80,31 @@ internal sealed partial class VideoEditorViewModel
         }
     }
 
-    /// <summary>".nxrec" or ".mp4" when the recording's name ends so, as the edited name keeps it; else nothing.</summary>
+    /// <summary>".nxrec" or ".mp4" when the recording's name (as saved) ends so, as the edited name keeps it; else nothing.</summary>
     private string ExportNameEnding
     {
         get
         {
-            var extension = Path.GetExtension(_source.DisplayName.Trim());
+            var extension = Path.GetExtension(SourceNameAsSaved);
             return extension.Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(AppConstants.MP4_EXTENSION, StringComparison.OrdinalIgnoreCase)
                 ? extension
                 : string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// The recording's name with the ending the save will have: a .nxrec with clips added is saved as an MP4, so its
+    /// name is checked, numbered and filled in as the .mp4 it will be, not as a .nxrec that is never written.
+    /// </summary>
+    private string SourceNameAsSaved
+    {
+        get
+        {
+            var name = _source.DisplayName.Trim();
+            return Edits?.Clips.Count > 0 && Path.GetExtension(name).Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
+                ? Path.ChangeExtension(name, AppConstants.MP4_EXTENSION)
+                : name;
         }
     }
 
@@ -102,7 +117,7 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     private EditedNameReservation ReserveExportName() => _exportNameTyped
         ? _edits.ReserveName(ExportDisplayName, _existingNames())
-        : _edits.ReserveEditedName(_source.DisplayName, _existingNames());
+        : _edits.ReserveEditedName(SourceNameAsSaved, _existingNames());
 
     /// <summary>Fills the box with the usual name, unless something has been typed in it.</summary>
     private void FillExportName()
@@ -112,7 +127,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        var name = RecordingEditService.EditedName(_source.DisplayName, _existingNames());
+        var name = RecordingEditService.EditedName(SourceNameAsSaved, _existingNames());
         var ending = ExportNameEnding;
         _fillingExportName = true;
         try
