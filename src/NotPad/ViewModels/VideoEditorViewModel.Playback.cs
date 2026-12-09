@@ -200,7 +200,7 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand]
     private void PreviousEditPoint() => JumpTo(EditPoints().Where(point => point < (long)PositionMs).DefaultIfEmpty(0).Max());
 
-    /// <summary>Where something changes: the marks, the markers on the ruler and both ends of every kept part.</summary>
+    /// <summary>Where something changes: the marks, the markers on the ruler (one cut away, at its cut) and both ends of every kept part.</summary>
     private IEnumerable<long> EditPoints()
     {
         foreach (var range in KeptRanges)
@@ -209,11 +209,12 @@ internal sealed partial class VideoEditorViewModel
             yield return LastShownMs(range, (long)DurationMs);
         }
 
+        // A marker on a moment cut away is reached at the cut it went at: the kept moment after it.
         foreach (var marker in Edits?.Markers ?? [])
         {
-            if (Edits!.ToResultMs(marker.AtMs) != null)
+            if ((Edits!.ToResultMs(marker.AtMs) != null ? marker.AtMs : Edits.NextKeptMs(marker.AtMs)) is { } at)
             {
-                yield return marker.AtMs;
+                yield return at;
             }
         }
 

@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using NotPad.Core.Capture;
 using NotPad.ViewModels;
+using NotPad.Views.Controls;
 
 namespace NotPad.Views;
 
@@ -41,7 +42,7 @@ internal sealed partial class RegionSelectWindow : Window
         ShowActivated = true;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Background = new SolidColorBrush(Colors.White, SHEET_OPACITY);
-        Cursor = new Cursor(StandardCursorType.Cross);
+        Cursor = StandardCursors.Get(StandardCursorType.Cross);
 
         _selection = new Border
         {

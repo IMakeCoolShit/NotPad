@@ -112,6 +112,29 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
+    public Task Markers_OnAMomentCutAway_StayInSightAtTheCut_AndCanBeRemovedAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            editor.SeekTo(1_200);
+            timeline.AddMarkerCommand.Execute(null);
+
+            Mark(editor, 1_000, 2_000);
+            editor.CutSelectionCommand.Execute(null);
+
+            // It stands at the cut, hollow, and a right-click there still offers to take it away.
+            var marker = Assert.Single(timeline.Markers);
+            Assert.Equal((1_000d, true), (marker.AtResultMs, marker.IsInCut));
+            Assert.True(timeline.OpenMenu(null, null, 1_010, 60));
+            Assert.True(timeline.MenuOnMarker);
+
+            // Brought back, it is on its own moment again.
+            editor.UndoCommand.Execute(null);
+            Assert.Equal((1_200d, false), (Assert.Single(timeline.Markers).AtResultMs, timeline.Markers[0].IsInCut));
+        });
+
+    [Fact]
     public Task DropOnPlayer_TextGoesAtThePlayhead_AsItsPlusWouldAsync() => RunAsync(
         async (editor, _) =>
         {

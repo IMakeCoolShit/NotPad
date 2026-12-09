@@ -52,6 +52,9 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private const string ADD_CARD_TIP = "Add the card";
     internal const string TRACK_LOCKED_FORMAT = "The {0} track is locked: unlock it to add to it";
 
+    /// <summary>Most clip pictures kept; past it the longest unused that no tile shows goes, so the cache never grows without end.</summary>
+    internal const int MAX_THUMBNAILS = 64;
+
     private static readonly IReadOnlyList<EditorChoice<MediaTab>> _tabs =
     [
         new(MediaTab.Media, "Media", "The note's videos and pictures, and importing one"),
@@ -77,8 +80,12 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private readonly VideoEditorViewModel _editor;
     private readonly TimelineViewModel _timeline;
 
-    /// <summary>Each clip's picture by its file, read once; null while it is read or when it can't be.</summary>
-    private readonly Dictionary<string, Bitmap?> _thumbnails = [];
+    /// <summary>
+    /// Each clip's picture by its file, read once, and when it was last asked for; null while it is read or when it
+    /// can't be. Bounded by <see cref="MAX_THUMBNAILS"/>, beyond the pictures tiles show.
+    /// </summary>
+    private readonly Dictionary<string, (Bitmap? Picture, long Used)> _thumbnails = [];
+    private long _thumbnailClock;
 
     /// <summary>The music tile: per editor, as it shows the music in use.</summary>
     private readonly MediaAssetViewModel _musicFile =
@@ -192,7 +199,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         }
 
         _disposed = true;
-        foreach (var picture in _thumbnails.Values)
+        foreach (var (picture, _) in _thumbnails.Values)
         {
             picture?.Dispose();
         }
@@ -285,11 +292,12 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
 
         if (_thumbnails.TryGetValue(choice.Path, out var known))
         {
-            asset.Thumbnail = known;
+            asset.Thumbnail = known.Picture;
+            _thumbnails[choice.Path] = known with { Used = ++_thumbnailClock };
         }
         else
         {
-            _thumbnails[choice.Path] = null;
+            _thumbnails[choice.Path] = (null, ++_thumbnailClock);
             _ = LoadThumbnailAsync(choice);
         }
 
@@ -299,18 +307,48 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private async Task LoadThumbnailAsync(ClipChoice choice)
     {
         var picture = await _editor.ClipThumbnailAsync(choice);
-        if (_disposed)
+        if (_disposed || !_thumbnails.TryGetValue(choice.Path, out var entry))
         {
+            // Closed, or let go of while it was read: no tile is waiting for it.
             picture?.Dispose();
             return;
         }
 
-        _thumbnails[choice.Path] = picture;
+        _thumbnails[choice.Path] = entry with { Picture = picture };
         foreach (var asset in Clips.Where(asset => asset.Payload is ClipChoiceItem item && item.Choice.Path == choice.Path))
         {
             asset.Thumbnail = picture;
         }
+
+        TrimThumbnails(choice.Path);
     }
+
+    /// <summary>
+    /// Lets go of the pictures used longest ago while more than <see cref="MAX_THUMBNAILS"/> are kept; one a tile shows
+    /// (or is still being read for one), and <paramref name="justRead"/>, stay, so a picture on screen is never disposed under it.
+    /// </summary>
+    private void TrimThumbnails(string justRead)
+    {
+        if (_thumbnails.Count <= MAX_THUMBNAILS)
+        {
+            return;
+        }
+
+        HashSet<string> shown = [justRead, .. Clips.Select(asset => asset.Payload).OfType<ClipChoiceItem>().Select(item => item.Choice.Path)];
+        var spare = _thumbnails
+            .Where(pair => !shown.Contains(pair.Key))
+            .OrderBy(pair => pair.Value.Used)
+            .Take(_thumbnails.Count - MAX_THUMBNAILS)
+            .ToList();
+        foreach (var (path, (picture, _)) in spare)
+        {
+            _thumbnails.Remove(path);
+            picture?.Dispose();
+        }
+    }
+
+    /// <summary>How many clip pictures are kept now; for tests.</summary>
+    internal int KeptThumbnails => _thumbnails.Count;
 
     /// <summary>The editor's clips changed: the tiles follow, one tile for each clip added or taken away; the import tile stays first.</summary>
     private void OnClipChoicesChanged(object? sender, NotifyCollectionChangedEventArgs e)

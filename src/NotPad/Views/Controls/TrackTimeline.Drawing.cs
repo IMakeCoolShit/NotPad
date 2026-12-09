@@ -73,6 +73,7 @@ internal sealed partial class TrackTimeline
     private const double FOCUS_OUTLINE = 2;
     private const string FOCUS_VISIBLE = ":focus-visible";
     private const double CUT_THICKNESS = 1.5;
+    private const double MARKER_OUTLINE = 1.5;
     private const double VOLUME_THICKNESS = 1.5;
     private const int MAX_CACHED_LABELS = 512;
     private const string SPEED_LABEL_FORMAT = "» {0} faster";
@@ -101,10 +102,10 @@ internal sealed partial class TrackTimeline
 
     private static readonly long[] _rulerSteps = [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000];
 
-    private readonly Cursor _scrubCursor = new(StandardCursorType.Hand);
-    private readonly Cursor _resizeCursor = new(StandardCursorType.SizeWestEast);
-    private readonly Cursor _volumeCursor = new(StandardCursorType.SizeNorthSouth);
-    private readonly Cursor _razorCursor = new(StandardCursorType.Cross);
+    private readonly Cursor _scrubCursor = StandardCursors.Get(StandardCursorType.Hand);
+    private readonly Cursor _resizeCursor = StandardCursors.Get(StandardCursorType.SizeWestEast);
+    private readonly Cursor _volumeCursor = StandardCursors.Get(StandardCursorType.SizeNorthSouth);
+    private readonly Cursor _razorCursor = StandardCursors.Get(StandardCursorType.Cross);
     private readonly List<(double X, FormattedText? Label)> _ruler = [];
 
     /// <summary>Where the markers' flags stand on the ruler this frame, so its labels can step clear of them.</summary>
@@ -116,6 +117,11 @@ internal sealed partial class TrackTimeline
     private readonly Dictionary<Guid, VoiceOver> _voices = [];
     private IReadOnlyList<VoiceOver>? _voicesFrom;
     private Palette? _palette;
+
+    /// <summary>The playhead's head and a marker's flag, about x = 0: made once and moved to where they are drawn.</summary>
+    private StreamGeometry? _playheadHead;
+    private StreamGeometry? _markerFlag;
+    private double _markerFlagHeight;
     private (double Width, double StartMs, double LengthMs) _rulerFor;
 
     /// <summary>How many columns of waveform the last redraw drew on the sound track <paramref name="kind"/>; for tests.</summary>
@@ -242,7 +248,10 @@ internal sealed partial class TrackTimeline
     /// <summary>How many times the tracks have been drawn; the playhead is drawn on its own layer. For tests.</summary>
     internal int TrackRedraws { get; private set; }
 
-    /// <summary>Each marker as a flag on the ruler, with a faint line down the tracks so clips can be lined up with it.</summary>
+    /// <summary>
+    /// Each marker as a flag on the ruler, with a faint line down the tracks so clips can be lined up with it; one on a
+    /// moment cut away as a hollow flag at the cut.
+    /// </summary>
     private void DrawMarkers(DrawingContext context, Palette palette, TimelineViewModel timeline)
     {
         foreach (var marker in timeline.Markers)
@@ -254,20 +263,36 @@ internal sealed partial class TrackTimeline
 
             var x = XAt(marker.AtResultMs);
             context.DrawLine(palette.MarkerLinePen, new Point(x, RulerHeight), new Point(x, ContentHeight));
-            var height = Math.Min(MARKER_HEIGHT, RulerHeight - 2);
-            StreamGeometry flag = new();
-            using (var geometry = flag.Open())
+            using (context.PushTransform(Matrix.CreateTranslation(x, 0)))
             {
-                geometry.BeginFigure(new Point(x - MARKER_HALF_WIDTH, 1), true);
-                geometry.LineTo(new Point(x + MARKER_HALF_WIDTH, 1));
-                geometry.LineTo(new Point(x + MARKER_HALF_WIDTH, height - MARKER_HALF_WIDTH));
-                geometry.LineTo(new Point(x, height));
-                geometry.LineTo(new Point(x - MARKER_HALF_WIDTH, height - MARKER_HALF_WIDTH));
-                geometry.EndFigure(true);
+                // One whose moment was cut away is hollow: still there, at the cut, but not on anything played.
+                context.DrawGeometry(marker.IsInCut ? palette.Ruler : palette.Marker, marker.IsInCut ? palette.MarkerOutlinePen : palette.HaloPen, MarkerFlag());
             }
-
-            context.DrawGeometry(palette.Marker, palette.HaloPen, flag);
         }
+    }
+
+    /// <summary>A marker's flag, about x = 0, made once for the ruler's height rather than for every marker drawn.</summary>
+    private StreamGeometry MarkerFlag()
+    {
+        var height = Math.Min(MARKER_HEIGHT, RulerHeight - 2);
+        if (_markerFlag is { } made && _markerFlagHeight == height)
+        {
+            return made;
+        }
+
+        StreamGeometry flag = new();
+        using (var geometry = flag.Open())
+        {
+            geometry.BeginFigure(new Point(-MARKER_HALF_WIDTH, 1), true);
+            geometry.LineTo(new Point(MARKER_HALF_WIDTH, 1));
+            geometry.LineTo(new Point(MARKER_HALF_WIDTH, height - MARKER_HALF_WIDTH));
+            geometry.LineTo(new Point(0, height));
+            geometry.LineTo(new Point(-MARKER_HALF_WIDTH, height - MARKER_HALF_WIDTH));
+            geometry.EndFigure(true);
+        }
+
+        (_markerFlag, _markerFlagHeight) = (flag, height);
+        return flag;
     }
 
     /// <summary>The diagonal hatch over a locked track and a muted stretch of sound.</summary>
@@ -834,16 +859,21 @@ internal sealed partial class TrackTimeline
         var bottom = new Point(x, ContentHeight);
         context.DrawLine(palette.PlayheadHaloPen, top, bottom);
         context.DrawLine(palette.PlayheadPen, top, bottom);
-        StreamGeometry head = new();
-        using (var geometry = head.Open())
+        // The head's shape is made once and moved along: the playhead is drawn on every frame played.
+        if (_playheadHead == null)
         {
-            geometry.BeginFigure(new Point(x - PLAYHEAD_HALF_WIDTH, 0), true);
-            geometry.LineTo(new Point(x + PLAYHEAD_HALF_WIDTH, 0));
-            geometry.LineTo(new Point(x, PLAYHEAD_HEAD_HEIGHT));
+            _playheadHead = new StreamGeometry();
+            using var geometry = _playheadHead.Open();
+            geometry.BeginFigure(new Point(-PLAYHEAD_HALF_WIDTH, 0), true);
+            geometry.LineTo(new Point(PLAYHEAD_HALF_WIDTH, 0));
+            geometry.LineTo(new Point(0, PLAYHEAD_HEAD_HEIGHT));
             geometry.EndFigure(true);
         }
 
-        context.DrawGeometry(palette.Foreground, palette.HaloPen, head);
+        using (context.PushTransform(Matrix.CreateTranslation(x, 0)))
+        {
+            context.DrawGeometry(palette.Foreground, palette.HaloPen, _playheadHead);
+        }
     }
 
     /// <summary>The playhead, drawn on a layer of its own over the tracks: as it moves only the line is drawn again.</summary>
@@ -890,6 +920,7 @@ internal sealed partial class TrackTimeline
             var marker = ColorOf(owner.ResolveBrush(MARKER_BRUSH_KEY, unthemed));
             Marker = new ImmutableSolidColorBrush(marker);
             MarkerLinePen = new Pen(new ImmutableSolidColorBrush(Color.FromArgb(MARKER_LINE_ALPHA, marker.R, marker.G, marker.B)), 1);
+            MarkerOutlinePen = new Pen(Marker, MARKER_OUTLINE);
             var faint = owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
             var halo = WithAlpha(Ruler, HALO_ALPHA);
             TickPen = new Pen(faint, 1);
@@ -950,6 +981,9 @@ internal sealed partial class TrackTimeline
         public IBrush Marker { get; }
 
         public Pen MarkerLinePen { get; }
+
+        /// <summary>The outline of a marker's flag whose moment was cut away.</summary>
+        public Pen MarkerOutlinePen { get; }
 
         /// <summary>A dragged tile where it can't go.</summary>
         public IBrush Refused { get; }

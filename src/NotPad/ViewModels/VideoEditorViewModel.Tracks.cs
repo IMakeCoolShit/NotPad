@@ -20,6 +20,8 @@ internal sealed partial class VideoEditorViewModel
     internal const string UNMUTE_TRACK_FORMAT = "Unmute the {0} track";
     internal const string TRACK_HIDDEN_FORMAT = "{0} track hidden";
     internal const string TRACK_MUTED_FORMAT = "{0} track muted";
+    internal const string LOCK_TRACK_FORMAT = "Lock the {0} track";
+    internal const string UNLOCK_TRACK_FORMAT = "Unlock the {0} track";
     internal const string ADD_MARKER_TITLE = "Add marker";
     internal const string REMOVE_MARKER_TITLE = "Remove marker";
     internal const string MARKER_NAME_FORMAT = "Marker {0}";
@@ -27,6 +29,9 @@ internal sealed partial class VideoEditorViewModel
     private const string TRACK_MUTED_DETAIL = "Not heard in the preview or the saved video";
     private const string SHOW_TRACK_TIP = "Show this track again";
     private const string UNMUTE_TRACK_TIP = "Hear this track again";
+
+    /// <summary>True while undo, redo or opening the edit sets the locks: that is not a step of its own.</summary>
+    private bool _settingLocks;
 
     /// <summary>The edit's flag for the track <paramref name="kind"/>; V1 has none, as its picture can't be hidden.</summary>
     internal static SequenceTrack FlagOf(SequenceTrackKind kind) => kind switch
@@ -71,12 +76,39 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The tracks locked on the timeline, kept with the edit so they open locked again.</summary>
     private List<SequenceTrackKind> LockedTracks() => [.. Timeline.Tracks.Where(track => track.IsLocked).Select(track => track.Kind)];
 
-    /// <summary>A track was locked or unlocked: kept with the edit, as the edit itself is.</summary>
-    internal void OnTrackLockChanged()
+    /// <summary>
+    /// <paramref name="track"/> was locked or unlocked: an undo step of its own, unless undo or redo did it or it was
+    /// opened so, and kept with the edit, as the edit itself is.
+    /// </summary>
+    internal void OnTrackLockChanged(TimelineTrackViewModel track)
     {
-        if (Edits is { } edits && !_disposed)
+        if (Edits is not { } edits || _disposed)
         {
-            ScheduleKeep(edits);
+            return;
+        }
+
+        if (!_settingLocks)
+        {
+            PushLockStep(string.Format(CultureInfo.CurrentCulture, track.IsLocked ? LOCK_TRACK_FORMAT : UNLOCK_TRACK_FORMAT, track.Name));
+        }
+
+        ScheduleKeep(edits);
+    }
+
+    /// <summary>Locks exactly the tracks in <paramref name="locked"/>, as undo, redo or opening the edit does: not a step itself.</summary>
+    private void RestoreLocks(IReadOnlyCollection<SequenceTrackKind> locked)
+    {
+        _settingLocks = true;
+        try
+        {
+            foreach (var track in Timeline.Tracks)
+            {
+                track.IsLocked = locked.Contains(track.Kind);
+            }
+        }
+        finally
+        {
+            _settingLocks = false;
         }
     }
 

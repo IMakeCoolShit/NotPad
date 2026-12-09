@@ -69,6 +69,11 @@ internal sealed class PictureEditOverlay : Control
     private static readonly ImmutablePen _cropPen = new(_white, CROP_EDGE);
     private static readonly ImmutablePen _thirdsPen = new(new ImmutableSolidColorBrush(Color.FromArgb(THIRDS_ALPHA, 0xFF, 0xFF, 0xFF)), 1);
 
+    /// <summary>The safe-area guides' dashed frame and a phone's covered edges: made once, not on every frame played.</summary>
+    private static readonly ImmutablePen _safePen = new(
+        new ImmutableSolidColorBrush(Color.FromArgb(SAFE_ALPHA, 0xFF, 0xFF, 0xFF)), 1, new ImmutableDashStyle([SAFE_DASH, SAFE_DASH], 0));
+    private static readonly ImmutableSolidColorBrush _phoneCover = new(Color.FromArgb(PHONE_COVER_ALPHA, 0, 0, 0));
+
     public static readonly StyledProperty<Control?> TargetProperty =
         AvaloniaProperty.Register<PictureEditOverlay, Control?>(nameof(Target));
 
@@ -138,13 +143,13 @@ internal sealed class PictureEditOverlay : Control
     private const double SAFE_DASH = 4;
     private const byte SAFE_ALPHA = 0x90;
 
-    private readonly Cursor _drawCursor = new(StandardCursorType.Cross);
-    private readonly Cursor _moveCursor = new(StandardCursorType.SizeAll);
-    private readonly Cursor _pickCursor = new(StandardCursorType.Hand);
-    private readonly Cursor _sideCursor = new(StandardCursorType.SizeWestEast);
-    private readonly Cursor _upDownCursor = new(StandardCursorType.SizeNorthSouth);
-    private readonly Cursor _diagonalCursor = new(StandardCursorType.TopLeftCorner);
-    private readonly Cursor _otherDiagonalCursor = new(StandardCursorType.TopRightCorner);
+    private readonly Cursor _drawCursor = StandardCursors.Get(StandardCursorType.Cross);
+    private readonly Cursor _moveCursor = StandardCursors.Get(StandardCursorType.SizeAll);
+    private readonly Cursor _pickCursor = StandardCursors.Get(StandardCursorType.Hand);
+    private readonly Cursor _sideCursor = StandardCursors.Get(StandardCursorType.SizeWestEast);
+    private readonly Cursor _upDownCursor = StandardCursors.Get(StandardCursorType.SizeNorthSouth);
+    private readonly Cursor _diagonalCursor = StandardCursors.Get(StandardCursorType.TopLeftCorner);
+    private readonly Cursor _otherDiagonalCursor = StandardCursors.Get(StandardCursorType.TopRightCorner);
 
     private Grip _grip;
     private Point _pressAt;
@@ -156,6 +161,8 @@ internal sealed class PictureEditOverlay : Control
     private bool _moved;
     private IBrush? _accent;
     private ImmutablePen? _accentPen;
+    private ImmutableSolidColorBrush? _draftFill;
+    private ImmutablePen? _draftArrowPen;
 
     static PictureEditOverlay()
     {
@@ -171,6 +178,8 @@ internal sealed class PictureEditOverlay : Control
         {
             _accent = null;
             _accentPen = null;
+            _draftFill = null;
+            _draftArrowPen = null;
             InvalidateVisual();
         };
     }
@@ -415,7 +424,7 @@ internal sealed class PictureEditOverlay : Control
                         var rect = ToScreen(Mode == PictureEditMode.Zoom ? FitZoom(drawing) : drawing, bounds, Region);
                         if (Mode != PictureEditMode.Box)
                         {
-                            context.FillRectangle(new ImmutableSolidColorBrush(AccentColor, DRAFT_FILL_ALPHA / 255d), rect);
+                            context.FillRectangle(DraftFill, rect);
                         }
 
                         DrawOutline(context, rect, selected: true);
@@ -465,8 +474,7 @@ internal sealed class PictureEditOverlay : Control
     {
         var inset = Math.Min(bounds.Width, bounds.Height) * SAFE_MARGIN;
         var safe = bounds.Deflate(inset);
-        ImmutablePen pen = new(new ImmutableSolidColorBrush(Color.FromArgb(SAFE_ALPHA, 0xFF, 0xFF, 0xFF)), 1, new ImmutableDashStyle([SAFE_DASH, SAFE_DASH], 0));
-        context.DrawRectangle(null, pen, safe);
+        context.DrawRectangle(null, _safePen, safe);
     }
 
     /// <summary>
@@ -480,13 +488,11 @@ internal sealed class PictureEditOverlay : Control
             bounds.Y + (bounds.Height * PHONE_SAFE_TOP),
             bounds.Width * (1 - PHONE_SAFE_LEFT - PHONE_SAFE_RIGHT),
             bounds.Height * (1 - PHONE_SAFE_TOP - PHONE_SAFE_BOTTOM));
-        ImmutableSolidColorBrush cover = new(Color.FromArgb(PHONE_COVER_ALPHA, 0, 0, 0));
-        context.FillRectangle(cover, new Rect(bounds.X, bounds.Y, bounds.Width, safe.Y - bounds.Y));
-        context.FillRectangle(cover, new Rect(bounds.X, safe.Bottom, bounds.Width, bounds.Bottom - safe.Bottom));
-        context.FillRectangle(cover, new Rect(bounds.X, safe.Y, safe.X - bounds.X, safe.Height));
-        context.FillRectangle(cover, new Rect(safe.Right, safe.Y, bounds.Right - safe.Right, safe.Height));
-        ImmutablePen pen = new(new ImmutableSolidColorBrush(Color.FromArgb(SAFE_ALPHA, 0xFF, 0xFF, 0xFF)), 1, new ImmutableDashStyle([SAFE_DASH, SAFE_DASH], 0));
-        context.DrawRectangle(null, pen, safe);
+        context.FillRectangle(_phoneCover, new Rect(bounds.X, bounds.Y, bounds.Width, safe.Y - bounds.Y));
+        context.FillRectangle(_phoneCover, new Rect(bounds.X, safe.Bottom, bounds.Width, bounds.Bottom - safe.Bottom));
+        context.FillRectangle(_phoneCover, new Rect(bounds.X, safe.Y, safe.X - bounds.X, safe.Height));
+        context.FillRectangle(_phoneCover, new Rect(safe.Right, safe.Y, bounds.Right - safe.Right, safe.Height));
+        context.DrawRectangle(null, _safePen, safe);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -1077,7 +1083,7 @@ internal sealed class PictureEditOverlay : Control
     /// <summary>An arrow from <paramref name="from"/> to <paramref name="to"/> while it is being drawn.</summary>
     private void DrawDraftArrow(DrawingContext context, Point from, Point to)
     {
-        var pen = new ImmutablePen(new ImmutableSolidColorBrush(AccentColor), OUTLINE + 1, lineCap: PenLineCap.Round);
+        var pen = _draftArrowPen ??= new ImmutablePen(new ImmutableSolidColorBrush(AccentColor), OUTLINE + 1, lineCap: PenLineCap.Round);
         context.DrawLine(_shadowPen, from, to);
         context.DrawLine(pen, from, to);
         var angle = Math.Atan2(to.Y - from.Y, to.X - from.X);
@@ -1103,4 +1109,7 @@ internal sealed class PictureEditOverlay : Control
         _accent ??= this.TryFindResource(ACCENT_BRUSH_KEY, ActualThemeVariant, out var value) && value is IBrush brush ? brush : Brushes.DodgerBlue;
 
     private ImmutablePen AccentPen => _accentPen ??= new ImmutablePen(new ImmutableSolidColorBrush(AccentColor), OUTLINE);
+
+    /// <summary>The faint accent inside a box being drawn, made once per theme.</summary>
+    private ImmutableSolidColorBrush DraftFill => _draftFill ??= new ImmutableSolidColorBrush(AccentColor, DRAFT_FILL_ALPHA / 255d);
 }

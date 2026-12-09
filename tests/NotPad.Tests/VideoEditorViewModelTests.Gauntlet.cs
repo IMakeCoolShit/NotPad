@@ -311,6 +311,43 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
+    public Task Gauntlet_LockingATrack_IsAnUndoStep_AndOpeningLockedIsNotAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            service.KeptEdit = EditDecisionList.Whole(DURATION_MS).Cut(0, 500);
+            service.KeptLockedTracks = [SequenceTrackKind.Voice];
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            var text = timeline.TrackOf(SequenceTrackKind.Text);
+            var resumed = editor.UndoToolTip;
+
+            text.IsLocked = true;
+            Assert.Contains("Lock the Text track", editor.UndoToolTip, StringComparison.Ordinal);
+
+            // An edit after it, undone, leaves the lock; undone once more, the track is unlocked; redone, locked again.
+            Mark(editor, 1_000, 1_500);
+            editor.CutSelectionCommand.Execute(null);
+            editor.UndoCommand.Execute(null);
+            Assert.True(text.IsLocked);
+            editor.UndoCommand.Execute(null);
+            Assert.False(text.IsLocked);
+            Assert.Equal(resumed, editor.UndoToolTip);
+            editor.RedoCommand.Execute(null);
+            Assert.True(text.IsLocked);
+
+            // Unlocking is a step too; the lock the edit was opened with is not taken back by undo.
+            text.IsLocked = false;
+            Assert.Contains("Unlock the Text track", editor.UndoToolTip, StringComparison.Ordinal);
+            while (editor.UndoCommand.CanExecute(null))
+            {
+                editor.UndoCommand.Execute(null);
+            }
+
+            Assert.True(timeline.TrackOf(SequenceTrackKind.Voice).IsLocked);
+            Assert.False(text.IsLocked);
+        });
+
+    [Fact]
     public Task Gauntlet_UndoPressedMidDrag_LeavesTheReleaseActingOnNothingAsync() => RunTrackAsync(
         (window, control, editor) =>
         {

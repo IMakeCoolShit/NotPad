@@ -21,8 +21,8 @@ internal sealed partial class HugeEditor : Control
     private const double TEXT_PADDING = 8;
 
     private readonly DispatcherTimer _caretBlink;
-    private readonly Cursor _ibeamCursor = new(StandardCursorType.Ibeam);
-    private readonly Cursor _handCursor = new(StandardCursorType.Hand);
+    private readonly Cursor _ibeamCursor = StandardCursors.Get(StandardCursorType.Ibeam);
+    private readonly Cursor _handCursor = StandardCursors.Get(StandardCursorType.Hand);
     private IEditorDocument? _document;
     private SyntaxHighlighter? _highlighter;
     private FindPattern? _highlight;
