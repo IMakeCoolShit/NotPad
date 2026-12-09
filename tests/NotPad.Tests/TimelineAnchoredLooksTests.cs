@@ -66,25 +66,32 @@ public sealed class TimelineAnchoredLooksTests : IDisposable
     }
 
     [Fact]
-    public void Looks_PastTheNewEnd_AreClippedThere_AndKeptWhole_SoALongerVideoBringsThemBack()
+    public void Looks_PastTheNewEnd_LengthenTheResult_BlackUnderThem_UntilTheVideoIsLongEnoughAgain()
     {
         var edits = WithEveryLook(EditDecisionList.Whole(SOURCE_MS), new TimeRange(6_000, 9_000));
+        Assert.Equal((SOURCE_MS, SOURCE_MS, 0L), (edits.VideoDurationMs, edits.ResultDurationMs, edits.TailMs));
 
+        // 8 s of video under a caption to 9 s: the result is 9 s, the last second black under it, as CapCut does.
         var shorter = edits.Cut(0, 2_000);
-        Assert.Equal(8_000, shorter.ResultDurationMs);
-        Assert.Equal(new TimeRange(6_000, 8_000), shorter.LookInResult(shorter.Looks.Captions[0].Shown));
-        Assert.Equal(new TimeRange(6_000, 9_000), shorter.Looks.Captions[0].Shown);
-        Assert.Equal(new TimeRange(6_000, 8_000), Assert.Single(SequenceLayout.Build(shorter, SequenceLayoutOptions.Default).ItemsOn(SequenceTrackKind.Text)).Result);
+        Assert.Equal((8_000L, 9_000L, 1_000L), (shorter.VideoDurationMs, shorter.ResultDurationMs, shorter.TailMs));
+        Assert.Equal(new TimeRange(6_000, 9_000), shorter.LookInResult(shorter.Looks.Captions[0].Shown));
+        var layout = SequenceLayout.Build(shorter, SequenceLayoutOptions.Default);
+        Assert.Equal(9_000, layout.DurationMs);
+        Assert.Equal(new TimeRange(6_000, 9_000), Assert.Single(layout.ItemsOn(SequenceTrackKind.Text)).Result);
+        Assert.Equal(8_000, layout.ItemsOn(SequenceTrackKind.Video)[^1].Result.EndMs);
+        Assert.Contains(8_000L, layout.SnapPointsMs);
+        Assert.Equal(new TimeRange(6_000, 9_000), PictureLooks.ZoomTiming(shorter.Looks.Zooms[0], shorter) is { } timing ? new TimeRange(timing.StartMs, timing.EndMs) : default);
 
+        // Wholly past the video: still all there, on black.
         var tooShort = shorter.Cut(2_000, 6_000);
-        Assert.Equal(4_000, tooShort.ResultDurationMs);
-        Assert.Null(tooShort.LookInResult(tooShort.Looks.Captions[0].Shown));
-        Assert.Null(PictureLooks.ZoomTiming(tooShort.Looks.Zooms[0], tooShort));
-        Assert.Empty(SequenceLayout.Build(tooShort, SequenceLayoutOptions.Default).ItemsOn(SequenceTrackKind.Text));
-        Assert.Single(tooShort.Looks.Captions);
+        Assert.Equal((4_000L, 9_000L), (tooShort.VideoDurationMs, tooShort.ResultDurationMs));
+        Assert.Equal(new TimeRange(6_000, 9_000), tooShort.LookInResult(tooShort.Looks.Captions[0].Shown));
+        Assert.Equal(SOURCE_MS, tooShort.ToSourceMs(7_000));
+        Assert.Null(tooShort.WhyNotSavable);
 
-        var back = tooShort.Restore(0, SOURCE_MS);
-        Assert.Equal(new TimeRange(6_000, 9_000), back.LookInResult(back.Looks.Captions[0].Shown));
+        // A longer video takes the black back; without the looks there is none.
+        Assert.Equal(0, tooShort.Restore(0, SOURCE_MS).TailMs);
+        Assert.Equal(4_000, tooShort.WithLooks(PictureLooks.None).ResultDurationMs);
     }
 
     [Fact]
@@ -96,7 +103,7 @@ public sealed class TimelineAnchoredLooksTests : IDisposable
         var without = edits.WithoutClip(edits.Clips[0].Id);
 
         Assert.All(TimesOf(without.Looks), time => Assert.Equal(new TimeRange(9_000, 12_000), time));
-        Assert.Equal(new TimeRange(9_000, SOURCE_MS), without.LookInResult(without.Looks.Captions[0].Shown));
+        Assert.Equal((SOURCE_MS, 12_000L), (without.VideoDurationMs, without.ResultDurationMs));
     }
 
     [Fact]

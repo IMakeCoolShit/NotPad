@@ -46,10 +46,9 @@ public sealed class CombinedEditSaveTests
         Assert.Null(edits.ToResultMs(6_200));
         Assert.Equal(9_000, edits.ToSourceMs(edits.ToResultMs(9_000)!.Value));
 
-        // The text over the cut shows on over the join; the text past the end never shows.
+        // The text over the cut shows on over the join.
         Assert.Equal(new TimeRange(1_500, 3_500), edits.LookInResult(edits.Looks.Captions[0].Shown));
-        Assert.Null(edits.LookInResult(edits.Looks.Captions[1].Shown));
-        Assert.Null(PictureLooks.ZoomTiming(edits.Looks.Zooms[1], edits));
+        Assert.Equal(0, edits.TailMs);
         Assert.Equal([new TimeRange(500, 1_500)], edits.MutedInResult());
     }
 
@@ -140,15 +139,13 @@ public sealed class CombinedEditSaveTests
             .Mute(1_000, 2_000)
             .Mute(3_200, 3_800)
             .WithSound(new SoundCleanup(ReduceNoise: true, EvenVolume: true));
-        // On the timeline (result time): over the cuts and the sped-up parts, and two past the end.
+        // On the timeline (result time): over the cuts and the sped-up parts.
         var looks = edits.Looks
             .WithCrop(new PictureRect(0, 0, 0.75, 1))
             .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.2, 0.2), HideStyle.Solid, new TimeRange(500, 6_375)))
             .WithMark(new PictureMark(
                 Guid.NewGuid(), MarkShape.Box, new PictureRect(0.05, 0.55, 0.3, 0.3), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Thick, new TimeRange(500, 2_000)))
             .WithCaption(new Caption(Guid.NewGuid(), "Hello there", CaptionPlacement.Bottom, CaptionSize.Large, new TimeRange(1_500, 3_500)))
-            .WithCaption(new Caption(Guid.NewGuid(), "Never seen", CaptionPlacement.Top, CaptionSize.Large, new TimeRange(7_500, 8_000)))
-            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.3, 0.3, 0.1, 0.1), new TimeRange(8_000, 9_000)))
             .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.25, 0.25), new TimeRange(4_875, 6_875)))
             .WithFades(fadeIn: true, fadeOut: true);
         return edits.WithLooks(looks);

@@ -43,7 +43,10 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The panel of things to add: clips, music and voice, text, transitions, effects, and Changes.</summary>
     public MediaPanelViewModel Media { get; }
 
-    /// <summary>Where the playhead is in the result; a playhead in a cut counts from where the result goes on.</summary>
+    /// <summary>
+    /// Where the playhead is in the result; a playhead in a cut counts from where the result goes on, one past the video's
+    /// end (<see cref="IsPastVideoEnd"/>) is where it is there.
+    /// </summary>
     public long PlayheadResultMs
     {
         get
@@ -53,6 +56,11 @@ internal sealed partial class VideoEditorViewModel
                 return 0;
             }
 
+            if (_tailMs is { } tail)
+            {
+                return (long)Math.Round(tail);
+            }
+
             var at = (long)PositionMs;
             if (edits.ToResultMs(at) is { } resultMs)
             {
@@ -60,7 +68,7 @@ internal sealed partial class VideoEditorViewModel
             }
 
             var next = edits.Kept.Where(range => range.StartMs >= at).Select(range => (long?)range.StartMs).FirstOrDefault();
-            return next is { } start ? edits.ToResultMs(start) ?? edits.ResultDurationMs : edits.ResultDurationMs;
+            return next is { } start ? edits.ToResultMs(start) ?? edits.VideoDurationMs : edits.VideoDurationMs;
         }
     }
 
@@ -107,6 +115,13 @@ internal sealed partial class VideoEditorViewModel
         if (Edits is { } edits)
         {
             var wanted = (long)Math.Round(resultMs);
+            if (wanted > edits.VideoDurationMs && edits.TailMs > 0)
+            {
+                // Past the video's end, on black under a caption or effect.
+                EnterTail(edits, wanted);
+                return;
+            }
+
             var sourceMs = edits.ToSourceMs(wanted);
 
             // With parts moved, the end of the part that plays last can be the start of one that plays earlier: a moment
@@ -463,6 +478,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The edit changed: the result-time playhead follows, and a voice-over or music no longer there is not selected.</summary>
     private void OnEditsChangedForSequence(EditDecisionList? edits)
     {
+        KeepTailInStep(edits);
         OnPropertyChanged(nameof(PlayheadResultMs));
         OnPropertyChanged(nameof(LookPositionMs));
         OnPropertyChanged(nameof(LookDurationMs));

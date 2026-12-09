@@ -318,6 +318,15 @@ internal sealed class PictureLooks
     /// <summary>Where a phone's or a square's frame is aimed, in time order; only a save for one of those shapes uses them.</summary>
     public IReadOnlyList<FrameAim> Aims { get; }
 
+    /// <summary>Where the last caption, hidden area, mark or close-up ends on the timeline; 0 with none.</summary>
+    public long TimelineEndMs =>
+        Captions.Select(item => item.Shown.EndMs)
+            .Concat(Hidden.Select(item => item.Shown.EndMs))
+            .Concat(Marks.Select(item => item.Shown.EndMs))
+            .Concat(Zooms.Select(item => item.Shown.EndMs))
+            .DefaultIfEmpty(0)
+            .Max();
+
     /// <summary>True when nothing is done to the picture, so a save can copy it as it is.</summary>
     public bool IsEmpty =>
         Hidden.Count == 0 && Crop == null && Captions.Count == 0 && !FadeIn && !FadeOut && Marks.Count == 0 && Zooms.Count == 0;

@@ -87,6 +87,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     private const string CARD_COLOR = "0x242935";
     private const string CARD_VIGNETTE = "PI/4";
     private const string CAPTION_FOLDER = "notpad-captions";
+
+    /// <summary>The joined picture gone on black past the video's end, under a caption or effect there.</summary>
+    private const string TAIL_LABEL = "[vt]";
     private const string CAPTION_FILE_FORMAT = "caption-{0}.png";
     private const string MARK_FILE_FORMAT = "mark-{0}.png";
     private const string CAPTION_PREFIX = "caption";
@@ -295,6 +298,13 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         if (audioAfter.Count > 0)
         {
             graph.Append(";[ac]").AppendJoin(',', audioAfter).Append(soundLabel);
+        }
+
+        // A caption or effect past the video's end: the picture goes on black under it, as CapCut lengthens a project
+        // (the sound goes on silent, in AudioAfterJoin).
+        if (edits.TailMs > 0)
+        {
+            graph.Append(CultureInfo.InvariantCulture, $";[vc]tpad=stop_mode=add:stop_duration={FfmpegProcess.Seconds(edits.TailMs)}:color=black{TAIL_LABEL}");
         }
 
         var captions = captionImages ?? [];
@@ -666,6 +676,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             filters.Add(shaping);
         }
 
+        // Silence on past the video's end, to the result's end, under a caption or effect there.
+        if (edits.TailMs > 0)
+        {
+            filters.Add($"apad=whole_dur={FfmpegProcess.Seconds(edits.ResultDurationMs)}");
+        }
+
         var fadeMs = PictureLooks.FadeLengthMs(edits.ResultDurationMs, edits.Looks.FadeMs);
         if (fadeMs > 0 && edits.Looks.FadeIn)
         {
@@ -696,7 +712,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     {
         var (captionLayers, markLayers, hiddenGroups) = overlays;
         var looks = edits.Looks;
-        var picture = "[vc]";
+        var picture = edits.TailMs > 0 ? TAIL_LABEL : "[vc]";
         var step = 0;
         string Next() => string.Create(CultureInfo.InvariantCulture, $"[p{step++}]");
 

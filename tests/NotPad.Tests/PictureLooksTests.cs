@@ -285,16 +285,16 @@ public sealed class PictureLooksTests
     }
 
     [Fact]
-    public void BuildArguments_Solid_IsADrawbox_StoppingAtTheEnd_AndAHiddenAreaPastTheEndIsLeftOut()
+    public void BuildArguments_Solid_IsADrawbox_AndPastTheVideosEndThePictureGoesOnBlack()
     {
         var edits = EditDecisionList.Whole(6_000).Cut(1_000, 2_000);
         edits = edits.WithLooks(edits.Looks
-            .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), HideStyle.Solid, new TimeRange(0, 6_000)))
-            .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), HideStyle.Blur, new TimeRange(5_200, 5_800))));
+            .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), HideStyle.Solid, new TimeRange(0, 5_500))));
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, false, FfmpegArgumentsBuilder.LIBX264, "out", null, 240, 320));
 
-        Assert.Contains("[vc]drawbox=x=0:y=0:w=160:h=120:color=black:t=fill:enable='between(t,0,5)'[p0]", graph, StringComparison.Ordinal);
+        Assert.Contains("[vc]tpad=stop_mode=add:stop_duration=0.5:color=black[vt]", graph, StringComparison.Ordinal);
+        Assert.Contains("[vt]drawbox=x=0:y=0:w=160:h=120:color=black:t=fill:enable='between(t,0,5.5)'[p0]", graph, StringComparison.Ordinal);
         Assert.DoesNotContain("boxblur", graph, StringComparison.Ordinal);
     }
 
@@ -499,6 +499,21 @@ public sealed class PictureLooksTests
     {
         using var decoded = new SkiaImageCodec().Decode(output.ReadFramePayload(frame));
         return Pixel(decoded, decoded.Width / 2, decoded.Height / 2);
+    }
+
+    [Fact]
+    public void BuildArguments_PastTheVideosEnd_SoundGoesOnSilent_AndTheMusicRunsToTheNewEndAndFadesThere()
+    {
+        var edits = EditDecisionList.Whole(6_000).Cut(1_000, 2_000).WithMusic(new BackgroundMusic("C:/music.wav", "music.wav", 20_000));
+        edits = edits.WithLooks(edits.Looks.WithCaption(Caption("Hi", CaptionPlacement.Bottom, CaptionSize.Medium) with { Shown = new TimeRange(4_000, 7_000) }));
+
+        var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, true, FfmpegArgumentsBuilder.LIBX264, "out", null, 240, 320, ["cap0.png"]));
+
+        Assert.Equal((5_000L, 7_000L), (edits.VideoDurationMs, edits.ResultDurationMs));
+        Assert.Contains("tpad=stop_mode=add:stop_duration=2:color=black[vt]", graph, StringComparison.Ordinal);
+        Assert.Contains("apad=whole_dur=7", graph, StringComparison.Ordinal);
+        Assert.Contains("atrim=end=7,", graph, StringComparison.Ordinal);
+        Assert.Contains("afade=t=out:st=", graph, StringComparison.Ordinal);
     }
 
     private static string GraphOf(IReadOnlyList<string> arguments) => arguments[arguments.ToList().IndexOf("-filter_complex") + 1];

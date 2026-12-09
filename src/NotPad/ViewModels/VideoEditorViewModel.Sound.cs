@@ -359,9 +359,9 @@ internal sealed partial class VideoEditorViewModel
 
         if (stream.IsEnded)
         {
-            // The end of the last kept part: stop on its final moment, as the saved result ends there.
-            Pause();
-            SetPosition(LastShownMs(output.Runs[^1], output.SourceDurationMs));
+            // The end of the last kept part: on into the black under a caption or effect, else stop on its final moment,
+            // as the saved result ends there.
+            ReachVideoEnd(Edits ?? output);
             return;
         }
 

@@ -361,7 +361,7 @@ internal sealed class SequenceLayout
     private static List<long> SnapPoints(
         EditDecisionList edits, Dictionary<SequenceTrackKind, Track> byTrack, IReadOnlyList<SequenceCut> cuts, IReadOnlyList<SequenceKeyframe> keyframes, SequenceLayoutOptions options)
     {
-        HashSet<long> points = [0, edits.ResultDurationMs];
+        HashSet<long> points = [0, edits.VideoDurationMs, edits.ResultDurationMs];
         foreach (var track in byTrack.Values)
         {
             foreach (var item in track.Items)

@@ -109,7 +109,7 @@ internal sealed partial class EditDecisionList
     /// <summary>Which of <see cref="PartOrder"/> plays at <paramref name="resultMs"/>: the first whose pieces cover it, or -1.</summary>
     public int PartIndexAtResult(long resultMs)
     {
-        if (resultMs < 0 || resultMs >= ResultDurationMs)
+        if (resultMs < 0 || resultMs >= VideoDurationMs)
         {
             return -1;
         }
@@ -131,9 +131,9 @@ internal sealed partial class EditDecisionList
 
     /// <summary>
     /// Where a Text or Effects item kept over <paramref name="shown"/> (timeline time, as every caption, hidden area,
-    /// mark and close-up is) plays: <paramref name="shown"/> itself, kept inside the result. An item reaching past the
-    /// video's end stops there, as the video does; one wholly past it plays nowhere (null) but stays in the edit, so a
-    /// longer video, or an undo, brings it back as it was.
+    /// mark and close-up is) plays: <paramref name="shown"/> itself, kept inside the result. The result reaches the end of
+    /// every item (<see cref="ResultDurationMs"/>), black past the video's end, so only a span of no length plays nowhere
+    /// (null).
     /// </summary>
     public TimeRange? LookInResult(TimeRange shown)
     {
@@ -142,7 +142,7 @@ internal sealed partial class EditDecisionList
         return end > start ? new TimeRange(start, end) : null;
     }
 
-    /// <summary><see cref="LookInResult"/> as a list: one stretch, or none past the end.</summary>
+    /// <summary><see cref="LookInResult"/> as a list: one stretch, or none for a span of no length.</summary>
     public IReadOnlyList<TimeRange> LookStretches(TimeRange shown) => LookInResult(shown) is { } inResult ? [inResult] : [];
 
     /// <summary>
@@ -198,7 +198,7 @@ internal sealed partial class EditDecisionList
             }
         }
 
-        return after.ResultDurationMs;
+        return after.VideoDurationMs;
     }
 
     /// <summary>The stretch of source time <paramref name="sourceMs"/>'s recording or clip takes.</summary>

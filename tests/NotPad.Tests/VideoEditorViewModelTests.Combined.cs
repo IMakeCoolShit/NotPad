@@ -93,7 +93,7 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task Changes_OfAStretchThatIsAllCut_SayItIsInARemovedPart_AndTextLeftPastTheEndSaysSoAsync() => RunAsync(async (editor, _) =>
+    public Task Changes_OfAStretchThatIsAllCut_SayItIsInARemovedPart_AndTextPastTheVideoGoesOnBlackAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
         editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween()));
@@ -114,14 +114,15 @@ public sealed partial class VideoEditorViewModelTests
         var text = Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Text);
         Assert.DoesNotContain(VideoEditorViewModel.IN_REMOVED_PART_SUFFIX, text.Detail, StringComparison.Ordinal);
 
-        // The text stays at 2.0–2.6 s on the timeline, as CapCut keeps it: the cuts left 1.8 s of video, so it is past
-        // the end, kept, and Changes says so. Going to it leaves the playhead where it is.
-        Assert.Equal(1_800, editor.Edits!.ResultDurationMs);
+        // The text stays at 2.0–2.6 s on the timeline, as CapCut keeps it: the cuts left 1.8 s of video, so the result
+        // goes on black under it to 2.6 s, and Changes says so. Going to it puts the playhead there, past the video.
+        Assert.Equal((1_800L, 2_600L), (editor.Edits!.VideoDurationMs, editor.Edits!.ResultDurationMs));
         Assert.Equal(new TimeRange(2_000, 2_600), editor.Edits!.Looks.Captions.Single().Shown);
-        Assert.EndsWith(VideoEditorViewModel.PAST_END_SUFFIX, text.Detail, StringComparison.Ordinal);
+        Assert.EndsWith(VideoEditorViewModel.PAST_VIDEO_END_SUFFIX, text.Detail, StringComparison.Ordinal);
         editor.SeekTo(0);
         editor.JumpToChangeCommand.Execute(text);
-        Assert.Equal(0, editor.PositionMs);
+        Assert.Equal(2_000, editor.PlayheadResultMs);
+        Assert.True(editor.IsPastVideoEnd);
         Assert.Equal(editor.Edits!.Looks.Captions.Single().Id, editor.SelectedLookId);
     });
 
