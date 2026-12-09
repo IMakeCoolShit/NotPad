@@ -7,6 +7,7 @@ using NotPad.Core;
 using NotPad.Core.Imaging;
 using NotPad.Core.Models;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.Services;
 using NotPad.ViewModels.Media;
 using NotPad.ViewModels.Timeline;
@@ -455,8 +456,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Moves the outer ends of what is kept, as dragging the timeline's end handles does: one undo step.</summary>
     public void TrimEnds(long startMs, long endMs) => Apply(DescribeTrim(startMs, endMs), edits => edits.Reframe(startMs, endMs));
 
-    /// <summary>Keeps only the marked part: both ends trimmed in one step.</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    /// <summary>Keeps only the marked part: both ends trimmed in one step. Not on a locked V1.</summary>
+    [RelayCommand(CanExecute = nameof(CanTrimToSelection))]
     private void TrimToSelection()
     {
         var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
@@ -469,6 +470,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
             JumpTo(Edits?.Kept[0].StartMs ?? start);
         }
     }
+
+    private bool CanTrimToSelection() => HasSelection && !IsTrackLocked(SequenceTrackKind.Video);
 
     /// <summary>Removes the marked part.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]

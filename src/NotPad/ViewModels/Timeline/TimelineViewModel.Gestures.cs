@@ -355,6 +355,9 @@ internal sealed partial class TimelineViewModel
 
     private bool CanChange(TimelineClipViewModel clip) => !clip.Track.IsLocked && !_editor.IsSaving;
 
+    /// <summary>True when a V1 change moves the voice-overs with it: Link is on and A3 is not locked.</summary>
+    private bool MovesVoices => IsLinked && !TrackOf(SequenceTrackKind.Voice).IsLocked;
+
     /// <summary>Removes the part <paramref name="clip"/> is; with Link on, the voices after it move up with the picture.</summary>
     private bool RippleDeletePart(TimelineClipViewModel clip)
     {
@@ -365,7 +368,7 @@ internal sealed partial class TimelineViewModel
 
         var source = part.Source;
         var fromMs = (long)Math.Floor(part.ResultStartMs);
-        var linked = IsLinked;
+        var linked = MovesVoices;
         if (!_editor.ApplyEdit(_editor.RemovalTitle(source), edits => Linked(edits, edits.Cut(source.StartMs, source.EndMs), fromMs, linked)))
         {
             return false;
@@ -380,7 +383,7 @@ internal sealed partial class TimelineViewModel
     {
         var part = clip.Part!;
         var source = part.Source;
-        var linked = IsLinked;
+        var linked = MovesVoices;
         string title;
         Func<EditDecisionList, EditDecisionList> operation;
         long fromMs;
@@ -488,7 +491,7 @@ internal sealed partial class TimelineViewModel
             return false;
         }
 
-        var linked = IsLinked;
+        var linked = MovesVoices;
         var wasAtMs = (long)Math.Floor(clip.Part.ResultStartMs);
         if (!_editor.ApplyEdit(_editor.PartMoveTitle(source, to), current =>
             {

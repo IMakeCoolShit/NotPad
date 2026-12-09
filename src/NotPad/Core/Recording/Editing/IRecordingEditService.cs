@@ -1,4 +1,5 @@
 using NotPad.Core.Models;
+using NotPad.Core.Recording.Editing.Sequence;
 
 namespace NotPad.Core.Recording.Editing;
 
@@ -50,12 +51,18 @@ internal interface IRecordingEditService
 
     /// <summary>
     /// Keeps <paramref name="edits"/> as the edit of <paramref name="source"/>, so closing loses nothing, with the name typed
-    /// for its export (null when none was).
+    /// for its export (null when none was) and the tracks locked on the timeline.
     /// </summary>
-    public Task KeepEditAsync(Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task KeepEditAsync(
+        Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken, IReadOnlyCollection<SequenceTrackKind>? lockedTracks = null) =>
+        Task.CompletedTask;
 
     /// <summary>The export name kept with <paramref name="source"/>'s edit, or null when none was typed.</summary>
     public Task<string?> LoadKeptExportNameAsync(Attachment source, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    /// <summary>The tracks that were locked when <paramref name="source"/>'s edit was kept; none when none were.</summary>
+    public Task<IReadOnlyList<SequenceTrackKind>> LoadKeptLockedTracksAsync(Attachment source, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SequenceTrackKind>>([]);
 
     /// <summary>Forgets the kept edit of <paramref name="source"/>, with its clips.</summary>
     public void ForgetKeptEdit(Attachment source)

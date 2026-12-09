@@ -201,4 +201,74 @@ public sealed partial class VideoEditorViewModelTests
 
             Assert.Equal([new TimeRange(2_000, DURATION_MS), new TimeRange(0, 2_000)], editor.Edits!.PartOrder);
         });
+
+    [Fact]
+    public Task Gauntlet_ALockedV1_RefusesT_AndLetsGoOfASelectedAimAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            var aim = Guid.NewGuid();
+            var kept = EditDecisionList.Whole(DURATION_MS);
+            service.KeptEdit = kept.WithLooks(kept.Looks.WithAim(new FrameAim(aim, 1_000, 0.3)));
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            timeline.SelectKeyframe(aim);
+            Assert.Equal(aim, timeline.SelectedKeyframeId);
+
+            timeline.TrackOf(SequenceTrackKind.Video).IsLocked = true;
+            Assert.Null(timeline.SelectedKeyframeId);
+
+            Mark(editor, 500, 1_000);
+            Assert.False(editor.TrimToSelectionCommand.CanExecute(null));
+            timeline.TrackOf(SequenceTrackKind.Video).IsLocked = false;
+            Assert.True(editor.TrimToSelectionCommand.CanExecute(null));
+        });
+
+    [Fact]
+    public Task Gauntlet_ALookOnALockedTrack_CanNotBePickedOrMovedOnThePictureAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            editor.AddHiddenArea(new PictureRect(0.1, 0.1, 0.2, 0.2));
+            var id = editor.HiddenAreas[0].Id;
+            editor.SelectLook(null);
+            editor.Timeline.TrackOf(SequenceTrackKind.Effects).IsLocked = true;
+
+            editor.SelectLook(id);
+            Assert.Null(editor.SelectedLookId);
+
+            editor.MoveLook(id, new PictureRect(0.5, 0.5, 0.2, 0.2));
+            Assert.Equal(new PictureRect(0.1, 0.1, 0.2, 0.2), editor.HiddenAreas[0].Area);
+        });
+
+    [Fact]
+    public Task Gauntlet_Link_LeavesTheVoicesOnALockedA3WhereTheyAreAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            var voice = new VoiceOver(Guid.NewGuid(), "voice.wav", "Voice", 300, 2_500);
+            service.KeptEdit = EditDecisionList.Whole(DURATION_MS).Split(1_000).Split(2_000).WithVoice(voice);
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            timeline.TrackOf(SequenceTrackKind.Voice).IsLocked = true;
+
+            timeline.Select(timeline.TrackOf(SequenceTrackKind.Video).Clips[1]);
+            timeline.RippleDeleteCommand.Execute(null);
+
+            Assert.Equal(2, timeline.TrackOf(SequenceTrackKind.Video).Clips.Count);
+            Assert.Equal(2_500, Assert.Single(editor.Edits!.Voices).AtResultMs);
+        });
+
+    [Fact]
+    public Task Gauntlet_TrackLocks_AreKeptWithTheEdit_AndOpenLockedAgainAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            service.KeptEdit = EditDecisionList.Whole(DURATION_MS).Cut(0, 500);
+            service.KeptLockedTracks = [SequenceTrackKind.Voice];
+            await LoadAsync(editor);
+            Assert.True(editor.Timeline.TrackOf(SequenceTrackKind.Voice).IsLocked);
+
+            editor.Timeline.TrackOf(SequenceTrackKind.Text).IsLocked = true;
+            editor.Dispose();
+
+            Assert.Equal([SequenceTrackKind.Text, SequenceTrackKind.Voice], service.LastLockedTracks.Order());
+        });
 }

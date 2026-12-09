@@ -511,9 +511,14 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     public bool HasUnshownCaptionText => CanUpdateCaptionText();
 
-    /// <summary>A click on the picture: selects the hidden area or caption there, or nothing.</summary>
+    /// <summary>A click on the picture: selects the hidden area or caption there, or nothing; one on a locked track can't be.</summary>
     public void SelectLook(Guid? id)
     {
+        if (id is { } look && IsLookLocked(look))
+        {
+            return;
+        }
+
         SelectedLookId = id;
     }
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NotPad.Core.Recording.Editing.Sequence;
 
 namespace NotPad.Core.Recording.Editing;
 
@@ -112,32 +113,23 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
     }
 
     /// <summary>The name typed for <paramref name="sourceId"/>'s export, kept with its edit; null when none was, or it cannot be read.</summary>
-    public async Task<string?> LoadExportNameAsync(Guid sourceId, CancellationToken cancellationToken)
-    {
-        var path = Path.Combine(FolderFor(sourceId), PROJECT_FILE_NAME);
-        if (!File.Exists(path))
-        {
-            return null;
-        }
+    public async Task<string?> LoadExportNameAsync(Guid sourceId, CancellationToken cancellationToken) =>
+        await LoadFileAsync(sourceId, cancellationToken).ConfigureAwait(false) is { ExportName: { Length: > 0 } name } ? name : null;
 
-        try
-        {
-            await using var stream = File.OpenRead(path);
-            var file = await JsonSerializer.DeserializeAsync<ProjectFile>(stream, _json, cancellationToken).ConfigureAwait(false);
-            return file is { Version: VERSION, ExportName: { Length: > 0 } name } ? name : null;
-        }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException || ExceptionFilters.IsFileAccessFailure(exception))
-        {
-            log.Warn($"EditProjectStore - export name unreadable. SourceId={sourceId} Reason={exception.Message}");
-            return null;
-        }
-    }
+    /// <summary>The timeline's tracks that were locked when <paramref name="sourceId"/>'s edit was kept; none when none were, or it cannot be read.</summary>
+    public async Task<IReadOnlyList<SequenceTrackKind>> LoadLockedTracksAsync(Guid sourceId, CancellationToken cancellationToken) =>
+        await LoadFileAsync(sourceId, cancellationToken).ConfigureAwait(false) is { Locked: { } locked } ? locked : [];
 
     /// <summary>
     /// Keeps <paramref name="edits"/> as the edit of <paramref name="sourceId"/>, in place of the last one, with the name
-    /// typed for its export (null when none was).
+    /// typed for its export (null when none was) and the tracks locked on the timeline.
     /// </summary>
-    public async Task SaveAsync(Guid sourceId, EditDecisionList edits, CancellationToken cancellationToken, string? exportName = null)
+    public async Task SaveAsync(
+        Guid sourceId,
+        EditDecisionList edits,
+        CancellationToken cancellationToken,
+        string? exportName = null,
+        IReadOnlyCollection<SequenceTrackKind>? lockedTracks = null)
     {
         var folder = FolderFor(sourceId);
         var path = Path.Combine(folder, PROJECT_FILE_NAME);
@@ -147,7 +139,12 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
             Directory.CreateDirectory(folder);
             await using (var stream = File.Create(staging))
             {
-                await JsonSerializer.SerializeAsync(stream, new ProjectFile(VERSION, EditFile.From(edits.ToParts()), string.IsNullOrWhiteSpace(exportName) ? null : exportName.Trim()), _json, cancellationToken).ConfigureAwait(false);
+                ProjectFile file = new(
+                    VERSION,
+                    EditFile.From(edits.ToParts()),
+                    string.IsNullOrWhiteSpace(exportName) ? null : exportName.Trim(),
+                    lockedTracks is { Count: > 0 } ? [.. lockedTracks.Distinct().Order()] : null);
+                await JsonSerializer.SerializeAsync(stream, file, _json, cancellationToken).ConfigureAwait(false);
             }
 
             File.Move(staging, path, overwrite: true);
@@ -181,14 +178,38 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
         }
     }
 
+    /// <summary>The project file kept for <paramref name="sourceId"/>, or null when there is none, or one this NotPad can't read.</summary>
+    private async Task<ProjectFile?> LoadFileAsync(Guid sourceId, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(FolderFor(sourceId), PROJECT_FILE_NAME);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            var file = await JsonSerializer.DeserializeAsync<ProjectFile>(stream, _json, cancellationToken).ConfigureAwait(false);
+            return file is { Version: VERSION } ? file : null;
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException || ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"EditProjectStore - project unreadable. SourceId={sourceId} Reason={exception.Message}");
+            return null;
+        }
+    }
+
     /// <summary>
-    /// What a project file holds: a version, so an older NotPad can tell it does not understand a newer one, the edit, and
-    /// the name typed for its export (later and optional: an older NotPad ignores it).
+    /// What a project file holds: a version, so an older NotPad can tell it does not understand a newer one, the edit, the
+    /// name typed for its export, and the tracks locked on the timeline (the last two later and optional: an older
+    /// NotPad ignores them).
     /// </summary>
     private sealed record ProjectFile(
         int Version,
         EditFile? Edit,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExportName = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExportName = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SequenceTrackKind>? Locked = null);
 
     /// <summary>An edit as plain data; <see cref="PictureLooks"/> is spelled out, having no public constructor.</summary>
     /// <remarks>

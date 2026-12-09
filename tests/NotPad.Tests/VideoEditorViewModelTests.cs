@@ -5,6 +5,7 @@ using NotPad.Core.Imaging;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.Core.Recording.Editing.Sound;
 using NotPad.ViewModels;
 using NotPad.ViewModels.Media;
@@ -2150,9 +2151,20 @@ public sealed partial class VideoEditorViewModelTests
 
         public Task<string?> LoadKeptExportNameAsync(Attachment source, CancellationToken cancellationToken) => Task.FromResult(KeptExportName);
 
-        public Task KeepEditAsync(Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken)
+        /// <summary>The tracks locked with <see cref="KeptEdit"/>, opened with it.</summary>
+        public IReadOnlyList<SequenceTrackKind> KeptLockedTracks { get; set; } = [];
+
+        /// <summary>The tracks locked when the edit was last kept.</summary>
+        public IReadOnlyCollection<SequenceTrackKind> LastLockedTracks { get; private set; } = [];
+
+        public Task<IReadOnlyList<SequenceTrackKind>> LoadKeptLockedTracksAsync(Attachment source, CancellationToken cancellationToken) =>
+            Task.FromResult(KeptLockedTracks);
+
+        public Task KeepEditAsync(
+            Attachment source, EditDecisionList edits, string? exportName, CancellationToken cancellationToken, IReadOnlyCollection<SequenceTrackKind>? lockedTracks = null)
         {
             Kept.Add((edits, exportName));
+            LastLockedTracks = lockedTracks ?? [];
             return Task.CompletedTask;
         }
 
