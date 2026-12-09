@@ -116,4 +116,28 @@ public sealed partial class VideoEditorViewModelTests
             editor.ClipChoices.Clear();
             Assert.Equal(MediaAssetKind.ImportClip, Assert.Single(media.Clips).Kind);
         });
+
+    [Fact]
+    public Task Media_ClipPictures_AreKept_ButNoMoreThanTheCap_OnceTheirTilesAreGoneAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var media = editor.Media;
+            ClipChoiceItem Item(int number) => new(new ClipChoice($"clip {number}", $"clip{number}.mp4", ClipKind.Video, 1_000), $"clip {number}", string.Empty);
+            var many = MediaPanelViewModel.MAX_THUMBNAILS + 20;
+
+            // Every tile shown keeps its picture, however many there are.
+            for (var number = 0; number < many; number++)
+            {
+                editor.ClipChoices.Add(Item(number));
+            }
+
+            Assert.Equal(many, media.KeptThumbnails);
+
+            // Once their tiles are gone, the oldest go until the cap is reached again.
+            editor.ClipChoices.Clear();
+            editor.ClipChoices.Add(Item(many));
+            await TestWait.UntilAsync(() => media.KeptThumbnails <= MediaPanelViewModel.MAX_THUMBNAILS);
+            Assert.Equal(MediaPanelViewModel.MAX_THUMBNAILS, media.KeptThumbnails);
+        });
 }
