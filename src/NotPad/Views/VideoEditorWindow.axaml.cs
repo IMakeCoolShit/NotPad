@@ -39,6 +39,9 @@ public partial class VideoEditorWindow : Window
     private const double FLYOUT_PAGE_WIDTH = 280;
     private const double DRAWER_WIDTH = 300;
 
+    /// <summary>The pseudo-class a control carries while it has focus reached by keyboard.</summary>
+    private const string FOCUS_VISIBLE = ":focus-visible";
+
     /// <summary>The media panel's and the Inspector's share of the window's width, and the least and most they take.</summary>
     private const double MEDIA_SHARE = 0.2;
     private const double MIN_MEDIA_WIDTH = 260;
@@ -114,6 +117,9 @@ public partial class VideoEditorWindow : Window
     /// <summary>True while the player itself is narrower than <see cref="TIGHT_PLAYER_WIDTH"/>.</summary>
     private bool _playerTooNarrow;
 
+    /// <summary>The key whose press the editor took, so its release is swallowed too.</summary>
+    private Key? _keyTaken;
+
     /// <summary>How wide the transport was with all its extras, when it last had to give them up.</summary>
     private double _roomyTransportWidth;
 
@@ -128,6 +134,7 @@ public partial class VideoEditorWindow : Window
         // Tunnelling, so the editor's single keys win over whichever button last had focus (Space would press it).
         // The Ctrl shortcuts and Escape are the window's KeyBindings.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnShellPointerPressed, RoutingStrategies.Tunnel);
         Timeline.MenuRequested += OnLaneMenuRequested;
         PictureOverlay.AreaDrawn += OnAreaDrawn;
@@ -618,10 +625,23 @@ public partial class VideoEditorWindow : Window
             return;
         }
 
+        // The Export dialog sits over the editor: its own controls own the keys, so nothing changes behind it.
+        if (editor.IsExportOpen)
+        {
+            return;
+        }
+
+        // A focused list, slider or button keeps its own keys (arrows to move, Space to press), as everywhere else.
+        if (OwnsKey(e.Source as Visual, e.Key))
+        {
+            return;
+        }
+
         var command = MapKey(editor, e.Key, e.KeyModifiers);
         if (command != null)
         {
             e.Handled = true;
+            _keyTaken = e.Key;
             if (command.CanExecute(null))
             {
                 command.Execute(null);
@@ -629,6 +649,48 @@ public partial class VideoEditorWindow : Window
 
             return;
         }
+    }
+
+    /// <summary>
+    /// The release of a key the editor took on its press goes nowhere else: a focused button clicks on Space's release,
+    /// so Space would otherwise both play and press whichever button was last clicked.
+    /// </summary>
+    private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (_keyTaken == e.Key)
+        {
+            _keyTaken = null;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Whether the focused control uses this key itself: arrows, Home and End move a list's or a slider's choice, and
+    /// Space or Enter presses a button. Only once the control was reached by keyboard (Tab): after a click the editor's
+    /// keys stay the editor's, so Space still plays after pressing a button with the mouse.
+    /// </summary>
+    internal static bool OwnsKey(Visual? source, Key key)
+    {
+        var navigates = key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown;
+        var presses = key is Key.Space or Key.Enter;
+        if ((!navigates && !presses) || source is not StyledElement { Classes: var classes } || !classes.Contains(FOCUS_VISIBLE))
+        {
+            return false;
+        }
+
+        for (var visual = source; visual != null; visual = visual.GetVisualParent())
+        {
+            switch (visual)
+            {
+                case Button when presses:
+                case Avalonia.Controls.Primitives.SelectingItemsControl or Slider or NumericUpDown when navigates:
+                    return true;
+                case TrackTimeline or Window:
+                    return false;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
