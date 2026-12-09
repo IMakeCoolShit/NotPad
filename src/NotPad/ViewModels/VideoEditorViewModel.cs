@@ -420,9 +420,13 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void TrimToSelection()
     {
-        if (Apply(DescribeKeep(InMs!.Value, OutMs!.Value), edits => edits.Trim(InMs!.Value, OutMs!.Value)))
+        var start = InMs!.Value;
+        if (Apply(DescribeKeep(start, OutMs!.Value), edits => edits.Trim(start, OutMs!.Value)))
         {
             ClearMarks();
+
+            // The playhead was at Mark end, now the trimmed edge: it goes to the start of what is kept, ready to play it.
+            JumpTo(Edits?.Kept[0].StartMs ?? start);
         }
     }
 

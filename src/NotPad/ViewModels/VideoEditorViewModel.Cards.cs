@@ -193,6 +193,9 @@ internal sealed partial class VideoEditorViewModel
             NewCardSubtitle = string.Empty;
             PictureMode = PictureEditMode.None;
             SelectedLookId = caption.Id;
+
+            // The playhead goes to the card, once it has risen into place, so the picture shows what was just added.
+            JumpTo(Math.Min(caption.Shown.StartMs + CARD_MOTION_MS, caption.Shown.EndMs - 1));
         }
     }
 

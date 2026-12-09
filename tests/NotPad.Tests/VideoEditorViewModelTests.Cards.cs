@@ -8,6 +8,41 @@ namespace NotPad.Tests;
 public sealed partial class VideoEditorViewModelTests
 {
     [Fact]
+    public Task Cards_AddedWithThePlayheadElsewhere_MoveThePlayheadOntoTheCardAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            editor.SeekTo(editor.DurationMs - 100);
+
+            // A title card goes over the start: the picture shows it, risen into place, rather than the moment left behind.
+            editor.NewCaptionText = "Summer in Lisbon";
+            editor.AddTitleCardCommand.Execute(null);
+            var title = Assert.Single(editor.Edits!.Looks.Captions);
+            Assert.InRange(editor.PositionMs, title.Shown.StartMs + 1, title.Shown.EndMs - 1);
+
+            editor.DeselectLookCommand.Execute(null);
+            editor.SeekTo(0);
+            editor.AddEndCardCommand.Execute(null);
+            var end = editor.Edits!.Looks.Captions[1];
+            Assert.InRange(editor.PositionMs, end.Shown.StartMs + 1, end.Shown.EndMs - 1);
+        });
+
+    [Fact]
+    public Task KeepOnly_PutsThePlayheadAtTheStartOfWhatIsKept_NotOnTheTrimmedEdgeAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            Mark(editor, 400, 1_200);
+            Assert.Equal(1_200, editor.PositionMs);
+
+            editor.TrimToSelectionCommand.Execute(null);
+
+            Assert.Equal([new TimeRange(400, 1_200)], editor.Edits!.Kept);
+            Assert.Equal(400, editor.PositionMs);
+            Assert.False(editor.IsInCut);
+        });
+
+    [Fact]
     public Task Cards_TitleOverTheStart_EndOverTheEnd_ListedAndUndoneAsync() => RunAsync(
         async (editor, _) =>
         {
