@@ -93,18 +93,19 @@ public sealed class EditClipsTests : IAsyncLifetime
         Assert.Equal(15_000, removed.SourceDurationMs);
         Assert.Equal([new TimeRange(0, 15_000)], removed.Kept);
         Assert.Equal([10_000L], removed.SplitPoints);
-        var moved = Assert.Single(removed.Looks.Captions);
-        Assert.Equal(new TimeRange(11_000, 13_000), moved.Shown);
+
+        // Captions are timeline items: taking a clip away, as in CapCut, leaves them where they are.
+        Assert.Equal([caption, onFirst], removed.Looks.Captions);
         Assert.Equal([new SpeedRange(new TimeRange(11_000, 12_000), 2)], removed.SpedUp);
         var transition = Assert.Single(removed.Transitions);
         Assert.Equal(10_000, transition.AtMs);
         var clip = Assert.Single(removed.Clips);
         Assert.Equal(new TimeRange(10_000, 15_000), clip.Range);
 
-        // Taking the last clip away too is the recording alone again: nothing left to save.
+        // Taking the last clip away too is the recording alone again: nothing left to save but the captions.
         var alone = removed.WithoutClip(second);
         Assert.Equal(RECORDING_MS, alone.SourceDurationMs);
-        Assert.False(alone.HasChanges);
+        Assert.False(alone.WithLooks(PictureLooks.None).HasChanges);
     }
 
     [Fact]

@@ -131,7 +131,8 @@ internal sealed partial class EditDecisionList
 
     /// <summary>
     /// Takes the clip <paramref name="id"/> away: its stretch leaves source time, everything after it moves back by its
-    /// length, and whatever was on it (cuts, captions, speed, fades) goes with it. An id that is no clip changes nothing.
+    /// length, and whatever was on it (cuts, speed, fades, aims) goes with it. The Text and Effects items are timeline
+    /// items and stay where they are, as they do over any clip deleted in CapCut. An id that is no clip changes nothing.
     /// </summary>
     public EditDecisionList WithoutClip(Guid id)
     {
@@ -171,7 +172,7 @@ internal sealed partial class EditDecisionList
             kept,
             SplitPoints.Where(Outside).Select(Point),
             [.. Spans(Muted)],
-            Looks.Retimed(Span),
+            Looks.RetimedAims(Span),
             SpedUp.Select(speed => Span(speed.Range) is { } range ? speed with { Range = range } : (SpeedRange?)null).OfType<SpeedRange>(),
             Sound,
             Volumes.Select(volume => Span(volume.Range) is { } range ? volume with { Range = range } : (VolumeRange?)null).OfType<VolumeRange>(),
@@ -212,6 +213,18 @@ internal sealed partial class EditDecisionList
             parts.Silenced,
             parts.Markers);
         return restored.Kept.Count == 0 ? throw new RecordingEditException(NOTHING_LEFT_MESSAGE) : restored;
+    }
+
+    /// <summary>
+    /// An edit kept by an older NotPad, whose captions, hidden areas, marks and close-ups were in source time: put back
+    /// together as it was kept, then each of those moved to where it played on that edit's timeline
+    /// (<see cref="PictureLooks.InTimelineTime"/>), so it looks exactly as it did.
+    /// </summary>
+    /// <exception cref="RecordingEditException">Nothing is kept.</exception>
+    internal static EditDecisionList FromSourceTimeParts(EditParts parts)
+    {
+        var restored = FromParts(parts);
+        return restored.WithLooks(restored.Looks.InTimelineTime(restored));
     }
 
     /// <summary>What this edit is made of, for saving it as a project; <see cref="FromParts"/> makes it again.</summary>

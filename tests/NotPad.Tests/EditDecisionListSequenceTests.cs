@@ -56,38 +56,6 @@ public sealed class EditDecisionListSequenceTests
     }
 
     [Fact]
-    public void ContiguousResultAround_IsTheStretchThatPlaysStraightOn_SplitsIncluded_CutsNot()
-    {
-        var edits = EditDecisionList.Whole(DURATION_MS).Cut(3_000, 5_000).Split(7_000);
-
-        Assert.Equal(new TimeRange(0, 3_000), edits.ContiguousResultAround(1_000));
-        Assert.Equal(new TimeRange(3_000, 8_000), edits.ContiguousResultAround(3_000));
-        Assert.Equal(new TimeRange(3_000, 8_000), edits.ContiguousResultAround(7_500));
-        Assert.Equal(new TimeRange(3_000, 8_000), edits.ContiguousResultAround(99_000));
-    }
-
-    [Fact]
-    public void ContiguousResultAround_EndsAtAMovedPart()
-    {
-        var edits = EditDecisionList.Whole(DURATION_MS).Split(5_000).MovePart(new TimeRange(5_000, DURATION_MS), 0);
-
-        Assert.Equal(new TimeRange(0, 5_000), edits.ContiguousResultAround(4_999));
-        Assert.Equal(new TimeRange(5_000, DURATION_MS), edits.ContiguousResultAround(5_000));
-    }
-
-    [Fact]
-    public void SourceInStretch_StopsAtTheStretchsEnds_NeverCrossingTheCut()
-    {
-        var edits = EditDecisionList.Whole(DURATION_MS).Cut(3_000, 5_000);
-
-        Assert.Equal(3_000, edits.SourceInStretch(1_000, 3_000));
-        Assert.Equal(3_000, edits.SourceInStretch(1_000, 6_000));
-        Assert.Equal(0, edits.SourceInStretch(1_000, -50));
-        Assert.Equal(5_000, edits.SourceInStretch(4_000, 3_000));
-        Assert.Equal(6_000, edits.SourceInStretch(4_000, 4_000));
-    }
-
-    [Fact]
     public void VoicesKeptInStep_MoveUpAfterACut_StayBeforeIt_AndGoWhereTheResultCarriesOn()
     {
         var before = EditDecisionList.Whole(DURATION_MS)

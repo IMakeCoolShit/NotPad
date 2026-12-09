@@ -295,10 +295,10 @@ internal sealed partial class VideoEditorViewModel
         foreach (var mark in edits.Looks.Marks)
         {
             var colour = _markColors.First(choice => choice.Value == mark.Color).Label;
-            yield return new EditorChange(
+            yield return LookChange(
+                edits,
                 mark.Shape == MarkShape.Box ? EditorChangeKind.Box : EditorChangeKind.Arrow,
-                mark.Shown.StartMs,
-                mark.Shown.EndMs,
+                mark.Shown,
                 mark.Shape == MarkShape.Box ? BOX_TITLE : ARROW_TITLE,
                 LookDetail(colour, mark.Shown, edits) + MotionSuffix(mark.Motion),
                 REMOVE_MARK_TIP,
@@ -308,10 +308,10 @@ internal sealed partial class VideoEditorViewModel
         foreach (var zoom in edits.Looks.Zooms)
         {
             var times = string.Format(CultureInfo.CurrentCulture, ZOOM_TIMES_FORMAT, 1 / PictureLooks.ZoomTarget(zoom.Area, edits.Looks.Crop).Width);
-            yield return new EditorChange(
+            yield return LookChange(
+                edits,
                 EditorChangeKind.Zoom,
-                zoom.Shown.StartMs,
-                zoom.Shown.EndMs,
+                zoom.Shown,
                 ZOOM_TITLE,
                 LookDetail(times, zoom.Shown, edits) + (zoom.Moves ? ZOOM_MOVES_SUFFIX : string.Empty),
                 REMOVE_ZOOM_TIP,

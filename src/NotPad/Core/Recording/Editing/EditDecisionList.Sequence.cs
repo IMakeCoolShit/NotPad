@@ -2,7 +2,8 @@ namespace NotPad.Core.Recording.Editing;
 
 /// <summary>
 /// Questions the editor's timeline asks of an edit in result time: where each part plays, what source a stretch of the
-/// result shows, what was removed next to a part, and where the voice-overs go when the picture under them moves.
+/// result shows, what was removed next to a part, where the voice-overs go when the picture under them moves, and where
+/// a Text or Effects item plays.
 /// </summary>
 /// <remarks>
 /// Pure queries: nothing here changes what is kept, saved or played. <see cref="Pieces"/> are cut where the speed
@@ -129,75 +130,20 @@ internal sealed partial class EditDecisionList
     }
 
     /// <summary>
-    /// The stretch of the result around <paramref name="resultMs"/> that plays the recording straight on, with no cut
-    /// or moved part in it: what one caption or drawing can cover in a single range of source time. Null past the end.
+    /// Where a Text or Effects item kept over <paramref name="shown"/> (timeline time, as every caption, hidden area,
+    /// mark and close-up is) plays: <paramref name="shown"/> itself, kept inside the result. An item reaching past the
+    /// video's end stops there, as the video does; one wholly past it plays nowhere (null) but stays in the edit, so a
+    /// longer video, or an undo, brings it back as it was.
     /// </summary>
-    public TimeRange? ContiguousResultAround(long resultMs) =>
-        StretchAround(resultMs) is var (first, last) && first >= 0
-            ? new TimeRange((long)Math.Round(Pieces[first].ResultStartMs), (long)Math.Round(Pieces[last].ResultEndMs))
-            : null;
-
-    /// <summary>
-    /// The moment of the recording at <paramref name="resultMs"/>, read along the stretch that plays straight on around
-    /// <paramref name="anchorResultMs"/> (<see cref="ContiguousResultAround"/>) and kept within it: its start before it,
-    /// its end at or past its end. So a caption's end dragged up to a cut stops at the last moment before the cut, never
-    /// at the first moment after it.
-    /// </summary>
-    public long SourceInStretch(long anchorResultMs, double resultMs)
+    public TimeRange? LookInResult(TimeRange shown)
     {
-        var (first, last) = StretchAround(anchorResultMs);
-        if (first < 0)
-        {
-            return ToSourceMs((long)Math.Round(resultMs));
-        }
-
-        if (resultMs <= Pieces[first].ResultStartMs)
-        {
-            return Pieces[first].Source.StartMs;
-        }
-
-        for (var index = first; index <= last; index++)
-        {
-            var piece = Pieces[index];
-            if (resultMs < piece.ResultEndMs)
-            {
-                var into = Math.Max(0, resultMs - piece.ResultStartMs) * piece.Factor;
-                return Math.Min(piece.Source.EndMs, piece.Source.StartMs + (long)Math.Floor(into + 1e-9));
-            }
-        }
-
-        return Pieces[last].Source.EndMs;
+        var start = Math.Max(0, shown.StartMs);
+        var end = Math.Min(ResultDurationMs, shown.EndMs);
+        return end > start ? new TimeRange(start, end) : null;
     }
 
-    /// <summary>The first and last of <see cref="Pieces"/> in the stretch that plays straight on around <paramref name="resultMs"/>; (-1, -1) for none.</summary>
-    private (int First, int Last) StretchAround(long resultMs)
-    {
-        if (Pieces.Count == 0)
-        {
-            return (-1, -1);
-        }
-
-        var wanted = Math.Clamp(resultMs, 0, Math.Max(0, ResultDurationMs - 1));
-        var first = 0;
-        for (var index = 1; index <= Pieces.Count; index++)
-        {
-            if (index < Pieces.Count && Pieces[index].Source.StartMs == Pieces[index - 1].Source.EndMs)
-            {
-                continue;
-            }
-
-            // A stretch ends here: the moment is in it unless it plays later (a transition's overlap counts as the later stretch).
-            var next = index < Pieces.Count ? Pieces[index].ResultStartMs : double.MaxValue;
-            if (wanted >= Pieces[first].ResultStartMs && wanted < Math.Min(Pieces[index - 1].ResultEndMs, next))
-            {
-                return (first, index - 1);
-            }
-
-            first = index;
-        }
-
-        return (-1, -1);
-    }
+    /// <summary><see cref="LookInResult"/> as a list: one stretch, or none past the end.</summary>
+    public IReadOnlyList<TimeRange> LookStretches(TimeRange shown) => LookInResult(shown) is { } inResult ? [inResult] : [];
 
     /// <summary>
     /// This edit with each voice-over from <paramref name="fromResultMs"/> on moved to where the picture it was spoken

@@ -293,10 +293,9 @@ internal static class Reframe
     /// <summary>Where to look at <paramref name="resultMs"/>: the marks showing, as the close-up under way shows them; null for nothing in particular.</summary>
     private static double? FocusAt(EditDecisionList edits, PictureLooks looks, long resultMs)
     {
-        var sourceMs = edits.ToSourceMs(resultMs);
         var window = looks.ZoomWindowAt(resultMs, edits);
         var region = looks.Crop ?? PictureRect.Whole;
-        var marks = looks.MarksAt(sourceMs).ToList();
+        var marks = looks.MarksAt(resultMs).ToList();
         if (marks.Count > 0)
         {
             var middle = marks.Average(mark => (mark.Area.X + (mark.Area.Width / 2) - region.X) / region.Width);

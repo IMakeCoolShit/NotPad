@@ -93,7 +93,7 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task Changes_OfAStretchThatIsAllCut_SayItIsInARemovedPart_AndGoingToOneLandsOnWhatIsKeptAsync() => RunAsync(async (editor, _) =>
+    public Task Changes_OfAStretchThatIsAllCut_SayItIsInARemovedPart_AndTextLeftPastTheEndSaysSoAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
         editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween()));
@@ -114,11 +114,15 @@ public sealed partial class VideoEditorViewModelTests
         var text = Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Text);
         Assert.DoesNotContain(VideoEditorViewModel.IN_REMOVED_PART_SUFFIX, text.Detail, StringComparison.Ordinal);
 
-        // The text's start is cut: going to it lands where it first shows.
+        // The text stays at 2.0–2.6 s on the timeline, as CapCut keeps it: the cuts left 1.8 s of video, so it is past
+        // the end, kept, and Changes says so. Going to it leaves the playhead where it is.
+        Assert.Equal(1_800, editor.Edits!.ResultDurationMs);
+        Assert.Equal(new TimeRange(2_000, 2_600), editor.Edits!.Looks.Captions.Single().Shown);
+        Assert.EndsWith(VideoEditorViewModel.PAST_END_SUFFIX, text.Detail, StringComparison.Ordinal);
         editor.SeekTo(0);
         editor.JumpToChangeCommand.Execute(text);
-        Assert.Equal(2_200, editor.PositionMs);
-        Assert.False(editor.IsInCut);
+        Assert.Equal(0, editor.PositionMs);
+        Assert.Equal(editor.Edits!.Looks.Captions.Single().Id, editor.SelectedLookId);
     });
 
     [Fact]

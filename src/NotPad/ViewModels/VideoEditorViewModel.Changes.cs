@@ -67,6 +67,12 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
+        if (change.LookId is { } lookId && LookShown(edits.Looks, lookId) is { } shown)
+        {
+            JumpToLook(edits, change, shown);
+            return;
+        }
+
         // A hidden area or caption already showing at the playhead stays where it is: the picture shows it selected.
         var showing = change.LookId != null && PositionMs >= change.StartMs && PositionMs < change.EndMs;
         if (change.Kind is not (EditorChangeKind.Crop or EditorChangeKind.NoiseReduced or EditorChangeKind.VolumeEvened or EditorChangeKind.TrackHidden
@@ -138,6 +144,27 @@ internal sealed partial class VideoEditorViewModel
     }
 
     private bool CanRemoveChange(EditorChange? change) => !IsSaving && change != null;
+
+    /// <summary>
+    /// A click on a caption's or effect's change: the playhead goes to its start on the timeline, unless it is already
+    /// over it (the picture shows it selected); the timeline scrolls to it.
+    /// </summary>
+    private void JumpToLook(EditDecisionList edits, EditorChange change, TimeRange shown)
+    {
+        var played = edits.LookInResult(shown);
+        if (played is { } stretch && !stretch.Contains(PlayheadResultMs))
+        {
+            SeekToResult(stretch.StartMs);
+        }
+
+        var viewport = Timeline.Viewport;
+        if (played is { } visible && viewport.IsZoomed && (visible.StartMs < viewport.StartMs || visible.EndMs > viewport.EndMs))
+        {
+            viewport.ShowRange(visible.StartMs, visible.EndMs);
+        }
+
+        FocusPictureChange(change);
+    }
 
     private void RaiseChangesChanged()
     {

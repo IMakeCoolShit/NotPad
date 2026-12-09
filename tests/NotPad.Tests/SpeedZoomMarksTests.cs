@@ -263,7 +263,7 @@ public sealed class SpeedZoomMarksTests
         var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 5_000);
         edits = edits.WithLooks(edits.Looks
             .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), new TimeRange(1_000, 4_000)))
-            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.5, 0.5), new TimeRange(5_000, 8_000))));
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.5, 0.5), new TimeRange(4_000, 7_000))));
 
         // Away from the cut each still eases: in from the whole picture, and out to it at the end.
         Assert.Null(edits.Looks.ZoomWindowAt(1_000, edits));

@@ -246,7 +246,7 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
-    public Task Timeline_Captions_TrimAndMoveWithinTheirStretch_NeverOverACutAsync() => RunAsync(
+    public Task Timeline_Captions_TrimAndMoveFreelyOverCuts_WithinTheVideoAsync() => RunAsync(
         async (editor, _) =>
         {
             await LoadAsync(editor);
@@ -255,17 +255,21 @@ public sealed partial class VideoEditorViewModelTests
             Assert.True(editor.AddCaptionAt(CaptionCard.None, new TimeRange(500, 1_000)));
             var timeline = editor.Timeline;
             var id = timeline.SelectedClip!.Id;
+            TimelineClipViewModel Clip() => timeline.TrackOf(SequenceTrackKind.Text).Find(id)!;
 
+            // Over the cut, as any timeline item goes.
             Assert.True(timeline.TrimClip(timeline.SelectedClip!, ClipEdge.End, 2_400));
-            Assert.Equal(new TimeRange(500, 1_500), editor.Edits!.Looks.Captions.Single().Shown);
+            Assert.Equal(new TimeRange(500, 2_400), editor.Edits!.Looks.Captions.Single().Shown);
 
-            Assert.True(timeline.MoveClip(timeline.TrackOf(SequenceTrackKind.Text).Find(id)!, 1_200));
-            Assert.Equal(new TimeRange(2_000, 3_000), editor.Edits!.Looks.Captions.Single().Shown);
+            // Kept on the timeline, as long as it is: it stops at the video's end (2.5 s).
+            Assert.True(timeline.MoveClip(Clip(), 1_200));
+            Assert.Equal(new TimeRange(600, 2_500), editor.Edits!.Looks.Captions.Single().Shown);
+            Assert.False(timeline.TrimClip(Clip(), ClipEdge.End, 3_000));
 
-            // Its start dragged back over the cut stops at the cut: already there, so nothing changes.
-            Assert.False(timeline.TrimClip(timeline.TrackOf(SequenceTrackKind.Text).Find(id)!, ClipEdge.Start, 0));
-            Assert.True(timeline.TrimClip(timeline.TrackOf(SequenceTrackKind.Text).Find(id)!, ClipEdge.Start, 2_000));
-            Assert.Equal(new TimeRange(2_500, 3_000), editor.Edits!.Looks.Captions.Single().Shown);
+            Assert.True(timeline.TrimClip(Clip(), ClipEdge.Start, 0));
+            Assert.Equal(new TimeRange(0, 2_500), editor.Edits!.Looks.Captions.Single().Shown);
+            Assert.True(timeline.TrimClip(Clip(), ClipEdge.Start, 2_450));
+            Assert.Equal(new TimeRange(2_400, 2_500), editor.Edits!.Looks.Captions.Single().Shown);
         });
 
     [Fact]

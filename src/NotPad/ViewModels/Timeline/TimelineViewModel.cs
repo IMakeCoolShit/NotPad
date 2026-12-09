@@ -176,7 +176,7 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
     private void Split()
     {
         if (SelectedClip is { Item.Track: SequenceTrackKind.Text or SequenceTrackKind.Effects } look && !look.Track.IsLocked && !_editor.IsSaving
-            && _editor.SplitLook(look.Id, (long)_editor.PositionMs))
+            && _editor.SplitLook(look.Id, _editor.PlayheadResultMs))
         {
             return;
         }

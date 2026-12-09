@@ -19,7 +19,15 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
     private const string PROJECT_FILE_NAME = "project.json";
     private const string GUIDE_SEEN_FILE_NAME = "guide-seen";
     private const string STAGING_SUFFIX = ".part";
-    private const int VERSION = 1;
+
+    /// <summary>
+    /// The project format written now: 2 keeps the captions, hidden areas, marks and close-ups in timeline time. 1 (the
+    /// first) kept them in source time, and is still read, each moved to where it played then.
+    /// </summary>
+    internal const int VERSION = 2;
+
+    /// <summary>The first format, whose Text and Effects items are in source time.</summary>
+    internal const int SOURCE_TIME_LOOKS_VERSION = 1;
 
     /// <summary>How far a recording's length may differ from the project's before the project is taken as another recording's.</summary>
     private const long LENGTH_TOLERANCE_MS = 50;
@@ -71,13 +79,17 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
         {
             await using var stream = File.OpenRead(path);
             var file = await JsonSerializer.DeserializeAsync<ProjectFile>(stream, _json, cancellationToken).ConfigureAwait(false);
-            if (file is not { Version: VERSION, Edit: { } parts })
+            if (file is not { Version: VERSION or SOURCE_TIME_LOOKS_VERSION, Edit: { } parts })
             {
                 log.Warn($"EditProjectStore - project not understood, set aside. SourceId={sourceId}");
                 return null;
             }
 
-            var edits = EditDecisionList.FromParts(parts.ToParts());
+            // Moved to timeline time through the whole edit as it was kept, clips and all, before a clip whose video has
+            // gone is taken away below: so every item is where it showed, and stays there.
+            var edits = file.Version == SOURCE_TIME_LOOKS_VERSION
+                ? EditDecisionList.FromSourceTimeParts(parts.ToParts())
+                : EditDecisionList.FromParts(parts.ToParts());
             if (Math.Abs(edits.RecordingDurationMs - recordingDurationMs) > LENGTH_TOLERANCE_MS)
             {
                 log.Warn($"EditProjectStore - project made on another length, set aside. SourceId={sourceId} ProjectMs={edits.RecordingDurationMs} RecordingMs={recordingDurationMs}");
@@ -191,7 +203,7 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
         {
             await using var stream = File.OpenRead(path);
             var file = await JsonSerializer.DeserializeAsync<ProjectFile>(stream, _json, cancellationToken).ConfigureAwait(false);
-            return file is { Version: VERSION } ? file : null;
+            return file is { Version: VERSION or SOURCE_TIME_LOOKS_VERSION } ? file : null;
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException || ExceptionFilters.IsFileAccessFailure(exception))
         {

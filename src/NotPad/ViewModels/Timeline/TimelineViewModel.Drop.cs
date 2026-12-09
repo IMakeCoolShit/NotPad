@@ -114,7 +114,7 @@ internal sealed partial class TimelineViewModel
                 }
 
             default:
-                // Text and effects: from the drop for a few seconds, within the stretch it lands in.
+                // Text and effects: from the drop for a few seconds, wherever on the timeline it lands.
                 return LookResultAt(edits, snapped) is { } span
                     ? new(asset, track, span.StartMs, span.EndMs, span.StartMs, IsAccepted: true, added)
                     : Refused(NO_ROOM_TEXT, snapped, snapped + NEW_LOOK_MS);
@@ -122,19 +122,20 @@ internal sealed partial class TimelineViewModel
     }
 
     /// <summary>
-    /// Where in the result a caption or effect dropped at <paramref name="resultMs"/> shows: from there for a few
-    /// seconds, shorter where its stretch ends first; right at a stretch's end, the few seconds before it.
+    /// Where on the timeline a caption or effect dropped at <paramref name="resultMs"/> goes: from there for a few
+    /// seconds, over cuts and moved parts alike, shorter where the video ends first; right at the end, the few seconds
+    /// before it.
     /// </summary>
     private static TimeRange? LookResultAt(EditDecisionList edits, double resultMs)
     {
-        var anchor = (long)Math.Round(Math.Clamp(resultMs, 0, Math.Max(0, edits.ResultDurationMs - 1)));
-        if (edits.ContiguousResultAround(anchor) is not { } span)
+        if (edits.ResultDurationMs <= 0)
         {
             return null;
         }
 
-        var end = Math.Min(span.EndMs, anchor + NEW_LOOK_MS);
-        var start = end - anchor >= MIN_LOOK_MS ? anchor : Math.Max(span.StartMs, end - NEW_LOOK_MS);
+        var anchor = (long)Math.Round(Math.Clamp(resultMs, 0, edits.ResultDurationMs - 1));
+        var end = Math.Min(edits.ResultDurationMs, anchor + NEW_LOOK_MS);
+        var start = end - anchor >= MIN_LOOK_MS ? anchor : Math.Max(0, end - NEW_LOOK_MS);
         return end > start ? new TimeRange(start, end) : null;
     }
 }

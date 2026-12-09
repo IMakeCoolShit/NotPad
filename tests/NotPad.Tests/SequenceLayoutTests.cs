@@ -155,21 +155,20 @@ public sealed class SequenceLayoutTests
     }
 
     [Fact]
-    public void Caption_AcrossACut_IsTwoPiecesWithOneId()
+    public void Caption_AcrossACut_IsOneClip_WhereItIsOnTheTimeline()
     {
         var id = Guid.NewGuid();
         var edits = EditDecisionList.Whole(DURATION_MS).Cut(3_000, 5_000);
         edits = edits.WithLooks(edits.Looks.WithCaption(Caption(id, 2_000, 6_000)));
 
-        var items = SequenceLayout.Build(edits, _options).ItemsOn(SequenceTrackKind.Text);
+        var item = Assert.Single(SequenceLayout.Build(edits, _options).ItemsOn(SequenceTrackKind.Text));
 
-        Assert.Equal([new TimeRange(2_000, 3_000), new TimeRange(3_000, 4_000)], items.Select(item => item.Result));
-        Assert.All(items, item => Assert.Equal(id, item.Id));
-        Assert.Equal([0, 1], items.Select(item => item.Fragment));
+        Assert.Equal(new TimeRange(2_000, 6_000), item.Result);
+        Assert.Equal((id, 0), (item.Id, item.Fragment));
     }
 
     [Fact]
-    public void Caption_AcrossReorderedParts_ShowsWhereEachPiecePlays()
+    public void Caption_OverPartsMovedUnderIt_StaysWhereItIs()
     {
         var id = Guid.NewGuid();
         var edits = EditDecisionList.Whole(DURATION_MS).Split(5_000);
@@ -177,9 +176,9 @@ public sealed class SequenceLayoutTests
 
         var layout = SequenceLayout.Build(edits, _options);
 
-        var items = layout.ItemsOn(SequenceTrackKind.Text);
-        Assert.Equal([new TimeRange(0, 1_000), new TimeRange(9_000, DURATION_MS)], items.Select(item => item.Result).Order(Comparer<TimeRange>.Create((one, other) => one.StartMs.CompareTo(other.StartMs))));
-        Assert.Equal(items[0], layout.Find(id));
+        var item = Assert.Single(layout.ItemsOn(SequenceTrackKind.Text));
+        Assert.Equal(new TimeRange(4_000, 6_000), item.Result);
+        Assert.Equal(item, layout.Find(id));
     }
 
     [Fact]
@@ -267,7 +266,7 @@ public sealed class SequenceLayoutTests
     public void SnapPoints_HoldTheEnds_TheCuts_ClipEdges_Keyframes_AndTheMarks()
     {
         var edits = EditDecisionList.Whole(DURATION_MS).Cut(3_000, 5_000);
-        edits = edits.WithLooks(edits.Looks.WithCaption(Caption(Guid.NewGuid(), 6_000, 7_000)).WithAim(new FrameAim(Guid.NewGuid(), 9_000, 0.5)));
+        edits = edits.WithLooks(edits.Looks.WithCaption(Caption(Guid.NewGuid(), 4_000, 5_000)).WithAim(new FrameAim(Guid.NewGuid(), 9_000, 0.5)));
 
         var points = SequenceLayout.Build(edits, new SequenceLayoutOptions(NAME, [], [1_000])).SnapPointsMs;
 

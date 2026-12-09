@@ -10,7 +10,8 @@ namespace NotPad.ViewModels;
 /// <summary>
 /// The editor seen as a major editor's timeline: tracks of clips in result time (<see cref="Timeline"/>), the
 /// properties of what is selected (<see cref="Inspector"/>) and the panel of things to add (<see cref="Media"/>). The
-/// edit itself stays as it is, in source time; this is where a gesture made in result time becomes one undo step on it.
+/// parts stay in source time; this is where a gesture made in result time becomes one undo step on them. Captions and
+/// effects are timeline items, kept in result time as the gesture gives it.
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
@@ -27,6 +28,9 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>How a hidden area drawn next is hidden: a Black box from the media panel covers it, else it is blurred.</summary>
     private HideStyle _newHideStyle = HideStyle.Blur;
+
+    /// <summary>Where on the timeline an effect dropped there goes, once it is drawn on the picture; null for none waiting.</summary>
+    private TimeRange? _drawOver;
     private EditDecisionList? _outputFrom;
     private EditDecisionList? _output;
 
@@ -59,6 +63,15 @@ internal sealed partial class VideoEditorViewModel
             return next is { } start ? edits.ToResultMs(start) ?? edits.ResultDurationMs : edits.ResultDurationMs;
         }
     }
+
+    /// <summary>
+    /// Where the picture's captions and effects are read at: the playhead on the timeline, or -1 on a part cut away,
+    /// where the preview shows none.
+    /// </summary>
+    public double LookPositionMs => IsInCut ? -1 : PlayheadResultMs;
+
+    /// <summary>How long the timeline is, which the captions and effects are placed on.</summary>
+    public double LookDurationMs => Edits?.ResultDurationMs ?? 0;
 
     /// <summary>
     /// The edit as preview and save use it: <see cref="Edits"/> with the hidden and muted tracks left out
@@ -148,7 +161,7 @@ internal sealed partial class VideoEditorViewModel
         SelectedPart = part;
     }
 
-    /// <summary>A caption, drawing, close-up or hidden area shown over <paramref name="shown"/> instead: one undo step.</summary>
+    /// <summary>A caption, drawing, close-up or hidden area shown over <paramref name="shown"/> (timeline time) instead: one undo step.</summary>
     internal bool ChangeLookShown(Guid id, TimeRange shown, string title)
     {
         if (Edits is not { } edits || shown.LengthMs <= 0)
@@ -170,7 +183,7 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>
-    /// Words in <paramref name="style"/> over <paramref name="shown"/>, with the words typed (or a placeholder to change),
+    /// Words in <paramref name="style"/> over <paramref name="shown"/> (timeline time), with the words typed (or a placeholder to change),
     /// as dropped on the text track: one undo step, and selected so the Inspector shows them.
     /// </summary>
     internal bool AddCaptionAt(CaptionCard style, TimeRange shown)
@@ -202,28 +215,31 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>
     /// An effect dropped on the timeline: the next box dragged on the picture draws it (<paramref name="mode"/>), shown
-    /// over <paramref name="shown"/>. Nothing is an edit until it is drawn; that is then one undo step.
+    /// over <paramref name="shown"/> (timeline time). Nothing is an edit until it is drawn; that is then one undo step.
     /// </summary>
     internal bool StartDrawingOver(TimeRange shown, PictureEditMode mode, HideStyle style = HideStyle.Blur)
     {
-        if (IsSaving || Edits == null || mode == PictureEditMode.None || shown.LengthMs <= 0)
+        if (IsSaving || Edits is not { } edits || mode == PictureEditMode.None || shown.LengthMs <= 0)
         {
             return false;
         }
 
+        // The stretch is marked on the recording too, where it plays straight on, so the lanes show it.
         SelectedLookId = null;
         SelectedPart = null;
         OutMs = null;
-        InMs = shown.StartMs;
-        OutMs = shown.EndMs;
+        var (inMs, outMs) = (edits.ToSourceMs(shown.StartMs), edits.ToSourceMs(shown.EndMs));
+        InMs = outMs > inMs ? inMs : null;
+        OutMs = outMs > inMs ? outMs : null;
         _zoomEndFor = null;
         PictureMode = mode;
+        _drawOver = shown;
         _newHideStyle = style;
         ShowToast(DRAW_ON_PICTURE_TEXT);
         return true;
     }
 
-    /// <summary>A copy of the look <paramref name="id"/> shown over <paramref name="shown"/>: one undo step, the copy selected.</summary>
+    /// <summary>A copy of the look <paramref name="id"/> shown over <paramref name="shown"/> (timeline time): one undo step, the copy selected.</summary>
     internal bool DuplicateLook(Guid id, TimeRange shown)
     {
         if (Edits is not { } edits || shown.LengthMs <= 0)
@@ -250,11 +266,11 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>
     /// S with a caption, hidden area or drawing selected and the playhead over it, as in CapCut: the selected one ends at
-    /// <paramref name="atSourceMs"/> and a copy carries on from there, one undo step, the second half selected. False when
+    /// <paramref name="atResultMs"/> (timeline time) and a copy carries on from there, one undo step, the second half selected. False when
     /// the playhead is not inside it (by at least <see cref="TimelineViewModel.MIN_LOOK_MS"/> each side), or for a
     /// close-up, which glides in and out as one.
     /// </summary>
-    internal bool SplitLook(Guid id, long atSourceMs)
+    internal bool SplitLook(Guid id, long atResultMs)
     {
         if (Edits is not { } edits)
         {
@@ -262,23 +278,23 @@ internal sealed partial class VideoEditorViewModel
         }
 
         bool Inside(TimeRange shown) =>
-            atSourceMs - shown.StartMs >= TimelineViewModel.MIN_LOOK_MS && shown.EndMs - atSourceMs >= TimelineViewModel.MIN_LOOK_MS;
+            atResultMs - shown.StartMs >= TimelineViewModel.MIN_LOOK_MS && shown.EndMs - atResultMs >= TimelineViewModel.MIN_LOOK_MS;
 
         var copy = Guid.NewGuid();
         var looks = edits.Looks;
         Func<EditDecisionList, EditDecisionList>? operation =
             looks.Captions.FirstOrDefault(item => item.Id == id) is { } caption && Inside(caption.Shown)
                 ? current => current.WithLooks(current.Looks
-                    .WithCaption(caption with { Shown = new TimeRange(caption.Shown.StartMs, atSourceMs) })
-                    .WithCaption(caption with { Id = copy, Shown = new TimeRange(atSourceMs, caption.Shown.EndMs) }))
+                    .WithCaption(caption with { Shown = new TimeRange(caption.Shown.StartMs, atResultMs) })
+                    .WithCaption(caption with { Id = copy, Shown = new TimeRange(atResultMs, caption.Shown.EndMs) }))
             : looks.Hidden.FirstOrDefault(item => item.Id == id) is { } hidden && Inside(hidden.Shown)
                 ? current => current.WithLooks(current.Looks
-                    .WithHidden(hidden with { Shown = new TimeRange(hidden.Shown.StartMs, atSourceMs) })
-                    .WithHidden(hidden with { Id = copy, Shown = new TimeRange(atSourceMs, hidden.Shown.EndMs) }))
+                    .WithHidden(hidden with { Shown = new TimeRange(hidden.Shown.StartMs, atResultMs) })
+                    .WithHidden(hidden with { Id = copy, Shown = new TimeRange(atResultMs, hidden.Shown.EndMs) }))
             : looks.Marks.FirstOrDefault(item => item.Id == id) is { } mark && Inside(mark.Shown)
                 ? current => current.WithLooks(current.Looks
-                    .WithMark(mark with { Shown = new TimeRange(mark.Shown.StartMs, atSourceMs) })
-                    .WithMark(mark with { Id = copy, Shown = new TimeRange(atSourceMs, mark.Shown.EndMs) }))
+                    .WithMark(mark with { Shown = new TimeRange(mark.Shown.StartMs, atResultMs) })
+                    .WithMark(mark with { Id = copy, Shown = new TimeRange(atResultMs, mark.Shown.EndMs) }))
             : null;
         if (operation == null || !ApplyEdit(SPLIT_LOOK_TITLE, operation))
         {
@@ -448,6 +464,8 @@ internal sealed partial class VideoEditorViewModel
     private void OnEditsChangedForSequence(EditDecisionList? edits)
     {
         OnPropertyChanged(nameof(PlayheadResultMs));
+        OnPropertyChanged(nameof(LookPositionMs));
+        OnPropertyChanged(nameof(LookDurationMs));
         OnPropertyChanged(nameof(OutputEdits));
         if (SelectedPart is { } part && edits?.Segments.Contains(part) != true)
         {

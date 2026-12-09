@@ -41,7 +41,7 @@ public sealed partial class VideoEditorViewModelTests
         mp4: true);
 
     [Fact]
-    public Task Gauntlet_OnePieceOfACaptionOverACut_TrimsAndMovesTheWholeCaptionAsync() => RunAsync(
+    public Task Gauntlet_ACaptionOverACut_StaysOneClip_ThatTrimsAndMovesAsAWholeAsync() => RunAsync(
         async (editor, _) =>
         {
             await LoadAsync(editor);
@@ -50,21 +50,25 @@ public sealed partial class VideoEditorViewModelTests
             var id = timeline.SelectedClip!.Id;
             Mark(editor, 1_000, 1_500);
             editor.CutSelectionCommand.Execute(null);
-            List<TimelineClipViewModel> Pieces() => [.. timeline.TrackOf(SequenceTrackKind.Text).Clips.Where(clip => clip.Id == id).OrderBy(clip => clip.StartMs)];
+            TimelineClipViewModel Clip() => Assert.Single(timeline.TrackOf(SequenceTrackKind.Text).Clips, clip => clip.Id == id);
             TimeRange Shown() => editor.Edits!.Looks.Captions.Single().Shown;
-            Assert.Equal(2, Pieces().Count);
 
-            // The first piece's end is the cut: dragged past it, the caption keeps its second piece.
-            Assert.False(timeline.TrimClip(Pieces()[0], ClipEdge.End, 1_200));
+            // The cut under it moves nothing: it is a timeline item, one clip, still 0.5–2.5 s.
             Assert.Equal(new TimeRange(500, 2_500), Shown());
+            Assert.Equal(new TimeRange(500, 2_500), Clip().Item.Result);
 
-            // The last piece's end is the caption's end.
-            Assert.True(timeline.TrimClip(Pieces()[1], ClipEdge.End, 1_800));
-            Assert.Equal(new TimeRange(500, 2_300), Shown());
+            Assert.True(timeline.TrimClip(Clip(), ClipEdge.End, 1_200));
+            Assert.Equal(new TimeRange(500, 1_200), Shown());
 
-            // Moving the first piece moves the whole caption, as long as it was.
-            Assert.True(timeline.MoveClip(Pieces()[0], 600));
-            Assert.Equal(new TimeRange(600, 2_400), Shown());
+            Assert.True(timeline.MoveClip(Clip(), 600));
+            Assert.Equal(new TimeRange(600, 1_300), Shown());
+
+            editor.UndoCommand.Execute(null);
+            editor.UndoCommand.Execute(null);
+            Assert.Equal(new TimeRange(500, 2_500), Shown());
+            editor.RedoCommand.Execute(null);
+            editor.RedoCommand.Execute(null);
+            Assert.Equal(new TimeRange(600, 1_300), Shown());
         });
 
     [Fact]
