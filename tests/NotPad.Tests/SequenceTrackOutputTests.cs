@@ -107,6 +107,17 @@ public sealed class SequenceTrackOutputTests
     }
 
     [Fact]
+    public void ToResultMsAtCut_AMomentCutAway_StandsAtTheCut_AndAtTheEndOnceNothingFollows()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000).Cut(DURATION_MS - 1_000, DURATION_MS);
+
+        Assert.Equal(500, edits.ToResultMsAtCut(500));
+        Assert.Equal(1_000, edits.ToResultMsAtCut(1_500));
+        Assert.Equal(DURATION_MS - 2_000, edits.ToResultMsAtCut(DURATION_MS - 500));
+        Assert.Null(edits.ToResultMs(1_500));
+    }
+
+    [Fact]
     public void Parts_KeepSilencedAndMarkers_AndAnEditFromBeforeThemHasNone()
     {
         var edits = Everything().WithSilenced(SequenceTrack.Effects | SequenceTrack.Voice).WithMarker(new TimelineMarker(Guid.NewGuid(), 2_500, "Here"));

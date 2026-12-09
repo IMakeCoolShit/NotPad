@@ -73,6 +73,7 @@ internal sealed partial class TrackTimeline
     private const double FOCUS_OUTLINE = 2;
     private const string FOCUS_VISIBLE = ":focus-visible";
     private const double CUT_THICKNESS = 1.5;
+    private const double MARKER_OUTLINE = 1.5;
     private const double VOLUME_THICKNESS = 1.5;
     private const int MAX_CACHED_LABELS = 512;
     private const string SPEED_LABEL_FORMAT = "» {0} faster";
@@ -242,7 +243,10 @@ internal sealed partial class TrackTimeline
     /// <summary>How many times the tracks have been drawn; the playhead is drawn on its own layer. For tests.</summary>
     internal int TrackRedraws { get; private set; }
 
-    /// <summary>Each marker as a flag on the ruler, with a faint line down the tracks so clips can be lined up with it.</summary>
+    /// <summary>
+    /// Each marker as a flag on the ruler, with a faint line down the tracks so clips can be lined up with it; one on a
+    /// moment cut away as a hollow flag at the cut.
+    /// </summary>
     private void DrawMarkers(DrawingContext context, Palette palette, TimelineViewModel timeline)
     {
         foreach (var marker in timeline.Markers)
@@ -266,7 +270,8 @@ internal sealed partial class TrackTimeline
                 geometry.EndFigure(true);
             }
 
-            context.DrawGeometry(palette.Marker, palette.HaloPen, flag);
+            // One whose moment was cut away is hollow: still there, at the cut, but not on anything played.
+            context.DrawGeometry(marker.IsInCut ? palette.Ruler : palette.Marker, marker.IsInCut ? palette.MarkerOutlinePen : palette.HaloPen, flag);
         }
     }
 
@@ -890,6 +895,7 @@ internal sealed partial class TrackTimeline
             var marker = ColorOf(owner.ResolveBrush(MARKER_BRUSH_KEY, unthemed));
             Marker = new ImmutableSolidColorBrush(marker);
             MarkerLinePen = new Pen(new ImmutableSolidColorBrush(Color.FromArgb(MARKER_LINE_ALPHA, marker.R, marker.G, marker.B)), 1);
+            MarkerOutlinePen = new Pen(Marker, MARKER_OUTLINE);
             var faint = owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
             var halo = WithAlpha(Ruler, HALO_ALPHA);
             TickPen = new Pen(faint, 1);
@@ -950,6 +956,9 @@ internal sealed partial class TrackTimeline
         public IBrush Marker { get; }
 
         public Pen MarkerLinePen { get; }
+
+        /// <summary>The outline of a marker's flag whose moment was cut away.</summary>
+        public Pen MarkerOutlinePen { get; }
 
         /// <summary>A dragged tile where it can't go.</summary>
         public IBrush Refused { get; }

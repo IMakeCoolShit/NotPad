@@ -621,6 +621,35 @@ internal sealed partial class EditDecisionList
     }
 
     /// <summary>
+    /// Where <paramref name="sourceMs"/> stands on the result's ruler: its own moment while it is played; a moment cut away,
+    /// at the cut it went at (where the kept moment after it plays, else where the last one before it ends), so a marker
+    /// on it can still be seen and reached. Null with nothing played.
+    /// </summary>
+    public long? ToResultMsAtCut(long sourceMs)
+    {
+        if (ToResultMs(sourceMs) is { } at)
+        {
+            return at;
+        }
+
+        if (NextKeptMs(sourceMs) is { } next && ToResultMs(next) is { } after)
+        {
+            return after;
+        }
+
+        KeptPiece? before = null;
+        foreach (var piece in Pieces)
+        {
+            if (piece.Source.EndMs <= sourceMs && (before is not { } last || piece.Source.EndMs >= last.Source.EndMs))
+            {
+                before = piece;
+            }
+        }
+
+        return before is { } ending ? (long)Math.Round(ending.ResultEndMs) : null;
+    }
+
+    /// <summary>
     /// Edited time to source time, clamped into the result; a moment part-way through a source millisecond (a slowed
     /// part) rounds down, to the moment whose frame is on screen.
     /// </summary>

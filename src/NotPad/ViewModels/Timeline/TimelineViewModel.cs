@@ -246,8 +246,11 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
             track.ShowSilenced(edits != null && flag != SequenceTrack.None && edits.Silenced.HasFlag(flag));
         }
 
+        // A marker on a moment cut away stays in sight, at the cut, so it can still be found and removed.
         Markers = edits == null ? [] : [.. edits.Markers
-            .Select(marker => edits.ToResultMs(marker.AtMs) is { } at ? new TimelineMarkerViewModel(marker.Id, at, marker.Name) : null)
+            .Select(marker => edits.ToResultMsAtCut(marker.AtMs) is { } at
+                ? new TimelineMarkerViewModel(marker.Id, at, marker.Name, edits.ToResultMs(marker.AtMs) == null)
+                : null)
             .OfType<TimelineMarkerViewModel>()];
         OnPropertyChanged(nameof(Markers));
 
