@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -137,8 +138,29 @@ internal static class HeadlessShell
 
     public static void Press(Window window, PhysicalKey key, RawInputModifiers modifiers)
     {
+        FocusWithin(window);
         window.KeyPressQwerty(key, modifiers);
         window.KeyReleaseQwerty(key, modifiers);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>
+    /// Brings keyboard focus back to <paramref name="window"/> when it is in another window.
+    /// </summary>
+    /// <remarks>
+    /// The headless platform has one keyboard for every window, and a key goes to whatever holds focus, not to the window
+    /// it was pressed on. Test classes share the UI thread, so while one test waits, another test's window can open and
+    /// take focus; the first test's next key would then land in that window. A user's keys always go to the window they
+    /// are looking at, so the test's do too.
+    /// </remarks>
+    public static void FocusWithin(Window window)
+    {
+        if (window.FocusManager?.GetFocusedElement() is Visual focused && TopLevel.GetTopLevel(focused) == window)
+        {
+            return;
+        }
+
+        window.Focus();
         Dispatcher.UIThread.RunJobs();
     }
 

@@ -702,15 +702,18 @@ public sealed partial class VideoEditorShellTests
             var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;
-            await HeadlessShell.PumpAsync(50);
+
+            // Waited for, not slept on: the picture arrives from another thread, and a busy machine takes its time.
+            await HeadlessShell.SettleUntilAsync(() => editor.Preview != null && window.Bounds.Width == window.MinWidth);
 
             // Phones: the longest list, with Fill the frame under it; Export opens the dialog with every option in it.
             editor.SelectedShape = editor.ShapeChoices.First(choice => choice.Value == SaveShape.Tall);
             Click(window, window.FindControl<Button>("ExportButton")!);
-            await HeadlessShell.PumpAsync(100);
-            Assert.True(editor.IsExportOpen);
             var card = window.FindControl<Border>("ExportCard")!;
             var scroller = window.FindControl<ScrollViewer>("SaveOptionsScroller")!;
+            await HeadlessShell.SettleUntilAsync(() => editor.IsExportOpen && scroller.IsEffectivelyVisible && card.Bounds.Height > 0);
+            window.UpdateLayout();
+            Assert.True(editor.IsExportOpen);
             Assert.True(scroller.IsEffectivelyVisible);
             var top = card.TranslatePoint(default, window)!.Value;
             Assert.True(top.X >= 0 && top.Y >= 0 && top.X + card.Bounds.Width <= window.Bounds.Width && top.Y + card.Bounds.Height <= window.Bounds.Height,
@@ -876,20 +879,24 @@ public sealed partial class VideoEditorShellTests
             var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
             window.Width = 1_000;
             window.Height = 640;
-            await HeadlessShell.PumpAsync(50);
+
+            // The box is drawn over the picture, so the picture must be there and laid out first. It arrives from another
+            // thread: waited for, not slept on, so a busy machine cannot leave the drag on an empty, zero-sized image.
+            var image = window.FindControl<Image>("PreviewImage")!;
+            await HeadlessShell.SettleUntilAsync(() => editor.Preview != null && image.Bounds.Width > 0 && window.Bounds.Width == 1_000);
 
             // Hide over the player, then a drag across the picture draws the box; the guide steps aside for it.
             Click(window, window.FindControl<Button>("HideAreaButton")!);
-            await HeadlessShell.PumpAsync(50);
+            await HeadlessShell.SettleUntilAsync(() => editor.PictureMode == PictureEditMode.Hide);
+            window.UpdateLayout();
             Assert.Equal(PictureEditMode.Hide, editor.PictureMode);
             Assert.False(window.FindControl<Border>("Guide")!.IsEffectivelyVisible);
-            var image = window.FindControl<Image>("PreviewImage")!;
             Point At(double x, double y) => image.TranslatePoint(new Point(image.Bounds.Width * x, image.Bounds.Height * y), window)!.Value;
             window.MouseDown(At(0.2, 0.2), MouseButton.Left, RawInputModifiers.None);
             window.MouseMove(At(0.4, 0.4), RawInputModifiers.LeftMouseButton);
             window.MouseMove(At(0.6, 0.7), RawInputModifiers.LeftMouseButton);
             window.MouseUp(At(0.6, 0.7), MouseButton.Left, RawInputModifiers.None);
-            await HeadlessShell.PumpAsync(50);
+            await HeadlessShell.SettleUntilAsync(() => editor.HiddenAreas.Count > 0 && window.FindControl<Border>("HiddenAreaCard")!.IsEffectivelyVisible);
 
             var area = Assert.Single(editor.HiddenAreas).Area;
             Assert.Equal((0.2, 0.2, 0.4, 0.5), (Math.Round(area.X, 2), Math.Round(area.Y, 2), Math.Round(area.Width, 2), Math.Round(area.Height, 2)));
@@ -903,11 +910,11 @@ public sealed partial class VideoEditorShellTests
             Assert.Single(editor.HiddenAreas);
 
             Click(window, window.FindControl<Button>("CropButton")!);
-            await HeadlessShell.PumpAsync(50);
+            await HeadlessShell.SettleUntilAsync(() => editor.PictureMode == PictureEditMode.Crop);
             Assert.True(window.FindControl<ListBox>("CropShapes")!.IsEffectivelyVisible);
             editor.SetCrop(new PictureRect(0, 0, 0.5, 0.5));
             Click(window, window.FindControl<Button>("CropDoneButton")!);
-            await HeadlessShell.PumpAsync(50);
+            await HeadlessShell.SettleUntilAsync(() => editor.PictureMode == PictureEditMode.None);
             Assert.Equal(PictureEditMode.None, editor.PictureMode);
 
             PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
@@ -1074,6 +1081,7 @@ public sealed partial class VideoEditorShellTests
     /// <summary>A key that may close the window: no release is sent to a window that has gone.</summary>
     private static void PressClosingKey(Window window, PhysicalKey key, RawInputModifiers modifiers)
     {
+        HeadlessShell.FocusWithin(window);
         window.KeyPressQwerty(key, modifiers);
         Dispatcher.UIThread.RunJobs();
     }
