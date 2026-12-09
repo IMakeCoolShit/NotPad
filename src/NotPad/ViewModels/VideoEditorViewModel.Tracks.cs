@@ -101,7 +101,14 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        var name = string.Format(CultureInfo.CurrentCulture, MARKER_NAME_FORMAT, edits.Markers.Count + 1);
+        // The next number no marker has: one taken off and another added never makes two of the same name.
+        var number = edits.Markers.Count + 1;
+        var name = string.Format(CultureInfo.CurrentCulture, MARKER_NAME_FORMAT, number);
+        while (edits.Markers.Any(marker => marker.Name == name))
+        {
+            name = string.Format(CultureInfo.CurrentCulture, MARKER_NAME_FORMAT, ++number);
+        }
+
         ApplyEdit(ADD_MARKER_TITLE, current => current.WithMarker(new TimelineMarker(Guid.NewGuid(), at, name)));
     }
 

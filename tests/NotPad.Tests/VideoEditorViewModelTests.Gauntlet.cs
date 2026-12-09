@@ -276,6 +276,25 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
+    public Task Gauntlet_AMarkerAddedAfterOneIsRemoved_HasANameOfItsOwnAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            foreach (var at in new[] { 500, 1_000 })
+            {
+                editor.SeekTo(at);
+                timeline.AddMarkerCommand.Execute(null);
+            }
+
+            timeline.RemoveMarkerCommand.Execute(timeline.Markers[0]);
+            editor.SeekTo(1_500);
+            timeline.AddMarkerCommand.Execute(null);
+
+            Assert.Equal(["Marker 2", "Marker 3"], editor.Edits!.Markers.Select(marker => marker.Name));
+        });
+
+    [Fact]
     public Task Gauntlet_TrackLocks_AreKeptWithTheEdit_AndOpenLockedAgainAsync() => RunAsync(
         async (editor, service) =>
         {

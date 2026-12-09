@@ -32,7 +32,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>Why the name cannot be used, in plain words; empty when it can.</summary>
     public string ExportNameError =>
         !_exportNameTyped ? string.Empty
-        : ExportName.Trim().Length == 0 ? EXPORT_NAME_EMPTY_MESSAGE
+        : TypedExportName.Length == 0 ? EXPORT_NAME_EMPTY_MESSAGE
         : ExportName.AsSpan().ContainsAny(_forbiddenExportNameChars) || ExportName.Any(char.IsControl) ? EXPORT_NAME_CHARACTERS_MESSAGE
         : string.Empty;
 
@@ -57,7 +57,28 @@ internal sealed partial class VideoEditorViewModel
     public bool HasExportNameNotice => ExportNameNotice.Length > 0;
 
     /// <summary>The name the save goes under, before any number: what was typed, with the recording's own ending.</summary>
-    private string ExportDisplayName => ExportName.Trim() + ExportNameEnding;
+    private string ExportDisplayName => TypedExportName + ExportNameEnding;
+
+    /// <summary>
+    /// What was typed, trimmed, without a video file's ending typed at its end ("Demo.mp4" is "Demo"): the save adds the
+    /// ending itself, so it is never there twice.
+    /// </summary>
+    private string TypedExportName
+    {
+        get
+        {
+            var name = ExportName.Trim();
+            foreach (var ending in (ReadOnlySpan<string>)[AppConstants.MP4_EXTENSION, AppConstants.RECORDING_EXTENSION])
+            {
+                if (name.EndsWith(ending, StringComparison.OrdinalIgnoreCase))
+                {
+                    return name[..^ending.Length].TrimEnd();
+                }
+            }
+
+            return name;
+        }
+    }
 
     /// <summary>".nxrec" or ".mp4" when the recording's name ends so, as the edited name keeps it; else nothing.</summary>
     private string ExportNameEnding
@@ -73,7 +94,7 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>The name kept with the edit: the one typed, or null while the box is still filled in.</summary>
-    private string? KeptExportName => _exportNameTyped && !HasExportNameError ? ExportName.Trim() : null;
+    private string? KeptExportName => _exportNameTyped && !HasExportNameError ? TypedExportName : null;
 
     /// <summary>
     /// Reserves the save's name: the typed one (numbered if the note has it already), or the usual "(edited)" name
