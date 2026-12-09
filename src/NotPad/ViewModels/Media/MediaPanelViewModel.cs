@@ -50,6 +50,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private const string ADD_MUSIC_TIP = "Add music under the whole video (or drag it onto the timeline)";
     private const string ADD_AT_CUT_TIP = "Put on the cut nearest the playhead";
     private const string ADD_CARD_TIP = "Add the card";
+    internal const string TRACK_LOCKED_FORMAT = "The {0} track is locked: unlock it to add to it";
 
     private static readonly IReadOnlyList<EditorChoice<MediaTab>> _tabs =
     [
@@ -210,6 +211,12 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     {
         if (asset == null)
         {
+            return Task.FromResult(false);
+        }
+
+        if (_timeline.TrackOf(asset.Target) is { IsLocked: true } track)
+        {
+            _editor.ShowToast(string.Format(CultureInfo.CurrentCulture, TRACK_LOCKED_FORMAT, track.Name));
             return Task.FromResult(false);
         }
 

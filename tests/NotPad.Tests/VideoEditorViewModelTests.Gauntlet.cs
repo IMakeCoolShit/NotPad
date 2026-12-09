@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -307,5 +308,42 @@ public sealed partial class VideoEditorViewModelTests
             editor.Dispose();
 
             Assert.Equal([SequenceTrackKind.Text, SequenceTrackKind.Voice], service.LastLockedTracks.Order());
+        });
+
+    [Fact]
+    public Task Gauntlet_UndoPressedMidDrag_LeavesTheReleaseActingOnNothingAsync() => RunTrackAsync(
+        (window, control, editor) =>
+        {
+            SplitIntoThree(editor);
+            Dispatcher.UIThread.RunJobs();
+            editor.Timeline.IsSnapping = false;
+            var middle = editor.Timeline.TrackOf(SequenceTrackKind.Video).Clips[1];
+            var edge = ClipEdgePoint(window, control, middle, ClipEdge.End);
+            var to = edge.WithX(edge.X - (control.XAt(2_000) - control.XAt(1_500)));
+
+            window.MouseDown(edge, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+            editor.UndoCommand.Execute(null);
+            editor.UndoCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal([new TimeRange(0, DURATION_MS)], editor.Edits!.Kept);
+        });
+
+    [Fact]
+    public Task Gauntlet_PlusOnALockedTrack_SaysWhyNothingWasAddedAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var track = editor.Timeline.TrackOf(SequenceTrackKind.Text);
+            track.IsLocked = true;
+
+            await editor.Media.AddCommand.ExecuteAsync(editor.Media.TextStyles[0]);
+
+            Assert.Empty(editor.Edits!.Looks.Captions);
+            Assert.Contains(track.Name, editor.ToastText, StringComparison.Ordinal);
+            Assert.Contains("locked", editor.ToastText, StringComparison.Ordinal);
         });
 }

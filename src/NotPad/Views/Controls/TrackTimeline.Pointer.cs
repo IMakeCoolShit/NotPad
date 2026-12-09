@@ -300,7 +300,8 @@ internal sealed partial class TrackTimeline
             return;
         }
 
-        if (clip == null || !moved)
+        // A clip an undo or another edit took away mid-drag is not acted on: its part may be another one now.
+        if (clip == null || !moved || !clip.Track.Clips.Contains(clip))
         {
             return;
         }
