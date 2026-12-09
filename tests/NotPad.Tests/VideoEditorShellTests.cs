@@ -65,14 +65,19 @@ public sealed partial class VideoEditorShellTests
             Assert.Equal(2, editor.KeptRanges.Count);
 
             PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
-            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasExported && viewModel.Attachments.Items.Count == 2);
 
             var attachments = await services.Attachments.ListAsync(noteId);
             var saved = Assert.Single(attachments, attachment => attachment.Id != original.Id);
             Assert.Equal(AttachmentKind.Recording, saved.Kind);
             Assert.Equal(1_200, saved.DurationMs);
 
-            // The editor has closed, so the shell is what says the save landed, and as a new file.
+            // The editor stays open and says what it wrote; the shell says so too, as a new file.
+            Assert.True(window.IsVisible);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(window.FindControl<Border>("ExportedBanner")!.IsEffectivelyVisible);
+            Assert.Equal("Exported: " + saved.DisplayName, editor.ExportedText);
+            Assert.True(window.FindControl<Button>("OpenExportedButton")!.IsEffectivelyEnabled);
             Assert.Equal(
                 string.Format(CultureInfo.CurrentCulture, AttachmentsPanelViewModel.EDIT_SAVED_FORMAT, saved.DisplayName),
                 viewModel.StatusBar.WarningText);
@@ -82,6 +87,10 @@ public sealed partial class VideoEditorShellTests
             }
 
             Assert.Equal(hashBefore, Hash(services, original));
+
+            // Close on the confirmation closes the editor without asking: nothing is unsaved.
+            Click(window, window.FindControl<Button>("CloseAfterExportButton")!);
+            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible);
         });
 
     [Fact]
@@ -111,7 +120,7 @@ public sealed partial class VideoEditorShellTests
             Assert.Single(editor.Cuts);
 
             PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
-            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasExported && viewModel.Attachments.Items.Count == 2);
 
             var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
             Assert.Equal(DURATION_MS - 400, saved.DurationMs);
@@ -140,7 +149,7 @@ public sealed partial class VideoEditorShellTests
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
 
             editor.SaveCommand.Execute(null);
-            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasExported && viewModel.Attachments.Items.Count == 2);
 
             var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
             Assert.Equal(AppConstants.MP4_CONTENT_TYPE, saved.ContentType);
@@ -280,11 +289,12 @@ public sealed partial class VideoEditorShellTests
             Mark(opened, editor, 0, 1_000);
             HeadlessShell.Press(opened, PhysicalKey.T, RawInputModifiers.None);
             PressClosingKey(opened, PhysicalKey.S, RawInputModifiers.Control);
-            await HeadlessShell.SettleUntilAsync(() => !opened.IsVisible);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasExported);
 
             var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
             Assert.Equal(1_000, saved.DurationMs);
             Assert.DoesNotContain(viewModel.Attachments.Items, tile => tile.Id == saved.Id);
+            opened.Close();
             viewer.Close();
         });
 
@@ -918,7 +928,7 @@ public sealed partial class VideoEditorShellTests
             Assert.Equal(PictureEditMode.None, editor.PictureMode);
 
             PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
-            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasExported && viewModel.Attachments.Items.Count == 2);
             var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
             using var reader = RecordingReader.OpenFile(services.FileStore.GetFullPath(saved.FileName));
             Assert.Equal((WIDTH / 2, HEIGHT / 2), (reader.Width, reader.Height));
@@ -1011,7 +1021,7 @@ public sealed partial class VideoEditorShellTests
             Assert.Single(editor.Timeline.TrackOf(SequenceTrackKind.Video).Clips, clip => clip.Part!.IsSpedUp);
 
             PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
-            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasExported && viewModel.Attachments.Items.Count == 2);
             var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
             using var reader = RecordingReader.OpenFile(services.FileStore.GetFullPath(saved.FileName));
             Assert.InRange(reader.DurationMs, (DURATION_MS / 2) + (DURATION_MS / 8) - FRAME_SPACING_MS, (DURATION_MS / 2) + (DURATION_MS / 8) + FRAME_SPACING_MS);
@@ -1072,7 +1082,7 @@ public sealed partial class VideoEditorShellTests
                 editor.Changes.Select(change => change.Kind).Order());
 
             editor.SaveCommand.Execute(null);
-            await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+            await HeadlessShell.SettleUntilAsync(() => editor.HasExported && viewModel.Attachments.Items.Count == 2);
             var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
             Assert.InRange(saved.DurationMs ?? 0, (MP4_SECONDS * 1_000) - 200, (MP4_SECONDS * 1_000) + 200);
             Assert.True(services.FileStore.Exists(saved.FileName));

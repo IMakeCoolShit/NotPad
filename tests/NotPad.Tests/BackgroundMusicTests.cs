@@ -216,7 +216,7 @@ public sealed class BackgroundMusicTests
                     editor.UndoCommand.Execute(null);
 
                     editor.SaveCommand.Execute(null);
-                    await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);
+                    await HeadlessShell.SettleUntilAsync(() => editor.HasExported && viewModel.Attachments.Items.Count == 2);
                     var saved = Assert.Single(await services.Attachments.ListAsync(noteId), attachment => attachment.Id != original.Id);
                     var peaks = await AudioPeakReader.ReadAsync(
                         TestFfmpeg.Path, services.FileStore.GetFullPath(saved.FileName), CLIP_SECONDS * 1_000, NullLogSink.Instance, CancellationToken.None);

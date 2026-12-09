@@ -96,7 +96,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         Media.PropertyChanged += OnMediaChanged;
     }
 
-    /// <summary>Raised once the edit has been saved and its tile added; the window closes on it.</summary>
+    /// <summary>Raised once the edit has been saved and its tile added; the editor stays open.</summary>
     public event EventHandler? Saved;
 
     /// <summary>Escape with nothing left to clear: the window closes, asking first if anything would be lost.</summary>
@@ -487,6 +487,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     {
         IsSaved = false;
         Notice = string.Empty;
+        Exported = null;
         RefreshActionsAtPlayhead(always: true);
         RefreshQuietParts();
         RaisePictureChanged();

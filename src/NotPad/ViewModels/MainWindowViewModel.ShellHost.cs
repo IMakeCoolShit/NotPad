@@ -122,6 +122,8 @@ internal sealed partial class MainWindowViewModel
         Attachment source, Guid noteId, Func<Attachment, Task> onSaved, Func<IReadOnlyCollection<string>> existingNames) =>
         new(source, noteId, _recordingEdits, _codec, onSaved, existingNames, Dialogs, Log)
         {
+            OpenSaved = saved => Attachments.OpenLinkedAttachmentAsync(saved.Id, null),
+            RevealSaved = saved => _shell.TryRevealInFileManager(_fileStore.GetFullPath(saved.FileName)),
             Microphone = new FfmpegMicrophone(Mp4Exporter.FindFfmpeg, new FfmpegCapabilities(Log, TimeProvider.System), () => CaptureOptions.ChosenMicrophoneDevice, Log)
         };
 

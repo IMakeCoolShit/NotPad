@@ -389,7 +389,7 @@ internal sealed partial class AttachmentsPanelViewModel : ViewModelBase, IAttach
     }
 
     /// <summary>
-    /// The editor closes the moment it has saved, so the shell says what was made: a second file, not the original,
+    /// The shell says what was made too, beside the editor's own confirmation: a second file, not the original,
     /// which may be on a note that is not on screen.
     /// </summary>
     private async Task OnEditSavedAsync(Attachment saved, Guid noteId)

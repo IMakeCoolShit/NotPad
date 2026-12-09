@@ -1627,6 +1627,60 @@
         </Grid>
       </Border>
 
+      <!-- After an Export the editor stays open, as in every major editor: what was written, and what to do next. -->
+      <Border x:Name="ExportedBanner"
+              Grid.Row="1"
+              Classes="banner themed"
+              Margin="4,4,4,0"
+              IsVisible="{Binding HasExported}">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+          <Path Grid.Column="0"
+                Classes="icon"
+                Margin="0,0,8,0"
+                Stroke="{DynamicResource BannerForegroundBrush}"
+                Data="{StaticResource EditorExportIcon}" />
+          <TextBlock x:Name="ExportedText" Grid.Column="1" VerticalAlignment="Center" Text="{Binding ExportedText}" />
+          <Button x:Name="OpenExportedButton"
+                  Grid.Column="2"
+                  Classes="ed"
+                  Height="24"
+                  Margin="8,0,0,0"
+                  Content="Open"
+                  AutomationProperties.Name="Open the exported video"
+                  Command="{Binding OpenExportedCommand}"
+                  ToolTip.Tip="Play the video just exported" />
+          <Button x:Name="ShowExportedButton"
+                  Grid.Column="3"
+                  Classes="ed"
+                  Height="24"
+                  Margin="4,0,0,0"
+                  Content="Show in folder"
+                  AutomationProperties.Name="Show the exported video in its folder"
+                  Command="{Binding ShowExportedCommand}"
+                  ToolTip.Tip="Show the exported file in the file manager" />
+          <Button x:Name="CloseAfterExportButton"
+                  Grid.Column="4"
+                  Classes="ed"
+                  Height="24"
+                  Margin="4,0,0,0"
+                  Content="Close editor"
+                  AutomationProperties.Name="Close the editor"
+                  Command="{Binding CloseAfterExportCommand}"
+                  ToolTip.Tip="Close the editor; the exported video is on the note" />
+          <Button Grid.Column="5"
+                  Classes="ed square"
+                  Height="24"
+                  Width="24"
+                  MinWidth="24"
+                  Margin="8,0,0,0"
+                  Content="&#215;"
+                  FontSize="15"
+                  AutomationProperties.Name="Keep editing"
+                  Command="{Binding DismissExportedCommand}"
+                  ToolTip.Tip="Keep editing" />
+        </Grid>
+      </Border>
+
       <!-- The media panel, the player and the Inspector. Their widths follow the window (VideoEditorWindow.PanelWidths);
            on a narrow window the media panel is a rail of icons and the Inspector a drawer, both over the player. -->
       <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="300,Auto,*,Auto,320" Margin="4,0,4,0">

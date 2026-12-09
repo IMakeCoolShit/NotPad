@@ -1,5 +1,7 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NotPad.Core.Models;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
@@ -18,7 +20,56 @@ internal sealed partial class VideoEditorViewModel
     private const string DISCARD_CONFIRM = "Discard";
     private const string DISCARD_CANCEL = "Keep editing";
 
+    private const string EXPORTED_FORMAT = "Exported: {0}";
+    private const string NOT_SHOWN_MESSAGE = "The exported video could not be shown in its folder.";
+
     private CancellationTokenSource? _saveCancellation;
+
+    /// <summary>
+    /// The video the last Export wrote, while its confirmation shows: the editor stays open after an Export, as in every
+    /// major editor, with Open, Show in folder and Close. Null before an Export, once dismissed, and after the next edit.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasExported), nameof(ExportedText))]
+    [NotifyCanExecuteChangedFor(nameof(OpenExportedCommand), nameof(ShowExportedCommand))]
+    public partial Attachment? Exported { get; private set; }
+
+    public bool HasExported => Exported != null;
+
+    /// <summary>"Exported: Demo (edited)".</summary>
+    public string ExportedText => Exported is { } exported ? string.Format(CultureInfo.CurrentCulture, EXPORTED_FORMAT, exported.DisplayName) : string.Empty;
+
+    /// <summary>Opens a video just exported, as its tile would; set by the shell.</summary>
+    internal Func<Attachment, Task>? OpenSaved { get; init; }
+
+    /// <summary>Shows a video just exported in the file manager; false when it could not. Set by the shell.</summary>
+    internal Func<Attachment, bool>? RevealSaved { get; init; }
+
+    /// <summary>Open on the Export confirmation: plays the new video.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenExported))]
+    private Task OpenExportedAsync() => Exported is { } exported && OpenSaved is { } open ? open(exported) : Task.CompletedTask;
+
+    /// <summary>Show in folder on the Export confirmation.</summary>
+    [RelayCommand(CanExecute = nameof(CanShowExported))]
+    private void ShowExported()
+    {
+        if (Exported is { } exported && RevealSaved is { } reveal && !reveal(exported))
+        {
+            ErrorText = NOT_SHOWN_MESSAGE;
+        }
+    }
+
+    /// <summary>The cross on the Export confirmation: back to editing.</summary>
+    [RelayCommand]
+    private void DismissExported() => Exported = null;
+
+    /// <summary>Close on the Export confirmation: the editor closes, nothing left unsaved.</summary>
+    [RelayCommand]
+    private void CloseAfterExport() => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    private bool CanOpenExported() => Exported != null && OpenSaved != null;
+
+    private bool CanShowExported() => Exported != null && RevealSaved != null;
 
     /// <summary>True until the save reports progress: ffmpeg can take a moment to start, and 0% looks stuck.</summary>
     public bool IsSaveProgressUnknown => SaveProgress <= 0;
@@ -31,7 +82,7 @@ internal sealed partial class VideoEditorViewModel
     /// <remarks>
     /// Refusals the user can act on (too short, ffmpeg missing or failing, the file gone) go to <see cref="ErrorText"/>
     /// and keep the edit, so nothing has to be redone; only an unexpected failure reaches the guarded error dialog. The
-    /// confirmation is the shell's: this window closes as soon as the new tile is added.
+    /// editor stays open, saying what was exported (<see cref="Exported"/>).
     /// </remarks>
     [RelayCommand(CanExecute = nameof(CanSave))]
     private Task SaveAsync() => ExecuteGuardedAsync(
@@ -60,6 +111,8 @@ internal sealed partial class VideoEditorViewModel
                 IsSaved = true;
                 SaveProgress = 1;
                 await _onSaved(saved);
+                IsExportOpen = false;
+                Exported = saved;
                 Saved?.Invoke(this, EventArgs.Empty);
             }
             catch (OperationCanceledException)
