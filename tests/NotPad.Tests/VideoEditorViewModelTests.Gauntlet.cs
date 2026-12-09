@@ -167,4 +167,38 @@ public sealed partial class VideoEditorViewModelTests
             Assert.Equal(((ISolidColorBrush)resource!).Color, ((ISolidColorBrush)control.OnAccentBrush).Color);
             Assert.Equal(Colors.White, ((ISolidColorBrush)control.OnAccentBrush).Color);
         });
+
+    [Fact]
+    public Task Gauntlet_TheFirstClipsStart_AndTheLastClipsEnd_DraggedOutward_BringFootageBackAsync() => RunTrackAsync(
+        (window, control, editor) =>
+        {
+            var timeline = editor.Timeline;
+            timeline.IsSnapping = false;
+            var first = timeline.TrackOf(SequenceTrackKind.Video).Clips[0];
+            var start = ClipEdgePoint(window, control, first, ClipEdge.Start);
+            Drag(window, start, start.WithX(start.X - (control.XAt(300) - control.XAt(0))));
+
+            Assert.InRange(editor.Edits!.Kept[0].StartMs, 150, 250);
+
+            var last = timeline.TrackOf(SequenceTrackKind.Video).Clips[^1];
+            var end = ClipEdgePoint(window, control, last, ClipEdge.End);
+            Drag(window, end, end.WithX(end.X + (control.XAt(300) - control.XAt(0))));
+
+            Assert.InRange(editor.Edits!.Kept[^1].EndMs, 2_750, 2_850);
+        },
+        EditDecisionList.Whole(DURATION_MS).Cut(0, 500).Cut(2_500, DURATION_MS));
+
+    [Fact]
+    public Task Gauntlet_AGapBroughtBackUpToTheNextPart_KeepsAMovedOrderAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            service.KeptEdit = EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000).MovePart(new TimeRange(2_000, DURATION_MS), 0);
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            var part = timeline.TrackOf(SequenceTrackKind.Video).Clips.Single(clip => clip.Part?.Source == new TimeRange(0, 1_000));
+
+            Assert.True(timeline.TrimClip(part, ClipEdge.End, part.Item.Result.EndMs + 1_500));
+
+            Assert.Equal([new TimeRange(2_000, DURATION_MS), new TimeRange(0, 2_000)], editor.Edits!.PartOrder);
+        });
 }

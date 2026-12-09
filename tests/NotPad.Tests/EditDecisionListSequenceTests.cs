@@ -120,4 +120,19 @@ public sealed class EditDecisionListSequenceTests
     }
 
     private static VoiceOver Voice(long atMs) => new(Guid.NewGuid(), "voice.wav", atMs.ToString(System.Globalization.CultureInfo.InvariantCulture), 500, atMs);
+
+    [Fact]
+    public void ExtendAndRestore_UpToTheNextPart_KeepAMovedOrder()
+    {
+        var moved = EditDecisionList.Whole(DURATION_MS).Cut(3_000, 5_000).MovePart(new TimeRange(5_000, DURATION_MS), 0);
+
+        var extended = moved.Extend(new TimeRange(0, 3_000), 3_000, 5_000);
+        Assert.Equal([new TimeRange(5_000, DURATION_MS), new TimeRange(0, 5_000)], extended.PartOrder);
+
+        var restored = moved.Restore(3_000, 5_000);
+        Assert.Equal([new TimeRange(5_000, DURATION_MS), new TimeRange(0, 3_000), new TimeRange(3_000, 5_000)], restored.PartOrder);
+
+        // In recorded order a restore still joins the parts either side into one.
+        Assert.Equal([new TimeRange(0, DURATION_MS)], EditDecisionList.Whole(DURATION_MS).Cut(3_000, 5_000).Restore(3_000, 5_000).Segments);
+    }
 }

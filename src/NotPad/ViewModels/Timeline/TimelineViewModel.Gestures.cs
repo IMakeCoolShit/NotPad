@@ -423,7 +423,7 @@ internal sealed partial class TimelineViewModel
                 }
 
                 title = VideoEditorViewModel.TrimStartTitle(at);
-                operation = edits => SplitIfInside(edits.Restore(at, source.StartMs), at);
+                operation = edits => edits.Extend(source, at, source.StartMs);
                 keptAt = source.EndMs - 1;
             }
         }
@@ -456,7 +456,7 @@ internal sealed partial class TimelineViewModel
 
                 fromMs = (long)Math.Floor(part.ResultEndMs);
                 title = VideoEditorViewModel.TrimEndTitle(at);
-                operation = edits => SplitIfInside(edits.Restore(source.EndMs, at), at);
+                operation = edits => edits.Extend(source, source.EndMs, at);
             }
 
             keptAt = source.StartMs;
@@ -618,10 +618,6 @@ internal sealed partial class TimelineViewModel
     /// <summary>The voices kept in step with the picture when <paramref name="linked"/>; <paramref name="after"/> as it is otherwise.</summary>
     private static EditDecisionList Linked(EditDecisionList before, EditDecisionList after, long fromResultMs, bool linked) =>
         linked ? after.WithVoicesKeptInStep(before, fromResultMs) : after;
-
-    /// <summary>Splits at <paramref name="sourceMs"/> when it is inside a kept range, so a part brought back to touch the next stays a part of its own.</summary>
-    private static EditDecisionList SplitIfInside(EditDecisionList edits, long sourceMs) =>
-        edits.Kept.Any(range => sourceMs > range.StartMs && sourceMs < range.EndMs) ? edits.Split(sourceMs) : edits;
 
     /// <summary>Where among the parts something dropped at <paramref name="resultMs"/> goes: after every clip whose middle is before it.</summary>
     private int PlaceAt(double resultMs) =>

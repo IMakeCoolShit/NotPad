@@ -491,6 +491,10 @@ internal sealed partial class TrackTimeline
                 }
 
                 break;
+            case DragMode.TrimStart or DragMode.TrimEnd when _dragClip?.Part != null:
+                // A part's edge dragged out past either end of the timeline brings back footage trimmed off there.
+                _dragMs = Snap(MsAtX(x, Bounds.Width, timeline.Viewport, clamp: false));
+                break;
             case DragMode.TrimStart or DragMode.TrimEnd or DragMode.FadeIn or DragMode.FadeOut:
                 _dragMs = _drag is DragMode.FadeIn or DragMode.FadeOut ? ms : Snap(ms);
                 break;

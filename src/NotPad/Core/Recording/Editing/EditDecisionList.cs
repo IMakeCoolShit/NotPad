@@ -352,11 +352,48 @@ internal sealed partial class EditDecisionList
         return nearest;
     }
 
-    /// <summary>Brings back [startMs, endMs): a part removed before is kept again, joining the parts either side.</summary>
+    /// <summary>
+    /// Brings back [startMs, endMs): a part removed before is kept again, joining the parts either side. Once the parts
+    /// have been moved, those either side stay parts of their own, so each keeps its place, and what came back plays
+    /// after the part before it in the recording.
+    /// </summary>
     public EditDecisionList Restore(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
-        return start == end ? this : WithKept([.. Kept, new TimeRange(start, end)]);
+        if (start == end)
+        {
+            return this;
+        }
+
+        if (!IsReordered)
+        {
+            return WithKept([.. Kept, new TimeRange(start, end)]);
+        }
+
+        var edges = Kept.Where(range => range.EndMs == start).Select(range => range.EndMs)
+            .Concat(Kept.Where(range => range.StartMs == end).Select(range => range.StartMs));
+        return Copy(kept: [.. Kept, new TimeRange(start, end)], splitPoints: [.. SplitPoints, .. edges]);
+    }
+
+    /// <summary>
+    /// Grows <paramref name="part"/> over [startMs, endMs), removed footage next to it, as a trim dragged outward does:
+    /// it keeps its place among the parts, and a part it grows up to stays a part of its own. A range that is not a part,
+    /// or a stretch not next to it, changes nothing.
+    /// </summary>
+    public EditDecisionList Extend(TimeRange part, long startMs, long endMs)
+    {
+        var (start, end) = Order(startMs, endMs);
+        if (start == end || PlaceOf(part) < 0 || (end != part.StartMs && start != part.EndMs))
+        {
+            return this;
+        }
+
+        TimeRange grown = new(Math.Min(start, part.StartMs), Math.Max(end, part.EndMs));
+        var farEdge = start == part.EndMs ? end : start;
+        return Copy(
+            kept: [.. Kept, new TimeRange(start, end)],
+            splitPoints: [.. SplitPoints, farEdge],
+            order: IsReordered ? [.. PartOrder.Select(other => other == part ? grown : other)] : null);
     }
 
     /// <summary>Silences the sound over [startMs, endMs) in the result; the picture there stays.</summary>
