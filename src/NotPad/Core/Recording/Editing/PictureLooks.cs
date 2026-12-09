@@ -240,6 +240,9 @@ internal sealed class PictureLooks
     /// <summary>How near a cut a close-up must start or end to be held across it: within about half a frame.</summary>
     public const long ZOOM_ON_CUT_MS = 20;
 
+    /// <summary>How near two close-ups' framings must be, as shares of the frame, to count as one camera position.</summary>
+    private const double SAME_FRAMING = 0.002;
+
     /// <summary>The closest a close-up goes: a tenth of the picture across, ten times as big.</summary>
     public const double MIN_ZOOM_SIDE = 0.1;
 
@@ -564,7 +567,30 @@ internal sealed class PictureLooks
             }
         }
 
+        // A close-up that takes over from another where it left off (the same framing, at the same moment) carries the
+        // camera on: easing out to the whole picture and straight back in between them made the picture pump.
+        var looks = edits.Looks;
+        var framed = looks.Framing(zoom);
+        foreach (var other in looks.Zooms)
+        {
+            if (other.Id == zoom.Id || edits.InResult(other.Shown) is not { Count: > 0 } otherShown)
+            {
+                continue;
+            }
+
+            var neighbour = looks.Framing(other);
+            startsOnCut |= Math.Abs(otherShown[^1].EndMs - start) <= ZOOM_ON_CUT_MS && SameFraming(neighbour.EndArea ?? neighbour.Area, framed.Area, looks.Crop);
+            endsOnCut |= Math.Abs(otherShown[0].StartMs - end) <= ZOOM_ON_CUT_MS && SameFraming(framed.EndArea ?? framed.Area, neighbour.Area, looks.Crop);
+        }
+
         return new ZoomTimes(start, end, startsOnCut ? 0 : ease, endsOnCut ? 0 : ease);
+    }
+
+    /// <summary>True when two close-up areas fill the frame with the same part of the picture.</summary>
+    private static bool SameFraming(PictureRect a, PictureRect b, PictureRect? crop)
+    {
+        var (first, second) = (ZoomTarget(a, crop), ZoomTarget(b, crop));
+        return Math.Abs(first.X - second.X) < SAME_FRAMING && Math.Abs(first.Y - second.Y) < SAME_FRAMING && Math.Abs(first.Width - second.Width) < SAME_FRAMING;
     }
 
     /// <summary>

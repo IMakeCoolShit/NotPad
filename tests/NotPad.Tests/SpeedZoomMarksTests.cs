@@ -300,6 +300,49 @@ public sealed class SpeedZoomMarksTests
     }
 
     [Fact]
+    public void ZoomWindow_ACloseUpTakingOverWhereAMoveLeftOff_HoldsTheCamera_InsteadOfPumpingOutAndIn()
+    {
+        // A push in from the whole picture to a corner, then held there: two close-ups that meet in the same framing.
+        var close = new PictureRect(0.25, 0.25, 0.5, 0.5);
+        var edits = EditDecisionList.Whole(DURATION_MS);
+        edits = edits.WithLooks(edits.Looks
+            .WithZoom(new PictureZoom(Guid.NewGuid(), PictureRect.Whole, new TimeRange(1_000, 3_000), close))
+            .WithZoom(new PictureZoom(Guid.NewGuid(), close, new TimeRange(3_000, 6_000))));
+
+        var push = PictureLooks.ZoomTiming(edits.Looks.Zooms[0], edits)!.Value;
+        var hold = PictureLooks.ZoomTiming(edits.Looks.Zooms[1], edits)!.Value;
+        Assert.Equal(0, push.EaseOutMs);
+        Assert.Equal(0, hold.EaseInMs);
+        Assert.Equal(PictureLooks.ZOOM_EASE_MS, hold.EaseOutMs);
+
+        // The window closes in all the way to the hand-over and stays there: never back out to the whole picture.
+        var widths = Enumerable.Range(0, 41).Select(step => edits.Looks.ZoomWindowAt(2_000 + (step * 50), edits)?.Width ?? 1).ToList();
+        for (var index = 1; index < widths.Count; index++)
+        {
+            Assert.True(widths[index] <= widths[index - 1] + 1e-9, $"the camera pulled back at {2_000 + (index * 50)} ms: {widths[index - 1]} to {widths[index]}");
+        }
+
+        Assert.Equal(0.5, widths[^1], 3);
+
+        // The save carries the camera across the same way: the push off at the hand-over, the hold on from it.
+        var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: false, FfmpegArgumentsBuilder.LIBX264, "out.mp4", null, 240, 320));
+        Assert.Contains("lt(((on-1)/30)+0.0005,3)", graph, StringComparison.Ordinal);
+        Assert.Contains("gte(((on-1)/30)+0.0005,3)", graph, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ZoomWindow_TwoCloseUpsMeetingOnDifferentFramings_StillEaseBetweenThem()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS);
+        edits = edits.WithLooks(edits.Looks
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), new TimeRange(1_000, 3_000)))
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.5, 0.5), new TimeRange(3_000, 6_000))));
+
+        Assert.Equal(PictureLooks.ZOOM_EASE_MS, PictureLooks.ZoomTiming(edits.Looks.Zooms[0], edits)!.Value.EaseOutMs);
+        Assert.Equal(PictureLooks.ZOOM_EASE_MS, PictureLooks.ZoomTiming(edits.Looks.Zooms[1], edits)!.Value.EaseInMs);
+    }
+
+    [Fact]
     public void Painter_Zoom_FillsTheFrameWithTheWindow()
     {
         // Left half white, right half black: zoomed into the top-left quarter, all of it is white.
