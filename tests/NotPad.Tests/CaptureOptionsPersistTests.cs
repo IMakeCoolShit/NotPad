@@ -30,6 +30,75 @@ public sealed class CaptureOptionsPersistTests
         Assert.Equal(CaptureQuality.High, last.Quality);
     }
 
+    [Fact]
+    public void Defaults_CopyCapturesToTheClipboard()
+    {
+        Assert.True(new CapturePreferences().CopyCapturesToClipboard);
+        Assert.True(new CaptureOptionsViewModel(new NoCapture(), new GatedAppMeta(), new ScriptedDialogs(), NullLogSink.Instance)
+            .CopyCapturesToClipboard);
+    }
+
+    /// <summary>
+    /// Rows written before copying became the default: the old prompt answered no, never answered, answered yes, and
+    /// no row at all. Every one of them now copies; only a choice made in Settings since then turns it off.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"delaySeconds":2,"autoAddCapturesToClipboard":false,"clipboardPromptShown":true}""", true)]
+    [InlineData("""{"delaySeconds":2,"autoAddCapturesToClipboard":false,"clipboardPromptShown":false}""", true)]
+    [InlineData("""{"delaySeconds":2,"autoAddCapturesToClipboard":true,"clipboardPromptShown":true}""", true)]
+    [InlineData("""{"delaySeconds":2}""", true)]
+    [InlineData(null, true)]
+    [InlineData("""{"delaySeconds":2,"copyCapturesToClipboard":false}""", false)]
+    public Task StoredPreferences_ReadWithCopyingOnUnlessTurnedOffSinceAsync(string? storedJson, bool expected) =>
+        TestHeadless.Session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                if (storedJson != null)
+                {
+                    await services.AppMeta.SetAsync(AppConstants.META_KEY_CAPTURE_OPTIONS, storedJson, CancellationToken.None);
+                }
+
+                CaptureOptionsViewModel options = new(new NoCapture(), services.AppMeta, new ScriptedDialogs(), NullLogSink.Instance);
+                await options.LoadAsync(CancellationToken.None);
+
+                Assert.Equal(expected, options.CopyCapturesToClipboard);
+                Assert.Equal(storedJson == null ? 0 : 2, options.DelaySeconds);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task TurningCopyingOff_SurvivesARestartAsync() =>
+        TestHeadless.Session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                await services.AppMeta.SetAsync(
+                    AppConstants.META_KEY_CAPTURE_OPTIONS,
+                    """{"autoAddCapturesToClipboard":true,"clipboardPromptShown":true}""",
+                    CancellationToken.None);
+
+                CaptureOptionsViewModel options = new(new NoCapture(), services.AppMeta, new ScriptedDialogs(), NullLogSink.Instance);
+                await options.LoadAsync(CancellationToken.None);
+                await options.ToggleCopyToClipboardCommand.ExecuteAsync(null);
+
+                CaptureOptionsViewModel reloaded = new(new NoCapture(), services.AppMeta, new ScriptedDialogs(), NullLogSink.Instance);
+                await reloaded.LoadAsync(CancellationToken.None);
+                Assert.False(reloaded.CopyCapturesToClipboard);
+
+                await reloaded.ToggleCopyToClipboardCommand.ExecuteAsync(null);
+                CaptureOptionsViewModel again = new(new NoCapture(), services.AppMeta, new ScriptedDialogs(), NullLogSink.Instance);
+                await again.LoadAsync(CancellationToken.None);
+                Assert.True(again.CopyCapturesToClipboard);
+                return true;
+            },
+            CancellationToken.None);
+
     /// <summary>Keeps every saved snapshot in commit order; the first write waits until released.</summary>
     private sealed class GatedAppMeta : IAppMetaRepository
     {

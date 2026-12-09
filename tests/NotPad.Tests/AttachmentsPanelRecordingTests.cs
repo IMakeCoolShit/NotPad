@@ -2,9 +2,11 @@ using Avalonia.Headless;
 using Avalonia.Threading;
 using NotPad.Core;
 using NotPad.Core.Capture;
+using NotPad.Core.Hotkeys;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.Core.Services;
+using NotPad.Services;
 using NotPad.ViewModels;
 using Xunit;
 
@@ -255,7 +257,7 @@ public sealed class AttachmentsPanelRecordingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task FirstScreenshot_AsksAboutTheClipboardOnlyWhenTheShellIsInViewAsync(bool shellInView) =>
+    public Task Screenshot_IsCopiedAsAPicture_WithoutAskingAsync(bool shellInView) =>
         _session.Value.Dispatch(
             async () =>
             {
@@ -265,35 +267,166 @@ public sealed class AttachmentsPanelRecordingTests
                 var note = await services.Notes.CreateAsync("shot", cancellationToken: CancellationToken.None);
 
                 ScriptedDialogs dialogs = new();
+                FakeClipboard clipboard = new();
                 FakeCaptureService capture = new(new FakeRecordingSession());
                 FakeShellHost host = new() { IsStatusVisibleToUser = shellInView };
                 StatusBarViewModel statusBar = new();
-                CaptureOptionsViewModel captureOptions = new(capture, services.AppMeta, dialogs, services.Log);
-                using AttachmentsPanelViewModel panel = new(
-                    services.Attachments,
-                    capture,
-                    services.Thumbnails,
-                    services.Clipboard,
-                    services.Shell,
-                    services.FileStore,
-                    services.Paths,
-                    services.Mp4Exporter,
-                    captureOptions,
-                    statusBar,
-                    dialogs,
-                    services.Log)
-                {
-                    Host = host,
-                    NoteId = note.Id
-                };
+                using var panel = CreatePanel(services, capture, host, clipboard, statusBar, dialogs);
+                panel.NoteId = note.Id;
 
                 await panel.TakeScreenshotCommand.ExecuteAsync(null);
 
-                // Hidden to the tray, a modal would throw over its invisible owner; the question waits for next time.
-                Assert.Equal(shellInView ? 1 : 0, dialogs.Confirms.Count);
-                Assert.Equal(shellInView, captureOptions.ClipboardPromptShown);
+                Assert.Empty(dialogs.Confirms);
                 Assert.Empty(dialogs.Errors);
-                Assert.StartsWith("Screenshot attached", statusBar.WarningText, StringComparison.Ordinal);
+                Assert.Equal(AttachmentsPanelPasteTests.MakePng(), Assert.Single(clipboard.Images));
+                Assert.Empty(clipboard.Files);
+                Assert.StartsWith("Screenshot attached (1x1) and copied to the clipboard.", statusBar.WarningText, StringComparison.Ordinal);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task ScreenshotChord_GoesThroughTheSameCopyAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync("shot", cancellationToken: CancellationToken.None);
+
+                FakeClipboard clipboard = new();
+                FakeCaptureService capture = new(new FakeRecordingSession());
+                using var panel = CreatePanel(services, capture, new FakeShellHost(), clipboard);
+                panel.NoteId = note.Id;
+                var chords = App.BuildHotkeyCommands(true, panel.TakeScreenshotCommand, panel.ToggleRecordingCommand, panel.TakeScreenshotCommand);
+
+                chords[GlobalHotkey.Screenshot].Execute(null);
+                await HeadlessShell.SettleUntilAsync(() => clipboard.Images.Count > 0);
+
+                Assert.Single(clipboard.Images);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task Screenshot_WithCopyingTurnedOff_LeavesTheClipboardAloneAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync("shot", cancellationToken: CancellationToken.None);
+
+                FakeClipboard clipboard = new();
+                StatusBarViewModel statusBar = new();
+                using var panel = CreatePanel(
+                    services, new FakeCaptureService(new FakeRecordingSession()), new FakeShellHost(), clipboard, statusBar);
+                panel.NoteId = note.Id;
+                await panel.CaptureOptions.ToggleCopyToClipboardCommand.ExecuteAsync(null);
+                Assert.False(panel.CaptureOptions.CopyCapturesToClipboard);
+
+                await panel.TakeScreenshotCommand.ExecuteAsync(null);
+                await panel.CopyMarkedUpImageAsync(new Attachment { Id = Guid.NewGuid() }, AttachmentsPanelPasteTests.MakePng());
+
+                Assert.Empty(clipboard.Images);
+                Assert.Empty(clipboard.Files);
+                Assert.StartsWith("Screenshot attached (1x1). Click", statusBar.WarningText, StringComparison.Ordinal);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task Screenshot_WhenTheClipboardThrows_IsStillAttachedAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync("shot", cancellationToken: CancellationToken.None);
+
+                ScriptedDialogs dialogs = new();
+                FakeClipboard clipboard = new() { Failure = new InvalidOperationException("clipboard busy") };
+                StatusBarViewModel statusBar = new();
+                using var panel = CreatePanel(
+                    services, new FakeCaptureService(new FakeRecordingSession()), new FakeShellHost(), clipboard, statusBar, dialogs);
+                panel.NoteId = note.Id;
+
+                await panel.TakeScreenshotCommand.ExecuteAsync(null);
+
+                Assert.Empty(dialogs.Errors);
+                Assert.Single(await services.Attachments.ListAsync(note.Id, CancellationToken.None));
+                Assert.StartsWith("Screenshot attached (1x1). Click", statusBar.WarningText, StringComparison.Ordinal);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Recording_IsCopiedAsAFileUnderItsNameAsync(bool notPadWindowOnly) =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+                var note = await services.Notes.CreateAsync("clips", cancellationToken: CancellationToken.None);
+
+                FakeRecordingSession session = new();
+                FakeCaptureService capture = new(session);
+                FakeShellHost host = new() { AppWindowCapture = new FakeWindowCapture() };
+                FakeClipboard clipboard = new();
+                StatusBarViewModel statusBar = new();
+                using var panel = CreatePanel(services, capture, host, clipboard, statusBar);
+                panel.NoteId = note.Id;
+                if (notPadWindowOnly)
+                {
+                    await panel.CaptureOptions.ToggleAppWindowOnlyCommand.ExecuteAsync(null);
+                }
+
+                await panel.ToggleRecordingCommand.ExecuteAsync(null);
+                Assert.Equal(notPadWindowOnly ? 1 : 0, capture.AppWindowStarts.Count);
+
+                // An MP4 straight from the session needs no export, so the test does not depend on ffmpeg.
+                var fileName = Guid.NewGuid().ToString("N") + AppConstants.MP4_EXTENSION;
+                byte[] video = [1, 2, 3, 4];
+                await services.FileStore.WriteAsync(fileName, video, CancellationToken.None);
+                var stop = panel.ToggleRecordingCommand.ExecuteAsync(null);
+                session.Finish(new RecordingResult(fileName, video.Length, 640, 480, 2, 1000, false, RecordingOutcome.Committed));
+                await stop;
+
+                var copied = Assert.Single(Assert.Single(clipboard.Files));
+                Assert.EndsWith(AppConstants.MP4_EXTENSION, copied, StringComparison.OrdinalIgnoreCase);
+                Assert.StartsWith("Recording", Path.GetFileName(copied), StringComparison.Ordinal);
+                Assert.Equal(video, await File.ReadAllBytesAsync(copied));
+                Assert.Empty(clipboard.Images);
+                Assert.EndsWith("Copied to the clipboard.", statusBar.WarningText, StringComparison.Ordinal);
+                return true;
+            },
+            CancellationToken.None);
+
+    [Fact]
+    public Task MarkedUpPicture_ReplacesTheCaptureOnTheClipboardAsync() =>
+        _session.Value.Dispatch(
+            async () =>
+            {
+                using TestEnvironment environment = new();
+                using AppServices services = new();
+                await services.InitializeAsync(CancellationToken.None);
+
+                FakeClipboard clipboard = new();
+                StatusBarViewModel statusBar = new();
+                using var panel = CreatePanel(
+                    services, new FakeCaptureService(new FakeRecordingSession()), new FakeShellHost(), clipboard, statusBar);
+                byte[] marked = [9, 8, 7];
+
+                await panel.CopyMarkedUpImageAsync(new Attachment { Id = Guid.NewGuid() }, marked);
+
+                Assert.Equal(marked, Assert.Single(clipboard.Images));
+                Assert.Contains("copied to the clipboard", statusBar.WarningText, StringComparison.Ordinal);
                 return true;
             },
             CancellationToken.None);
@@ -363,24 +496,72 @@ public sealed class AttachmentsPanelRecordingTests
         writer.Complete(1000);
     }
 
-    private static AttachmentsPanelViewModel CreatePanel(AppServices services, FakeCaptureService capture, FakeShellHost host) =>
+    private static AttachmentsPanelViewModel CreatePanel(
+        AppServices services,
+        FakeCaptureService capture,
+        FakeShellHost host,
+        IClipboardService? clipboard = null,
+        StatusBarViewModel? statusBar = null,
+        IDialogService? dialogs = null) =>
         new(
             services.Attachments,
             capture,
             services.Thumbnails,
-            services.Clipboard,
+            clipboard ?? services.Clipboard,
             services.Shell,
             services.FileStore,
             services.Paths,
             services.Mp4Exporter,
-            new CaptureOptionsViewModel(capture, services.AppMeta, services.Dialogs, services.Log),
-            new StatusBarViewModel(),
-            services.Dialogs,
+            new CaptureOptionsViewModel(capture, services.AppMeta, dialogs ?? services.Dialogs, services.Log),
+            statusBar ?? new StatusBarViewModel(),
+            dialogs ?? services.Dialogs,
             services.Log)
         {
             Host = host,
             NoteId = Guid.NewGuid()
         };
+
+    /// <summary>Records what a capture put on the clipboard; throws from every write when <see cref="Failure"/> is set.</summary>
+    private sealed class FakeClipboard : IClipboardService
+    {
+        public Exception? Failure { get; init; }
+
+        public List<byte[]> Images { get; } = [];
+
+        public List<IReadOnlyList<string>> Files { get; } = [];
+
+        public bool IsAvailable => true;
+
+        public Task<byte[]?> TryGetImagePngAsync() => Task.FromResult<byte[]?>(null);
+
+        public Task<IReadOnlyList<string>> TryGetFilePathsAsync() => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<string?> TryGetTextAsync() => Task.FromResult<string?>(null);
+
+        public Task SetTextAsync(string text) => Task.CompletedTask;
+
+        public Task<bool> SetImageAsync(ReadOnlyMemory<byte> png)
+        {
+            if (Failure != null)
+            {
+                return Task.FromException<bool>(Failure);
+            }
+
+            Images.Add(png.ToArray());
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> SetFilesAsync(IReadOnlyList<string> paths)
+        {
+            if (Failure != null)
+            {
+                return Task.FromException<bool>(Failure);
+            }
+
+            Files.Add([.. paths]);
+            return Task.FromResult(true);
+        }
+    }
 
     private sealed class FakeCaptureService(IRecordingSession session) : ICaptureService
     {
