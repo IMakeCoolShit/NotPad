@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -32,6 +33,9 @@ internal sealed class RecordingSession : IRecordingSession
     private const string CAPTURE_THREAD_NAME = "nxrec-capture";
     private const long NO_FIRST_FRAME = -1;
 
+    /// <summary>Room for a typical encoded frame, so the payload buffer rarely has to grow mid-recording.</summary>
+    private const int PAYLOAD_INITIAL_BYTES = 512 * 1024;
+
     private readonly IScreenCaptureFactory _captureFactory;
     private readonly IImageCodec _codec;
     private readonly IStagingWrite _staging;
@@ -47,6 +51,12 @@ internal sealed class RecordingSession : IRecordingSession
             SingleReader = true,
             SingleWriter = true
         });
+
+    /// <summary>
+    /// Every frame's encoded bytes, reused: the encoder thread is its only user. A new array per frame was a few hundred
+    /// kilobytes for a busy screen, so on the large object heap, which only a gen-2 collection tidies.
+    /// </summary>
+    private readonly ArrayBufferWriter<byte> _payload = new(PAYLOAD_INITIAL_BYTES);
 
     private readonly CancellationTokenSource _cancellation = new();
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
@@ -387,11 +397,17 @@ internal sealed class RecordingSession : IRecordingSession
     {
         var frame = item.Frame;
 
-        var payload = _options.Codec == RecordingCodec.Png
-            ? _codec.EncodePng(frame.ReadOnlySpan, frame.Width, frame.Height, frame.Stride, _options.MaxLongEdge)
-            : _codec.EncodeJpeg(frame.ReadOnlySpan, frame.Width, frame.Height, frame.Stride, _options.JpegQuality, _options.MaxLongEdge);
+        _payload.ResetWrittenCount();
+        if (_options.Codec == RecordingCodec.Png)
+        {
+            _codec.EncodePng(frame.ReadOnlySpan, frame.Width, frame.Height, frame.Stride, _options.MaxLongEdge, _payload);
+        }
+        else
+        {
+            _codec.EncodeJpeg(frame.ReadOnlySpan, frame.Width, frame.Height, frame.Stride, _options.JpegQuality, _options.MaxLongEdge, _payload);
+        }
 
-        _writer.WriteFrame(item.TimestampMs, payload);
+        _writer.WriteFrame(item.TimestampMs, _payload.WrittenSpan);
 
         Interlocked.Increment(ref _framesWritten);
         Interlocked.Exchange(ref _bytesWritten, _writer.BytesWritten);

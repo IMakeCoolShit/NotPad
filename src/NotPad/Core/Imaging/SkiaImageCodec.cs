@@ -1,3 +1,4 @@
+using System.Buffers;
 using SkiaSharp;
 
 namespace NotPad.Core.Imaging;
@@ -22,17 +23,26 @@ internal sealed class SkiaImageCodec : IImageCodec
 
     public byte[] EncodeJpeg(ReadOnlySpan<byte> bgra, int width, int height, int stride, int quality, int maxLongEdge)
     {
-        // JPEG has no alpha channel, so declaring the source opaque avoids a pointless
-        // premultiply pass on every frame.
-        return Encode(bgra, width, height, stride, SKAlphaType.Opaque, maxLongEdge, SKEncodedImageFormat.Jpeg, quality);
+        using var data = EncodeJpegData(bgra, width, height, stride, quality, maxLongEdge);
+        return data.ToArray();
+    }
+
+    public void EncodeJpeg(ReadOnlySpan<byte> bgra, int width, int height, int stride, int quality, int maxLongEdge, IBufferWriter<byte> destination)
+    {
+        using var data = EncodeJpegData(bgra, width, height, stride, quality, maxLongEdge);
+        CopyTo(data, destination);
     }
 
     public byte[] EncodePng(ReadOnlySpan<byte> bgra, int width, int height, int stride, int maxLongEdge)
     {
-        // No quality parameter: PNG is lossless by decision, so that a screenshot of a rendering
-        // bug does not acquire compression artefacts that look like the bug. The long-edge cap is
-        // the caller's — screenshots pass 0, the recorder passes the size its header declares.
-        return Encode(bgra, width, height, stride, SKAlphaType.Unpremul, maxLongEdge, SKEncodedImageFormat.Png, quality: 100);
+        using var data = EncodePngData(bgra, width, height, stride, maxLongEdge);
+        return data.ToArray();
+    }
+
+    public void EncodePng(ReadOnlySpan<byte> bgra, int width, int height, int stride, int maxLongEdge, IBufferWriter<byte> destination)
+    {
+        using var data = EncodePngData(bgra, width, height, stride, maxLongEdge);
+        CopyTo(data, destination);
     }
 
     public DecodedImage Decode(ReadOnlySpan<byte> encoded)
@@ -48,11 +58,13 @@ internal sealed class SkiaImageCodec : IImageCodec
         var target = FitInside(decoded.Width, decoded.Height, maxEdge);
         if (target.Width == decoded.Width && target.Height == decoded.Height)
         {
-            return EncodeBitmap(decoded, SKEncodedImageFormat.Png, quality: 100);
+            using var whole = EncodeBitmap(decoded, SKEncodedImageFormat.Png, quality: 100);
+            return whole.ToArray();
         }
 
         using var resized = ResizeOrThrow(decoded, target);
-        return EncodeBitmap(resized, SKEncodedImageFormat.Png, quality: 100);
+        using var data = EncodeBitmap(resized, SKEncodedImageFormat.Png, quality: 100);
+        return data.ToArray();
     }
 
     public (int Width, int Height) GetEncodedSize(int width, int height, int maxLongEdge)
@@ -61,8 +73,28 @@ internal sealed class SkiaImageCodec : IImageCodec
         return (fitted.Width, fitted.Height);
     }
 
+    /// <summary>JPEG has no alpha channel, so the source is declared opaque: no pointless premultiply pass on every frame.</summary>
+    private static SKData EncodeJpegData(ReadOnlySpan<byte> bgra, int width, int height, int stride, int quality, int maxLongEdge) =>
+        Encode(bgra, width, height, stride, SKAlphaType.Opaque, maxLongEdge, SKEncodedImageFormat.Jpeg, quality);
+
+    /// <summary>
+    /// No quality parameter: PNG is lossless by decision, so that a screenshot of a rendering bug does not acquire
+    /// compression artefacts that look like the bug. The long-edge cap is the caller's: screenshots pass 0, the
+    /// recorder passes the size its header declares.
+    /// </summary>
+    private static SKData EncodePngData(ReadOnlySpan<byte> bgra, int width, int height, int stride, int maxLongEdge) =>
+        Encode(bgra, width, height, stride, SKAlphaType.Unpremul, maxLongEdge, SKEncodedImageFormat.Png, quality: 100);
+
+    /// <summary>Appends the encoded bytes, which are in Skia's native memory, to <paramref name="destination"/>.</summary>
+    private static void CopyTo(SKData data, IBufferWriter<byte> destination)
+    {
+        var encoded = data.AsSpan();
+        encoded.CopyTo(destination.GetSpan(encoded.Length));
+        destination.Advance(encoded.Length);
+    }
+
     /// <summary>Pins the caller's buffer, wraps it in an <c>SKBitmap</c>, optionally rescales, encodes.</summary>
-    private static unsafe byte[] Encode(
+    private static unsafe SKData Encode(
         ReadOnlySpan<byte> bgra,
         int width,
         int height,
@@ -288,15 +320,19 @@ internal sealed class SkiaImageCodec : IImageCodec
         }
     }
 
-    private static byte[] EncodeBitmap(SKBitmap bitmap, SKEncodedImageFormat format, int quality)
+    /// <summary>Encodes the bitmap's own pixels into Skia's memory; the caller disposes the result.</summary>
+    /// <remarks>
+    /// Straight from the pixels rather than through <c>SKImage.FromBitmap</c>, which copies a bitmap whose pixels can
+    /// still change, and a recording's are a pooled frame: a full-frame copy every frame for nothing. The bytes are the
+    /// same, because <c>SKImage.Encode</c> encodes its pixels exactly this way.
+    /// </remarks>
+    private static SKData EncodeBitmap(SKBitmap bitmap, SKEncodedImageFormat format, int quality)
     {
-        using var image = SKImage.FromBitmap(bitmap)
-            ?? throw new ImageDecodeException($"Skia could not wrap a {bitmap.Width}x{bitmap.Height} bitmap for encoding.");
+        using var pixels = bitmap.PeekPixels()
+            ?? throw new ImageDecodeException($"Skia could not read a {bitmap.Width}x{bitmap.Height} bitmap for encoding.");
 
-        using var data = image.Encode(format, quality)
+        return pixels.Encode(format, quality)
             ?? throw new ImageDecodeException($"Skia could not encode a {bitmap.Width}x{bitmap.Height} bitmap as {format}.");
-
-        return data.ToArray();
     }
 
     private static SKBitmap ResizeOrThrow(SKBitmap source, SKSizeI target)

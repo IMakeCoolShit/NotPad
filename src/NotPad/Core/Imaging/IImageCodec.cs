@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace NotPad.Core.Imaging;
 
 /// <summary>Encodes, decodes and rescales images. The only seam over the imaging library.</summary>
@@ -30,6 +32,18 @@ internal interface IImageCodec
     /// </remarks>
     public byte[] EncodePng(ReadOnlySpan<byte> bgra, int width, int height, int stride, int maxLongEdge);
 
+    /// <summary>As <see cref="EncodeJpeg(ReadOnlySpan{byte}, int, int, int, int, int)"/>, appending the bytes to <paramref name="destination"/>.</summary>
+    /// <remarks>
+    /// The recorder's form: it reuses one buffer for every frame, where a new array per frame (often past the
+    /// large-object threshold) would leave garbage for the collector's slowest pass all through a recording.
+    /// </remarks>
+    public void EncodeJpeg(ReadOnlySpan<byte> bgra, int width, int height, int stride, int quality, int maxLongEdge, IBufferWriter<byte> destination) =>
+        destination.Write(EncodeJpeg(bgra, width, height, stride, quality, maxLongEdge));
+
+    /// <summary>As <see cref="EncodePng(ReadOnlySpan{byte}, int, int, int, int)"/>, appending the bytes to <paramref name="destination"/>.</summary>
+    public void EncodePng(ReadOnlySpan<byte> bgra, int width, int height, int stride, int maxLongEdge, IBufferWriter<byte> destination) =>
+        destination.Write(EncodePng(bgra, width, height, stride, maxLongEdge));
+
     /// <summary>Decodes an encoded image into BGRA32.</summary>
     /// <exception cref="ImageDecodeException">The bytes are not a decodable image.</exception>
     public DecodedImage Decode(ReadOnlySpan<byte> encoded);
@@ -38,7 +52,7 @@ internal interface IImageCodec
     /// <exception cref="ImageDecodeException">The bytes are not a decodable image.</exception>
     public byte[] MakeThumbnailPng(ReadOnlySpan<byte> encodedSource, int maxEdge);
 
-    /// <summary>The dimensions <see cref="EncodeJpeg"/> would produce for this source and cap.</summary>
+    /// <summary>The dimensions <see cref="EncodeJpeg(ReadOnlySpan{byte}, int, int, int, int, int)"/> would produce for this source and cap.</summary>
     /// <remarks>
     /// The recorder needs this before it encodes anything, because the <c>.nxrec</c> header
     /// declares the frame size and is written and flushed before the first frame exists. Asking
