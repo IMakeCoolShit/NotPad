@@ -40,6 +40,7 @@ internal sealed partial class VideoEditorViewModel
     internal const string REMOVE_CROP_TITLE = "Remove crop";
     internal const string ADD_TEXT_TITLE = "Add text";
     internal const string CHANGE_TEXT_TITLE = "Change text";
+    internal const string TYPE_TEXT_TITLE = "Type words";
     internal const string FADE_IN_TITLE = "Fade in";
     internal const string FADE_OUT_TITLE = "Fade out";
     internal const string HIDDEN_TITLE = "Hidden area";
@@ -315,6 +316,58 @@ internal sealed partial class VideoEditorViewModel
         }
     }
 
+    /// <summary>The caption whose words were typed last, so a burst of typing in it is one undo step; null after anything else.</summary>
+    private Guid? _typedCaptionId;
+
+    /// <summary>True while the boxes are filled from the selected caption, which is not typing.</summary>
+    private bool _fillingCaptionText;
+
+    partial void OnSelectedCaptionTextChanged(string value) => ShowTypedWords();
+
+    partial void OnSelectedCaptionSubtitleChanged(string value) => ShowTypedWords();
+
+    /// <summary>
+    /// The picture shows the selected caption's words as they are typed, as in CapCut and Premiere: no button to press.
+    /// A burst of typing in one caption is one undo step; blank words are not shown, the last ones stay.
+    /// </summary>
+    private void ShowTypedWords()
+    {
+        if (_fillingCaptionText || IsSaving || !CanUpdateCaptionText() || SelectedCaption is not { } caption)
+        {
+            return;
+        }
+
+        var typed = caption with { Text = SelectedCaptionText, Subtitle = caption.HasSubtitle ? SelectedCaptionSubtitle : caption.Subtitle };
+        if (Apply(TYPE_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(typed)), mergeWithLast: _typedCaptionId == caption.Id))
+        {
+            _typedCaptionId = caption.Id;
+        }
+    }
+
+    /// <summary>
+    /// After an undo, a redo or any change but typing, the boxes say what the picture shows again, unless they are blank
+    /// (someone is about to type new words).
+    /// </summary>
+    private void FillCaptionTextFromPicture()
+    {
+        if (SelectedCaption is not { } caption || PictureLooks.CleanCaption(SelectedCaptionText).Length == 0 || !CanUpdateCaptionText())
+        {
+            return;
+        }
+
+        _typedCaptionId = null;
+        _fillingCaptionText = true;
+        try
+        {
+            SelectedCaptionText = caption.Text;
+            SelectedCaptionSubtitle = caption.Subtitle;
+        }
+        finally
+        {
+            _fillingCaptionText = false;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanUpdateCaptionText))]
     private void UpdateCaptionText()
     {
@@ -573,6 +626,8 @@ internal sealed partial class VideoEditorViewModel
             SelectedLookId = null;
         }
 
+        FillCaptionTextFromPicture();
+
         OnPropertyChanged(nameof(HiddenAreas));
         OnPropertyChanged(nameof(Captions));
         OnPropertyChanged(nameof(CropRect));
@@ -646,8 +701,18 @@ internal sealed partial class VideoEditorViewModel
 
     partial void OnSelectedLookIdChanged(Guid? value)
     {
-        SelectedCaptionText = SelectedCaption?.Text ?? string.Empty;
-        SelectedCaptionSubtitle = SelectedCaption?.Subtitle ?? string.Empty;
+        _typedCaptionId = null;
+        _fillingCaptionText = true;
+        try
+        {
+            SelectedCaptionText = SelectedCaption?.Text ?? string.Empty;
+            SelectedCaptionSubtitle = SelectedCaption?.Subtitle ?? string.Empty;
+        }
+        finally
+        {
+            _fillingCaptionText = false;
+        }
+
         OnPropertyChanged(nameof(IsSelectedCard));
         OnPropertyChanged(nameof(SelectedCaptionHasSubtitle));
         OnPropertyChanged(nameof(SelectedCaptionTitle));

@@ -2784,7 +2784,7 @@
                             MinHeight="32"
                             IsVisible="{Binding !HasUnshownCaptionText}">
                         <Path Classes="icon" Margin="2,0,6,0" Stroke="{DynamicResource SuccessBrush}" StrokeThickness="2" Data="{StaticResource EditorCheckIcon}" />
-                        <TextBlock Grid.Column="1" Classes="choiceHelp" FontSize="11.5" VerticalAlignment="Center" Text="On the picture. Change the words above to show new ones." />
+                        <TextBlock Grid.Column="1" Classes="choiceHelp" FontSize="11.5" VerticalAlignment="Center" Text="On the picture as you type." />
                       </Grid>
                     </Panel>
                     <TextBlock Classes="popHeading" Text="Colour" />

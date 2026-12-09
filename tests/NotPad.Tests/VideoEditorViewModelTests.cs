@@ -1763,31 +1763,38 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task Text_ShowTheseWords_IsOfferedOnlyWhileTheTypedWordsDifferFromThePictureAsync() => RunAsync(async (editor, _) =>
+    public Task Text_TypedWords_ShowOnThePictureAsTheyAreTyped_AsOneUndoStep_AndUndoPutsTheBoxBackAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
         editor.NewCaptionText = "Hello";
         editor.AddCaptionCommand.Execute(null);
         Assert.False(editor.HasUnshownCaptionText);
 
-        List<string?> raised = [];
-        editor.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
-        editor.SelectedCaptionText = "Hello there";
-        Assert.True(editor.HasUnshownCaptionText);
-        Assert.Contains(nameof(editor.HasUnshownCaptionText), raised);
+        // Each keystroke is on the picture at once, as in CapCut; nothing waits for a button.
+        foreach (var typed in new[] { "Hello ", "Hello t", "Hello th", "Hello there" })
+        {
+            editor.SelectedCaptionText = typed;
+            Assert.Equal(typed.Trim(), Assert.Single(editor.Captions).Text);
+            Assert.False(editor.HasUnshownCaptionText);
+        }
 
-        // Blank words cannot be shown, so nothing is offered for them.
+        // The box keeps exactly what was typed, a trailing space included, while typing goes on.
+        editor.SelectedCaptionText = "Hello there ";
+        Assert.Equal("Hello there ", editor.SelectedCaptionText);
+
+        // Blank words are not shown: the last ones stay on the picture, and the box is left blank to type in.
         editor.SelectedCaptionText = "   ";
-        Assert.False(editor.HasUnshownCaptionText);
-
-        editor.SelectedCaptionText = "Hello there";
-        editor.UpdateCaptionTextCommand.Execute(null);
-        Assert.False(editor.HasUnshownCaptionText);
         Assert.Equal("Hello there", Assert.Single(editor.Captions).Text);
+        Assert.Equal("   ", editor.SelectedCaptionText);
 
-        // Undo puts the old words back on the picture: the box's new words are offered again.
+        // The whole burst of typing is one step: undo puts the old words back on the picture and in the box.
+        editor.SelectedCaptionText = "Hello there";
         editor.UndoCommand.Execute(null);
-        Assert.True(editor.HasUnshownCaptionText);
+        Assert.Equal("Hello", Assert.Single(editor.Captions).Text);
+        Assert.Equal("Hello", editor.SelectedCaptionText);
+        Assert.False(editor.HasUnshownCaptionText);
+        editor.RedoCommand.Execute(null);
+        Assert.Equal("Hello there", editor.SelectedCaptionText);
     });
 
     [Fact]

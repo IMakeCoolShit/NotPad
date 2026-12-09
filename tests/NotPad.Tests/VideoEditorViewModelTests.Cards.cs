@@ -64,10 +64,9 @@ public sealed partial class VideoEditorViewModelTests
             Assert.Equal(string.Empty, editor.NewCaptionText);
             Assert.Equal("Card “Meet NotPad”", Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Text).Title);
 
-            // Its words and second line are changed from the picture, as one step.
+            // Its second line changes on the picture as it is typed, as one step.
             editor.SelectedCaptionSubtitle = "Notes, faster";
-            Assert.True(editor.UpdateCaptionTextCommand.CanExecute(null));
-            editor.UpdateCaptionTextCommand.Execute(null);
+            Assert.False(editor.UpdateCaptionTextCommand.CanExecute(null));
             Assert.Equal("Notes, faster", editor.Edits!.Looks.Captions[0].Subtitle);
 
             editor.DeselectLookCommand.Execute(null);
