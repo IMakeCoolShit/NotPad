@@ -982,7 +982,7 @@ internal static class PictureLooksPainter
 
         using var font = layout.Font;
         var corner = font.Size * CAPTION_CORNER;
-        using SKPaint box = new() { Color = _captionBox, IsAntialias = true };
+        using SKPaint box = new() { Color = _captionBox, IsAntialias = true, ImageFilter = caption.CastsShadow ? PanelShadow(font.Size) : null };
         canvas.DrawRoundRect(layout.Box, corner, corner, box);
         using SKPaint words = new() { Color = ColorOf(caption.Color), IsAntialias = true };
         canvas.DrawText(layout.Text, layout.Origin.X, layout.Origin.Y, SKTextAlign.Left, font, words);
@@ -1105,7 +1105,7 @@ internal static class PictureLooksPainter
         using var title = layout.Title;
         using var subtitle = layout.Subtitle;
         var corner = title.Size * HEADLINE_CORNER;
-        using SKPaint panel = new() { Color = _headlinePanel, IsAntialias = true, ImageFilter = caption.Outlined ? PanelShadow(title.Size) : null };
+        using SKPaint panel = new() { Color = _headlinePanel, IsAntialias = true, ImageFilter = caption.CastsShadow ? PanelShadow(title.Size) : null };
         canvas.DrawRoundRect(layout.Block, corner, corner, panel);
         using SKPaint accent = new() { Color = AccentOf(caption.Color), IsAntialias = true };
         canvas.Save();
@@ -1224,7 +1224,7 @@ internal static class PictureLooksPainter
         }
 
         var block = SKRect.Create(left, top, Math.Max(namePanel.Width, rolePanel.Width), height);
-        return new StyledLayout(panels, runs, block, caption.Outlined);
+        return new StyledLayout(panels, runs, block, caption.CastsShadow);
     }
 
     /// <summary>A small tag in capitals on a coloured pill at the picture's left edge.</summary>
@@ -1249,7 +1249,7 @@ internal static class PictureLooksPainter
             [new StyledPanel(pill, colour, height / 2)],
             [new StyledRun(words, font, new SKPoint(left + padX, top + padY - font.Metrics.Ascent), WordsOn(colour), false)],
             pill,
-            caption.Outlined);
+            caption.CastsShadow);
     }
 
     /// <summary>
@@ -1296,7 +1296,7 @@ internal static class PictureLooksPainter
         }
 
         var outline = font.Size * OUTLINE_WIDTH;
-        return new StyledLayout([], runs, SKRect.Create(middle - (widest / 2) - outline, top - outline, widest + (2 * outline), height + (2 * outline)), caption.Outlined || centred);
+        return new StyledLayout([], runs, SKRect.Create(middle - (widest / 2) - outline, top - outline, widest + (2 * outline), height + (2 * outline)), caption.CastsShadow);
     }
 
     /// <summary>Panels first, then the words: outlined ones get a dark edge and, with <see cref="StyledLayout.Shadow"/>, a soft shadow.</summary>

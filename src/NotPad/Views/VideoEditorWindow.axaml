@@ -2787,6 +2787,20 @@
                         </DataTemplate>
                       </ListBox.ItemTemplate>
                     </ListBox>
+                    <!-- Outline and shadow, as every editor's text panel has them: each a box, applied at once. -->
+                    <StackPanel x:Name="CaptionEdgeRow" Orientation="Horizontal" Spacing="16" IsVisible="{Binding CanShadowSelectedCaption}">
+                      <CheckBox x:Name="CaptionOutlineBox"
+                                Content="Outline"
+                                IsVisible="{Binding CanOutlineSelectedCaption}"
+                                IsChecked="{Binding SelectedCaptionOutlined, Mode=TwoWay}"
+                                AutomationProperties.Name="Outline"
+                                ToolTip.Tip="A dark edge round every letter, instead of a box behind the words" />
+                      <CheckBox x:Name="CaptionShadowBox"
+                                Content="Shadow"
+                                IsChecked="{Binding SelectedCaptionShadow, Mode=TwoWay}"
+                                AutomationProperties.Name="Shadow"
+                                ToolTip.Tip="A soft shadow under the words, so they stand out on a busy picture" />
+                    </StackPanel>
                     <TextBlock Classes="popHeading" Text="Lettering" />
                     <ListBox x:Name="CaptionFonts"
                              Classes="segments"

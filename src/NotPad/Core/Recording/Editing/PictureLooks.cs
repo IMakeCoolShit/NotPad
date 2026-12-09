@@ -99,6 +99,10 @@ internal sealed record HiddenArea(Guid Id, PictureRect Area, HideStyle Style, Ti
 /// <param name="Color">The words' colour, or the bar's and panels' for a styled caption.</param>
 /// <param name="Outlined">Words outlined with a shadow instead of on a box, or panels with a shadow under them.</param>
 /// <param name="Font">The lettering the words are set in.</param>
+/// <param name="Shadow">
+/// A soft shadow under the words or their panels, as chosen in the Inspector; null (as kept by older NotPads) for what
+/// the style does, see <see cref="CastsShadow"/>.
+/// </param>
 internal sealed record Caption(
     Guid Id,
     string Text,
@@ -110,8 +114,18 @@ internal sealed record Caption(
     string Subtitle = "",
     CaptionColor Color = CaptionColor.White,
     bool Outlined = false,
-    CaptionFont Font = CaptionFont.Clean)
+    CaptionFont Font = CaptionFont.Clean,
+    bool? Shadow = null)
 {
+    /// <summary>
+    /// True when it casts a soft shadow: as <see cref="Shadow"/> says once it has been chosen, else as its style has it
+    /// (outlined words and statements cast one, words on a box do not).
+    /// </summary>
+    public bool CastsShadow => Shadow ?? (Outlined || Card == CaptionCard.Statement);
+
+    /// <summary>True for plain words, which can be outlined instead of sitting on a box.</summary>
+    public bool CanOutline => Card == CaptionCard.None;
+
     /// <summary>True for a card filling the picture (a title or end card), with a background of its own.</summary>
     public bool IsCard => Card is CaptionCard.Solid or CaptionCard.Blurred;
 

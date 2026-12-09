@@ -116,6 +116,7 @@ internal sealed partial class VideoEditorViewModel
     [NotifyPropertyChangedFor(nameof(SelectedLookShownText), nameof(IsSelectedBlur), nameof(IsSelectedSolid))]
     [NotifyPropertyChangedFor(nameof(SelectedHideStyleChoice), nameof(SelectedCaptionPlacementChoice), nameof(SelectedCaptionSizeChoice))]
     [NotifyPropertyChangedFor(nameof(SelectedCaptionFontChoice), nameof(SelectedCaptionColorChoice))]
+    [NotifyPropertyChangedFor(nameof(SelectedCaptionOutlined), nameof(SelectedCaptionShadow), nameof(CanOutlineSelectedCaption), nameof(CanShadowSelectedCaption))]
     [NotifyPropertyChangedFor(nameof(SelectedMark), nameof(SelectedZoom), nameof(HasSelectedMark), nameof(HasSelectedZoom), nameof(SelectedMarkTitle))]
     [NotifyPropertyChangedFor(nameof(SelectedMarkColorChoice), nameof(SelectedMarkThicknessChoice), nameof(SelectedZoomText), nameof(ShowPictureTools))]
     [NotifyCanExecuteChangedFor(nameof(RemoveSelectedLookCommand))]
@@ -593,6 +594,10 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SelectedCaptionSizeChoice));
         OnPropertyChanged(nameof(SelectedCaptionFontChoice));
         OnPropertyChanged(nameof(SelectedCaptionColorChoice));
+        OnPropertyChanged(nameof(SelectedCaptionOutlined));
+        OnPropertyChanged(nameof(SelectedCaptionShadow));
+        OnPropertyChanged(nameof(CanOutlineSelectedCaption));
+        OnPropertyChanged(nameof(CanShadowSelectedCaption));
         OnPropertyChanged(nameof(ShowPictureTools));
         RaiseSelectedLookChanged();
         RemoveSelectedLookCommand.NotifyCanExecuteChanged();

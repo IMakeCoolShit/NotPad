@@ -20,6 +20,10 @@ internal sealed partial class VideoEditorViewModel
     private const string HEADLINE_CHANGE_TITLE_FORMAT = "Headline “{0}”";
     private const string STYLED_CHANGE_TITLE_FORMAT = "{0} “{1}”";
     private const string SELECTED_CARD_TITLE = "Title or end card";
+    internal const string OUTLINE_ON_TITLE = "Outline text";
+    internal const string OUTLINE_OFF_TITLE = "Remove text outline";
+    internal const string SHADOW_ON_TITLE = "Shadow under text";
+    internal const string SHADOW_OFF_TITLE = "Remove text shadow";
     private const string SECOND_LINE_PLACEHOLDER = "Second line (optional)";
     private const string ROLE_PLACEHOLDER = "What they do, like Founder of NotPad (optional)";
     private const string NAME_PLACEHOLDER = "Their name, like Alex Morgan";
@@ -113,6 +117,46 @@ internal sealed partial class VideoEditorViewModel
             }
         }
     }
+
+    /// <summary>
+    /// The selected words' Outline box: plain words with a dark edge round every letter instead of on a box. One undo
+    /// step; the shadow stays as it was.
+    /// </summary>
+    public bool SelectedCaptionOutlined
+    {
+        get => SelectedCaption?.Outlined == true;
+        set
+        {
+            if (CanOutlineSelectedCaption && SelectedCaption is { } caption && caption.Outlined != value)
+            {
+                Apply(value ? OUTLINE_ON_TITLE : OUTLINE_OFF_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(caption with { Outlined = value, Shadow = caption.CastsShadow })));
+            }
+
+            // A refused change (a style without an outline, or saving) must put the box back as it was.
+            OnPropertyChanged(nameof(SelectedCaptionOutlined));
+        }
+    }
+
+    /// <summary>The selected words' Shadow box: a soft shadow under the words or their panels. One undo step.</summary>
+    public bool SelectedCaptionShadow
+    {
+        get => SelectedCaption?.CastsShadow == true;
+        set
+        {
+            if (CanShadowSelectedCaption && SelectedCaption is { } caption && caption.CastsShadow != value)
+            {
+                Apply(value ? SHADOW_ON_TITLE : SHADOW_OFF_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(caption with { Shadow = value })));
+            }
+
+            OnPropertyChanged(nameof(SelectedCaptionShadow));
+        }
+    }
+
+    /// <summary>Outline is offered for plain words; the other styles have their own panels or outlines.</summary>
+    public bool CanOutlineSelectedCaption => !IsSaving && SelectedCaption is { CanOutline: true };
+
+    /// <summary>Shadow is offered for every caption but a title or end card, which fills the picture.</summary>
+    public bool CanShadowSelectedCaption => !IsSaving && SelectedCaption is { IsCard: false };
 
     /// <summary>True when the style chosen for new words has a second line to type.</summary>
     public bool NewStyleHasSecondLine => new Caption(Guid.Empty, string.Empty, default, default, default, Card: NewCaptionStyle.Value).HasSubtitle;
