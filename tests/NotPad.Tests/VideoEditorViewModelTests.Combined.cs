@@ -1,6 +1,7 @@
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Playback;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.Core.Recording.Editing.Sound;
 using NotPad.ViewModels;
 using Xunit;
@@ -230,6 +231,10 @@ public sealed partial class VideoEditorViewModelTests
     private static void MakeEveryKindOfChange(VideoEditorViewModel editor)
     {
         editor.ShowSound(new AudioPeaksResult(AudioPeaksOutcome.Read, PeaksQuietBetween()));
+
+        // A track hidden and one muted from their headers.
+        editor.SetTrackSilenced(SequenceTrackKind.Effects, true);
+        editor.SetTrackSilenced(SequenceTrackKind.RecordingSound, true);
         editor.TrimEnds(200, 2_900);
         Mark(editor, 1_000, 1_200);
         editor.CutSelectionCommand.Execute(null);

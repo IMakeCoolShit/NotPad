@@ -107,7 +107,7 @@ internal sealed class RecordingEditService(
             return Task.CompletedTask;
         }
 
-        if (!edits.HasChanges)
+        if (!edits.HasChanges && edits.Markers.Count == 0)
         {
             if (projects.Has(source.Id))
             {

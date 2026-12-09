@@ -37,7 +37,7 @@ internal sealed partial class VideoEditorViewModel
     private Task SaveAsync() => ExecuteGuardedAsync(
         async () =>
         {
-            var edits = Edits;
+            var edits = OutputEdits;
             if (edits == null || !CanSave)
             {
                 return;

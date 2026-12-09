@@ -160,6 +160,10 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
     private sealed record ProjectFile(int Version, EditFile? Edit);
 
     /// <summary>An edit as plain data; <see cref="PictureLooks"/> is spelled out, having no public constructor.</summary>
+    /// <remarks>
+    /// <c>Silenced</c> and <c>Markers</c> came later and are optional: a project without them loads with every track
+    /// playing and no markers, and an older NotPad reading a newer project ignores them and keeps the rest.
+    /// </remarks>
     private sealed record EditFile(
         long SourceDurationMs,
         IReadOnlyList<TimeRange> Kept,
@@ -174,7 +178,9 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
         IReadOnlyList<TimeRange>? PartOrder,
         BackgroundMusic? Music,
         IReadOnlyList<AddedClip>? Clips,
-        IReadOnlyList<VoiceOver>? Voices)
+        IReadOnlyList<VoiceOver>? Voices,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SequenceTrack? Silenced = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TimelineMarker>? Markers = null)
     {
         public static EditFile From(EditParts parts) => new(
             parts.SourceDurationMs,
@@ -190,7 +196,9 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
             parts.PartOrder,
             parts.Music,
             parts.Clips,
-            parts.Voices);
+            parts.Voices,
+            parts.Silenced == SequenceTrack.None ? null : parts.Silenced,
+            parts.Markers is { Count: > 0 } markers ? markers : null);
 
         public EditParts ToParts() => new(
             SourceDurationMs,
@@ -206,7 +214,9 @@ internal sealed class EditProjectStore(string rootDirectory, ILogSink log)
             PartOrder ?? [],
             Music,
             Clips ?? [],
-            Voices ?? []);
+            Voices ?? [],
+            Silenced ?? SequenceTrack.None,
+            Markers ?? []);
     }
 
     private sealed record LooksFile(

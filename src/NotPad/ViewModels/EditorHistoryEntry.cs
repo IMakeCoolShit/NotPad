@@ -70,6 +70,12 @@ internal enum EditorChangeKind
 
     /// <summary>Where a phone's or a square's frame is aimed, from a moment on.</summary>
     FrameAim,
+
+    /// <summary>The Text or Effects track hidden in the preview and the save.</summary>
+    TrackHidden,
+
+    /// <summary>The recording's sound, Music or Voice-over track muted in the preview and the save.</summary>
+    TrackMuted,
 }
 
 /// <summary>
@@ -83,5 +89,7 @@ internal enum EditorChangeKind
 /// <param name="Detail">"0:12.0 – 0:19.0 · 7.0 s", or "at 0:07.0" for a split.</param>
 /// <param name="RemoveToolTip">What removing it does, in words.</param>
 /// <param name="LookId">The hidden area or caption it is, so removing it takes back that one; null for the rest.</param>
+/// <param name="Track">The track hidden or muted, for those changes; none for the rest.</param>
 internal sealed record EditorChange(
-    EditorChangeKind Kind, long StartMs, long EndMs, string Title, string Detail, string RemoveToolTip, Guid? LookId = null);
+    EditorChangeKind Kind, long StartMs, long EndMs, string Title, string Detail, string RemoveToolTip, Guid? LookId = null,
+    SequenceTrack Track = SequenceTrack.None);

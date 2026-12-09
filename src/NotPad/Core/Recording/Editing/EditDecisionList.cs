@@ -43,8 +43,12 @@ internal sealed partial class EditDecisionList
         IEnumerable<TimeRange>? order = null,
         BackgroundMusic? music = null,
         IReadOnlyList<AddedClip>? clips = null,
-        IReadOnlyList<VoiceOver>? voices = null)
+        IReadOnlyList<VoiceOver>? voices = null,
+        SequenceTrack silenced = SequenceTrack.None,
+        IEnumerable<TimelineMarker>? markers = null)
     {
+        Silenced = silenced;
+        Markers = markers == null ? [] : NormaliseMarkers(markers, sourceDurationMs);
         Voices = voices == null ? [] : [.. voices.OrderBy(voice => voice.AtResultMs).ThenBy(voice => voice.Id)];
         SourceDurationMs = sourceDurationMs;
         Music = music;
@@ -148,7 +152,8 @@ internal sealed partial class EditDecisionList
     /// <summary>True when a save would differ from the original: something removed, some sound muted, or the picture changed.</summary>
     public bool HasChanges =>
         !IsUnchanged || Muted.Count > 0 || !Looks.IsEmpty || SpedUp.Count > 0 || !Sound.IsEmpty || Volumes.Count > 0 || PartFades.Count > 0
-        || Transitions.Count > 0 || IsReordered || Music != null || Clips.Count > 0 || Voices.Count > 0 || Looks.Aims.Count > 0;
+        || Transitions.Count > 0 || IsReordered || Music != null || Clips.Count > 0 || Voices.Count > 0 || Looks.Aims.Count > 0
+        || Silenced != SequenceTrack.None;
 
     /// <summary>Where kept ranges are divided, sorted; each strictly inside a kept range.</summary>
     public IReadOnlyList<long> SplitPoints { get; }
@@ -189,7 +194,8 @@ internal sealed partial class EditDecisionList
             && Looks.IsSame(other.Looks) && SpedUp.SequenceEqual(other.SpedUp) && Sound == other.Sound
             && Volumes.SequenceEqual(other.Volumes) && PartFades.SequenceEqual(other.PartFades)
             && Transitions.SequenceEqual(other.Transitions) && PartOrder.SequenceEqual(other.PartOrder) && Music == other.Music
-            && Clips.SequenceEqual(other.Clips) && Voices.SequenceEqual(other.Voices));
+            && Clips.SequenceEqual(other.Clips) && Voices.SequenceEqual(other.Voices) && Silenced == other.Silenced
+            && Markers.SequenceEqual(other.Markers));
 
     /// <summary>The whole recording, nothing removed.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration is not positive.</exception>
@@ -757,11 +763,11 @@ internal sealed partial class EditDecisionList
 
     /// <summary>Plays the parts in the order they were recorded again.</summary>
     public EditDecisionList InRecordedOrder() => IsReordered ? new EditDecisionList(
-        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, music: Music, clips: Clips, voices: Voices) : this;
+        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, music: Music, clips: Clips, voices: Voices, silenced: Silenced, markers: Markers) : this;
 
     /// <summary>The same edit with <paramref name="music"/> under the whole result; null takes the music away.</summary>
     public EditDecisionList WithMusic(BackgroundMusic? music) => new(
-        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, music, Clips, Voices);
+        SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, music, Clips, Voices, Silenced, Markers);
 
     /// <summary>Why this list cannot be saved, in words for the user, or null when it can.</summary>
     public string? WhyNotSavable =>
@@ -972,7 +978,9 @@ internal sealed partial class EditDecisionList
             order ?? (IsReordered ? PartOrder : null),
             Music,
             Clips,
-            Voices);
+            Voices,
+            Silenced,
+            Markers);
 
     /// <summary>
     /// The transitions still at a join, none of them plain cuts, each no longer than half the result's share of either

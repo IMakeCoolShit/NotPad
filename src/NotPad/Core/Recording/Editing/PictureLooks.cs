@@ -377,6 +377,13 @@ internal sealed class PictureLooks
 
     public PictureLooks WithoutCaption(Guid id) => Copy(captions: [.. Captions.Where(item => item.Id != id)]);
 
+    /// <summary>
+    /// These looks with the captions and cards taken away (<paramref name="text"/>), and the hidden areas, arrows, boxes
+    /// and close-ups (<paramref name="effects"/>); the crop, fades and aims stay.
+    /// </summary>
+    public PictureLooks Without(bool text, bool effects) => !text && !effects ? this : Copy(
+        hidden: effects ? [] : null, captions: text ? [] : null, marks: effects ? [] : null, zooms: effects ? [] : null);
+
     public PictureLooks WithFades(bool fadeIn, bool fadeOut) => new(Hidden, Crop, Captions, fadeIn, fadeOut, Marks, Zooms, FadeMs, Aims);
 
     /// <summary>The same fades, lasting <paramref name="fadeMs"/> (kept within what can be asked for).</summary>

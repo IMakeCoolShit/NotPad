@@ -75,6 +75,8 @@ internal sealed class VideoEditorChangeIconConverter : IValueConverter
             EditorChangeKind.Music => VolumeEvened,
             EditorChangeKind.Clip => Clip,
             EditorChangeKind.Voice => Voice,
+            EditorChangeKind.TrackHidden => HiddenArea,
+            EditorChangeKind.TrackMuted => Muted,
             _ => null
         };
 

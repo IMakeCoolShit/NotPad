@@ -219,6 +219,15 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         return _timeline.DropAssetAsync(asset, asset.Target, at);
     }
 
+    /// <summary>
+    /// A tile dropped on the player, as in CapCut: what "+" does, except that a clip goes in at the playhead (between the
+    /// clips there) rather than at the end.
+    /// </summary>
+    internal Task<bool> DropOnPlayerAsync(MediaAssetViewModel asset) =>
+        asset.Kind is MediaAssetKind.Clip or MediaAssetKind.ImportClip
+            ? _timeline.DropAssetAsync(asset, asset.Target, _timeline.PlayheadMs)
+            : AddAsync(asset);
+
     /// <summary>Shows <paramref name="tab"/>; the first time Media shows, the note's clips are looked for.</summary>
     [RelayCommand]
     private void ShowTab(MediaTab tab) => SelectedTab = tab;

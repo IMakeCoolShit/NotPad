@@ -48,6 +48,12 @@ internal sealed partial class TrackTimeline
     private const double SELECTION_OUTLINE = 2;
     private const double SPEED_BAND_HEIGHT = 13;
     private const double MARK_BAND_HEIGHT = 4;
+
+    /// <summary>How near, in pixels, a right-click has to be to a marker to be on it.</summary>
+    internal const double MARKER_REACH_PIXELS = 6;
+    private const double MARKER_HALF_WIDTH = 5;
+    private const double MARKER_HEIGHT = 11;
+    private const byte MARKER_LINE_ALPHA = 0x70;
     private const double WAVE_STEP = 2;
     private const double CUT_TICK = 4;
     private const float MIN_NORMALISE_LEVEL = 0.02f;
@@ -162,6 +168,12 @@ internal sealed partial class TrackTimeline
                 }
             }
 
+            if (track.IsSilenced)
+            {
+                // Hidden or muted: its clips are still there, faded, as a major editor shows a track switched off.
+                context.FillRectangle(palette.Veil, lane);
+            }
+
             if (track.IsLocked)
             {
                 DrawHatch(context, lane, palette.HatchPen);
@@ -178,7 +190,36 @@ internal sealed partial class TrackTimeline
             TimelineSnap.DrawLine(context, palette.Accent, XAt(snapped), ContentHeight);
         }
 
+        DrawMarkers(context, palette, timeline);
         DrawPlayhead(context, palette, timeline);
+    }
+
+    /// <summary>Each marker as a flag on the ruler, with a faint line down the tracks so clips can be lined up with it.</summary>
+    private void DrawMarkers(DrawingContext context, Palette palette, TimelineViewModel timeline)
+    {
+        foreach (var marker in timeline.Markers)
+        {
+            if (marker.AtResultMs < timeline.Viewport.StartMs || marker.AtResultMs > timeline.Viewport.EndMs)
+            {
+                continue;
+            }
+
+            var x = XAt(marker.AtResultMs);
+            context.DrawLine(palette.MarkerLinePen, new Point(x, RulerHeight), new Point(x, ContentHeight));
+            var height = Math.Min(MARKER_HEIGHT, RulerHeight - 2);
+            StreamGeometry flag = new();
+            using (var geometry = flag.Open())
+            {
+                geometry.BeginFigure(new Point(x - MARKER_HALF_WIDTH, 1), true);
+                geometry.LineTo(new Point(x + MARKER_HALF_WIDTH, 1));
+                geometry.LineTo(new Point(x + MARKER_HALF_WIDTH, height - MARKER_HALF_WIDTH));
+                geometry.LineTo(new Point(x, height));
+                geometry.LineTo(new Point(x - MARKER_HALF_WIDTH, height - MARKER_HALF_WIDTH));
+                geometry.EndFigure(true);
+            }
+
+            context.DrawGeometry(palette.Marker, palette.HaloPen, flag);
+        }
     }
 
     /// <summary>The diagonal hatch over a locked track and a muted stretch of sound.</summary>
@@ -724,6 +765,9 @@ internal sealed partial class TrackTimeline
             OnAccent = new ImmutableSolidColorBrush(Color.FromRgb(0x0B, 0x12, 0x20));
             Transition = WithAlpha(Accent, 0xE0);
             Quiet = new ImmutableSolidColorBrush(Color.FromRgb(0xE8, 0x9A, 0x2C));
+            var marker = Color.FromRgb(0xF2, 0xC1, 0x2E);
+            Marker = new ImmutableSolidColorBrush(marker);
+            MarkerLinePen = new Pen(new ImmutableSolidColorBrush(Color.FromArgb(MARKER_LINE_ALPHA, marker.R, marker.G, marker.B)), 1);
             var faint = owner.ResolveBrush(FAINT_BRUSH_KEY, Color.FromRgb(0x5C, 0x62, 0x70));
             var halo = WithAlpha(Ruler, HALO_ALPHA);
             TickPen = new Pen(faint, 1);
@@ -773,6 +817,11 @@ internal sealed partial class TrackTimeline
         public IBrush Transition { get; }
 
         public IBrush Quiet { get; }
+
+        /// <summary>A marker's flag on the ruler.</summary>
+        public IBrush Marker { get; }
+
+        public Pen MarkerLinePen { get; }
 
         /// <summary>A dragged tile where it can't go.</summary>
         public IBrush Refused { get; }

@@ -8,6 +8,7 @@ using NotPad.Core.Imaging;
 using NotPad.Core.Models;
 using NotPad.Core.Recording.Editing;
 using NotPad.Services;
+using NotPad.ViewModels.Media;
 using NotPad.ViewModels.Timeline;
 
 namespace NotPad.ViewModels;
@@ -357,6 +358,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
                 SetPosition(0);
                 OpenSound(frames);
                 await ResumeKeptEditAsync(frames.DurationMs);
+
+                // The Media tab is open from the start, so its tiles are read now rather than when it is first picked.
+                if (Media.SelectedTab == MediaTab.Media)
+                {
+                    await Media.LoadClipsCommand.ExecuteAsync(null);
+                }
             }
             catch (RecordingEditException exception)
             {

@@ -70,7 +70,8 @@ internal sealed partial class VideoEditorViewModel
 
         // A hidden area or caption already showing at the playhead stays where it is: the picture shows it selected.
         var showing = change.LookId != null && PositionMs >= change.StartMs && PositionMs < change.EndMs;
-        if (change.Kind is not (EditorChangeKind.Crop or EditorChangeKind.NoiseReduced or EditorChangeKind.VolumeEvened) && !showing)
+        if (change.Kind is not (EditorChangeKind.Crop or EditorChangeKind.NoiseReduced or EditorChangeKind.VolumeEvened or EditorChangeKind.TrackHidden
+            or EditorChangeKind.TrackMuted) && !showing)
         {
             // A change whose start was cut away is gone to where it first shows in the result, not into the cut.
             var firstKept = edits.NextKeptMs(change.StartMs);
@@ -94,7 +95,7 @@ internal sealed partial class VideoEditorViewModel
     private void RemoveChange(EditorChange? change)
     {
         if (change == null || IsSaving || RemoveClipChange(change) || RemovePictureChange(change) || RemoveSpeedOrSoundChange(change) || RemoveVolumeChange(change) || RemoveTransitionChange(change)
-            || RemoveOrderChange(change) || RemoveMusicChange(change) || RemoveVoiceChange(change))
+            || RemoveOrderChange(change) || RemoveMusicChange(change) || RemoveVoiceChange(change) || RemoveTrackChange(change))
         {
             return;
         }
@@ -124,7 +125,8 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        if (Apply(REMOVED_ALL_TITLE, _ => EditDecisionList.Whole(current.RecordingDurationMs)))
+        // Markers are not changes: they stay, on the moments they were on.
+        if (Apply(REMOVED_ALL_TITLE, _ => current.Markers.Aggregate(EditDecisionList.Whole(current.RecordingDurationMs), (edits, marker) => edits.WithMarker(marker))))
         {
             ClearMarks();
         }
@@ -189,6 +191,7 @@ internal sealed partial class VideoEditorViewModel
         changes.AddRange(ToVoiceChanges(edits));
         changes.AddRange(ToClipChanges(edits));
         changes.AddRange(ToAimChanges(edits));
+        changes.AddRange(ToTrackChanges(edits));
         return [.. changes.OrderBy(change => change.StartMs).ThenBy(change => change.Kind)];
     }
 

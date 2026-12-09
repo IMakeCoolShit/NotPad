@@ -55,6 +55,10 @@ public partial class VideoEditorWindow : Window
     /// still show in full under the ruler; on a big one every track shows without scrolling.
     /// </summary>
     private const double TIMELINE_SHARE = 0.36;
+
+    /// <summary>On a short window the timeline takes a little more, up to <see cref="COMPACT_TIMELINE_HEIGHT"/>, so every track shows.</summary>
+    private const double COMPACT_TIMELINE_SHARE = 0.42;
+    private const double COMPACT_TIMELINE_HEIGHT = 230;
     private const double MIN_TIMELINE_HEIGHT = 190;
     private const double MAX_TIMELINE_HEIGHT = 520;
 
@@ -69,8 +73,8 @@ public partial class VideoEditorWindow : Window
     /// <summary>Less larger than this is not worth the softer edges: the editor stays at its own size.</summary>
     private const double MIN_UI_SCALE = 1.1;
 
-    /// <summary>Below this height the tracks are compact, so V1 and A1 both show under the ruler without scrolling.</summary>
-    internal const double COMPACT_TRACKS_HEIGHT = 640;
+    /// <summary>Below this height the tracks are compact, so all six show under the ruler without scrolling.</summary>
+    internal const double COMPACT_TRACKS_HEIGHT = 760;
 
     /// <summary>The least the player keeps above the timeline when its splitter is dragged.</summary>
     private const double MIN_WORKSPACE_HEIGHT = 220;
@@ -124,6 +128,7 @@ public partial class VideoEditorWindow : Window
         ActualThemeVariantChanged += OnThemeChanged;
         ShowThemeIcon();
         WireMediaDrag();
+        TracksScroller.SizeChanged += (_, _) => FitTrackGrowth();
     }
 
     /// <summary>
@@ -138,9 +143,11 @@ public partial class VideoEditorWindow : Window
 
     /// <summary>
     /// The timeline's height in a window <paramref name="windowHeight"/> tall: a share of it, so the picture keeps its
-    /// room on a short window and the tracks grow on a tall one; what does not fit scrolls up and down.
+    /// room on a short window and the tracks grow on a tall one; what does not fit scrolls up and down. A short window
+    /// gives it a little more of its height, so all six compact tracks show under the ruler.
     /// </summary>
-    internal static double TimelineHeight(double windowHeight) => Math.Clamp(windowHeight * TIMELINE_SHARE, MIN_TIMELINE_HEIGHT, MAX_TIMELINE_HEIGHT);
+    internal static double TimelineHeight(double windowHeight) => Math.Clamp(
+        Math.Max(windowHeight * TIMELINE_SHARE, Math.Min(windowHeight * COMPACT_TIMELINE_SHARE, COMPACT_TIMELINE_HEIGHT)), MIN_TIMELINE_HEIGHT, MAX_TIMELINE_HEIGHT);
 
     /// <summary>
     /// How much larger the editor is drawn in a window <paramref name="windowWidth"/> by <paramref name="windowHeight"/>:
@@ -192,6 +199,7 @@ public partial class VideoEditorWindow : Window
             _editor.CloseRequested -= OnCloseRequested;
             _editor.PropertyChanged -= OnEditorPropertyChanged;
             _editor.Timeline.InspectorRequested -= OnInspectorRequested;
+            _editor.Timeline.LayoutChanged -= OnTracksLaidOut;
             _editor.Media.PropertyChanged -= OnOverlayChanged;
             _editor.Inspector.PropertyChanged -= OnOverlayChanged;
         }
@@ -203,6 +211,7 @@ public partial class VideoEditorWindow : Window
             _editor.CloseRequested += OnCloseRequested;
             _editor.PropertyChanged += OnEditorPropertyChanged;
             _editor.Timeline.InspectorRequested += OnInspectorRequested;
+            _editor.Timeline.LayoutChanged += OnTracksLaidOut;
             _editor.Media.PropertyChanged += OnOverlayChanged;
             _editor.Inspector.PropertyChanged += OnOverlayChanged;
         }
@@ -268,7 +277,25 @@ public partial class VideoEditorWindow : Window
         var headers = TrackHeaders.Margin;
         TrackHeaders.Margin = new Thickness(headers.Left, TimelineMetrics.RulerHeight(compact), headers.Right, headers.Bottom);
         Root.Classes.Set(COMPACT_TRACKS_CLASS, compact);
+        FitTrackGrowth();
         FitOverlays();
+    }
+
+    private void OnTracksLaidOut(object? sender, EventArgs e) => FitTrackGrowth();
+
+    /// <summary>On a tall timeline the tracks grow to fill it, as a major editor's do, rather than leave room empty below them.</summary>
+    private void FitTrackGrowth()
+    {
+        if (_editor?.Timeline is not { } timeline || TracksScroller.Bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var compact = timeline.IsCompactTracks;
+        timeline.TrackGrowth = TimelineMetrics.GrowthToFill(
+            TracksScroller.Bounds.Height - TimelineMetrics.RulerHeight(compact),
+            timeline.Tracks.Select(track => (track.Kind, track.Rows, track.IsEmpty)),
+            compact);
     }
 
     /// <summary>
@@ -532,7 +559,8 @@ public partial class VideoEditorWindow : Window
 
     /// <summary>
     /// The editor's keys: the major editors' own (Space, J K L, I O, S or Ctrl+B to split, V and B for the tools,
-    /// Delete and Shift+Delete, Alt+arrows to move a clip, the arrows to step), each also a button or a menu item.
+    /// Delete and Shift+Delete, Alt+arrows to move a clip, the arrows to step, M for a marker), each also a button or a menu
+    /// item.
     /// </summary>
     private static ICommand? MapKey(VideoEditorViewModel editor, Key key, KeyModifiers modifiers)
     {
@@ -545,7 +573,8 @@ public partial class VideoEditorWindow : Window
             (Key.L, KeyModifiers.None) => editor.ShuttleForwardCommand,
             (Key.Home, KeyModifiers.None) => editor.GoToStartCommand,
             (Key.End, KeyModifiers.None) => editor.GoToEndCommand,
-            (Key.M, KeyModifiers.None or KeyModifiers.Shift) => editor.ToggleMuteCommand,
+            (Key.M, KeyModifiers.None) => timeline.AddMarkerCommand,
+            (Key.M, KeyModifiers.Shift) => editor.ToggleMuteCommand,
             (Key.OemComma, KeyModifiers.Shift) => editor.SlowerCommand,
             (Key.OemPeriod, KeyModifiers.Shift) => editor.FasterCommand,
             (Key.I, KeyModifiers.None) => editor.MarkInCommand,

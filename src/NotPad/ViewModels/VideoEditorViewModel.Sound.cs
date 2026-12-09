@@ -25,11 +25,11 @@ internal sealed partial class VideoEditorViewModel
     internal const string SOUND_LOADING_TEXT = "Reading the sound…";
     internal const string NO_SOUND_TEXT = "No sound in this recording";
     internal const string SOUND_FAILED_TEXT = "The sound could not be read";
-    private const string MUTE_TIP = "Mute the sound while playing (M)";
-    private const string UNMUTE_TIP = "Turn the sound back on (M)";
+    private const string MUTE_TIP = "Mute the sound while playing (Shift+M)";
+    private const string UNMUTE_TIP = "Turn the sound back on (Shift+M)";
     private const string NO_SOUND_TIP = "This recording has no sound, so there is nothing to mute";
     private const string SOUND_LOADING_TIP = "The sound is still being read; mute and volume work once it is";
-    private const string VOLUME_TIP = "Playback volume (M mutes)";
+    private const string VOLUME_TIP = "Playback volume (Shift+M mutes)";
     private const string MUTE_NAME = "Mute";
     private const string UNMUTE_NAME = "Unmute";
     private const string MUTED_TEXT = "Muted";
@@ -187,13 +187,13 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>Starts streaming an MP4 from the playhead; does nothing for a .nxrec.</summary>
     private void StartStream()
     {
-        if (_disposed || _streamSource is not { } mp4 || Edits == null)
+        if (_disposed || _streamSource is not { } mp4 || OutputEdits is not { } output)
         {
             return;
         }
 
         StopStreamCore();
-        var segments = PlaybackSegments.From(Edits, (long)PositionMs);
+        var segments = PlaybackSegments.From(output, (long)PositionMs);
         if (segments.Count == 0)
         {
             return;
@@ -202,20 +202,20 @@ internal sealed partial class VideoEditorViewModel
         // Before the waveform is read the sound is assumed to be there; a file without it just plays silence. Music is
         // heard whether the recording has sound or not, from where the playhead is in the result.
         var hasOwnSound = _soundOutcome != AudioPeaksOutcome.NoAudio;
-        var startResultMs = Edits.ToResultMs(segments[0].StartMs) ?? 0;
-        var music = Edits.Music is { } song ? new PlaybackMusic(song, startResultMs, Edits.ResultDurationMs) : null;
-        var voices = Edits.Voices.Count > 0 ? new PlaybackVoices(Edits.Voices, startResultMs) : null;
+        var startResultMs = output.ToResultMs(segments[0].StartMs) ?? 0;
+        var music = output.Music is { } song ? new PlaybackMusic(song, startResultMs, output.ResultDurationMs) : null;
+        var voices = output.Voices.Count > 0 ? new PlaybackVoices(output.Voices, startResultMs) : null;
         Mp4PlaybackRequest request = new(
             mp4.FfmpegPath, mp4.SourcePath, segments, PreviewSize.Fit(mp4.Width, mp4.Height), hasOwnSound || music != null || voices != null, SelectedSpeed.Value)
         {
-            Muted = Edits.Muted,
-            SpedUp = Edits.SpedUp,
-            Sound = Edits.Sound,
+            Muted = output.Muted,
+            SpedUp = output.SpedUp,
+            Sound = output.Sound,
             Music = music,
             Voices = voices,
             SourceHasSound = hasOwnSound
         };
-        var edits = Edits;
+        var edits = output;
         if (SoundShaping.Shapes(edits))
         {
             request = request with { Gain = sourceMs => SoundShaping.GainAt(edits, sourceMs) };
@@ -324,25 +324,25 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>One playback tick while streaming: the newest due picture, the playhead, and the end.</summary>
     private void TickStream()
     {
-        if (_stream is not { } stream || Edits == null)
+        if (_stream is not { } stream || OutputEdits is not { } output)
         {
             return;
         }
 
-        if (!ReferenceEquals(_streamEdits, Edits))
+        if (!ReferenceEquals(_streamEdits, output))
         {
             // A split changes the parts, not what plays: only a change to what is kept, muted, sped up or cleaned up starts
             // it again.
-            if (_streamEdits == null || !_streamEdits.Runs.SequenceEqual(Edits.Runs) || !_streamEdits.Muted.SequenceEqual(Edits.Muted)
-                || !_streamEdits.SpedUp.SequenceEqual(Edits.SpedUp) || _streamEdits.Sound != Edits.Sound
-                || !_streamEdits.Volumes.SequenceEqual(Edits.Volumes) || !_streamEdits.PartFades.SequenceEqual(Edits.PartFades)
-                || _streamEdits.Music != Edits.Music || !_streamEdits.Voices.SequenceEqual(Edits.Voices))
+            if (_streamEdits == null || !_streamEdits.Runs.SequenceEqual(output.Runs) || !_streamEdits.Muted.SequenceEqual(output.Muted)
+                || !_streamEdits.SpedUp.SequenceEqual(output.SpedUp) || _streamEdits.Sound != output.Sound
+                || !_streamEdits.Volumes.SequenceEqual(output.Volumes) || !_streamEdits.PartFades.SequenceEqual(output.PartFades)
+                || _streamEdits.Music != output.Music || !_streamEdits.Voices.SequenceEqual(output.Voices))
             {
                 RestartStream();
                 return;
             }
 
-            _streamEdits = Edits;
+            _streamEdits = output;
         }
 
         if (stream.TryTakeFrame(out var frame))
@@ -361,24 +361,24 @@ internal sealed partial class VideoEditorViewModel
         {
             // The end of the last kept part: stop on its final moment, as the saved result ends there.
             Pause();
-            SetPosition(LastShownMs(Edits.Runs[^1], Edits.SourceDurationMs));
+            SetPosition(LastShownMs(output.Runs[^1], output.SourceDurationMs));
             return;
         }
 
         if (stream.SourcePositionMs is { } at)
         {
             PositionMs = at;
-            if (Edits.Looks.FadeIn || Edits.Looks.FadeOut)
+            if (output.Looks.FadeIn || output.Looks.FadeOut)
             {
                 // The sound fades with the picture, as the saved video will.
-                stream.Volume = EffectiveVolume * (float)PreviewMoment(Edits, (long)at).Level;
+                stream.Volume = EffectiveVolume * (float)PreviewMoment(output, (long)at).Level;
             }
         }
     }
 
     private void ShowStreamFrame(PreviewSize size, PlaybackFrame frame)
     {
-        var (pixels, width, height) = Edits is { } edits && PaintsPicture(edits)
+        var (pixels, width, height) = OutputEdits is { } edits && PaintsPicture(edits)
             ? PictureLooksPainter.Apply(frame.Pixels, size.Width, size.Height, PreviewMoment(edits, (long)frame.SourceMs), ref _streamCropBuffer, ref _streamShapeBuffer)
             : (frame.Pixels, size.Width, size.Height);
 

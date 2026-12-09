@@ -256,6 +256,11 @@ internal sealed partial class TimelineViewModel
         }
 
         Consider(PlayheadMs);
+        foreach (var marker in Markers)
+        {
+            Consider(marker.AtResultMs);
+        }
+
         if (_editor.Edits is { } edits)
         {
             foreach (var mark in new[] { _editor.InMs, _editor.OutMs })

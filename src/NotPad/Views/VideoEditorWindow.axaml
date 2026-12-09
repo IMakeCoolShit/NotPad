@@ -48,6 +48,8 @@
           <SolidColorBrush x:Key="EditorSurfaceHoverBrush" Color="#DEE1E7" />
           <SolidColorBrush x:Key="EditorDividerBrush" Color="#DADDE3" />
           <SolidColorBrush x:Key="EditorSplitterHoverBrush" Color="#2563EB" />
+          <SolidColorBrush x:Key="EditorOffTintBrush" Color="#FFEDD5" />
+          <SolidColorBrush x:Key="EditorOffTextBrush" Color="#9A3412" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="EditorAccentFillBrush" Color="#2563EB" />
@@ -62,6 +64,8 @@
           <SolidColorBrush x:Key="EditorSurfaceHoverBrush" Color="#30333A" />
           <SolidColorBrush x:Key="EditorDividerBrush" Color="#2A2C32" />
           <SolidColorBrush x:Key="EditorSplitterHoverBrush" Color="#3B82F6" />
+          <SolidColorBrush x:Key="EditorOffTintBrush" Color="#4A2A12" />
+          <SolidColorBrush x:Key="EditorOffTextBrush" Color="#FDBA74" />
           <SolidColorBrush x:Key="ViewerCanvasBrush" Color="#0B0C0E" />
           <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#1A1B1F" />
           <SolidColorBrush x:Key="TileBackgroundBrush" Color="#26282E" />
@@ -105,6 +109,8 @@
       <StreamGeometry x:Key="EditorSelectIcon">M4,2.5 L4,13 L6.8,10.4 L8.8,14 L10.6,13.1 L8.7,9.6 L12.5,9.3 Z</StreamGeometry>
       <StreamGeometry x:Key="EditorRazorIcon">M4.5,2.5 A2,2 0 1 0 4.5,6.5 A2,2 0 1 0 4.5,2.5 M4.5,9.5 A2,2 0 1 0 4.5,13.5 A2,2 0 1 0 4.5,9.5 M6.2,5.6 L13.5,12 M6.2,10.4 L13.5,4</StreamGeometry>
       <StreamGeometry x:Key="EditorMagnetIcon">M3.5,2.5 V8 A4.5,4.5 0 0 0 12.5,8 V2.5 H9.5 V8 A1.5,1.5 0 0 1 6.5,8 V2.5 Z M3.5,5 H6.5 M9.5,5 H12.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorEyeOffIcon">M1.8,8 C3.5,5.1 5.6,3.8 8,3.8 C10.4,3.8 12.5,5.1 14.2,8 C12.5,10.9 10.4,12.2 8,12.2 C5.6,12.2 3.5,10.9 1.8,8 Z M2.5,2.5 L13.5,13.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorMarkerIcon">M4.5,2.5 H11.5 V10 L8,13.5 L4.5,10 Z</StreamGeometry>
       <StreamGeometry x:Key="EditorLockIcon">M4.5,7.5 H11.5 V13.5 H4.5 Z M6,7.5 V5.5 A2,2 0 0 1 10,5.5 V7.5</StreamGeometry>
       <StreamGeometry x:Key="EditorRippleDeleteIcon">M2.5,4.5 H9.5 M4,4.5 L4.6,12.5 H7.4 L8,4.5 M10.5,8.5 H14 M12,6.5 L10,8.5 L12,10.5</StreamGeometry>
       <StreamGeometry x:Key="EditorHandlesIcon">M6,2.5 H3.5 V13.5 H6 M10,2.5 H12.5 V13.5 H10</StreamGeometry>
@@ -692,6 +698,11 @@
       <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
     </Style>
+    <!-- A hidden or muted track reads as off: its eye crossed out or its speaker struck, in the warning colour. -->
+    <Style Selector="ToggleButton.trackEye:checked /template/ ContentPresenter, ToggleButton.trackMute:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource EditorOffTintBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOffTextBrush}" />
+    </Style>
 
     <!-- Compact tracks on a short window: smaller headers to match, the lock still there to hold. -->
     <Style Selector="Panel.compactTracks TextBlock.trackShort">
@@ -746,6 +757,11 @@
       <Setter Property="MaxLines" Value="1" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
       <Setter Property="Margin" Value="14,0,14,6" />
+    </Style>
+    <!-- A small, short window keeps every pixel for the picture: the hint under it goes (the guide and tooltips still say it). -->
+    <Style Selector="Panel.narrow.compactTracks TextBlock.hint">
+      <Setter Property="MaxHeight" Value="0" />
+      <Setter Property="Margin" Value="0" />
     </Style>
 
     <!-- The cuts list: a pill in the lanes' header that opens the list of removed parts. -->
@@ -1893,6 +1909,11 @@
                         <Border Classes="guideNumber"><TextBlock Text="3" /></Border>
                         <TextBlock Grid.Column="1" Classes="guideStep" Text="Press Export when you're done. Your original stays as it is." />
                       </Grid>
+                      <!-- The keys a major editor's users reach for, in one line rather than only in tooltips. -->
+                      <TextBlock x:Name="GuideKeys"
+                                 Classes="changesNote"
+                                 TextWrapping="Wrap"
+                                 Text="Keys: Space play · J K L shuttle · I / O mark in and out · S split · Delete remove · Shift+Delete ripple · M marker · Shift+M mute · Ctrl+Z undo" />
                       <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
                         <TextBlock Classes="changesNote"
                                    VerticalAlignment="Center"
@@ -3204,6 +3225,17 @@
                   <TextBlock Classes="label roomy" Text="Snap" />
                 </StackPanel>
               </Button>
+              <Button x:Name="AddMarkerButton"
+                      Classes="ed"
+                      Height="28"
+                      Command="{Binding Timeline.AddMarkerCommand}"
+                      AutomationProperties.Name="Add marker"
+                      ToolTip.Tip="Add a marker on the ruler at the playhead, to come back to (M). Right-click a marker to remove it.">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon" Data="{StaticResource EditorMarkerIcon}" />
+                  <TextBlock Classes="label wide" Text="Marker" />
+                </StackPanel>
+              </Button>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
               <Border Classes="pill" ToolTip.Tip="How long the saved video will be">
@@ -3269,8 +3301,8 @@
 
           <!-- The tracks, top to bottom, each with its header: what it holds, and a lock. They scroll up and down when
                the window is too short to show them all. -->
-          <ScrollViewer x:Name="TracksScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <Grid ColumnDefinitions="116,*">
+          <ScrollViewer x:Name="TracksScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+            <Grid ColumnDefinitions="140,*">
               <ItemsControl x:Name="TrackHeaders" Grid.Column="0" Margin="0,22,4,0" ItemsSource="{Binding Timeline.Tracks}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="timeline:TimelineTrackViewModel">
@@ -3281,12 +3313,36 @@
                           <Binding Path="Rows" />
                           <Binding Path="IsEmpty" />
                           <Binding Path="$parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).Timeline.IsCompactTracks" />
+                          <Binding Path="$parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).Timeline.TrackGrowth" />
                         </MultiBinding>
                       </Border.Height>
-                      <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,2">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,2">
                         <TextBlock Grid.Column="0" Classes="trackShort" Text="{Binding ShortName}" />
-                        <TextBlock Grid.Column="1" Classes="trackName" Text="{Binding Name}" />
+                        <TextBlock Grid.Column="1" Classes="trackName" Text="{Binding Label}" />
+                        <!-- The eye (Text, Effects) and the mute (the sound tracks): part of the edit, an undo step, listed in Changes. -->
                         <ToggleButton Grid.Column="2"
+                                      Classes="trackLock trackEye"
+                                      IsVisible="{Binding CanHide}"
+                                      IsChecked="{Binding IsSilenced}"
+                                      AutomationProperties.Name="{Binding HideToolTip}"
+                                      ToolTip.Tip="{Binding HideToolTip}">
+                          <Panel>
+                            <Path Classes="icon" IsVisible="{Binding !IsSilenced}" Data="{StaticResource EditorHideIcon}" />
+                            <Path Classes="icon" IsVisible="{Binding IsSilenced}" Data="{StaticResource EditorEyeOffIcon}" />
+                          </Panel>
+                        </ToggleButton>
+                        <ToggleButton Grid.Column="2"
+                                      Classes="trackLock trackMute"
+                                      IsVisible="{Binding CanMute}"
+                                      IsChecked="{Binding IsSilenced}"
+                                      AutomationProperties.Name="{Binding MuteToolTip}"
+                                      ToolTip.Tip="{Binding MuteToolTip}">
+                          <Panel>
+                            <Path Classes="icon" IsVisible="{Binding !IsSilenced}" Data="{StaticResource EditorUnmutePartIcon}" />
+                            <Path Classes="icon" IsVisible="{Binding IsSilenced}" Data="{StaticResource EditorMutePartIcon}" />
+                          </Panel>
+                        </ToggleButton>
+                        <ToggleButton Grid.Column="3"
                                       Classes="trackLock"
                                       IsChecked="{Binding IsLocked}"
                                       AutomationProperties.Name="{Binding LockToolTip}"
@@ -3353,6 +3409,8 @@
                     <MenuItem Header="Join the two clips" IsVisible="{Binding Timeline.MenuCutCanJoin}" Command="{Binding Timeline.JoinSelectedCutCommand}" />
                     <MenuItem Header="Bring back what was cut here" IsVisible="{Binding Timeline.MenuCutCanRestore}" Command="{Binding Timeline.RestoreAtSelectedCutCommand}" />
                     <!-- The ruler or an empty stretch. -->
+                    <MenuItem Header="Remove this marker" IsVisible="{Binding Timeline.MenuOnMarker}" Command="{Binding Timeline.RemoveMenuMarkerCommand}" />
+                    <MenuItem Header="Add a marker at the playhead" InputGesture="M" IsVisible="{Binding Timeline.MenuOnEmpty}" Command="{Binding Timeline.AddMarkerCommand}" />
                     <MenuItem Header="Split at the playhead" InputGesture="S" IsVisible="{Binding Timeline.MenuOnEmpty}" Command="{Binding Timeline.SplitCommand}" />
                     <MenuItem Header="Mark start here" InputGesture="I" IsVisible="{Binding Timeline.MenuOnEmpty}" Command="{Binding MarkInHereCommand}" />
                     <MenuItem Header="Mark end here" InputGesture="O" IsVisible="{Binding Timeline.MenuOnEmpty}" Command="{Binding MarkOutHereCommand}" />

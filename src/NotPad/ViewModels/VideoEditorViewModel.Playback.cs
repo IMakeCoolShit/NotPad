@@ -369,7 +369,7 @@ internal sealed partial class VideoEditorViewModel
         var shownMs = ShownMomentMs(frames, positionMs);
         var frameKey = frames.FrameKeyAt((long)shownMs);
         var looksKey = LooksKeyAt((long)positionMs);
-        PictureMoment? moment = Edits is { } edits && PaintsPicture(edits) ? PreviewMoment(edits, (long)positionMs) : null;
+        PictureMoment? moment = OutputEdits is { } edits && PaintsPicture(edits) ? PreviewMoment(edits, (long)positionMs) : null;
         try
         {
             // Off the UI thread from the start: an MP4 grab starts ffmpeg, and starting a process takes tens of

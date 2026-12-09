@@ -34,6 +34,7 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
         foreach (var track in Tracks)
         {
             track.PropertyChanged += OnTrackChanged;
+            track.SilenceRequested += OnSilenceRequested;
         }
 
         editor.PropertyChanged += OnEditorChanged;
@@ -79,6 +80,13 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsCompactTracks { get; set; }
 
+    /// <summary>
+    /// How much taller than usual the tracks are drawn, so they fill a tall timeline rather than leave it half empty; 1
+    /// on a short window. Set by the window, which knows how much room there is.
+    /// </summary>
+    [ObservableProperty]
+    public partial double TrackGrowth { get; set; } = 1;
+
     /// <summary>The clip selected, or null.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand), nameof(RippleDeleteCommand), nameof(DuplicateCommand))]
@@ -99,8 +107,8 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
     /// <summary>The playhead, in result milliseconds.</summary>
     public double PlayheadMs => _editor.PlayheadResultMs;
 
-    /// <summary>The markers on the ruler, in result time.</summary>
-    public IReadOnlyList<TimelineMarkerViewModel> Markers { get; } = [];
+    /// <summary>The markers on the ruler, in result time; one on a moment that was cut is not shown.</summary>
+    public IReadOnlyList<TimelineMarkerViewModel> Markers { get; private set; } = [];
 
     /// <summary>
     /// How far the timeline is zoomed in, from 0 (the whole video) to 1 (the closest it goes), evenly in steps of
@@ -148,6 +156,7 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
         foreach (var track in Tracks)
         {
             track.PropertyChanged -= OnTrackChanged;
+            track.SilenceRequested -= OnSilenceRequested;
         }
     }
 
@@ -168,6 +177,24 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
             _editor.SplitAtPlayheadCommand.Execute(null);
         }
     }
+
+    /// <summary>M: a marker on the ruler at the playhead.</summary>
+    [RelayCommand]
+    private void AddMarker() => _editor.AddMarkerCommand.Execute(null);
+
+    /// <summary>Takes a marker off the ruler.</summary>
+    [RelayCommand]
+    private void RemoveMarker(TimelineMarkerViewModel? marker)
+    {
+        if (marker != null)
+        {
+            _editor.RemoveMarker(marker.Id);
+        }
+    }
+
+    /// <summary>The marker within <paramref name="reachMs"/> of <paramref name="resultMs"/>, the nearest, or null.</summary>
+    public TimelineMarkerViewModel? MarkerNear(double resultMs, double reachMs) =>
+        Markers.Where(marker => Math.Abs(marker.AtResultMs - resultMs) <= reachMs).MinBy(marker => Math.Abs(marker.AtResultMs - resultMs));
 
     /// <summary>N: snapping on or off.</summary>
     [RelayCommand]
@@ -215,7 +242,14 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
         foreach (var track in Tracks)
         {
             track.Update(Layout.ItemsOn(track.Kind), Layout.RowsOn(track.Kind));
+            var flag = VideoEditorViewModel.FlagOf(track.Kind);
+            track.ShowSilenced(edits != null && flag != SequenceTrack.None && edits.Silenced.HasFlag(flag));
         }
+
+        Markers = edits == null ? [] : [.. edits.Markers
+            .Select(marker => edits.ToResultMs(marker.AtMs) is { } at ? new TimelineMarkerViewModel(marker.Id, at, marker.Name) : null)
+            .OfType<TimelineMarkerViewModel>()];
+        OnPropertyChanged(nameof(Markers));
 
         if (Viewport.DurationMs <= 0)
         {
@@ -274,6 +308,14 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
             && SelectedClip?.Track == track)
         {
             Select(null);
+        }
+    }
+
+    private void OnSilenceRequested(object? sender, bool silenced)
+    {
+        if (sender is TimelineTrackViewModel track)
+        {
+            _editor.SetTrackSilenced(track.Kind, silenced);
         }
     }
 

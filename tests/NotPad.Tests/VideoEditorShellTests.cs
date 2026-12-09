@@ -31,7 +31,7 @@ namespace NotPad.Tests;
 /// The recording editor through the real shell: opened from a tile or the viewer, edited with its keys, saved as a
 /// new attachment beside an untouched original, and asking before unsaved cuts are dropped.
 /// </summary>
-public sealed class VideoEditorShellTests
+public sealed partial class VideoEditorShellTests
 {
     private const int WIDTH = 64;
     private const int HEIGHT = 48;
@@ -358,8 +358,8 @@ public sealed class VideoEditorShellTests
             HeadlessShell.Press(window, PhysicalKey.Comma, RawInputModifiers.Shift);
             Assert.Equal(0.75, editor.SelectedSpeed.Value);
 
-            // A .nxrec has no sound: M does nothing, and the greyed button says why.
-            HeadlessShell.Press(window, PhysicalKey.M, RawInputModifiers.None);
+            // A .nxrec has no sound: Shift+M does nothing, and the greyed button says why.
+            HeadlessShell.Press(window, PhysicalKey.M, RawInputModifiers.Shift);
             Assert.False(editor.IsMuted);
             var mute = window.FindControl<Button>("MuteButton")!;
             Assert.False(mute.IsEffectivelyEnabled);
@@ -547,8 +547,9 @@ public sealed class VideoEditorShellTests
             window.Height = window.MinHeight;
             await HeadlessShell.PumpAsync(50);
 
+            // A third of the height and more: the rest goes to the six tracks, all in sight without scrolling.
             var picture = window.FindControl<Image>("PreviewImage")!.FindAncestorOfType<Border>()!;
-            Assert.True(picture.Bounds.Height >= 0.4 * window.MinHeight, $"The picture's area is {picture.Bounds.Height} tall.");
+            Assert.True(picture.Bounds.Height >= 0.33 * window.MinHeight, $"The picture's area is {picture.Bounds.Height} tall.");
 
             // The Inspector's drawer opens over the player's side; the picture keeps its size under it.
             var width = picture.Bounds.Width;

@@ -89,12 +89,12 @@ internal sealed partial class EditDecisionList
     /// <summary>Adds <paramref name="voice"/>, or puts it in place of the one with its id; it may start anywhere in the result.</summary>
     public EditDecisionList WithVoice(VoiceOver voice) => new(
         SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, Music, Clips,
-        [.. Voices.Where(other => other.Id != voice.Id), voice with { AtResultMs = Math.Max(0, voice.AtResultMs) }]);
+        [.. Voices.Where(other => other.Id != voice.Id), voice with { AtResultMs = Math.Max(0, voice.AtResultMs) }], Silenced, Markers);
 
     /// <summary>Takes the voice-over <paramref name="id"/> away; an id that is none changes nothing.</summary>
     public EditDecisionList WithoutVoice(Guid id) => Voices.All(voice => voice.Id != id) ? this : new(
         SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, Music, Clips,
-        [.. Voices.Where(voice => voice.Id != id)]);
+        [.. Voices.Where(voice => voice.Id != id)], Silenced, Markers);
 
     /// <summary>
     /// Adds a clip <paramref name="lengthMs"/> long after everything else in source time, kept whole as a part of its
@@ -124,7 +124,9 @@ internal sealed partial class EditDecisionList
             order,
             Music,
             clips,
-            Voices);
+            Voices,
+            Silenced,
+            Markers);
     }
 
     /// <summary>
@@ -179,7 +181,9 @@ internal sealed partial class EditDecisionList
             IsReordered ? Spans(PartOrder).ToList() : null,
             Music,
             clips,
-            Voices);
+            Voices,
+            Silenced,
+            Markers.Where(marker => Outside(marker.AtMs)).Select(marker => marker with { AtMs = Point(marker.AtMs) }));
     }
 
     /// <summary>
@@ -204,7 +208,9 @@ internal sealed partial class EditDecisionList
             parts.PartOrder.Count > 0 ? parts.PartOrder : null,
             parts.Music,
             [.. parts.Clips.OrderBy(clip => clip.Range.StartMs)],
-            parts.Voices);
+            parts.Voices,
+            parts.Silenced,
+            parts.Markers);
         return restored.Kept.Count == 0 ? throw new RecordingEditException(NOTHING_LEFT_MESSAGE) : restored;
     }
 
@@ -223,7 +229,9 @@ internal sealed partial class EditDecisionList
         IsReordered ? PartOrder : [],
         Music,
         Clips,
-        Voices);
+        Voices,
+        Silenced,
+        Markers);
 }
 
 /// <summary>Everything an edit is made of, as plain data: what a project file keeps.</summary>
@@ -241,4 +249,6 @@ internal sealed record EditParts(
     IReadOnlyList<TimeRange> PartOrder,
     BackgroundMusic? Music,
     IReadOnlyList<AddedClip> Clips,
-    IReadOnlyList<VoiceOver> Voices);
+    IReadOnlyList<VoiceOver> Voices,
+    SequenceTrack Silenced = SequenceTrack.None,
+    IReadOnlyList<TimelineMarker>? Markers = null);

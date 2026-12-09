@@ -99,7 +99,7 @@ internal sealed partial class VideoEditorViewModel
     public bool ShowWithoutSound => IsVideoSource && HasSoundToEdit && SelectedShape.Value != SaveShape.Gif;
 
     /// <summary>"Estimated size: about 14 MB": a guess from the original's size, the part kept and the choices.</summary>
-    public string EstimatedSizeText => Edits is not { } edits
+    public string EstimatedSizeText => OutputEdits is not { } edits
         ? string.Empty
         : string.Format(CultureInfo.CurrentCulture, ESTIMATE_FORMAT, SaveSizeEstimate.Describe(EstimateBytes(edits)));
 

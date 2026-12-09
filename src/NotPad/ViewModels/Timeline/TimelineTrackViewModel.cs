@@ -26,6 +26,8 @@ internal sealed partial class TimelineTrackViewModel(SequenceTrackKind kind) : O
     private const string SOUND_NAME = "Recording sound";
     private const string MUSIC_NAME = "Music";
     private const string VOICE_NAME = "Voice-over";
+    private const string EFFECTS_LABEL = "Effects";
+    private const string SOUND_LABEL = "Sound";
     private const string TEXT_HINT = "Drag text here, or press + on a style in Text";
     private const string EFFECTS_HINT = "Drag a blur, arrow, box or zoom here, or press + in Effects";
     private const string VIDEO_HINT = "Your recording and the clips you add play here, one after another";
@@ -35,11 +37,17 @@ internal sealed partial class TimelineTrackViewModel(SequenceTrackKind kind) : O
     private const string LOCK_TIP_FORMAT = "Lock the {0} track, so its clips can't be changed by mistake";
     private const string UNLOCK_TIP_FORMAT = "Unlock the {0} track";
     private const string HIDE_TIP_FORMAT = "Hide the {0} track in the preview and the saved video";
+    private const string SHOW_TIP_FORMAT = "Show the {0} track again";
     private const string MUTE_TIP_FORMAT = "Mute the {0} track in the preview and the saved video";
+    private const string UNMUTE_TIP_FORMAT = "Unmute the {0} track";
     private const string NO_HIDE_TIP = "The main video track can't be hidden: the video would go black";
 
     private IReadOnlyList<TimelineClipViewModel> _clips = [];
     private int _rows = 1;
+    private bool _isSilenced;
+
+    /// <summary>Raised when the eye or mute is pressed: the timeline hides or mutes the track as an undo step.</summary>
+    internal event EventHandler<bool>? SilenceRequested;
 
     /// <summary>Which track it is.</summary>
     public SequenceTrackKind Kind => kind;
@@ -56,7 +64,18 @@ internal sealed partial class TimelineTrackViewModel(SequenceTrackKind kind) : O
     };
 
     /// <summary>"Text", "Effects &amp; drawings", "Video", "Recording sound", "Music" or "Voice-over".</summary>
-    public string Name => kind switch
+    public string Name => NameOf(kind);
+
+    /// <summary>The name as the header shows it, short enough beside its buttons: "Effects" and "Sound" for the long two.</summary>
+    public string Label => kind switch
+    {
+        SequenceTrackKind.Effects => EFFECTS_LABEL,
+        SequenceTrackKind.RecordingSound => SOUND_LABEL,
+        _ => Name
+    };
+
+    /// <summary>"Text", "Effects &amp; drawings", "Video", "Recording sound", "Music" or "Voice-over": the track <paramref name="track"/>'s name.</summary>
+    internal static string NameOf(SequenceTrackKind track) => track switch
     {
         SequenceTrackKind.Text => TEXT_NAME,
         SequenceTrackKind.Effects => EFFECTS_NAME,
@@ -102,9 +121,43 @@ internal sealed partial class TimelineTrackViewModel(SequenceTrackKind kind) : O
 
     public string LockToolTip => string.Format(CultureInfo.CurrentCulture, IsLocked ? UNLOCK_TIP_FORMAT : LOCK_TIP_FORMAT, Name);
 
-    public string HideToolTip => CanHide ? string.Format(CultureInfo.CurrentCulture, HIDE_TIP_FORMAT, Name) : NO_HIDE_TIP;
+    /// <summary>
+    /// True while the track is hidden (Text, Effects) or muted (the sound tracks): left out of the preview and the saved
+    /// video. Set by the eye or mute, which asks for it as an undo step; the edit has the last word.
+    /// </summary>
+    public bool IsSilenced
+    {
+        get => _isSilenced;
+        set
+        {
+            if (value != _isSilenced && (CanHide || CanMute))
+            {
+                SilenceRequested?.Invoke(this, value);
+            }
 
-    public string MuteToolTip => string.Format(CultureInfo.CurrentCulture, MUTE_TIP_FORMAT, Name);
+            // Refused, the toggle goes back to what the edit says.
+            OnPropertyChanged();
+        }
+    }
+
+    public string HideToolTip => !CanHide ? NO_HIDE_TIP
+        : string.Format(CultureInfo.CurrentCulture, IsSilenced ? SHOW_TIP_FORMAT : HIDE_TIP_FORMAT, Name);
+
+    public string MuteToolTip => string.Format(CultureInfo.CurrentCulture, IsSilenced ? UNMUTE_TIP_FORMAT : MUTE_TIP_FORMAT, Name);
+
+    /// <summary>The edit hides or mutes the track, or no longer does: the eye or mute shows it.</summary>
+    internal void ShowSilenced(bool silenced)
+    {
+        if (silenced == _isSilenced)
+        {
+            return;
+        }
+
+        _isSilenced = silenced;
+        OnPropertyChanged(nameof(IsSilenced));
+        OnPropertyChanged(nameof(HideToolTip));
+        OnPropertyChanged(nameof(MuteToolTip));
+    }
 
     /// <summary>The clip with <paramref name="id"/> (its first stretch, for a look in pieces), or null.</summary>
     public TimelineClipViewModel? Find(Guid id) => _clips.FirstOrDefault(clip => clip.Id == id);

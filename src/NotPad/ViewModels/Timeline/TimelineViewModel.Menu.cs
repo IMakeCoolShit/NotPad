@@ -42,17 +42,31 @@ internal sealed partial class TimelineViewModel
     /// <summary>True when the menu's cut has a transition on it, which it can take away.</summary>
     public bool MenuCutHasTransition => SelectedCut is { Transition: not null };
 
+    /// <summary>The marker the menu was opened on (on the ruler, or an empty stretch under it), or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MenuOnMarker))]
+    public partial TimelineMarkerViewModel? MenuMarker { get; private set; }
+
+    /// <summary>True when the menu was opened on a marker, so it can take it away.</summary>
+    public bool MenuOnMarker => MenuMarker != null;
+
     /// <summary>
     /// A right-click at <paramref name="resultMs"/> over <paramref name="clip"/>, <paramref name="cut"/> or neither:
     /// selects it, as a major editor does, and gets the menu ready for it. False when the menu has nothing to offer
     /// (nothing loaded, or saving).
     /// </summary>
-    public bool OpenMenu(TimelineClipViewModel? clip, SequenceCut? cut, double resultMs)
+    /// <param name="clip">The clip under the pointer, or null.</param>
+    /// <param name="cut">The cut under the pointer, or null.</param>
+    /// <param name="resultMs">Where the pointer is, in result time.</param>
+    /// <param name="markerReachMs">How near a marker has to be to the pointer for the menu to be on it.</param>
+    public bool OpenMenu(TimelineClipViewModel? clip, SequenceCut? cut, double resultMs, double markerReachMs = 0)
     {
         if (_editor.Edits is not { } edits || _editor.IsSaving)
         {
             return false;
         }
+
+        MenuMarker = clip == null && cut == null ? MarkerNear(resultMs, markerReachMs) : null;
 
         long sourceMs;
         if (cut != null)
@@ -81,6 +95,17 @@ internal sealed partial class TimelineViewModel
         JoinSelectedCutCommand.NotifyCanExecuteChanged();
         RestoreAtSelectedCutCommand.NotifyCanExecuteChanged();
         return true;
+    }
+
+    /// <summary>Takes away the marker the menu was opened on.</summary>
+    [RelayCommand]
+    private void RemoveMenuMarker()
+    {
+        if (MenuMarker is { } marker)
+        {
+            RemoveMarker(marker);
+            MenuMarker = null;
+        }
     }
 
     /// <summary>Puts <paramref name="kind"/> on the selected cut (None takes its transition away).</summary>

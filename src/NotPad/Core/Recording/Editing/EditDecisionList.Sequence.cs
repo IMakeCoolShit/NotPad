@@ -223,7 +223,7 @@ internal sealed partial class EditDecisionList
 
         return changed
             ? new EditDecisionList(
-                SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, Music, Clips, voices)
+                SourceDurationMs, [.. Kept], SplitPoints, [.. Muted], Looks, SpedUp, Sound, Volumes, PartFades, Transitions, IsReordered ? PartOrder : null, Music, Clips, voices, Silenced, Markers)
             : this;
     }
 

@@ -287,7 +287,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var kept = await _edits.LoadKeptEditAsync(_source, recordingDurationMs, _lifetime.Token);
-        if (kept == null || _disposed || !kept.HasChanges)
+        if (kept == null || _disposed || (!kept.HasChanges && kept.Markers.Count == 0))
         {
             return;
         }

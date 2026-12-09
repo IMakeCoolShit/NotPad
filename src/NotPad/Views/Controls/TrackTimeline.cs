@@ -137,10 +137,13 @@ internal sealed partial class TrackTimeline : Control
 
     /// <summary>How tall the ruler and every track are, gaps included.</summary>
     internal double ContentHeight =>
-        RulerHeight + (Timeline?.Tracks.Sum(track => TimelineMetrics.TrackHeight(track.Kind, track.Rows, track.IsEmpty, IsCompact)) ?? 0);
+        RulerHeight + (Timeline?.Tracks.Sum(track => TimelineMetrics.TrackHeight(track.Kind, track.Rows, track.IsEmpty, IsCompact, Growth)) ?? 0);
+
+    /// <summary>How much taller the tracks are drawn to fill a tall timeline.</summary>
+    internal double Growth => Timeline?.TrackGrowth ?? 1;
 
     /// <summary>How tall one row of the track <paramref name="kind"/> is drawn.</summary>
-    internal double RowHeightOf(SequenceTrackKind kind) => TimelineMetrics.RowHeight(kind, Timeline?.TrackOf(kind).IsEmpty ?? false, IsCompact);
+    internal double RowHeightOf(SequenceTrackKind kind) => TimelineMetrics.RowHeight(kind, Timeline?.TrackOf(kind).IsEmpty ?? false, IsCompact, Growth);
 
     /// <summary>Where <paramref name="resultMs"/> of the result is drawn, clamped to the track.</summary>
     internal double XAt(double resultMs) => XAtMs(resultMs, Bounds.Width, Timeline?.Viewport);
@@ -178,7 +181,7 @@ internal sealed partial class TrackTimeline : Control
         var top = RulerHeight;
         foreach (var track in Timeline?.Tracks ?? [])
         {
-            var height = TimelineMetrics.RowHeight(track.Kind, track.IsEmpty, IsCompact) * Math.Max(1, track.Rows);
+            var height = TimelineMetrics.RowHeight(track.Kind, track.IsEmpty, IsCompact, Growth) * Math.Max(1, track.Rows);
             if (track.Kind == kind)
             {
                 return new Rect(0, top, Bounds.Width, height);
@@ -302,6 +305,7 @@ internal sealed partial class TrackTimeline : Control
                 InvalidateVisual();
                 break;
             case nameof(TimelineViewModel.IsCompactTracks):
+            case nameof(TimelineViewModel.TrackGrowth):
                 _ruler.Clear();
                 InvalidateMeasure();
                 InvalidateVisual();
@@ -330,7 +334,7 @@ internal sealed partial class TrackTimeline : Control
         }
 
         var hit = HitTest(point);
-        if (!timeline.OpenMenu(hit.Clip, hit.Cut, MsAt(point.X)))
+        if (!timeline.OpenMenu(hit.Clip, hit.Cut, MsAt(point.X), MARKER_REACH_PIXELS / Math.Max(PixelsPerMs, double.Epsilon)))
         {
             e.Handled = true;
             return;

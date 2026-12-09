@@ -26,6 +26,8 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>How a hidden area drawn next is hidden: a Black box from the media panel covers it, else it is blurred.</summary>
     private HideStyle _newHideStyle = HideStyle.Blur;
+    private EditDecisionList? _outputFrom;
+    private EditDecisionList? _output;
 
     /// <summary>The timeline: tracks of clips in result time, the tools and the gestures.</summary>
     public TimelineViewModel Timeline { get; }
@@ -58,10 +60,29 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>
-    /// The edit as preview and save use it. The same as <see cref="Edits"/> for now; hiding or muting a whole track
-    /// will filter it here, at one place.
+    /// The edit as preview and save use it: <see cref="Edits"/> with the hidden and muted tracks left out
+    /// (<see cref="EditDecisionList.ForOutput"/>), at this one place, so what plays is what is saved. Worked out once
+    /// per edit, so playback can compare it by reference.
     /// </summary>
-    public EditDecisionList? OutputEdits => Edits;
+    public EditDecisionList? OutputEdits
+    {
+        get
+        {
+            var edits = Edits;
+            if (edits == null)
+            {
+                return null;
+            }
+
+            if (!ReferenceEquals(_outputFrom, edits))
+            {
+                _output = edits.ForOutput();
+                _outputFrom = edits;
+            }
+
+            return _output;
+        }
+    }
 
     /// <summary>What the recording's own parts are called on the timeline.</summary>
     internal string RecordingName => _source.DisplayName;

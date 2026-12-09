@@ -521,7 +521,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>What the preview draws at a moment, as one number: when it differs, the picture is drawn again.</summary>
     private int LooksKeyAt(long sourceMs)
     {
-        if (Edits is not { } edits || !PaintsPicture(edits))
+        if (OutputEdits is not { } edits || !PaintsPicture(edits))
         {
             return 0;
         }
