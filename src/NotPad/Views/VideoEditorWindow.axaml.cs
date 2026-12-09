@@ -88,6 +88,9 @@ public partial class VideoEditorWindow : Window
 
     /// <summary>Below this width the player's transport drops its extras, which keep their keys.</summary>
     private const double TIGHT_PLAYER_WIDTH = 720;
+
+    /// <summary>Room kept free between the transport's three groups, so they never touch.</summary>
+    private const double TRANSPORT_GAP = 12;
     private const int MEDIA_COLUMN = 0;
     private const int VIEWER_COLUMN = 2;
     private const int INSPECTOR_COLUMN = 4;
@@ -104,6 +107,12 @@ public partial class VideoEditorWindow : Window
     private double? _mediaWidth;
     private double? _inspectorWidth;
     private double? _timelineHeight;
+
+    /// <summary>True while the player itself is narrower than <see cref="TIGHT_PLAYER_WIDTH"/>.</summary>
+    private bool _playerTooNarrow;
+
+    /// <summary>How wide the transport was with all its extras, when it last had to give them up.</summary>
+    private double _roomyTransportWidth;
 
     public VideoEditorWindow()
     {
@@ -129,6 +138,7 @@ public partial class VideoEditorWindow : Window
         ShowThemeIcon();
         WireMediaDrag();
         TracksScroller.SizeChanged += (_, _) => FitTrackGrowth();
+        TransportGrid.LayoutUpdated += (_, _) => FitTransport();
     }
 
     /// <summary>
@@ -219,6 +229,42 @@ public partial class VideoEditorWindow : Window
         FitPanels();
     }
 
+    /// <summary>
+    /// The transport drops its extras when the player is narrow, or when its clock, buttons and settings would not fit
+    /// side by side (a long result clock beside the volume on a laptop window): the centre would otherwise be squeezed
+    /// under the settings, the play button covered. They come back once the bar is as wide as they needed.
+    /// </summary>
+    private void FitTransport()
+    {
+        var tight = Root.Classes.Contains(TIGHT_PLAYER_CLASS);
+        var available = TransportGrid.Bounds.Width;
+        if (!tight && !_playerTooNarrow && available > 0)
+        {
+            var needed = RowWidth(ClockGroup) + RowWidth(TransportButtons) + RowWidth(PlaybackSettings) + (2 * TRANSPORT_GAP);
+            if (needed > available)
+            {
+                _roomyTransportWidth = needed;
+                tight = true;
+            }
+        }
+        else if (tight && !_playerTooNarrow && available >= _roomyTransportWidth)
+        {
+            tight = false;
+        }
+
+        Root.Classes.Set(TIGHT_PLAYER_CLASS, tight || _playerTooNarrow);
+    }
+
+    /// <summary>
+    /// What a row of controls takes when nothing squeezes it: its shown children's own widths, margins and spacing.
+    /// Its own measured width cannot say, as a squeezed panel is measured no wider than it was given.
+    /// </summary>
+    private static double RowWidth(StackPanel row)
+    {
+        var shown = row.Children.Where(child => child.IsVisible).ToList();
+        return shown.Sum(child => child.DesiredSize.Width) + (Math.Max(0, shown.Count - 1) * row.Spacing) + row.Margin.Left + row.Margin.Right;
+    }
+
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
@@ -260,7 +306,8 @@ public partial class VideoEditorWindow : Window
         columns[INSPECTOR_COLUMN].MaxWidth = narrow ? 0 : MAX_INSPECTOR_WIDTH * DRAGGED_PANEL_ROOM;
         columns[INSPECTOR_COLUMN].Width = new GridLength(narrow ? 0 : _inspectorWidth ?? inspector);
         var player = width - columns[MEDIA_COLUMN].Width.Value - columns[INSPECTOR_COLUMN].Width.Value;
-        Root.Classes.Set(TIGHT_PLAYER_CLASS, player < TIGHT_PLAYER_WIDTH);
+        _playerTooNarrow = player < TIGHT_PLAYER_WIDTH;
+        FitTransport();
         MediaSplitter.IsVisible = !narrow;
         InspectorSplitter.IsVisible = !narrow;
 
