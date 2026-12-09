@@ -136,6 +136,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The selected caption's words as being typed; applied with Update or Enter.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(UpdateCaptionTextCommand))]
+    [NotifyPropertyChangedFor(nameof(HasUnshownCaptionText))]
     public partial string SelectedCaptionText { get; set; } = string.Empty;
 
     /// <summary>The crop's shape: any, or kept to a ratio while its frame is dragged.</summary>
@@ -437,6 +438,12 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The crop's frame dragged in Crop mode: one undo step per drag.</summary>
     public void SetCrop(PictureRect crop) => Apply(CROP_TITLE, edits => edits.WithLooks(edits.Looks.WithCrop(crop.Inside())));
 
+    /// <summary>
+    /// True while the selected words' boxes say something the picture does not yet show: Show these words is offered
+    /// then, and otherwise the card says the words are on the picture.
+    /// </summary>
+    public bool HasUnshownCaptionText => CanUpdateCaptionText();
+
     /// <summary>A click on the picture: selects the hidden area or caption there, or nothing.</summary>
     public void SelectLook(Guid? id)
     {
@@ -591,6 +598,7 @@ internal sealed partial class VideoEditorViewModel
         RaiseSelectedLookChanged();
         RemoveSelectedLookCommand.NotifyCanExecuteChanged();
         UpdateCaptionTextCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(HasUnshownCaptionText));
         StartHidingCommand.NotifyCanExecuteChanged();
         StartCropCommand.NotifyCanExecuteChanged();
         AddCaptionCommand.NotifyCanExecuteChanged();

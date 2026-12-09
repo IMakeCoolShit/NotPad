@@ -1770,6 +1770,34 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Text_ShowTheseWords_IsOfferedOnlyWhileTheTypedWordsDifferFromThePictureAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.NewCaptionText = "Hello";
+        editor.AddCaptionCommand.Execute(null);
+        Assert.False(editor.HasUnshownCaptionText);
+
+        List<string?> raised = [];
+        editor.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        editor.SelectedCaptionText = "Hello there";
+        Assert.True(editor.HasUnshownCaptionText);
+        Assert.Contains(nameof(editor.HasUnshownCaptionText), raised);
+
+        // Blank words cannot be shown, so nothing is offered for them.
+        editor.SelectedCaptionText = "   ";
+        Assert.False(editor.HasUnshownCaptionText);
+
+        editor.SelectedCaptionText = "Hello there";
+        editor.UpdateCaptionTextCommand.Execute(null);
+        Assert.False(editor.HasUnshownCaptionText);
+        Assert.Equal("Hello there", Assert.Single(editor.Captions).Text);
+
+        // Undo puts the old words back on the picture: the box's new words are offered again.
+        editor.UndoCommand.Execute(null);
+        Assert.True(editor.HasUnshownCaptionText);
+    });
+
+    [Fact]
     public Task Text_AddedOverTheSelection_EditableInPlace_AndRemovedAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);

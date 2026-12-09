@@ -3,9 +3,14 @@ using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NotPad.Core;
@@ -514,6 +519,181 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
+    public Task AccentButtons_ReadAtWcagAa_InBothThemesAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            Mark(window, editor, 400, 1_600);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            editor.SeekTo(200);
+            editor.ShowToolTabCommand.Execute(EditorToolTab.Edit);
+            if (!editor.ShowChangesPanel)
+            {
+                editor.ToggleToolsCommand.Execute(null);
+            }
+
+            Assert.True(editor.CanSave);
+            var previous = Application.Current!.RequestedThemeVariant;
+            try
+            {
+                foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+                {
+                    Application.Current.RequestedThemeVariant = theme;
+                    await HeadlessShell.PumpAsync(50);
+
+                    // Every filled button and picked tab or segment, as the editor draws it now: words on fill.
+                    var checkedCount = 0;
+                    foreach (var control in window.GetLogicalDescendants().OfType<TemplatedControl>().Where(IsAccent))
+                    {
+                        control.ApplyTemplate();
+                        var presenter = control.GetVisualDescendants().OfType<ContentPresenter>().First();
+                        var ratio = Contrast(Solid(presenter.Foreground), Solid(presenter.Background));
+                        Assert.True(ratio >= 4.5, $"{Describe(control)} in {theme} reads at {ratio:0.00}:1.");
+                        checkedCount++;
+                    }
+
+                    Assert.True(checkedCount >= 6, $"Only {checkedCount} accent controls were checked in {theme}.");
+
+                    // The states not on screen now: hovered, a toggle lit or pressed, and a live microphone.
+                    Color Brush(string key) =>
+                        window.TryFindResource(key, theme, out var found) && found is ISolidColorBrush brush ? brush.Color : throw new InvalidOperationException(key);
+                    Assert.True(Contrast(Brush("EditorOnAccentBrush"), Brush("EditorAccentFillHoverBrush")) >= 4.5, $"Hover in {theme}");
+                    Assert.True(Contrast(Brush("EditorAccentTextBrush"), Brush("AccentTintStrongBrush")) >= 4.5, $"Lit toggle in {theme}");
+                    Assert.True(Contrast(Brush("EditorOnAccentBrush"), Brush("EditorRecordFillBrush")) >= 4.5, $"Recording in {theme}");
+                }
+            }
+            finally
+            {
+                Application.Current.RequestedThemeVariant = previous;
+            }
+
+            window.CloseWithoutAsking();
+
+            static bool IsAccent(TemplatedControl control) => control.IsEffectivelyEnabled && control switch
+            {
+                Button button => button.Classes.Contains("primary") || button.Classes.Contains("save") || button.Classes.Contains("play")
+                    || (button.Classes.Contains("saveMore") && button.Classes.Contains("ready")),
+                ListBoxItem { IsSelected: true } item => item.FindAncestorOfType<ListBox>() is { } list
+                    && (list.Classes.Contains("segments") || list.Classes.Contains("toolTabs")),
+                _ => false,
+            };
+
+            static string Describe(Control control) =>
+                AutomationProperties.GetName(control) is { Length: > 0 } name ? name : control.Name ?? control.GetType().Name;
+        });
+
+    [Theory]
+    [InlineData(1_000, 640)]
+    [InlineData(760, 540)]
+    public Task ShortWindow_ToolsRunDownBesideTheTransport_WithNothingOverlappingAsync(int width, int height) =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = width;
+            window.Height = height;
+            await HeadlessShell.PumpAsync(50);
+
+            // A cut, so the transport also shows where the playhead falls in the result.
+            Mark(window, editor, 400, 1_600);
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            editor.SeekTo(1_800);
+            if (!editor.ShowChangesPanel)
+            {
+                editor.ToggleToolsCommand.Execute(null);
+            }
+
+            await HeadlessShell.PumpAsync(50);
+            var panel = window.FindControl<Border>("ChangesPanel")!;
+            var transport = window.FindControl<Border>("TransportBar")!;
+            var speed = window.FindControl<ComboBox>("SpeedBox")!;
+            var lanes = window.FindControl<EditTimeline>("Timeline")!;
+            var oneRow = transport.Bounds.Height;
+            Assert.True(window.FindControl<Border>("ResultClock")!.IsEffectivelyVisible);
+
+            Rect InWindow(Visual visual) => new(visual.TranslatePoint(default, window)!.Value, visual.Bounds.Size);
+            var panelRect = InWindow(panel);
+            var transportRect = InWindow(transport);
+            Assert.Equal(transportRect.Bottom, panelRect.Bottom, 1);
+            Assert.True(transportRect.Right <= panelRect.X + 0.5, $"The transport ({transportRect}) runs under Tools ({panelRect}).");
+            Assert.True(InWindow(lanes).Y >= panelRect.Bottom, "The lanes start under Tools.");
+            Assert.True(InWindow(speed).Y >= panelRect.Bottom && speed.IsEffectivelyVisible, "The speed is not in the lanes' header.");
+            foreach (var control in transport.GetVisualDescendants().OfType<Control>().Where(control => control.IsEffectivelyVisible && control is Button or TextBlock))
+            {
+                var rect = InWindow(control);
+                Assert.True(rect.X >= transportRect.X - 0.5 && rect.Right <= transportRect.Right + 0.5, $"{control} ({rect}) spills out of the transport ({transportRect}).");
+            }
+
+            var buttons = transport.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).Select(InWindow).ToList();
+            Assert.All(buttons, a => Assert.DoesNotContain(buttons, b => a != b && a.Intersects(b)));
+
+            // Tools put away, or a tall window: the transport spans the window again, its settings back in it.
+            editor.ToggleToolsCommand.Execute(null);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(window.Bounds.Width, transport.Bounds.Width, 1);
+            Assert.Contains(transport, speed.GetVisualAncestors());
+            Assert.Equal(oneRow, transport.Bounds.Height, 1);
+            editor.ToggleToolsCommand.Execute(null);
+            window.Height = 1_080;
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(panel.IsEffectivelyVisible);
+            Assert.Equal(window.Bounds.Width, transport.Bounds.Width, 1);
+            Assert.Contains(transport, speed.GetVisualAncestors());
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task SaveOptions_OnTheSmallestWindow_FitInsideItAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            if (TestFfmpeg.Path == null)
+            {
+                return;
+            }
+
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddMp4Async(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            await HeadlessShell.PumpAsync(50);
+
+            // Phones: the longest list, with Fill the frame under it.
+            editor.SelectedShape = editor.ShapeChoices.First(choice => choice.Value == SaveShape.Tall);
+            var button = window.FindControl<Button>("SaveOptionsButton")!;
+            button.Flyout!.ShowAt(button);
+            await HeadlessShell.PumpAsync(100);
+            try
+            {
+                var scroller = window.FindControl<ScrollViewer>("SaveOptionsScroller")!;
+                Assert.True(scroller.IsEffectivelyVisible);
+                var top = scroller.PointToScreen(default);
+                var bottom = scroller.PointToScreen(new Point(scroller.Bounds.Width, scroller.Bounds.Height));
+                var client = window.PointToScreen(default);
+                var clientEnd = window.PointToScreen(new Point(window.Bounds.Width, window.Bounds.Height));
+                Assert.True(top.X >= client.X && top.Y >= client.Y && bottom.X <= clientEnd.X && bottom.Y <= clientEnd.Y,
+                    $"The options ({top} to {bottom}) run past the window ({client} to {clientEnd}).");
+                Assert.True(window.FindControl<CheckBox>("FillFrameBox")!.IsEffectivelyVisible);
+                Assert.True(scroller.Extent.Height <= scroller.Viewport.Height + 0.5, "The options need scrolling on the smallest window.");
+            }
+            finally
+            {
+                button.Flyout.Hide();
+            }
+
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
     public Task ChangesPanel_ListsTheEdit_TheCrossRemovesOne_AndANarrowWindowFoldsItAwayAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
@@ -902,6 +1082,23 @@ public sealed class VideoEditorShellTests
         editor.SeekTo(outMs);
         HeadlessShell.Press(window, PhysicalKey.O, RawInputModifiers.None);
         Assert.Equal((inMs, outMs), (editor.InMs, editor.OutMs));
+    }
+
+    private static Color Solid(IBrush? brush) =>
+        brush is ISolidColorBrush solid ? solid.Color : throw new InvalidOperationException($"Not a plain colour: {brush}");
+
+    /// <summary>The WCAG contrast ratio of <paramref name="text"/> on <paramref name="fill"/>, from 1 to 21.</summary>
+    private static double Contrast(Color text, Color fill)
+    {
+        static double Channel(byte value)
+        {
+            var share = value / 255.0;
+            return share <= 0.03928 ? share / 12.92 : Math.Pow((share + 0.055) / 1.055, 2.4);
+        }
+
+        static double Luminance(Color color) => (0.2126 * Channel(color.R)) + (0.7152 * Channel(color.G)) + (0.0722 * Channel(color.B));
+        var (lighter, darker) = (Math.Max(Luminance(text), Luminance(fill)), Math.Min(Luminance(text), Luminance(fill)));
+        return (lighter + 0.05) / (darker + 0.05);
     }
 
     private static async Task<(VideoEditorWindow Window, VideoEditorViewModel Editor)> OpenFromTileAsync(MainWindowViewModel viewModel, Guid attachmentId)

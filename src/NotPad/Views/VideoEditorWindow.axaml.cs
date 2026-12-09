@@ -21,8 +21,18 @@ public partial class VideoEditorWindow : Window
     /// <summary>Below this width undo and redo show their arrows only, and the volume drops its number.</summary>
     internal const double MEDIUM_WIDTH = 1100;
 
+    /// <summary>Below this height an open Tools panel runs down beside the transport, which keeps to the picture's width.</summary>
+    internal const double TALL_TOOLS_HEIGHT = 800;
+
     private const string COMPACT_CLASS = "compact";
     private const string MEDIUM_CLASS = "medium";
+    private const string TOOLS_TALL_CLASS = "toolsTall";
+    private const string WIDE_TRANSPORT_COLUMNS = "*,Auto,*";
+    private const string BESIDE_TOOLS_TRANSPORT_COLUMNS = "Auto,*,Auto";
+
+    /// <summary>How far the save options stay from the window's bottom edge, and the room their frame takes.</summary>
+    private const double SAVE_OPTIONS_BOTTOM_ROOM = 34;
+    private const double MIN_SAVE_OPTIONS_HEIGHT = 160;
     private const double BASE_WINDOW_HEIGHT = 640;
     private const double MIN_TIMELINE_HEIGHT = 76;
     private const double MAX_TIMELINE_HEIGHT = 112;
@@ -41,6 +51,9 @@ public partial class VideoEditorWindow : Window
     private VideoEditorViewModel? _editor;
     private bool _closeConfirmed;
     private bool _confirming;
+
+    /// <summary>Whether Tools runs down beside the transport now; unset until the first fit.</summary>
+    private bool? _toolsBeside;
 
     /// <summary>Set by a lane as its menu is asked for, so a right-click anywhere else in the lanes' panel opens nothing.</summary>
     private bool _laneMenuArmed;
@@ -160,6 +173,41 @@ public partial class VideoEditorWindow : Window
         Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
         Root.Classes.Set(MEDIUM_CLASS, e.NewSize.Width < MEDIUM_WIDTH);
         _editor?.FitChangesToWidth(e.NewSize.Width >= COMPACT_WIDTH);
+        FitToolsBesideTransport();
+    }
+
+    /// <summary>
+    /// On a short window with Tools open, Tools runs down beside the transport so its pages have more room: the
+    /// transport keeps to the picture's width, and its playback settings go to the lanes' header. Otherwise the
+    /// transport spans the window, settings and all.
+    /// </summary>
+    private void FitToolsBesideTransport()
+    {
+        var height = Bounds.Height > 0 ? Bounds.Height : Height;
+        var beside = _editor is { ShowChangesPanel: true } && height < TALL_TOOLS_HEIGHT;
+        if (beside == _toolsBeside)
+        {
+            return;
+        }
+
+        _toolsBeside = beside;
+        Root.Classes.Set(TOOLS_TALL_CLASS, beside);
+        Grid.SetRowSpan(ChangesPanel, beside ? 3 : 2);
+        Grid.SetColumnSpan(TransportBar, beside ? 1 : 2);
+        TransportGrid.ColumnDefinitions = new ColumnDefinitions(beside ? BESIDE_TOOLS_TRANSPORT_COLUMNS : WIDE_TRANSPORT_COLUMNS);
+
+        var (from, to) = beside ? (TransportSettingsHost, LaneSettingsHost) : (LaneSettingsHost, TransportSettingsHost);
+        if (from.Children.Remove(PlaybackSettings))
+        {
+            to.Children.Add(PlaybackSettings);
+        }
+    }
+
+    /// <summary>The save options fit the window: what does not fit scrolls inside it rather than running off its edge.</summary>
+    private void OnSaveOptionsOpening(object? sender, EventArgs e)
+    {
+        var top = SaveOptionsButton.TranslatePoint(new Point(0, SaveOptionsButton.Bounds.Height), this)?.Y ?? 0;
+        SaveOptionsScroller.MaxHeight = Math.Max(MIN_SAVE_OPTIONS_HEIGHT, Bounds.Height - top - SAVE_OPTIONS_BOTTOM_ROOM);
     }
 
     protected override void OnOpened(EventArgs e)
@@ -232,6 +280,11 @@ public partial class VideoEditorWindow : Window
     /// <summary>Something newly selected shows its card at the top of its page, scrolled into view.</summary>
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(VideoEditorViewModel.ShowChangesPanel))
+        {
+            FitToolsBesideTransport();
+        }
+
         if (e.PropertyName == nameof(VideoEditorViewModel.SelectedLookId) && _editor?.SelectedLookId != null)
         {
             TextPageScroller.Offset = default;

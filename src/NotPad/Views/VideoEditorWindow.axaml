@@ -26,83 +26,104 @@
 
   <!-- The editor's icons, drawn on a 16 by 16 grid: outlines stroked, solid shapes filled. -->
   <Window.Resources>
-    <StreamGeometry x:Key="EditorToolsIcon">M2.5,4.5 H13.5 M2.5,8 H13.5 M2.5,11.5 H13.5 M5.5,3 V6 M10.5,6.5 V9.5 M7,10 V13</StreamGeometry>
-    <StreamGeometry x:Key="EditorPlayIcon">M5,3.1 C5,2.4 5.7,2 6.3,2.4 L13.1,7.2 C13.7,7.6 13.7,8.4 13.1,8.8 L6.3,13.6 C5.7,14 5,13.6 5,12.9 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorPauseIcon">M3.8,3.2 C3.8,2.8 4.1,2.5 4.5,2.5 H6.3 C6.7,2.5 7,2.8 7,3.2 V12.8 C7,13.2 6.7,13.5 6.3,13.5 H4.5 C4.1,13.5 3.8,13.2 3.8,12.8 Z M9,3.2 C9,2.8 9.3,2.5 9.7,2.5 H11.5 C11.9,2.5 12.2,2.8 12.2,3.2 V12.8 C12.2,13.2 11.9,13.5 11.5,13.5 H9.7 C9.3,13.5 9,13.2 9,12.8 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorToStartIcon">M3.5,3 H5.3 V13 H3.5 Z M12.8,3.4 V12.6 C12.8,13.1 12.3,13.3 11.9,13 L6.4,8.5 C6.1,8.2 6.1,7.8 6.4,7.5 L11.9,3 C12.3,2.7 12.8,2.9 12.8,3.4 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorToEndIcon">M10.7,3 H12.5 V13 H10.7 Z M3.2,3.4 V12.6 C3.2,13.1 3.7,13.3 4.1,13 L9.6,8.5 C9.9,8.2 9.9,7.8 9.6,7.5 L4.1,3 C3.7,2.7 3.2,2.9 3.2,3.4 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorStepBackIcon">M10,3.5 L5.5,8 L10,12.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorStepForwardIcon">M6,3.5 L10.5,8 L6,12.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorUndoIcon">M5.5,3.5 L2.5,6.5 L5.5,9.5 M2.5,6.5 H10 C12,6.5 13.5,8 13.5,10 C13.5,12 12,13.5 10,13.5 H7</StreamGeometry>
-    <StreamGeometry x:Key="EditorRedoIcon">M10.5,3.5 L13.5,6.5 L10.5,9.5 M13.5,6.5 H6 C4,6.5 2.5,8 2.5,10 C2.5,12 4,13.5 6,13.5 H9</StreamGeometry>
-    <StreamGeometry x:Key="EditorMarkInIcon">M6.5,2.5 H3.5 V13.5 H6.5 M8.5,5.2 L11.3,8 L8.5,10.8 M11.3,8 H6.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorMarkOutIcon">M9.5,2.5 H12.5 V13.5 H9.5 M7.5,5.2 L4.7,8 L7.5,10.8 M4.7,8 H9.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorTrimIcon">M5,2.5 H2.5 V13.5 H5 M11,2.5 H13.5 V13.5 H11 M6.5,5.5 H9.5 V10.5 H6.5 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorCutIcon">M2.5,11.5 A2,2 0 1 0 6.5,11.5 A2,2 0 1 0 2.5,11.5 Z M9.5,11.5 A2,2 0 1 0 13.5,11.5 A2,2 0 1 0 9.5,11.5 Z M5.8,10 L12,2.5 M10.2,10 L4,2.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorSplitIcon">M8,2.5 V13.5 M5,5.5 L2.5,8 L5,10.5 M11,5.5 L13.5,8 L11,10.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorZoomInIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9 M7,5 V9</StreamGeometry>
-    <StreamGeometry x:Key="EditorZoomOutIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9</StreamGeometry>
-    <StreamGeometry x:Key="EditorFitIcon">M2.5,6 V2.5 H6 M10,2.5 H13.5 V6 M13.5,10 V13.5 H10 M6,13.5 H2.5 V10</StreamGeometry>
-    <StreamGeometry x:Key="EditorMicIcon">M8,1.5 A2.5,2.5 0 0 1 10.5,4 V8 A2.5,2.5 0 0 1 5.5,8 V4 A2.5,2.5 0 0 1 8,1.5 Z M3.5,7.5 A4.5,4.5 0 0 0 12.5,7.5 M8,12 V14.5 M5.5,14.5 H10.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorMusicIcon">M6,12 A2,2 0 1 1 6,11.9 Z M13,10.5 A2,2 0 1 1 13,10.4 Z M8,12 V3.5 L15,2 V10.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorSpeakerIcon">M2,6 C2,5.6 2.3,5.3 2.7,5.3 H4.8 L8,2.8 C8.3,2.6 8.7,2.8 8.7,3.2 V12.8 C8.7,13.2 8.3,13.4 8,13.2 L4.8,10.7 H2.7 C2.3,10.7 2,10.4 2,10 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorSoundWavesIcon">M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
-    <StreamGeometry x:Key="EditorMutedIcon">M10.8,6 L14.3,9.5 M14.3,6 L10.8,9.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorSaveIcon">M8,2.5 V10 M4.8,7 L8,10.2 L11.2,7 M3,13.5 H13</StreamGeometry>
-    <StreamGeometry x:Key="EditorAddClipIcon">M2.5,4.5 H10.5 V12.5 H2.5 Z M5,4.5 V2.5 H13.5 V10.5 H10.5 M6.5,6.5 V10.5 M4.5,8.5 H8.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorFilmIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z M5.5,3.5 V12.5 M10.5,3.5 V12.5 M2.5,8 H5.5 M10.5,8 H13.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorSpeedIcon">M2.6,11.8 A5.6,5.6 0 1 1 13.4,11.8 M8,11 L10.8,7.2</StreamGeometry>
-    <StreamGeometry x:Key="EditorWarningIcon">M8,2 L14.5,13.5 H1.5 Z M8,6.5 V9.3 M8,11.4 V11.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorMovePartIcon">M2.5,5 H13.5 M10.5,2 L13.5,5 L10.5,8 M13.5,11 H2.5 M5.5,8 L2.5,11 L5.5,14</StreamGeometry>
-    <StreamGeometry x:Key="EditorMoveEarlierIcon">M13.5,8 H3 M7,4 L3,8 L7,12</StreamGeometry>
-    <StreamGeometry x:Key="EditorMoveLaterIcon">M2.5,8 H13 M9,4 L13,8 L9,12</StreamGeometry>
-    <StreamGeometry x:Key="EditorJoinIcon">M8,2.5 V13.5 M2.5,5.5 L5,8 L2.5,10.5 M13.5,5.5 L11,8 L13.5,10.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorRestoreIcon">M2.5,4.5 H13.5 V11.5 H2.5 Z M8,6 V10 M6,8 H10</StreamGeometry>
-    <StreamGeometry x:Key="EditorDeleteIcon">M3,4.5 H13 M6.5,4.5 V2.8 H9.5 V4.5 M4.5,4.5 L5.2,13.5 H10.8 L11.5,4.5 M7,7 V11 M9,7 V11</StreamGeometry>
-    <StreamGeometry x:Key="EditorHandlesIcon">M6,2.5 H3.5 V13.5 H6 M10,2.5 H12.5 V13.5 H10</StreamGeometry>
-    <StreamGeometry x:Key="EditorChangesIcon">M6,4.5 H13.2 M6,8 H13.2 M6,11.5 H13.2 M2.9,4.5 H3.1 M2.9,8 H3.1 M2.9,11.5 H3.1</StreamGeometry>
-    <StreamGeometry x:Key="EditorStartOverIcon">M3,8 A5,5 0 1 0 4.5,4.5 M4.5,1.8 V4.5 H7.2</StreamGeometry>
-    <StreamGeometry x:Key="EditorMutePartIcon">M2.5,6.2 H4.8 L8.2,3.3 V12.7 L4.8,9.8 H2.5 Z M10.8,6 L14.3,9.5 M14.3,6 L10.8,9.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorUnmutePartIcon">M2.5,6.2 H4.8 L8.2,3.3 V12.7 L4.8,9.8 H2.5 Z M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
-    <StreamGeometry x:Key="EditorQuietIcon">M1.8,6.5 V9.5 M3.8,4.5 V11.5 M5.8,6 V10 M7.5,8 H10.5 M12.2,5 V11 M14.2,6.8 V9.2</StreamGeometry>
-    <StreamGeometry x:Key="EditorCameraIcon">M2.5,5.5 H5 L6.2,3.8 H9.8 L11,5.5 H13.5 V12.5 H2.5 Z M5.6,8.8 A2.4,2.4 0 1 0 10.4,8.8 A2.4,2.4 0 1 0 5.6,8.8 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorChevronDownIcon">M4.5,6.5 L8,10 L11.5,6.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorCheckIcon">M3.5,8.5 L6.5,11.5 L12.5,4.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorHideIcon">M1.8,8 C3.5,5.1 5.6,3.8 8,3.8 C10.4,3.8 12.5,5.1 14.2,8 C12.5,10.9 10.4,12.2 8,12.2 C5.6,12.2 3.5,10.9 1.8,8 Z M6.2,8 A1.8,1.8 0 1 0 9.8,8 A1.8,1.8 0 1 0 6.2,8 Z M2.8,13.2 L13.2,2.8</StreamGeometry>
-    <StreamGeometry x:Key="EditorCropIcon">M4.5,1.5 V11.5 H14.5 M1.5,4.5 H11.5 V14.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorTextIcon">M3,4.5 V3 H13 V4.5 M8,3 V13 M6,13 H10</StreamGeometry>
-    <StreamGeometry x:Key="EditorFadeIcon">M2,12.5 H14 M4,12.5 A4,4 0 0 1 12,12.5 M8,3.2 V5.2 M3.4,5.6 L4.8,7 M12.6,5.6 L11.2,7</StreamGeometry>
-    <StreamGeometry x:Key="EditorFadeOutIcon">M2,12.5 H14 M4,12.5 A4,4 0 0 1 12,12.5 M8,3.2 V7.6 M6.3,5.9 L8,7.6 L9.7,5.9</StreamGeometry>
-    <StreamGeometry x:Key="EditorFastIcon">M2.5,4 L7,8 L2.5,12 M8.5,4 L13,8 L8.5,12</StreamGeometry>
-    <StreamGeometry x:Key="EditorArrowIcon">M3,13 L12.5,3.5 M6.8,3.5 H12.5 V9.2</StreamGeometry>
-    <StreamGeometry x:Key="EditorBoxIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z</StreamGeometry>
-    <StreamGeometry x:Key="EditorDrawIcon">M2.5,13.5 L3.2,10.6 L10.8,3 C11.4,2.4 12.2,2.4 12.8,3 L13,3.2 C13.6,3.8 13.6,4.6 13,5.2 L5.4,12.8 Z M9.6,4.2 L11.8,6.4</StreamGeometry>
-    <StreamGeometry x:Key="EditorNoiseIcon">M1.5,8 C2.6,5 3.6,11 4.7,8 C5.8,5 6.8,11 7.9,8 M10.3,5.5 L14,10.5 M14,5.5 L10.3,10.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorEvenIcon">M2,5.5 H14 M2,10.5 H14 M4.5,6.5 V9.5 M8,6.5 V9.5 M11.5,6.5 V9.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorCleanSoundIcon">M2,6.2 H4.3 L7.6,3.3 V12.7 L4.3,9.8 H2 Z M11.5,3 V5.4 M10.3,4.2 H12.7 M12.3,8.6 V11.4 M10.9,10 H13.7</StreamGeometry>
-    <views:VideoEditorMarkColorConverter x:Key="MarkColorBrush" />
-    <views:VideoEditorCaptionStyleConverter x:Key="CaptionStyleSample" />
-    <views:VideoEditorCaptionFontConverter x:Key="CaptionFontFamily" />
-    <views:VideoEditorChangeIconConverter x:Key="ChangeIcon"
-                                          TrimmedStart="{StaticResource EditorHandlesIcon}"
-                                          TrimmedEnd="{StaticResource EditorHandlesIcon}"
-                                          Cut="{StaticResource EditorCutIcon}"
-                                          Muted="{StaticResource EditorMutePartIcon}"
-                                          Split="{StaticResource EditorSplitIcon}"
-                                          HiddenArea="{StaticResource EditorHideIcon}"
-                                          Crop="{StaticResource EditorCropIcon}"
-                                          Text="{StaticResource EditorTextIcon}"
-                                          FadeIn="{StaticResource EditorFadeIcon}"
-                                          FadeOut="{StaticResource EditorFadeOutIcon}"
-                                          SpedUp="{StaticResource EditorFastIcon}"
-                                          Arrow="{StaticResource EditorArrowIcon}"
-                                          Box="{StaticResource EditorBoxIcon}"
-                                          Zoom="{StaticResource EditorZoomInIcon}"
-                                          NoiseReduced="{StaticResource EditorNoiseIcon}"
-                                          VolumeEvened="{StaticResource EditorEvenIcon}"
-                                          MovedPart="{StaticResource EditorMovePartIcon}"
-                                          Clip="{StaticResource EditorAddClipIcon}"
-                                          Voice="{StaticResource EditorMicIcon}" />
+    <ResourceDictionary>
+      <!-- The editor's own accent for filled buttons and for blue words on a blue tint: one deep blue in both themes,
+           so white words on it, and blue words on the tint, read at WCAG AA (4.5:1) or better. The app's lighter
+           dark-theme accent stays for lines, handles and rings, where there are no words to read. -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="EditorAccentFillBrush" Color="#2563EB" />
+          <SolidColorBrush x:Key="EditorAccentFillHoverBrush" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="EditorOnAccentBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="EditorAccentTextBrush" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="EditorRecordFillBrush" Color="#D12F2F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="EditorAccentFillBrush" Color="#2563EB" />
+          <SolidColorBrush x:Key="EditorAccentFillHoverBrush" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="EditorOnAccentBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="EditorAccentTextBrush" Color="#7FB3FF" />
+          <SolidColorBrush x:Key="EditorRecordFillBrush" Color="#D12F2F" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <StreamGeometry x:Key="EditorToolsIcon">M2.5,4.5 H13.5 M2.5,8 H13.5 M2.5,11.5 H13.5 M5.5,3 V6 M10.5,6.5 V9.5 M7,10 V13</StreamGeometry>
+      <StreamGeometry x:Key="EditorPlayIcon">M5,3.1 C5,2.4 5.7,2 6.3,2.4 L13.1,7.2 C13.7,7.6 13.7,8.4 13.1,8.8 L6.3,13.6 C5.7,14 5,13.6 5,12.9 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorPauseIcon">M3.8,3.2 C3.8,2.8 4.1,2.5 4.5,2.5 H6.3 C6.7,2.5 7,2.8 7,3.2 V12.8 C7,13.2 6.7,13.5 6.3,13.5 H4.5 C4.1,13.5 3.8,13.2 3.8,12.8 Z M9,3.2 C9,2.8 9.3,2.5 9.7,2.5 H11.5 C11.9,2.5 12.2,2.8 12.2,3.2 V12.8 C12.2,13.2 11.9,13.5 11.5,13.5 H9.7 C9.3,13.5 9,13.2 9,12.8 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorToStartIcon">M3.5,3 H5.3 V13 H3.5 Z M12.8,3.4 V12.6 C12.8,13.1 12.3,13.3 11.9,13 L6.4,8.5 C6.1,8.2 6.1,7.8 6.4,7.5 L11.9,3 C12.3,2.7 12.8,2.9 12.8,3.4 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorToEndIcon">M10.7,3 H12.5 V13 H10.7 Z M3.2,3.4 V12.6 C3.2,13.1 3.7,13.3 4.1,13 L9.6,8.5 C9.9,8.2 9.9,7.8 9.6,7.5 L4.1,3 C3.7,2.7 3.2,2.9 3.2,3.4 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorStepBackIcon">M10,3.5 L5.5,8 L10,12.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorStepForwardIcon">M6,3.5 L10.5,8 L6,12.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorUndoIcon">M5.5,3.5 L2.5,6.5 L5.5,9.5 M2.5,6.5 H10 C12,6.5 13.5,8 13.5,10 C13.5,12 12,13.5 10,13.5 H7</StreamGeometry>
+      <StreamGeometry x:Key="EditorRedoIcon">M10.5,3.5 L13.5,6.5 L10.5,9.5 M13.5,6.5 H6 C4,6.5 2.5,8 2.5,10 C2.5,12 4,13.5 6,13.5 H9</StreamGeometry>
+      <StreamGeometry x:Key="EditorMarkInIcon">M6.5,2.5 H3.5 V13.5 H6.5 M8.5,5.2 L11.3,8 L8.5,10.8 M11.3,8 H6.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorMarkOutIcon">M9.5,2.5 H12.5 V13.5 H9.5 M7.5,5.2 L4.7,8 L7.5,10.8 M4.7,8 H9.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorTrimIcon">M5,2.5 H2.5 V13.5 H5 M11,2.5 H13.5 V13.5 H11 M6.5,5.5 H9.5 V10.5 H6.5 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorCutIcon">M2.5,11.5 A2,2 0 1 0 6.5,11.5 A2,2 0 1 0 2.5,11.5 Z M9.5,11.5 A2,2 0 1 0 13.5,11.5 A2,2 0 1 0 9.5,11.5 Z M5.8,10 L12,2.5 M10.2,10 L4,2.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorSplitIcon">M8,2.5 V13.5 M5,5.5 L2.5,8 L5,10.5 M11,5.5 L13.5,8 L11,10.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorZoomInIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9 M7,5 V9</StreamGeometry>
+      <StreamGeometry x:Key="EditorZoomOutIcon">M2.5,7 A4.5,4.5 0 1 0 11.5,7 A4.5,4.5 0 1 0 2.5,7 Z M10.3,10.3 L13.5,13.5 M5,7 H9</StreamGeometry>
+      <StreamGeometry x:Key="EditorFitIcon">M2.5,6 V2.5 H6 M10,2.5 H13.5 V6 M13.5,10 V13.5 H10 M6,13.5 H2.5 V10</StreamGeometry>
+      <StreamGeometry x:Key="EditorMicIcon">M8,1.5 A2.5,2.5 0 0 1 10.5,4 V8 A2.5,2.5 0 0 1 5.5,8 V4 A2.5,2.5 0 0 1 8,1.5 Z M3.5,7.5 A4.5,4.5 0 0 0 12.5,7.5 M8,12 V14.5 M5.5,14.5 H10.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorMusicIcon">M6,12 A2,2 0 1 1 6,11.9 Z M13,10.5 A2,2 0 1 1 13,10.4 Z M8,12 V3.5 L15,2 V10.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorSpeakerIcon">M2,6 C2,5.6 2.3,5.3 2.7,5.3 H4.8 L8,2.8 C8.3,2.6 8.7,2.8 8.7,3.2 V12.8 C8.7,13.2 8.3,13.4 8,13.2 L4.8,10.7 H2.7 C2.3,10.7 2,10.4 2,10 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorSoundWavesIcon">M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
+      <StreamGeometry x:Key="EditorMutedIcon">M10.8,6 L14.3,9.5 M14.3,6 L10.8,9.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorSaveIcon">M8,2.5 V10 M4.8,7 L8,10.2 L11.2,7 M3,13.5 H13</StreamGeometry>
+      <StreamGeometry x:Key="EditorAddClipIcon">M2.5,4.5 H10.5 V12.5 H2.5 Z M5,4.5 V2.5 H13.5 V10.5 H10.5 M6.5,6.5 V10.5 M4.5,8.5 H8.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorFilmIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z M5.5,3.5 V12.5 M10.5,3.5 V12.5 M2.5,8 H5.5 M10.5,8 H13.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorSpeedIcon">M2.6,11.8 A5.6,5.6 0 1 1 13.4,11.8 M8,11 L10.8,7.2</StreamGeometry>
+      <StreamGeometry x:Key="EditorWarningIcon">M8,2 L14.5,13.5 H1.5 Z M8,6.5 V9.3 M8,11.4 V11.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorMovePartIcon">M2.5,5 H13.5 M10.5,2 L13.5,5 L10.5,8 M13.5,11 H2.5 M5.5,8 L2.5,11 L5.5,14</StreamGeometry>
+      <StreamGeometry x:Key="EditorMoveEarlierIcon">M13.5,8 H3 M7,4 L3,8 L7,12</StreamGeometry>
+      <StreamGeometry x:Key="EditorMoveLaterIcon">M2.5,8 H13 M9,4 L13,8 L9,12</StreamGeometry>
+      <StreamGeometry x:Key="EditorJoinIcon">M8,2.5 V13.5 M2.5,5.5 L5,8 L2.5,10.5 M13.5,5.5 L11,8 L13.5,10.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorRestoreIcon">M2.5,4.5 H13.5 V11.5 H2.5 Z M8,6 V10 M6,8 H10</StreamGeometry>
+      <StreamGeometry x:Key="EditorDeleteIcon">M3,4.5 H13 M6.5,4.5 V2.8 H9.5 V4.5 M4.5,4.5 L5.2,13.5 H10.8 L11.5,4.5 M7,7 V11 M9,7 V11</StreamGeometry>
+      <StreamGeometry x:Key="EditorHandlesIcon">M6,2.5 H3.5 V13.5 H6 M10,2.5 H12.5 V13.5 H10</StreamGeometry>
+      <StreamGeometry x:Key="EditorChangesIcon">M6,4.5 H13.2 M6,8 H13.2 M6,11.5 H13.2 M2.9,4.5 H3.1 M2.9,8 H3.1 M2.9,11.5 H3.1</StreamGeometry>
+      <StreamGeometry x:Key="EditorStartOverIcon">M3,8 A5,5 0 1 0 4.5,4.5 M4.5,1.8 V4.5 H7.2</StreamGeometry>
+      <StreamGeometry x:Key="EditorMutePartIcon">M2.5,6.2 H4.8 L8.2,3.3 V12.7 L4.8,9.8 H2.5 Z M10.8,6 L14.3,9.5 M14.3,6 L10.8,9.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorUnmutePartIcon">M2.5,6.2 H4.8 L8.2,3.3 V12.7 L4.8,9.8 H2.5 Z M10.8,5.8 C11.7,6.5 11.7,9.5 10.8,10.2 M12.6,3.8 C14.6,5.6 14.6,10.4 12.6,12.2</StreamGeometry>
+      <StreamGeometry x:Key="EditorQuietIcon">M1.8,6.5 V9.5 M3.8,4.5 V11.5 M5.8,6 V10 M7.5,8 H10.5 M12.2,5 V11 M14.2,6.8 V9.2</StreamGeometry>
+      <StreamGeometry x:Key="EditorCameraIcon">M2.5,5.5 H5 L6.2,3.8 H9.8 L11,5.5 H13.5 V12.5 H2.5 Z M5.6,8.8 A2.4,2.4 0 1 0 10.4,8.8 A2.4,2.4 0 1 0 5.6,8.8 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorChevronDownIcon">M4.5,6.5 L8,10 L11.5,6.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorCheckIcon">M3.5,8.5 L6.5,11.5 L12.5,4.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorHideIcon">M1.8,8 C3.5,5.1 5.6,3.8 8,3.8 C10.4,3.8 12.5,5.1 14.2,8 C12.5,10.9 10.4,12.2 8,12.2 C5.6,12.2 3.5,10.9 1.8,8 Z M6.2,8 A1.8,1.8 0 1 0 9.8,8 A1.8,1.8 0 1 0 6.2,8 Z M2.8,13.2 L13.2,2.8</StreamGeometry>
+      <StreamGeometry x:Key="EditorCropIcon">M4.5,1.5 V11.5 H14.5 M1.5,4.5 H11.5 V14.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorTextIcon">M3,4.5 V3 H13 V4.5 M8,3 V13 M6,13 H10</StreamGeometry>
+      <StreamGeometry x:Key="EditorFadeIcon">M2,12.5 H14 M4,12.5 A4,4 0 0 1 12,12.5 M8,3.2 V5.2 M3.4,5.6 L4.8,7 M12.6,5.6 L11.2,7</StreamGeometry>
+      <StreamGeometry x:Key="EditorFadeOutIcon">M2,12.5 H14 M4,12.5 A4,4 0 0 1 12,12.5 M8,3.2 V7.6 M6.3,5.9 L8,7.6 L9.7,5.9</StreamGeometry>
+      <StreamGeometry x:Key="EditorFastIcon">M2.5,4 L7,8 L2.5,12 M8.5,4 L13,8 L8.5,12</StreamGeometry>
+      <StreamGeometry x:Key="EditorArrowIcon">M3,13 L12.5,3.5 M6.8,3.5 H12.5 V9.2</StreamGeometry>
+      <StreamGeometry x:Key="EditorBoxIcon">M2.5,3.5 H13.5 V12.5 H2.5 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorDrawIcon">M2.5,13.5 L3.2,10.6 L10.8,3 C11.4,2.4 12.2,2.4 12.8,3 L13,3.2 C13.6,3.8 13.6,4.6 13,5.2 L5.4,12.8 Z M9.6,4.2 L11.8,6.4</StreamGeometry>
+      <StreamGeometry x:Key="EditorNoiseIcon">M1.5,8 C2.6,5 3.6,11 4.7,8 C5.8,5 6.8,11 7.9,8 M10.3,5.5 L14,10.5 M14,5.5 L10.3,10.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorEvenIcon">M2,5.5 H14 M2,10.5 H14 M4.5,6.5 V9.5 M8,6.5 V9.5 M11.5,6.5 V9.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorCleanSoundIcon">M2,6.2 H4.3 L7.6,3.3 V12.7 L4.3,9.8 H2 Z M11.5,3 V5.4 M10.3,4.2 H12.7 M12.3,8.6 V11.4 M10.9,10 H13.7</StreamGeometry>
+      <views:VideoEditorMarkColorConverter x:Key="MarkColorBrush" />
+      <views:VideoEditorCaptionStyleConverter x:Key="CaptionStyleSample" />
+      <views:VideoEditorCaptionFontConverter x:Key="CaptionFontFamily" />
+      <views:VideoEditorChangeIconConverter x:Key="ChangeIcon"
+                                            TrimmedStart="{StaticResource EditorHandlesIcon}"
+                                            TrimmedEnd="{StaticResource EditorHandlesIcon}"
+                                            Cut="{StaticResource EditorCutIcon}"
+                                            Muted="{StaticResource EditorMutePartIcon}"
+                                            Split="{StaticResource EditorSplitIcon}"
+                                            HiddenArea="{StaticResource EditorHideIcon}"
+                                            Crop="{StaticResource EditorCropIcon}"
+                                            Text="{StaticResource EditorTextIcon}"
+                                            FadeIn="{StaticResource EditorFadeIcon}"
+                                            FadeOut="{StaticResource EditorFadeOutIcon}"
+                                            SpedUp="{StaticResource EditorFastIcon}"
+                                            Arrow="{StaticResource EditorArrowIcon}"
+                                            Box="{StaticResource EditorBoxIcon}"
+                                            Zoom="{StaticResource EditorZoomInIcon}"
+                                            NoiseReduced="{StaticResource EditorNoiseIcon}"
+                                            VolumeEvened="{StaticResource EditorEvenIcon}"
+                                            MovedPart="{StaticResource EditorMovePartIcon}"
+                                            Clip="{StaticResource EditorAddClipIcon}"
+                                            Voice="{StaticResource EditorMicIcon}" />
+    </ResourceDictionary>
   </Window.Resources>
 
   <Window.Styles>
@@ -168,7 +189,7 @@
     </Style>
     <Style Selector="Button.ed:pressed /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
     </Style>
     <Style Selector="Button.ed:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
@@ -215,7 +236,7 @@
     <!-- The Changes toggle, filled while the panel is open. -->
     <Style Selector="Button.ed.active /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
     </Style>
 
     <!-- The Changes panel: what is changed now, each with a way to go to it and a × to take it back. -->
@@ -227,6 +248,10 @@
     </Style>
     <Style Selector="Panel.compact Border.changesPanel">
       <Setter Property="Width" Value="280" />
+    </Style>
+    <!-- Tools down beside the transport on a short window: a line under it, where it meets the lanes. -->
+    <Style Selector="Panel.toolsTall Border.changesPanel">
+      <Setter Property="BorderThickness" Value="1,0,0,1" />
     </Style>
     <Style Selector="Button.ed.changeRow">
       <Setter Property="Height" Value="NaN" />
@@ -301,8 +326,8 @@
       <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
     </Style>
     <Style Selector="ListBox.toolTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="StackPanel.toolPage">
       <Setter Property="Spacing" Value="6" />
@@ -359,12 +384,12 @@
       <Setter Property="CornerRadius" Value="11" />
       <Setter Property="Margin" Value="0,0,10,0" />
       <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
     </Style>
     <Style Selector="Border.guideNumber TextBlock">
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -394,7 +419,7 @@
       <Setter Property="CornerRadius" Value="21" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="Margin" Value="6,0" />
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
       <Setter Property="Focusable" Value="True" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -406,15 +431,15 @@
       </Setter>
     </Style>
     <Style Selector="Button.play /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.play:pointerover">
       <Setter Property="RenderTransform" Value="scale(1.06)" />
     </Style>
     <Style Selector="Button.play:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.play:pressed">
       <Setter Property="RenderTransform" Value="scale(0.94)" />
@@ -441,13 +466,12 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.save /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.save:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-      <Setter Property="Opacity" Value="0.88" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.save:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
@@ -544,13 +568,30 @@
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="FontFeatures" Value="+tnum" />
-      <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
     </Style>
     <Style Selector="Border.resultClock.inCut">
       <Setter Property="Background" Value="{DynamicResource BannerBackgroundBrush}" />
     </Style>
     <Style Selector="Border.resultClock.inCut TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource BannerForegroundBrush}" />
+    </Style>
+    <!-- The playback settings in the lanes' header: sized like the zoom buttons beside them. -->
+    <Style Selector="Panel#LaneSettingsHost ComboBox.speed">
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinHeight" Value="26" />
+    </Style>
+    <Style Selector="Panel#LaneSettingsHost Button.ed">
+      <Setter Property="Height" Value="26" />
+    </Style>
+    <!-- A narrow transport beside Tools: the time over where it falls in the result, so the row stays one row. -->
+    <Style Selector="Panel.compact.toolsTall StackPanel#ClockGroup">
+      <Setter Property="Orientation" Value="Vertical" />
+      <Setter Property="Spacing" Value="0" />
+    </Style>
+    <Style Selector="Panel.compact.toolsTall Border#ResultClock">
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
 
     <!-- The lanes' panel and its little captions. -->
@@ -577,7 +618,7 @@
       <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
     </Style>
     <Style Selector="Border.pill.selection TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
     </Style>
 
     <!-- What to do next reads in full in a small window: two lines rather than an ellipsis. -->
@@ -658,11 +699,11 @@
       <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
     </Style>
     <Style Selector="Button.saveMore.ready /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.saveMore.ready:pointerover /template/ ContentPresenter">
-      <Setter Property="Opacity" Value="0.88" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillHoverBrush}" />
     </Style>
     <!-- A dot on the options half once something other than the usual is picked. -->
     <Style Selector="Ellipse.optionsDot">
@@ -733,6 +774,9 @@
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
     </Style>
+    <Style Selector="FlyoutPresenter.saveOptions">
+      <Setter Property="MaxWidth" Value="720" />
+    </Style>
     <Style Selector="Border.estimate">
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="10,6" />
@@ -741,13 +785,12 @@
 
     <!-- The filled button inside a popover: the one thing it is for. -->
     <Style Selector="Button.ed.primary /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.ed.primary:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-      <Setter Property="Opacity" Value="0.88" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.ed.primary:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
@@ -756,12 +799,12 @@
 
     <!-- Record voice while a take is under way: red, so it is plain the microphone is live. -->
     <Style Selector="Button.ed.primary.recording /template/ ContentPresenter">
-      <Setter Property="Background" Value="#D93B3B" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource EditorRecordFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.ed.primary.recording:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#D93B3B" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource EditorRecordFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
 
     <!-- The sound tools in the lanes' header, sized like the zoom buttons beside them. -->
@@ -846,13 +889,12 @@
       <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
     </Style>
     <Style Selector="Button.ed.pictureTool.primary /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <Style Selector="Button.ed.pictureTool.primary:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-      <Setter Property="Opacity" Value="0.88" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
     <!-- What to do in Hide or Crop, said once, on a pill of its own. -->
     <Style Selector="Border.modeHint">
@@ -901,8 +943,8 @@
       <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
     </Style>
     <Style Selector="ListBox.segments ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentForegroundBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
     </Style>
 
     <!-- The selected hidden area, caption, mark or zoom: what it is, its choices, and a way to remove it, as a card at
@@ -1063,103 +1105,113 @@
                   <Ellipse Classes="optionsDot" IsVisible="{Binding HasCustomSaveOptions}" />
                 </Panel>
                 <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedRight">
-                    <StackPanel x:Name="SaveOptionsPanel" Width="330" Spacing="6" Margin="4,2">
-                      <TextBlock Classes="popTitle" Text="Save options" />
-                      <TextBlock Classes="popHelp"
-                                 IsVisible="{Binding ShowRecordingSaveNote}"
-                                 Text="A recording is saved exactly as it was captured, frame for frame, so there is nothing to choose here." />
-                      <StackPanel Spacing="2" IsVisible="{Binding IsVideoSource}">
-                        <TextBlock Classes="popHeading" Text="Made for" />
-                        <ListBox x:Name="ShapeChoices"
-                                 Classes="choices"
-                                 ItemsSource="{Binding ShapeChoices}"
-                                 SelectedItem="{Binding SelectedShape, Mode=TwoWay}"
-                                 SelectionMode="Single,AlwaysSelected"
-                                 AutomationProperties.Name="Made for">
-                          <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding Label}">
-                                <Ellipse Classes="choiceRing" />
-                                <StackPanel Grid.Column="1" Spacing="1">
-                                  <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
-                                  <TextBlock Classes="choiceHelp" Text="{Binding Description}" />
-                                </StackPanel>
-                              </Grid>
-                            </DataTemplate>
-                          </ListBox.ItemTemplate>
-                        </ListBox>
+                  <!-- Two columns, the shape on the left and the rest on the right, so the whole list fits a small
+                       window; on a smaller one still it scrolls inside the window (its height is set as it opens). -->
+                  <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="saveOptions" Opening="OnSaveOptionsOpening">
+                    <ScrollViewer x:Name="SaveOptionsScroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                      <StackPanel x:Name="SaveOptionsPanel" Spacing="6" Margin="4,2,8,2">
+                        <TextBlock Classes="popTitle" Text="Save options" />
+                        <Grid ColumnDefinitions="Auto,Auto">
+                          <StackPanel Grid.Column="0" Width="290" Spacing="6" Margin="0,0,16,0" IsVisible="{Binding IsVideoSource}">
+                            <StackPanel Spacing="2">
+                              <TextBlock Classes="popHeading" Text="Made for" />
+                              <ListBox x:Name="ShapeChoices"
+                                       Classes="choices"
+                                       ItemsSource="{Binding ShapeChoices}"
+                                       SelectedItem="{Binding SelectedShape, Mode=TwoWay}"
+                                       SelectionMode="Single,AlwaysSelected"
+                                       AutomationProperties.Name="Made for">
+                                <ListBox.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:EditorChoice">
+                                    <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding Label}">
+                                      <Ellipse Classes="choiceRing" />
+                                      <StackPanel Grid.Column="1" Spacing="1">
+                                        <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
+                                        <TextBlock Classes="choiceHelp" Text="{Binding Description}" />
+                                      </StackPanel>
+                                    </Grid>
+                                  </DataTemplate>
+                                </ListBox.ItemTemplate>
+                              </ListBox>
+                            </StackPanel>
+                            <CheckBox x:Name="FillFrameBox"
+                                      Margin="2,4,0,0"
+                                      IsVisible="{Binding ShowFillFrame}"
+                                      IsChecked="{Binding FillFrame, Mode=TwoWay}"
+                                      AutomationProperties.Name="Fill the frame">
+                              <StackPanel Spacing="1">
+                                <TextBlock Classes="choiceTitle" Text="Fill the frame" />
+                                <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Crop in to fill the shape, following your arrows, boxes and close-ups, instead of fitting the whole picture on a blurred copy. Text is laid out for the shape either way." />
+                              </StackPanel>
+                            </CheckBox>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Width="290" Spacing="6">
+                            <TextBlock Classes="popHelp"
+                                       IsVisible="{Binding ShowRecordingSaveNote}"
+                                       Text="A recording is saved exactly as it was captured, frame for frame, so there is nothing to choose here." />
+                            <StackPanel Spacing="2" IsVisible="{Binding ShowQualityChoices}">
+                              <TextBlock Classes="popHeading" Text="Quality" />
+                              <ListBox x:Name="QualityChoices"
+                                       Classes="choices"
+                                       ItemsSource="{Binding QualityChoices}"
+                                       SelectedItem="{Binding SelectedQuality, Mode=TwoWay}"
+                                       SelectionMode="Single,AlwaysSelected"
+                                       AutomationProperties.Name="Quality">
+                                <ListBox.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:EditorChoice">
+                                    <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding Label}">
+                                      <Ellipse Classes="choiceRing" />
+                                      <StackPanel Grid.Column="1" Spacing="1">
+                                        <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
+                                        <TextBlock Classes="choiceHelp" Text="{Binding Description}" />
+                                      </StackPanel>
+                                    </Grid>
+                                  </DataTemplate>
+                                </ListBox.ItemTemplate>
+                              </ListBox>
+                            </StackPanel>
+                            <StackPanel Spacing="2" IsVisible="{Binding ShowSizeChoices}">
+                              <TextBlock Classes="popHeading" Text="Size" />
+                              <ListBox x:Name="SizeChoices"
+                                       Classes="choices"
+                                       ItemsSource="{Binding SizeChoices}"
+                                       SelectedItem="{Binding SelectedSize, Mode=TwoWay}"
+                                       SelectionMode="Single,AlwaysSelected"
+                                       AutomationProperties.Name="Size">
+                                <ListBox.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:EditorChoice">
+                                    <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding Label}">
+                                      <Ellipse Classes="choiceRing" />
+                                      <StackPanel Grid.Column="1" Spacing="1">
+                                        <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
+                                        <TextBlock Classes="choiceHelp" Text="{Binding Description}" />
+                                      </StackPanel>
+                                    </Grid>
+                                  </DataTemplate>
+                                </ListBox.ItemTemplate>
+                              </ListBox>
+                            </StackPanel>
+                            <CheckBox x:Name="WithoutSoundBox"
+                                      Margin="2,4,0,0"
+                                      IsVisible="{Binding ShowWithoutSound}"
+                                      IsChecked="{Binding WithoutSound, Mode=TwoWay}"
+                                      AutomationProperties.Name="Without sound">
+                              <StackPanel Spacing="1">
+                                <TextBlock Classes="choiceTitle" Text="Without sound" />
+                                <TextBlock Classes="choiceHelp" Text="Leave the sound out of the saved video." />
+                              </StackPanel>
+                            </CheckBox>
+                            <Border Classes="estimate" Margin="0,4,0,0">
+                              <TextBlock x:Name="EstimatedSize"
+                                         FontSize="12"
+                                         FontWeight="Medium"
+                                         Text="{Binding EstimatedSizeText}"
+                                         ToolTip.Tip="A guess from the original's size: the real size depends on what is on screen" />
+                            </Border>
+                          </StackPanel>
+                        </Grid>
                       </StackPanel>
-                      <StackPanel Spacing="2" IsVisible="{Binding ShowQualityChoices}">
-                        <TextBlock Classes="popHeading" Text="Quality" />
-                        <ListBox x:Name="QualityChoices"
-                                 Classes="choices"
-                                 ItemsSource="{Binding QualityChoices}"
-                                 SelectedItem="{Binding SelectedQuality, Mode=TwoWay}"
-                                 SelectionMode="Single,AlwaysSelected"
-                                 AutomationProperties.Name="Quality">
-                          <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding Label}">
-                                <Ellipse Classes="choiceRing" />
-                                <StackPanel Grid.Column="1" Spacing="1">
-                                  <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
-                                  <TextBlock Classes="choiceHelp" Text="{Binding Description}" />
-                                </StackPanel>
-                              </Grid>
-                            </DataTemplate>
-                          </ListBox.ItemTemplate>
-                        </ListBox>
-                      </StackPanel>
-                      <StackPanel Spacing="2" IsVisible="{Binding ShowSizeChoices}">
-                        <TextBlock Classes="popHeading" Text="Size" />
-                        <ListBox x:Name="SizeChoices"
-                                 Classes="choices"
-                                 ItemsSource="{Binding SizeChoices}"
-                                 SelectedItem="{Binding SelectedSize, Mode=TwoWay}"
-                                 SelectionMode="Single,AlwaysSelected"
-                                 AutomationProperties.Name="Size">
-                          <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EditorChoice">
-                              <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding Label}">
-                                <Ellipse Classes="choiceRing" />
-                                <StackPanel Grid.Column="1" Spacing="1">
-                                  <TextBlock Classes="choiceTitle" Text="{Binding Label}" />
-                                  <TextBlock Classes="choiceHelp" Text="{Binding Description}" />
-                                </StackPanel>
-                              </Grid>
-                            </DataTemplate>
-                          </ListBox.ItemTemplate>
-                        </ListBox>
-                      </StackPanel>
-                      <CheckBox x:Name="FillFrameBox"
-                                Margin="2,4,0,0"
-                                IsVisible="{Binding ShowFillFrame}"
-                                IsChecked="{Binding FillFrame, Mode=TwoWay}"
-                                AutomationProperties.Name="Fill the frame">
-                        <StackPanel Spacing="1">
-                          <TextBlock Classes="choiceTitle" Text="Fill the frame" />
-                          <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Crop in to fill the shape, following your arrows, boxes and close-ups, instead of fitting the whole picture on a blurred copy. Text is laid out for the shape either way." />
-                        </StackPanel>
-                      </CheckBox>
-                      <CheckBox x:Name="WithoutSoundBox"
-                                Margin="2,4,0,0"
-                                IsVisible="{Binding ShowWithoutSound}"
-                                IsChecked="{Binding WithoutSound, Mode=TwoWay}"
-                                AutomationProperties.Name="Without sound">
-                        <StackPanel Spacing="1">
-                          <TextBlock Classes="choiceTitle" Text="Without sound" />
-                          <TextBlock Classes="choiceHelp" Text="Leave the sound out of the saved video." />
-                        </StackPanel>
-                      </CheckBox>
-                      <Border Classes="estimate" Margin="0,4,0,0">
-                        <TextBlock x:Name="EstimatedSize"
-                                   FontSize="12"
-                                   FontWeight="Medium"
-                                   Text="{Binding EstimatedSizeText}"
-                                   ToolTip.Tip="A guess from the original's size: the real size depends on what is on screen" />
-                      </Border>
-                    </StackPanel>
+                    </ScrollViewer>
                   </Flyout>
                 </Button.Flyout>
               </Button>
@@ -1351,7 +1403,7 @@
                     Margin="12"
                     Padding="10,4,4,4"
                     CornerRadius="16"
-                    Background="#D93B3B">
+                    Background="{DynamicResource EditorRecordFillBrush}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Ellipse Width="10" Height="10" Fill="White" VerticalAlignment="Center" />
                 <TextBlock VerticalAlignment="Center" Foreground="White" FontWeight="SemiBold" Text="{Binding TakeLengthText, StringFormat='Recording {0}'}" />
@@ -1361,7 +1413,7 @@
                         CornerRadius="12"
                         MinHeight="0"
                         Background="White"
-                        Foreground="#D93B3B"
+                        Foreground="{DynamicResource EditorRecordFillBrush}"
                         FontWeight="SemiBold"
                         Content="Stop"
                         AutomationProperties.Name="Stop recording"
@@ -2226,12 +2278,28 @@
                            MaxLength="120"
                            KeyDown="OnCaptionTextKeyDown"
                            AutomationProperties.Name="Card's second line" />
-                  <Button x:Name="UpdateCaptionButton"
-                          Classes="ed outline"
-                          Content="Show these words"
-                          Command="{Binding UpdateCaptionTextCommand}"
-                          AutomationProperties.Name="Show these words"
-                          ToolTip.Tip="Show the words typed above instead (Enter)" />
+                  <!-- Once the boxes say something new, a filled button to put it on the picture; until then, a quiet
+                       line saying the picture already shows them. Both one height, so the card does not jump. -->
+                  <Panel>
+                    <Button x:Name="UpdateCaptionButton"
+                            Classes="ed primary"
+                            IsVisible="{Binding HasUnshownCaptionText}"
+                            Command="{Binding UpdateCaptionTextCommand}"
+                            AutomationProperties.Name="Show these words"
+                            ToolTip.Tip="Put the words typed above on the picture (Enter)">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Classes="icon" Data="{StaticResource EditorCheckIcon}" StrokeThickness="2" />
+                        <TextBlock Classes="label" Text="Show these words" FontWeight="SemiBold" />
+                      </StackPanel>
+                    </Button>
+                    <Grid x:Name="CaptionShownNote"
+                          ColumnDefinitions="Auto,*"
+                          MinHeight="32"
+                          IsVisible="{Binding !HasUnshownCaptionText}">
+                      <Path Classes="icon" Margin="2,0,6,0" Stroke="{DynamicResource SuccessBrush}" StrokeThickness="2" Data="{StaticResource EditorCheckIcon}" />
+                      <TextBlock Grid.Column="1" Classes="choiceHelp" FontSize="11.5" VerticalAlignment="Center" Text="On the picture. Change the words above to show new ones." />
+                    </Grid>
+                  </Panel>
                   <TextBlock Classes="popHeading" Text="Colour" />
                   <ListBox x:Name="CaptionColors"
                            Classes="segments"
@@ -2873,9 +2941,11 @@
           </Grid>
         </Grid>
       </Border>
-      <Border Grid.Row="3" Grid.ColumnSpan="2" Classes="transportBar editorTransport" IsVisible="{Binding !HasLoadFailure}">
-        <Grid ColumnDefinitions="*,Auto,*">
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+      <!-- On a short window with Tools open, the transport keeps to the picture's width and Tools runs down beside it;
+           the playback settings move to the lanes' header, so the transport stays one row. -->
+      <Border x:Name="TransportBar" Grid.Row="3" Grid.ColumnSpan="2" Classes="transportBar editorTransport" IsVisible="{Binding !HasLoadFailure}">
+        <Grid x:Name="TransportGrid" ColumnDefinitions="*,Auto,*">
+          <StackPanel x:Name="ClockGroup" Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <TextBlock x:Name="PositionClock"
                        Classes="clock"
                        Text="{Binding PositionText}"
@@ -2892,7 +2962,7 @@
           </StackPanel>
 
           <!-- The marks sit either side of the playhead's controls: they are set where the playhead is. -->
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Button x:Name="MarkInButton"
                     Classes="ed"
                     Margin="0,0,8,0"
@@ -2955,57 +3025,59 @@
             </Button>
           </StackPanel>
 
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <Path Classes="laneIcon roomy wide" Data="{StaticResource EditorSpeedIcon}" VerticalAlignment="Center" />
-            <ComboBox x:Name="SpeedBox"
-                      Classes="speed"
-                      ItemsSource="{Binding SpeedOptions}"
-                      SelectedItem="{Binding SelectedSpeed, Mode=TwoWay}"
-                      AutomationProperties.Name="Playback speed"
-                      ToolTip.Tip="{Binding SpeedToolTip}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:PlaybackSpeedOption">
-                  <TextBlock Text="{Binding Label}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-            <!-- Off, with its tooltip saying why, for a recording without sound. -->
-            <Button x:Name="MuteButton"
-                    Classes="ed square"
-                    Margin="6,0,0,0"
-                    Command="{Binding ToggleMuteCommand}"
-                    AutomationProperties.Name="{Binding MuteName}"
-                    AutomationProperties.HelpText="{Binding MuteToolTip}"
-                    ToolTip.Tip="{Binding MuteToolTip}"
-                    ToolTip.ShowOnDisabled="True">
-              <Panel>
-                <Path Classes="icon solid" Data="{StaticResource EditorSpeakerIcon}" />
-                <Path Classes="icon" Data="{StaticResource EditorSoundWavesIcon}" IsVisible="{Binding ShowSoundWaves}" />
-                <Path Classes="icon" Data="{StaticResource EditorMutedIcon}" IsVisible="{Binding IsMuted}" />
-              </Panel>
-            </Button>
-            <!-- Without sound there is no volume to set: only the greyed speaker stays, its tooltip saying why. -->
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding CanMute}">
-              <Slider x:Name="VolumeSlider"
-                      Classes="roomy"
-                      Width="96"
-                      Minimum="0"
-                      Maximum="1"
-                      VerticalAlignment="Center"
-                      Value="{Binding Volume, Mode=TwoWay}"
-                      AutomationProperties.Name="Volume"
-                      ToolTip.Tip="{Binding VolumeToolTip}" />
-              <!-- Wide enough for "100%" and "Muted", so the slider does not shift as it changes. -->
-              <Panel Classes="roomy wide" VerticalAlignment="Center">
-                <TextBlock x:Name="VolumeLabel"
-                           Classes="clockTotal"
-                           FontSize="11.5"
-                           MinWidth="40"
-                           TextAlignment="Right"
-                           Text="{Binding VolumeText}" />
-              </Panel>
+          <Panel x:Name="TransportSettingsHost" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel x:Name="PlaybackSettings" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Path Classes="laneIcon roomy wide" Data="{StaticResource EditorSpeedIcon}" VerticalAlignment="Center" />
+              <ComboBox x:Name="SpeedBox"
+                        Classes="speed"
+                        ItemsSource="{Binding SpeedOptions}"
+                        SelectedItem="{Binding SelectedSpeed, Mode=TwoWay}"
+                        AutomationProperties.Name="Playback speed"
+                        ToolTip.Tip="{Binding SpeedToolTip}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlaybackSpeedOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <!-- Off, with its tooltip saying why, for a recording without sound. -->
+              <Button x:Name="MuteButton"
+                      Classes="ed square"
+                      Margin="6,0,0,0"
+                      Command="{Binding ToggleMuteCommand}"
+                      AutomationProperties.Name="{Binding MuteName}"
+                      AutomationProperties.HelpText="{Binding MuteToolTip}"
+                      ToolTip.Tip="{Binding MuteToolTip}"
+                      ToolTip.ShowOnDisabled="True">
+                <Panel>
+                  <Path Classes="icon solid" Data="{StaticResource EditorSpeakerIcon}" />
+                  <Path Classes="icon" Data="{StaticResource EditorSoundWavesIcon}" IsVisible="{Binding ShowSoundWaves}" />
+                  <Path Classes="icon" Data="{StaticResource EditorMutedIcon}" IsVisible="{Binding IsMuted}" />
+                </Panel>
+              </Button>
+              <!-- Without sound there is no volume to set: only the greyed speaker stays, its tooltip saying why. -->
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding CanMute}">
+                <Slider x:Name="VolumeSlider"
+                        Classes="roomy"
+                        Width="96"
+                        Minimum="0"
+                        Maximum="1"
+                        VerticalAlignment="Center"
+                        Value="{Binding Volume, Mode=TwoWay}"
+                        AutomationProperties.Name="Volume"
+                        ToolTip.Tip="{Binding VolumeToolTip}" />
+                <!-- Wide enough for "100%" and "Muted", so the slider does not shift as it changes. -->
+                <Panel Classes="roomy wide" VerticalAlignment="Center">
+                  <TextBlock x:Name="VolumeLabel"
+                             Classes="clockTotal"
+                             FontSize="11.5"
+                             MinWidth="40"
+                             TextAlignment="Right"
+                             Text="{Binding VolumeText}" />
+                </Panel>
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
+          </Panel>
         </Grid>
       </Border>
 
@@ -3077,6 +3149,7 @@
             <Border Grid.Column="3" Classes="pill selection" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
               <TextBlock Text="{Binding SelectionText}" />
             </Border>
+            <Panel x:Name="LaneSettingsHost" Grid.Column="5" VerticalAlignment="Center" Margin="8,0,10,0" />
             <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <!-- On a narrow window the buttons stay and the words give way: the ruler shows what is in view. -->
               <TextBlock x:Name="ZoomLabel"

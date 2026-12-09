@@ -144,6 +144,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The selected card's second line as being typed; applied with Update or Enter, with its words.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(UpdateCaptionTextCommand))]
+    [NotifyPropertyChangedFor(nameof(HasUnshownCaptionText))]
     public partial string SelectedCaptionSubtitle { get; set; } = string.Empty;
 
     public IReadOnlyList<EditorChoice<CaptionCard>> CardStyleChoices => _cardStyles;
