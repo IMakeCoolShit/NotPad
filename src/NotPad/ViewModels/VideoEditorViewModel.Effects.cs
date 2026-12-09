@@ -221,6 +221,9 @@ internal sealed partial class VideoEditorViewModel
         return true;
     }
 
+    /// <summary>True while the joins are listed again after an edit, so a change of <see cref="SelectedJoin"/> then is not a pick.</summary>
+    internal bool IsRefreshingJoins { get; private set; }
+
     /// <summary>The Effects page follows the edit: its joins, fade length and what can be animated.</summary>
     private void RaiseEffectsChanged()
     {
@@ -236,7 +239,19 @@ internal sealed partial class VideoEditorViewModel
                     ChoiceLabel(edits.TransitionAt(atMs)?.Kind ?? TransitionKind.None))))]
             : [];
         OnPropertyChanged(nameof(Joins));
-        SelectedJoin = _joins.FirstOrDefault(join => join.AtMs == previous) ?? _joins.FirstOrDefault();
+
+        // The list's own pick after an edit (the same join relabelled, or the first one) is not the user's: the timeline
+        // must not select that cut and swap the Inspector to its transition.
+        IsRefreshingJoins = true;
+        try
+        {
+            SelectedJoin = _joins.FirstOrDefault(join => join.AtMs == previous) ?? _joins.FirstOrDefault();
+        }
+        finally
+        {
+            IsRefreshingJoins = false;
+        }
+
         OnPropertyChanged(nameof(CanUseTransitions));
         OnPropertyChanged(nameof(TransitionsHelpText));
         OnPropertyChanged(nameof(FadeSeconds));

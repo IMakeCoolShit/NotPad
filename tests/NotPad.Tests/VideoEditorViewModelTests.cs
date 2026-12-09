@@ -465,25 +465,30 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task EditPoints_JumpBetweenMarksAndKeptEdgesAsync() => RunAsync(async (editor, _) =>
+    public Task EditPoints_StopWhereTheTimelinesClipsMeet_AndJumpsGoAlongTheTimelineAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
         Mark(editor, 1_000, 2_000);
         editor.CutSelectionCommand.Execute(null);
         editor.SeekTo(0);
 
-        // A kept part ends on its last kept frame, not the first cut one.
-        editor.NextEditPointCommand.Execute(null);
-        Assert.Equal(999, editor.PositionMs);
-        Assert.False(editor.IsInCut);
+        // The stops are where the timeline's clips meet: the cut is one stop, where the part after it starts.
         editor.NextEditPointCommand.Execute(null);
         Assert.Equal(2_000, editor.PositionMs);
+        Assert.False(editor.IsInCut);
+        editor.NextEditPointCommand.Execute(null);
+        Assert.Equal(DURATION_MS, editor.PositionMs);
         editor.PreviousEditPointCommand.Execute(null);
-        Assert.Equal(999, editor.PositionMs);
+        Assert.Equal(2_000, editor.PositionMs);
+        editor.PreviousEditPointCommand.Execute(null);
+        Assert.Equal(0, editor.PositionMs);
 
+        // A second along the timeline, not the recording: from just before the cut, past it into what plays next.
+        editor.SeekTo(900);
         editor.JumpForwardCommand.Execute(null);
-        Assert.Equal(1_999, editor.PositionMs);
+        Assert.Equal(2_900, editor.PositionMs);
         editor.JumpBackCommand.Execute(null);
+        Assert.Equal(900, editor.PositionMs);
         editor.JumpBackCommand.Execute(null);
         Assert.Equal(0, editor.PositionMs);
     });

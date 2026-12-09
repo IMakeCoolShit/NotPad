@@ -219,9 +219,9 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     /// </summary>
     public string ResultPositionText => Edits is not { } edits || !ResultTimeDiffers(edits)
         ? string.Empty
-        : edits.ToResultMs((long)PositionMs) is { } resultMs
-            ? string.Format(CultureInfo.CurrentCulture, RESULT_POSITION_FORMAT, DurationConverter.FormatTenths(resultMs))
-            : NOT_IN_RESULT_TEXT;
+        : IsInCut
+            ? NOT_IN_RESULT_TEXT
+            : string.Format(CultureInfo.CurrentCulture, RESULT_POSITION_FORMAT, DurationConverter.FormatTenths(PlayheadResultMs));
 
     /// <summary>
     /// True once something has been removed or sped up: before that, result time is source time and needs no second

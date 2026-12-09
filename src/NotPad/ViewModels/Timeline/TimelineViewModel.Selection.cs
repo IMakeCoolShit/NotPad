@@ -137,11 +137,12 @@ internal sealed partial class TimelineViewModel
 
     /// <summary>
     /// The join picked in the editor (on the Effects page) changed: the timeline selects its cut, so the two show the
-    /// same thing. Only while a cut, or nothing, is selected here: a clip or aim picked since stays selected.
+    /// same thing. Only while a cut, or nothing, is selected here: a clip or aim picked since stays selected; and only for a
+    /// pick, not the list choosing again after an edit.
     /// </summary>
     private void FollowEditorJoin()
     {
-        if (_bridging || _disposed || SelectedClip != null || SelectedKeyframeId != null)
+        if (_bridging || _disposed || _editor.IsRefreshingJoins || SelectedClip != null || SelectedKeyframeId != null)
         {
             return;
         }

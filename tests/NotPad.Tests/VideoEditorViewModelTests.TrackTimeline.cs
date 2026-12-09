@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.ViewModels;
+using NotPad.ViewModels.Inspector;
 using NotPad.ViewModels.Timeline;
 using NotPad.Views.Controls;
 using Xunit;
@@ -230,6 +231,72 @@ public sealed partial class VideoEditorViewModelTests
 
             timeline.ZoomLevel = 0;
             Assert.False(timeline.Viewport.IsZoomed);
+        });
+
+    [Fact]
+    public Task Timeline_SWithTextSelected_SplitsTheText_NotTheVideo_AsOneUndoStepAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            editor.SeekTo(500);
+            editor.NewCaptionText = "Hello";
+            editor.AddCaptionCommand.Execute(null);
+            var original = Assert.Single(editor.Captions);
+            timeline.Select(Assert.Single(timeline.TrackOf(SequenceTrackKind.Text).Clips));
+
+            editor.SeekTo(1_500);
+            timeline.SplitCommand.Execute(null);
+
+            Assert.Single(editor.Segments);
+            Assert.Equal(
+                [new TimeRange(original.Shown.StartMs, 1_500), new TimeRange(1_500, original.Shown.EndMs)],
+                editor.Captions.Select(caption => caption.Shown).OrderBy(shown => shown.StartMs));
+            Assert.All(editor.Captions, caption => Assert.Equal("Hello", caption.Text));
+            Assert.Equal(1_500, timeline.SelectedClip?.Item.Result.StartMs);
+
+            editor.UndoCommand.Execute(null);
+            Assert.Equal(original, Assert.Single(editor.Captions));
+
+            // With the playhead at the very edge of the text, S splits the video as ever.
+            timeline.Select(Assert.Single(timeline.TrackOf(SequenceTrackKind.Text).Clips));
+            editor.SeekTo(original.Shown.StartMs + 50);
+            timeline.SplitCommand.Execute(null);
+            Assert.Equal(2, editor.Segments.Count);
+            Assert.Single(editor.Captions);
+        });
+
+    [Fact]
+    public Task Timeline_SplitsAndTheirUndo_SelectNoCutTheUserDidNotPickAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+
+            // Splitting, undoing a split or deleting a part never puts a cut, and its transition settings, in front of the
+            // user: the Inspector stays on what they had.
+            SplitIntoThree(editor);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+            editor.UndoCommand.Execute(null);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+            editor.RedoCommand.Execute(null);
+            timeline.Select(timeline.TrackOf(SequenceTrackKind.Video).Clips[1]);
+            timeline.DeleteCommand.Execute(null);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+
+            // Undoing a split before the listed join relabels it: still not a pick.
+            timeline.Select(null);
+            editor.SeekTo(500);
+            editor.SplitAtPlayheadCommand.Execute(null);
+            editor.UndoCommand.Execute(null);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+
+            // A cut the user picked stays picked through an unrelated edit.
+            timeline.SelectCut(timeline.Layout.Cuts[0]);
+            var picked = timeline.SelectedCut?.JoinSourceMs;
+            Assert.NotNull(picked);
+            editor.FadeIn = true;
+            Assert.Equal(picked, timeline.SelectedCut?.JoinSourceMs);
         });
 
     [Fact]

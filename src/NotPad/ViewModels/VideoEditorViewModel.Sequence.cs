@@ -17,6 +17,7 @@ internal sealed partial class VideoEditorViewModel
     internal const string DUPLICATE_TITLE = "Duplicate";
     internal const string MOVE_CLIP_TITLE = "Move on the timeline";
     internal const string TRIM_CLIP_TITLE = "Trim on the timeline";
+    internal const string SPLIT_LOOK_TITLE = "Split on the timeline";
 
     /// <summary>What the toast says once an effect is dropped: it is drawn on the picture next.</summary>
     internal const string DRAW_ON_PICTURE_TEXT = "Now drag a box on the picture to place it";
@@ -97,7 +98,9 @@ internal sealed partial class VideoEditorViewModel
 
             // With parts moved, the end of the part that plays last can be the start of one that plays earlier: a moment
             // before it is the end, not the start.
-            if (wanted > 0 && edits.ToResultMs(sourceMs) is { } back && Math.Abs(back - wanted) > 1)
+            // Likewise the result's end after a trimmed end is the last kept frame, not the first one cut.
+            var back = edits.ToResultMs(sourceMs);
+            if (wanted > 0 && (back is { } at ? Math.Abs(at - wanted) > 1 : sourceMs < edits.SourceDurationMs))
             {
                 sourceMs = Math.Max(0, sourceMs - 1);
             }
@@ -234,6 +237,47 @@ internal sealed partial class VideoEditorViewModel
             : looks.Zooms.FirstOrDefault(item => item.Id == id) is { } zoom ? current => current.WithLooks(current.Looks.WithZoom(zoom with { Id = copy, Shown = shown }))
             : null;
         if (operation == null || !ApplyEdit(DUPLICATE_TITLE, operation))
+        {
+            return false;
+        }
+
+        SelectedLookId = copy;
+        return true;
+    }
+
+    /// <summary>
+    /// S with a caption, hidden area or drawing selected and the playhead over it, as in CapCut: the selected one ends at
+    /// <paramref name="atSourceMs"/> and a copy carries on from there, one undo step, the second half selected. False when
+    /// the playhead is not inside it (by at least <see cref="TimelineViewModel.MIN_LOOK_MS"/> each side), or for a
+    /// close-up, which glides in and out as one.
+    /// </summary>
+    internal bool SplitLook(Guid id, long atSourceMs)
+    {
+        if (Edits is not { } edits)
+        {
+            return false;
+        }
+
+        bool Inside(TimeRange shown) =>
+            atSourceMs - shown.StartMs >= TimelineViewModel.MIN_LOOK_MS && shown.EndMs - atSourceMs >= TimelineViewModel.MIN_LOOK_MS;
+
+        var copy = Guid.NewGuid();
+        var looks = edits.Looks;
+        Func<EditDecisionList, EditDecisionList>? operation =
+            looks.Captions.FirstOrDefault(item => item.Id == id) is { } caption && Inside(caption.Shown)
+                ? current => current.WithLooks(current.Looks
+                    .WithCaption(caption with { Shown = new TimeRange(caption.Shown.StartMs, atSourceMs) })
+                    .WithCaption(caption with { Id = copy, Shown = new TimeRange(atSourceMs, caption.Shown.EndMs) }))
+            : looks.Hidden.FirstOrDefault(item => item.Id == id) is { } hidden && Inside(hidden.Shown)
+                ? current => current.WithLooks(current.Looks
+                    .WithHidden(hidden with { Shown = new TimeRange(hidden.Shown.StartMs, atSourceMs) })
+                    .WithHidden(hidden with { Id = copy, Shown = new TimeRange(atSourceMs, hidden.Shown.EndMs) }))
+            : looks.Marks.FirstOrDefault(item => item.Id == id) is { } mark && Inside(mark.Shown)
+                ? current => current.WithLooks(current.Looks
+                    .WithMark(mark with { Shown = new TimeRange(mark.Shown.StartMs, atSourceMs) })
+                    .WithMark(mark with { Id = copy, Shown = new TimeRange(atSourceMs, mark.Shown.EndMs) }))
+            : null;
+        if (operation == null || !ApplyEdit(SPLIT_LOOK_TITLE, operation))
         {
             return false;
         }
