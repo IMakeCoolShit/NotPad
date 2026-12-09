@@ -97,6 +97,44 @@ public sealed class TimelineLooksSaveTests
         }
     }
 
+    [Fact]
+    public void Nxrec_AnimatesCaptionsAndFadesCardBackgrounds_AsThePreviewDoes()
+    {
+        // A caption sliding up in and away over 1–3 s, and a card over 4–6 s whose background fades in and out.
+        var edits = EditDecisionList.Whole(CLIP_MS);
+        edits = edits.WithLooks(edits.Looks
+            .WithCaption(new Caption(
+                Guid.NewGuid(), "SLIDING TEXT", CaptionPlacement.Middle, CaptionSize.Large, new TimeRange(1_000, 3_000), new LookMotion(LookAnimation.SlideUp, 600)))
+            .WithCaption(new Caption(Guid.NewGuid(), "CARD", CaptionPlacement.Middle, CaptionSize.Large, new TimeRange(4_000, 6_000), Card: CaptionCard.Solid)));
+        using var source = RecordingReader.Open(WriteNxrec());
+        MemoryStream destination = new();
+
+        NxrecCutter.Cut(source, edits, destination, null, CancellationToken.None);
+
+        destination.Position = 0;
+        using var saved = RecordingReader.Open(destination);
+        SkiaImageCodec codec = new();
+        Dictionary<long, byte[]> savedAt = [];
+
+        // Coming on, held, going off: for the caption, then for the card's background.
+        foreach (var atMs in new long[] { 1_150, 1_400, 2_000, 2_600, 2_850, 4_200, 5_000, 5_800 })
+        {
+            var index = saved.FindFrameIndexAt((int)atMs);
+            var frameMs = saved.Frames[index].TimestampMs;
+            Assert.InRange(atMs - frameMs, 0, NxrecCutter.FADE_STEP_MS);
+            using var shown = codec.Decode(saved.ReadFramePayload(index));
+            var still = source.ReadFramePayload(source.FindFrameIndexAt(frameMs));
+            using var preview = PictureLooksPainter.Apply(codec.Decode(still), Moment(edits, frameMs));
+            savedAt[atMs] = ToRgb(shown);
+            var worst = WorstBlock(ToRgb(preview), savedAt[atMs]);
+            Assert.True(worst <= NXREC_SLACK, string.Create(CultureInfo.InvariantCulture, $"At {atMs} ms (frame {frameMs}): worst block {worst:0.0}."));
+        }
+
+        // Plainly animated, not drawn still: part-way on differs from held.
+        Assert.True(WorstBlock(savedAt[1_150], savedAt[2_000]) >= CAPTION_CHANGES_A_BLOCK);
+        Assert.True(WorstBlock(savedAt[4_200], savedAt[5_000]) >= CAPTION_CHANGES_A_BLOCK);
+    }
+
     /// <summary>
     /// Parts 0–3 s, 3–5 s at 2x and 5–10 s; the 2x part moved first and 5–10 s after it, then a caption added on the
     /// timeline at 0.5–2.5 s, after the clips were arranged, as a person would.
