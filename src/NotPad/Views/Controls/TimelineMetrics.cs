@@ -6,6 +6,10 @@ namespace NotPad.Views.Controls;
 /// The timeline's measurements, shared by the tracks (<see cref="TrackTimeline"/>) and their headers so the two line
 /// up row for row: the ruler's height, each track's row height, the gap between tracks and the padding at either end.
 /// </summary>
+/// <remarks>
+/// On a short window the tracks are compact (<see cref="COMPACT_SCALE"/>), so V1 and the recording's sound under it
+/// both show without scrolling, as a major editor's tracks shrink with its window.
+/// </remarks>
 internal static class TimelineMetrics
 {
     /// <summary>Space left and right of the clips, so a handle at either end is not clipped.</summary>
@@ -38,16 +42,33 @@ internal static class TimelineMetrics
     /// <summary>The headers' column beside the tracks.</summary>
     internal const double HEADER_WIDTH = 116;
 
-    /// <summary>How tall one row of <paramref name="kind"/> is; slim while the track is <paramref name="empty"/> (V1 never is).</summary>
-    internal static double RowHeight(SequenceTrackKind kind, bool empty = false) => empty && kind != SequenceTrackKind.Video ? EMPTY_ROW_HEIGHT : kind switch
+    /// <summary>How much of their usual height compact tracks take.</summary>
+    internal const double COMPACT_SCALE = 0.7;
+
+    /// <summary>The ruler over compact tracks.</summary>
+    internal const double COMPACT_RULER_HEIGHT = 16;
+
+    /// <summary>The ruler's height, over compact tracks or not.</summary>
+    internal static double RulerHeight(bool compact = false) => compact ? COMPACT_RULER_HEIGHT : RULER_HEIGHT;
+
+    /// <summary>
+    /// How tall one row of <paramref name="kind"/> is; slim while the track is <paramref name="empty"/> (V1 never is),
+    /// and smaller when <paramref name="compact"/>.
+    /// </summary>
+    internal static double RowHeight(SequenceTrackKind kind, bool empty = false, bool compact = false)
     {
-        SequenceTrackKind.Video => VIDEO_ROW_HEIGHT,
-        SequenceTrackKind.RecordingSound => SOUND_ROW_HEIGHT,
-        SequenceTrackKind.Music => MUSIC_ROW_HEIGHT,
-        SequenceTrackKind.Voice => VOICE_ROW_HEIGHT,
-        _ => LOOK_ROW_HEIGHT
-    };
+        var height = empty && kind != SequenceTrackKind.Video ? EMPTY_ROW_HEIGHT : kind switch
+        {
+            SequenceTrackKind.Video => VIDEO_ROW_HEIGHT,
+            SequenceTrackKind.RecordingSound => SOUND_ROW_HEIGHT,
+            SequenceTrackKind.Music => MUSIC_ROW_HEIGHT,
+            SequenceTrackKind.Voice => VOICE_ROW_HEIGHT,
+            _ => LOOK_ROW_HEIGHT
+        };
+        return compact ? Math.Round(height * COMPACT_SCALE) : height;
+    }
 
     /// <summary>How tall the track <paramref name="kind"/> is with <paramref name="rows"/> rows, the gap under it included.</summary>
-    internal static double TrackHeight(SequenceTrackKind kind, int rows, bool empty = false) => (RowHeight(kind, empty) * Math.Max(1, rows)) + TRACK_GAP;
+    internal static double TrackHeight(SequenceTrackKind kind, int rows, bool empty = false, bool compact = false) =>
+        (RowHeight(kind, empty, compact) * Math.Max(1, rows)) + TRACK_GAP;
 }

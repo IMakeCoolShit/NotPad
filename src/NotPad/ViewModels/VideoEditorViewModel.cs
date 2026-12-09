@@ -25,12 +25,12 @@ namespace NotPad.ViewModels;
 internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 {
     private const string TITLE_PREFIX = "Edit recording — ";
-    private const string FIRST_USE_HINT = "Click a clip on the timeline to select it: Split and Delete are in the toolbar above it.";
-    private const string MARK_OUT_HINT = "Now move the playhead to where the part ends and press Mark end.";
-    private const string SELECTION_HINT = "Press Delete to remove the selection, or right-click it for Keep only.";
-    private const string PARTS_HINT = "Click a clip to select it, then press Delete. Right-click the timeline for more.";
-    private const string EDITED_HINT = "When you're happy, press Export. Your original recording stays as it is.";
-    private const string QUIET_HINT = "The orange stretches on the sound track are quiet: remove them under Audio on the right.";
+    private const string FIRST_USE_HINT = "Click a clip to select it · Split and Delete are in the toolbar above it";
+    private const string MARK_OUT_HINT = "Now move the playhead to where the part ends, then press Mark end";
+    private const string SELECTION_HINT = "Press Delete to remove the selection · right-click it for Keep only";
+    private const string PARTS_HINT = "Click a clip, then press Delete · right-click the timeline for more";
+    private const string EDITED_HINT = "Happy with it? Press Export · your original recording stays as it is";
+    private const string QUIET_HINT = "Orange stretches on the sound track are quiet · remove them in Audio, on the right";
     private const string SELECTION_FORMAT = "Selection {0}";
     private const string TRIM_TIP = "Keep only the selected part and remove the rest (T)";
     private const string CUT_TIP = "Remove the selected part (Delete)";

@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using NotPad.ViewModels;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -57,12 +58,27 @@ public partial class VideoEditorWindow : Window
     private const double MIN_TIMELINE_HEIGHT = 190;
     private const double MAX_TIMELINE_HEIGHT = 520;
 
+    /// <summary>
+    /// The window size the editor is laid out for at its own size; a window bigger every way draws it larger, up to
+    /// <see cref="MAX_UI_SCALE"/>, so a 2560 by 1440 screen shows the editor as a 1920 by 1080 one does, only sharper.
+    /// </summary>
+    private const double DESIGN_WIDTH = 1_920;
+    private const double DESIGN_HEIGHT = 1_080;
+    private const double MAX_UI_SCALE = 1.5;
+
+    /// <summary>Less larger than this is not worth the softer edges: the editor stays at its own size.</summary>
+    private const double MIN_UI_SCALE = 1.1;
+
+    /// <summary>Below this height the tracks are compact, so V1 and A1 both show under the ruler without scrolling.</summary>
+    internal const double COMPACT_TRACKS_HEIGHT = 640;
+
     /// <summary>The least the player keeps above the timeline when its splitter is dragged.</summary>
     private const double MIN_WORKSPACE_HEIGHT = 220;
 
     private const string COMPACT_CLASS = "compact";
     private const string MEDIUM_CLASS = "medium";
     private const string NARROW_CLASS = "narrow";
+    private const string COMPACT_TRACKS_CLASS = "compactTracks";
     private const string OVERLAY_CLASS = "overlay";
     private const string TIGHT_PLAYER_CLASS = "tightPlayer";
 
@@ -107,6 +123,7 @@ public partial class VideoEditorWindow : Window
         TimelineSplitter.DragCompleted += OnTimelineSplitterDragged;
         ActualThemeVariantChanged += OnThemeChanged;
         ShowThemeIcon();
+        WireMediaDrag();
     }
 
     /// <summary>
@@ -124,6 +141,17 @@ public partial class VideoEditorWindow : Window
     /// room on a short window and the tracks grow on a tall one; what does not fit scrolls up and down.
     /// </summary>
     internal static double TimelineHeight(double windowHeight) => Math.Clamp(windowHeight * TIMELINE_SHARE, MIN_TIMELINE_HEIGHT, MAX_TIMELINE_HEIGHT);
+
+    /// <summary>
+    /// How much larger the editor is drawn in a window <paramref name="windowWidth"/> by <paramref name="windowHeight"/>:
+    /// 1 up to a little past 1920 by 1080, then as much as the window is bigger both ways, so type and controls on a
+    /// 2560 by 1440 screen are as big to the eye as on a 1920 by 1080 one.
+    /// </summary>
+    internal static double UiScale(double windowWidth, double windowHeight)
+    {
+        var scale = Math.Clamp(Math.Min(windowWidth / DESIGN_WIDTH, windowHeight / DESIGN_HEIGHT), 1, MAX_UI_SCALE);
+        return scale < MIN_UI_SCALE ? 1 : Math.Round(scale, 2);
+    }
 
     /// <summary>Closes without asking, for when the app itself is shutting down.</summary>
     internal void CloseWithoutAsking()
@@ -185,8 +213,6 @@ public partial class VideoEditorWindow : Window
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
-        Root.Classes.Set(MEDIUM_CLASS, e.NewSize.Width < MEDIUM_WIDTH);
         FitPanels();
     }
 
@@ -196,8 +222,19 @@ public partial class VideoEditorWindow : Window
     /// </summary>
     private void FitPanels()
     {
-        var width = Bounds.Width > 0 ? Bounds.Width : Width;
-        var height = Bounds.Height > 0 ? Bounds.Height : Height;
+        var windowWidth = Bounds.Width > 0 ? Bounds.Width : Width;
+        var windowHeight = Bounds.Height > 0 ? Bounds.Height : Height;
+        var scale = UiScale(windowWidth, windowHeight);
+        if (UiScaler.LayoutTransform is not ScaleTransform current || current.ScaleX != scale)
+        {
+            UiScaler.LayoutTransform = scale == 1 ? null : new ScaleTransform(scale, scale);
+        }
+
+        // Laid out in the editor's own units: a window drawn larger is, to the panels, that much smaller.
+        var width = windowWidth / scale;
+        var height = windowHeight / scale;
+        Root.Classes.Set(COMPACT_CLASS, width < COMPACT_WIDTH);
+        Root.Classes.Set(MEDIUM_CLASS, width < MEDIUM_WIDTH);
         var narrow = width < NARROW_WIDTH;
         Root.Classes.Set(NARROW_CLASS, narrow);
         if (_editor != null)
@@ -222,6 +259,15 @@ public partial class VideoEditorWindow : Window
         timeline.MinHeight = MIN_TIMELINE_HEIGHT;
         timeline.MaxHeight = Math.Max(MIN_TIMELINE_HEIGHT, height - MIN_WORKSPACE_HEIGHT);
         timeline.Height = new GridLength(_timelineHeight ?? TimelineHeight(height));
+        var compact = height < COMPACT_TRACKS_HEIGHT;
+        if (_editor != null)
+        {
+            _editor.Timeline.IsCompactTracks = compact;
+        }
+
+        var headers = TrackHeaders.Margin;
+        TrackHeaders.Margin = new Thickness(headers.Left, TimelineMetrics.RulerHeight(compact), headers.Right, headers.Bottom);
+        Root.Classes.Set(COMPACT_TRACKS_CLASS, compact);
         FitOverlays();
     }
 
@@ -249,6 +295,16 @@ public partial class VideoEditorWindow : Window
         InspectorPanel.Width = narrow ? DRAWER_WIDTH : double.NaN;
         InspectorPanel.HorizontalAlignment = narrow ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
         InspectorPanel.Classes.Set(OVERLAY_CLASS, narrow);
+
+        // The drawer covers the player's right side: the bar over the picture (and its Done) keeps clear of it.
+        if (drawer)
+        {
+            PictureBar.Margin = new Thickness(0, 0, DRAWER_WIDTH, 0);
+        }
+        else
+        {
+            PictureBar.ClearValue(MarginProperty);
+        }
     }
 
     private void OnMediaSplitterDragged(object? sender, VectorEventArgs e) => _mediaWidth = Workspace.ColumnDefinitions[MEDIA_COLUMN].ActualWidth;

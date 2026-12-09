@@ -98,6 +98,10 @@ internal sealed partial class TrackTimeline
     /// <summary>The moment the drag last snapped to, or null; for drawing its line and tests.</summary>
     internal double? SnappedMs => _snapMs;
 
+    /// <summary>How many pixels a millisecond of the result takes at the zoom shown: for snapping.</summary>
+    internal double PixelsPerMs =>
+        Timeline is { Viewport.LengthMs: > 0 } timeline ? (Bounds.Width - (2 * TimelineMetrics.TRACK_PADDING)) / timeline.Viewport.LengthMs : 0;
+
     /// <summary>What is under <paramref name="point"/>.</summary>
     internal TimelineHit HitTest(Point point)
     {
@@ -106,7 +110,7 @@ internal sealed partial class TrackTimeline
             return new TimelineHit(TimelineHitKind.None);
         }
 
-        if (point.Y < TimelineMetrics.RULER_HEIGHT)
+        if (point.Y < RulerHeight)
         {
             return new TimelineHit(TimelineHitKind.Ruler);
         }
@@ -124,7 +128,7 @@ internal sealed partial class TrackTimeline
                 return special;
             }
 
-            var row = (int)((point.Y - rect.Top) / TimelineMetrics.RowHeight(track.Kind));
+            var row = (int)((point.Y - rect.Top) / RowHeightOf(track.Kind));
             foreach (var clip in track.Clips)
             {
                 if (clip.Row != row)
@@ -504,9 +508,7 @@ internal sealed partial class TrackTimeline
             return ms;
         }
 
-        var usable = Bounds.Width - (2 * TimelineMetrics.TRACK_PADDING);
-        var pixelsPerMs = timeline.Viewport.LengthMs > 0 ? usable / timeline.Viewport.LengthMs : 0;
-        var snapped = timeline.Snap(ms, pixelsPerMs);
+        var snapped = timeline.Snap(ms, PixelsPerMs);
         _snapMs = snapped != ms ? snapped : null;
         return snapped;
     }

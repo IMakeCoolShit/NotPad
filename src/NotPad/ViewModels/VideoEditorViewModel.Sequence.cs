@@ -268,6 +268,10 @@ internal sealed partial class VideoEditorViewModel
         return true;
     }
 
+    /// <summary>A drag from the media panel broke off (the platform refused it, or the drop failed): logged, not a dialog.</summary>
+    internal void ReportDragFailure(Exception exception) =>
+        Log.Warn($"VideoEditorViewModel - A drag from the media panel failed. Reason={exception.Message}");
+
     /// <summary>The music's fade in or out, as its corner handle is dragged: <paramref name="lengthMs"/> long, 0 for none.</summary>
     internal bool SetMusicFade(FadeEdge edge, long lengthMs)
     {

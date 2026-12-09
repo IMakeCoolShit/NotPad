@@ -25,6 +25,10 @@ internal sealed class RecordingEditService(
     internal const string NOT_EDITABLE_MESSAGE = "Only recordings and MP4 videos can be cut.";
     internal const string NO_FRAMES_MESSAGE = "This recording has no pictures to show or cut.";
     internal const string FRAME_NOT_SAVED_MESSAGE = "The picture could not be saved: ";
+
+    /// <summary>How far into a video or recording its tile's picture is taken from, or halfway in on a shorter one.</summary>
+
+    private const long CLIP_THUMBNAIL_AT_MS = 1_000;
     private const string EDITED_SUFFIX = "edited";
     internal const string NO_CLIPS_MESSAGE = "Clips cannot be added here: there is nowhere to keep them.";
     private const string EXPORT_SUFFIX = ".export.mp4";
@@ -143,6 +147,31 @@ internal sealed class RecordingEditService(
         }
 
         return choices;
+    }
+
+    public async Task<byte[]?> ClipThumbnailAsync(ClipChoice clip, int maxHeight, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (clip.Kind == ClipKind.Picture)
+            {
+                return await File.ReadAllBytesAsync(clip.Path, cancellationToken).ConfigureAwait(false);
+            }
+
+            using IVideoFrameSource frames = clip.Kind == ClipKind.Recording
+                ? new NxrecFrameSource(await Task.Run(() => RecordingReader.OpenFile(clip.Path), cancellationToken).ConfigureAwait(false))
+                : await Mp4FrameSource.OpenAsync(findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE), clip.Path, log, cancellationToken)
+                    .ConfigureAwait(false);
+
+            // A little way in, past a fade from black or a title, as the note's own tiles show it.
+            var atMs = Math.Min(CLIP_THUMBNAIL_AT_MS, frames.DurationMs / 2);
+            return await frames.GetThumbnailAsync(atMs, maxHeight, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is RecordingEditException or RecordingFormatException || ExceptionFilters.IsFileAccessFailure(exception))
+        {
+            log.Warn($"RecordingEditService - Clip thumbnail not made; its tile shows an icon. Name={clip.Name} Reason={exception.Message}");
+            return null;
+        }
     }
 
     public string? FolderForEditFiles(Attachment source)

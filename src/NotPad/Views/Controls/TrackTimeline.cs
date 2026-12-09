@@ -129,9 +129,18 @@ internal sealed partial class TrackTimeline : Control
     /// <summary>Scrolls a zoomed timeline while something is dragged to its edge; for tests.</summary>
     internal LaneAutoScroll AutoScroll => _autoScroll;
 
+    /// <summary>True while the tracks are compact, on a short window.</summary>
+    internal bool IsCompact => Timeline?.IsCompactTracks == true;
+
+    /// <summary>How tall the ruler is.</summary>
+    internal double RulerHeight => TimelineMetrics.RulerHeight(IsCompact);
+
     /// <summary>How tall the ruler and every track are, gaps included.</summary>
     internal double ContentHeight =>
-        TimelineMetrics.RULER_HEIGHT + (Timeline?.Tracks.Sum(track => TimelineMetrics.TrackHeight(track.Kind, track.Rows, track.IsEmpty)) ?? 0);
+        RulerHeight + (Timeline?.Tracks.Sum(track => TimelineMetrics.TrackHeight(track.Kind, track.Rows, track.IsEmpty, IsCompact)) ?? 0);
+
+    /// <summary>How tall one row of the track <paramref name="kind"/> is drawn.</summary>
+    internal double RowHeightOf(SequenceTrackKind kind) => TimelineMetrics.RowHeight(kind, Timeline?.TrackOf(kind).IsEmpty ?? false, IsCompact);
 
     /// <summary>Where <paramref name="resultMs"/> of the result is drawn, clamped to the track.</summary>
     internal double XAt(double resultMs) => XAtMs(resultMs, Bounds.Width, Timeline?.Viewport);
@@ -166,10 +175,10 @@ internal sealed partial class TrackTimeline : Control
     /// <summary>Where the track <paramref name="kind"/> is drawn, every row of it, across the whole width.</summary>
     internal Rect TrackRect(SequenceTrackKind kind)
     {
-        var top = TimelineMetrics.RULER_HEIGHT;
+        var top = RulerHeight;
         foreach (var track in Timeline?.Tracks ?? [])
         {
-            var height = TimelineMetrics.RowHeight(track.Kind, track.IsEmpty) * Math.Max(1, track.Rows);
+            var height = TimelineMetrics.RowHeight(track.Kind, track.IsEmpty, IsCompact) * Math.Max(1, track.Rows);
             if (track.Kind == kind)
             {
                 return new Rect(0, top, Bounds.Width, height);
@@ -185,7 +194,7 @@ internal sealed partial class TrackTimeline : Control
     internal Rect ClipRect(TimelineClipViewModel clip)
     {
         var track = TrackRect(clip.Item.Track);
-        var rowHeight = TimelineMetrics.RowHeight(clip.Item.Track);
+        var rowHeight = RowHeightOf(clip.Item.Track);
         var left = XAt(clip.StartMs);
         var right = XAt(clip.EndMs);
         return new Rect(left, track.Top + (clip.Row * rowHeight) + 1, Math.Max(1, right - left), rowHeight - 2);
@@ -195,7 +204,7 @@ internal sealed partial class TrackTimeline : Control
     internal Point PointAt(SequenceTrackKind kind, double resultMs)
     {
         var track = TrackRect(kind);
-        return new Point(XAt(resultMs), track.Top + (TimelineMetrics.RowHeight(kind, Timeline?.TrackOf(kind).IsEmpty ?? false) / 2));
+        return new Point(XAt(resultMs), track.Top + (RowHeightOf(kind) / 2));
     }
 
     protected override Size MeasureOverride(Size availableSize) =>
@@ -289,6 +298,12 @@ internal sealed partial class TrackTimeline : Control
             case nameof(TimelineViewModel.SelectedCut):
             case nameof(TimelineViewModel.SelectedKeyframeId):
             case nameof(TimelineViewModel.Tool):
+            case nameof(TimelineViewModel.DropPreview):
+                InvalidateVisual();
+                break;
+            case nameof(TimelineViewModel.IsCompactTracks):
+                _ruler.Clear();
+                InvalidateMeasure();
                 InvalidateVisual();
                 break;
         }

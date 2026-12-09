@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Core.Recording.Editing;
@@ -24,7 +25,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private const string IMPORT_CLIP_NAME = "Import…";
     private const string IMPORT_CLIP_DESCRIPTION = "A video or picture from your computer";
     private const string MUSIC_FILE_NAME = "Music file…";
-    private const string MUSIC_FILE_DESCRIPTION = "Plays under the whole video, from the start, looping if it is short";
+    private const string MUSIC_FILE_DESCRIPTION = "Plays under the video from where you drop it, looping if it is short; drag its ends on the timeline to trim it";
     private const string VOICE_FILE_NAME = "Voice-over file…";
     private const string VOICE_FILE_DESCRIPTION = "A sound file spoken over the video from where you drop it";
     private const string RECORD_VOICE_NAME = "Record voice";
@@ -45,7 +46,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private const string ZOOM_DESCRIPTION = "A close-up on an area you draw on the picture";
     private const string ADD_AT_END_TIP = "Add at the end of the video";
     private const string ADD_AT_PLAYHEAD_TIP = "Add at the playhead";
-    private const string ADD_MUSIC_TIP = "Add music under the whole video";
+    private const string ADD_MUSIC_TIP = "Add music under the whole video (or drag it onto the timeline)";
     private const string ADD_AT_CUT_TIP = "Put on the cut nearest the playhead";
     private const string ADD_CARD_TIP = "Add the card";
 
@@ -62,12 +63,6 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     private static readonly MediaAssetViewModel _importClip =
         new(MediaAssetKind.ImportClip, IMPORT_CLIP_NAME, IMPORT_CLIP_DESCRIPTION, null, SequenceTrackKind.Video, ADD_AT_END_TIP);
 
-    private static readonly IReadOnlyList<MediaAssetViewModel> _audioAssets =
-    [
-        new(MediaAssetKind.MusicFile, MUSIC_FILE_NAME, MUSIC_FILE_DESCRIPTION, null, SequenceTrackKind.Music, ADD_MUSIC_TIP),
-        new(MediaAssetKind.VoiceFile, VOICE_FILE_NAME, VOICE_FILE_DESCRIPTION, null, SequenceTrackKind.Voice, ADD_AT_PLAYHEAD_TIP),
-        new(MediaAssetKind.RecordVoice, RECORD_VOICE_NAME, RECORD_VOICE_DESCRIPTION, null, SequenceTrackKind.Voice, ADD_AT_PLAYHEAD_TIP),
-    ];
 
     private static readonly IReadOnlyList<MediaAssetViewModel> _effects =
     [
@@ -80,6 +75,13 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
 
     private readonly VideoEditorViewModel _editor;
     private readonly TimelineViewModel _timeline;
+
+    /// <summary>Each clip's picture by its file, read once; null while it is read or when it can't be.</summary>
+    private readonly Dictionary<string, Bitmap?> _thumbnails = [];
+
+    /// <summary>The music tile: per editor, as it shows the music in use.</summary>
+    private readonly MediaAssetViewModel _musicFile =
+        new(MediaAssetKind.MusicFile, MUSIC_FILE_NAME, MUSIC_FILE_DESCRIPTION, null, SequenceTrackKind.Music, ADD_MUSIC_TIP);
     private bool _clipsLoaded;
     private bool _disposed;
 
@@ -99,6 +101,13 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
             .. editor.TransitionChoices.Where(choice => choice.Value != TransitionKind.None).Select(choice => new MediaAssetViewModel(
                 MediaAssetKind.Transition, choice.Label, choice.Description, choice.Value, SequenceTrackKind.Video, ADD_AT_CUT_TIP)),
         ];
+        AudioAssets =
+        [
+            _musicFile,
+            new(MediaAssetKind.VoiceFile, VOICE_FILE_NAME, VOICE_FILE_DESCRIPTION, null, SequenceTrackKind.Voice, ADD_AT_PLAYHEAD_TIP),
+            new(MediaAssetKind.RecordVoice, RECORD_VOICE_NAME, RECORD_VOICE_DESCRIPTION, null, SequenceTrackKind.Voice, ADD_AT_PLAYHEAD_TIP),
+        ];
+        _musicFile.Peaks = editor.MusicPeaks;
         Clips = ClipsOf(editor);
         editor.ClipChoices.CollectionChanged += OnClipChoicesChanged;
         editor.PropertyChanged += OnEditorChanged;
@@ -144,7 +153,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     public IReadOnlyList<MediaAssetViewModel> Clips { get; private set; }
 
     /// <summary>A music file, a voice-over file and recording a voice-over.</summary>
-    public IReadOnlyList<MediaAssetViewModel> AudioAssets => _audioAssets;
+    public IReadOnlyList<MediaAssetViewModel> AudioAssets { get; }
 
     /// <summary>The caption styles, then the title and end cards.</summary>
     public IReadOnlyList<MediaAssetViewModel> TextStyles { get; }
@@ -179,6 +188,12 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         }
 
         _disposed = true;
+        foreach (var picture in _thumbnails.Values)
+        {
+            picture?.Dispose();
+        }
+
+        _thumbnails.Clear();
         _editor.ClipChoices.CollectionChanged -= OnClipChoicesChanged;
         _editor.PropertyChanged -= OnEditorChanged;
     }
@@ -195,7 +210,12 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
             return Task.FromResult(false);
         }
 
-        var at = asset.Kind is MediaAssetKind.Clip or MediaAssetKind.ImportClip ? _timeline.Layout.DurationMs : _timeline.PlayheadMs;
+        var at = asset.Kind switch
+        {
+            MediaAssetKind.Clip or MediaAssetKind.ImportClip => _timeline.Layout.DurationMs,
+            MediaAssetKind.MusicFile => 0,
+            _ => _timeline.PlayheadMs
+        };
         return _timeline.DropAssetAsync(asset, asset.Target, at);
     }
 
@@ -233,11 +253,48 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private static IReadOnlyList<MediaAssetViewModel> ClipsOf(VideoEditorViewModel editor) =>
+    private IReadOnlyList<MediaAssetViewModel> ClipsOf(VideoEditorViewModel editor) =>
     [
         _importClip,
-        .. editor.ClipChoices.Select(item => new MediaAssetViewModel(MediaAssetKind.Clip, item.Name, item.Detail, item, SequenceTrackKind.Video, ADD_AT_END_TIP)),
+        .. editor.ClipChoices.Select(item => WithThumbnail(new MediaAssetViewModel(MediaAssetKind.Clip, item.Name, item.Detail, item, SequenceTrackKind.Video, ADD_AT_END_TIP))),
     ];
+
+    /// <summary><paramref name="asset"/> with its clip's picture: kept from before, or read once in the background.</summary>
+    private MediaAssetViewModel WithThumbnail(MediaAssetViewModel asset)
+    {
+        if (asset.Payload is not ClipChoiceItem { Choice: var choice })
+        {
+            return asset;
+        }
+
+        if (_thumbnails.TryGetValue(choice.Path, out var known))
+        {
+            asset.Thumbnail = known;
+        }
+        else
+        {
+            _thumbnails[choice.Path] = null;
+            _ = LoadThumbnailAsync(choice);
+        }
+
+        return asset;
+    }
+
+    private async Task LoadThumbnailAsync(ClipChoice choice)
+    {
+        var picture = await _editor.ClipThumbnailAsync(choice);
+        if (_disposed)
+        {
+            picture?.Dispose();
+            return;
+        }
+
+        _thumbnails[choice.Path] = picture;
+        foreach (var asset in Clips.Where(asset => asset.Payload is ClipChoiceItem item && item.Choice.Path == choice.Path))
+        {
+            asset.Thumbnail = picture;
+        }
+    }
 
     private void OnClipChoicesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -251,6 +308,10 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         if (e.PropertyName == nameof(VideoEditorViewModel.Changes))
         {
             OnPropertyChanged(nameof(ChangesTabText));
+        }
+        else if (e.PropertyName == nameof(VideoEditorViewModel.MusicPeaks))
+        {
+            _musicFile.Peaks = _editor.MusicPeaks;
         }
     }
 }

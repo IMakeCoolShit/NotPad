@@ -297,7 +297,7 @@ public sealed partial class VideoEditorViewModelTests
             var timeline = editor.Timeline;
 
             var music = Assert.Single(timeline.TrackOf(SequenceTrackKind.Music).Clips);
-            Assert.False(music.CanMove || music.CanTrim);
+            Assert.True(music.CanMove && music.CanTrim);
             timeline.Select(music);
             Assert.True(editor.IsMusicSelected);
             Assert.True(timeline.SetClipVolume(music, 0.8));

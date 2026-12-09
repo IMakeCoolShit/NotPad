@@ -72,6 +72,13 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsLinked { get; set; } = true;
 
+    /// <summary>
+    /// True while the window is short and the tracks are drawn compact, so the video and its sound both show without
+    /// scrolling; set by the window, which knows its size.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsCompactTracks { get; set; }
+
     /// <summary>The clip selected, or null.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand), nameof(RippleDeleteCommand), nameof(DuplicateCommand))]

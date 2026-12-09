@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Converters;
+using NotPad.Core.Imaging;
 using NotPad.Core.Recording.Editing;
 using NotPad.Services;
 
@@ -22,6 +24,9 @@ internal sealed partial class VideoEditorViewModel
 {
     internal const string ADD_CLIP_TITLE_FORMAT = "Add clip “{0}”";
     internal const string CLIP_CHANGE_TITLE = "Added clip";
+
+    /// <summary>How tall a clip's picture on its media tile is decoded: sharp on the tile at 200% scaling.</summary>
+    private const int TILE_THUMBNAIL_HEIGHT = 160;
     internal const string RESUMED_TITLE = "Your edit from last time";
     internal const string RESUMED_NOTICE = "Welcome back: this is your edit from last time. To start over, press Remove all in Changes.";
     private const string CLIP_DETAIL_FORMAT = "{0} · {1}";
@@ -108,6 +113,35 @@ internal sealed partial class VideoEditorViewModel
             HasNoClipChoices = ClipChoices.Count == 0;
         },
         nameof(LoadClipChoicesAsync));
+
+    /// <summary>
+    /// A small picture of <paramref name="choice"/> for its tile in the media panel, read and decoded in the background;
+    /// null when there is none to show, and the tile keeps its icon.
+    /// </summary>
+    internal async Task<Bitmap?> ClipThumbnailAsync(ClipChoice choice)
+    {
+        var encoded = await _edits.ClipThumbnailAsync(choice, TILE_THUMBNAIL_HEIGHT, _lifetime.Token);
+        if (encoded == null || _disposed)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await Task.Run(
+                () =>
+                {
+                    using MemoryStream stream = new(encoded, writable: false);
+                    return Bitmap.DecodeToHeight(stream, TILE_THUMBNAIL_HEIGHT, BitmapInterpolationMode.MediumQuality);
+                },
+                _lifetime.Token);
+        }
+        catch (Exception exception) when (exception is ImageDecodeException or ArgumentException or InvalidOperationException)
+        {
+            Log.Warn($"VideoEditorViewModel - Clip tile picture could not be decoded. Name={choice.Name} Reason={exception.Message}");
+            return null;
+        }
+    }
 
     /// <summary>Adds one of the note's videos, recordings or pictures after the end.</summary>
     [RelayCommand(CanExecute = nameof(CanAddClip))]

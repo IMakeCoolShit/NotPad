@@ -30,7 +30,7 @@ internal sealed partial class TimelineTrackViewModel(SequenceTrackKind kind) : O
     private const string EFFECTS_HINT = "Drag a blur, arrow, box or zoom here, or press + in Effects";
     private const string VIDEO_HINT = "Your recording and the clips you add play here, one after another";
     private const string SOUND_HINT = "The recording's own sound plays here, under its picture";
-    private const string MUSIC_HINT = "Add music in Audio. Music plays under the whole video, from the start";
+    private const string MUSIC_HINT = "Drag music here from Audio, or press + on Music file to put it under the whole video";
     private const string VOICE_HINT = "Drag a voice-over here, or record your voice in Audio";
     private const string LOCK_TIP_FORMAT = "Lock the {0} track, so its clips can't be changed by mistake";
     private const string UNLOCK_TIP_FORMAT = "Unlock the {0} track";

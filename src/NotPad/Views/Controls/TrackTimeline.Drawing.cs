@@ -27,6 +27,10 @@ internal sealed partial class TrackTimeline
     private const double KEYFRAME_SIZE = 5;
     private const double TRANSITION_MIN_WIDTH = 12;
     private const double CLIP_CORNER = 4;
+    private const double GHOST_MIN_WIDTH = 6;
+    private const double GHOST_OUTLINE = 1.5;
+    private const double CARET_THICKNESS = 3;
+    private const byte REFUSED_ALPHA = 0x55;
     private const double LABEL_FONT_SIZE = 10.5;
     private const double LABEL_PADDING = 5;
     private const double RULER_FONT_SIZE = 10;
@@ -133,7 +137,7 @@ internal sealed partial class TrackTimeline
 
         var palette = _palette ??= new Palette(this);
         var width = Bounds.Width;
-        context.FillRectangle(palette.Ruler, new Rect(0, 0, width, TimelineMetrics.RULER_HEIGHT));
+        context.FillRectangle(palette.Ruler, new Rect(0, 0, width, RulerHeight));
         DrawRuler(context, palette, timeline, width);
         DrawMarks(context, palette, timeline);
 
@@ -168,6 +172,7 @@ internal sealed partial class TrackTimeline
         DrawCuts(context, palette, timeline);
         DrawKeyframes(context, palette, timeline);
         DrawDrag(context, palette);
+        DrawDropGhost(context, palette, timeline);
         if (_snapMs is { } snapped)
         {
             TimelineSnap.DrawLine(context, palette.Accent, XAt(snapped), ContentHeight);
@@ -203,14 +208,14 @@ internal sealed partial class TrackTimeline
         foreach (var (x, label) in _ruler)
         {
             var tickHeight = label == null ? MINOR_TICK_HEIGHT : MAJOR_TICK_HEIGHT;
-            context.DrawLine(palette.TickPen, new Point(x, TimelineMetrics.RULER_HEIGHT - tickHeight), new Point(x, TimelineMetrics.RULER_HEIGHT));
+            context.DrawLine(palette.TickPen, new Point(x, RulerHeight - tickHeight), new Point(x, RulerHeight));
             if (label != null && x + LABEL_GAP + label.Width <= width)
             {
                 context.DrawText(label, new Point(x + LABEL_GAP, 1));
             }
         }
 
-        context.DrawLine(palette.TickPen, new Point(0, TimelineMetrics.RULER_HEIGHT - 0.5), new Point(width, TimelineMetrics.RULER_HEIGHT - 0.5));
+        context.DrawLine(palette.TickPen, new Point(0, RulerHeight - 0.5), new Point(width, RulerHeight - 0.5));
     }
 
     /// <summary>The ticks over the part shown; zoomed in, the step shrinks so the labels stay about as far apart.</summary>
@@ -257,7 +262,7 @@ internal sealed partial class TrackTimeline
             return;
         }
 
-        var top = TimelineMetrics.RULER_HEIGHT - MARK_BAND_HEIGHT;
+        var top = RulerHeight - MARK_BAND_HEIGHT;
         if (editor.OutMs is { } outMs && outMs > inMs)
         {
             foreach (var range in edits.InResult(new TimeRange(inMs, outMs)))
@@ -272,7 +277,7 @@ internal sealed partial class TrackTimeline
         if (edits.ToResultMs(inMs) is { } at)
         {
             var x = XAt(at);
-            context.DrawLine(palette.MarkPen, new Point(x, 0), new Point(x, TimelineMetrics.RULER_HEIGHT));
+            context.DrawLine(palette.MarkPen, new Point(x, 0), new Point(x, RulerHeight));
         }
     }
 
@@ -642,6 +647,37 @@ internal sealed partial class TrackTimeline
         }
     }
 
+    /// <summary>
+    /// The ghost of what is dragged from the media panel: where it would land on its track, in its track's colour and
+    /// dashed, with what letting go does written on it; a clip going in between V1 clips also shows the caret it goes
+    /// in at. Where it can't go the ghost is red and says why.
+    /// </summary>
+    private void DrawDropGhost(DrawingContext context, Palette palette, TimelineViewModel timeline)
+    {
+        if (timeline.DropPreview is not { } drop)
+        {
+            return;
+        }
+
+        var lane = TrackRect(drop.Track);
+        var rowHeight = RowHeightOf(drop.Track);
+        var left = XAt(drop.StartMs);
+        var right = Math.Max(left + GHOST_MIN_WIDTH, XAt(drop.EndMs));
+        Rect ghost = new(left, lane.Top + 1, right - left, Math.Max(1, rowHeight - 2));
+        context.DrawRectangle(drop.IsAccepted ? palette.Fill(drop.Track) : palette.Refused, drop.IsAccepted ? palette.GhostPen : palette.RefusedPen, ghost, CLIP_CORNER, CLIP_CORNER);
+        if (drop.IsInsert)
+        {
+            context.DrawLine(palette.CaretPen, new Point(left, lane.Top - TimelineMetrics.TRACK_GAP), new Point(left, lane.Bottom + TimelineMetrics.TRACK_GAP));
+        }
+
+        var label = palette.Text(drop.Text, palette.Foreground);
+        var origin = new Point(
+            Math.Clamp(left + LABEL_PADDING, LABEL_PADDING, Math.Max(LABEL_PADDING, Bounds.Width - label.Width - LABEL_PADDING)),
+            ghost.Top + Math.Max(0, (ghost.Height - label.Height) / 2));
+        context.DrawRectangle(palette.Chip, null, new Rect(origin, new Size(label.Width, label.Height)).Inflate(2), 3, 3);
+        context.DrawText(label, origin);
+    }
+
     /// <summary>The playhead down the ruler and every track, haloed so it shows over any picture.</summary>
     private void DrawPlayhead(DrawingContext context, Palette palette, TimelineViewModel timeline)
     {
@@ -703,6 +739,11 @@ internal sealed partial class TrackTimeline
             PlayheadHaloPen = new Pen(halo, PLAYHEAD_THICKNESS + PLAYHEAD_HALO);
             HaloPen = new Pen(halo, 1);
             TileSeparatorPen = new Pen(WithAlpha(lane, 0x80), 1);
+            var refused = Color.FromRgb(0xE0, 0x4F, 0x4F);
+            Refused = new ImmutableSolidColorBrush(Color.FromArgb(REFUSED_ALPHA, refused.R, refused.G, refused.B));
+            RefusedPen = new Pen(new ImmutableSolidColorBrush(refused), GHOST_OUTLINE, new DashStyle([4, 3], 0));
+            GhostPen = new Pen(Foreground, GHOST_OUTLINE, new DashStyle([4, 3], 0));
+            CaretPen = new Pen(Accent, CARET_THICKNESS);
             AddTrack(SequenceTrackKind.Text, Color.FromRgb(0x9B, 0x7B, 0xEA));
             AddTrack(SequenceTrackKind.Effects, Color.FromRgb(0x2F, 0xB3, 0x9A));
             AddTrack(SequenceTrackKind.Video, Accent is ISolidColorBrush accent ? accent.Color : Color.FromRgb(0x5E, 0xA0, 0xFF));
@@ -732,6 +773,16 @@ internal sealed partial class TrackTimeline
         public IBrush Transition { get; }
 
         public IBrush Quiet { get; }
+
+        /// <summary>A dragged tile where it can't go.</summary>
+        public IBrush Refused { get; }
+
+        public Pen RefusedPen { get; }
+
+        public Pen GhostPen { get; }
+
+        /// <summary>Where a clip dragged in between V1 clips goes in.</summary>
+        public Pen CaretPen { get; }
 
         public Pen TickPen { get; }
 

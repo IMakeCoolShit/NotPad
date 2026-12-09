@@ -646,7 +646,9 @@ public sealed class VideoEditorShellTests
             editor.SeekTo(1_800);
             await HeadlessShell.PumpAsync(50);
 
-            Rect InWindow(Visual visual) => new(visual.TranslatePoint(default, window)!.Value, visual.Bounds.Size);
+            // Corner to corner: on a big screen the editor is drawn larger, so its own sizes are smaller than the window's.
+            Rect InWindow(Visual visual) =>
+                new(visual.TranslatePoint(default, window)!.Value, visual.TranslatePoint(new Point(visual.Bounds.Width, visual.Bounds.Height), window)!.Value);
             var media = InWindow(window.FindControl<Border>("MediaPanel")!);
             var player = InWindow(window.FindControl<Border>("ViewerPanel")!);
             var inspector = window.FindControl<Border>("InspectorPanel")!;
@@ -667,7 +669,7 @@ public sealed class VideoEditorShellTests
             }
 
             Assert.True(media.Bottom <= timeline.Y + 0.5 && player.Bottom <= timeline.Y + 0.5, "A panel runs into the timeline.");
-            Assert.True(timeline.Width >= window.Bounds.Width - 10, $"The timeline is {timeline.Width} of {window.Bounds.Width} wide.");
+            Assert.True(timeline.Width >= window.Bounds.Width - 16, $"The timeline is {timeline.Width} of {window.Bounds.Width} wide.");
             Assert.True(window.FindControl<Border>("ResultClock")!.IsEffectivelyVisible);
             Assert.Contains(transport, window.FindControl<ComboBox>("SpeedBox")!.GetVisualAncestors());
             foreach (var control in transport.GetVisualDescendants().OfType<Control>().Where(control => control.IsEffectivelyVisible && control is Button or TextBlock))

@@ -35,7 +35,7 @@ internal sealed partial class TimelineViewModel
 
     /// <summary>
     /// <paramref name="clip"/>'s <paramref name="edge"/> dragged to <paramref name="resultMs"/> and let go. False when it
-    /// changed nothing or could not: a locked track, the music, past what can be brought back.
+    /// changed nothing or could not: a locked track, past what can be brought back.
     /// </summary>
     public bool TrimClip(TimelineClipViewModel clip, ClipEdge edge, double resultMs)
     {
@@ -51,6 +51,9 @@ internal sealed partial class TimelineViewModel
             SequenceTrackKind.Voice => edge == ClipEdge.Start
                 ? _editor.TrimVoice(clip.Id, (long)Math.Round(resultMs), clip.Item.Result.EndMs)
                 : _editor.TrimVoice(clip.Id, clip.Item.Result.StartMs, (long)Math.Round(resultMs)),
+            SequenceTrackKind.Music => edge == ClipEdge.Start
+                ? _editor.TrimMusic((long)Math.Round(resultMs), clip.Item.Result.EndMs)
+                : _editor.TrimMusic(clip.Item.Result.StartMs, (long)Math.Round(resultMs)),
             _ => false
         };
     }
@@ -71,6 +74,7 @@ internal sealed partial class TimelineViewModel
             SequenceTrackKind.Video => MovePart(edits, clip, v1Place ?? PlaceFor(clip, resultStartMs)),
             SequenceTrackKind.Text or SequenceTrackKind.Effects => MoveLook(edits, clip, resultStartMs),
             SequenceTrackKind.Voice => _editor.MoveVoice(clip.Id, (long)Math.Round(resultStartMs)),
+            SequenceTrackKind.Music => _editor.MoveMusic((long)Math.Round(resultStartMs)),
             _ => false
         };
     }
@@ -90,8 +94,8 @@ internal sealed partial class TimelineViewModel
 
     /// <summary>
     /// <paramref name="asset"/> from the media panel dropped on <paramref name="track"/> at <paramref name="resultMs"/>:
-    /// a clip plays where it lands among the parts, text and effects start there, a voice-over is spoken from there, a
-    /// transition goes on the nearest cut. Refused on a track of another kind or a locked one. An effect starts drawing
+    /// a clip plays where it lands among the parts, text, effects and music start there, a voice-over is spoken from
+    /// there, a transition goes on the nearest cut. Refused on a track of another kind or a locked one. An effect starts drawing
     /// on the picture, and is an edit once drawn.
     /// </summary>
     public async Task<bool> DropAssetAsync(MediaAssetViewModel asset, SequenceTrackKind track, double resultMs)
@@ -110,7 +114,7 @@ internal sealed partial class TimelineViewModel
                 await _editor.ImportClipAtAsync(PlaceAt(resultMs));
                 return !ReferenceEquals(edits, _editor.Edits);
             case MediaAssetKind.MusicFile:
-                return await RunAsync(_editor.AddMusicCommand) && !ReferenceEquals(edits, _editor.Edits);
+                return await _editor.AddMusicAtAsync((long)Math.Round(Math.Clamp(resultMs, 0, edits.ResultDurationMs)));
             case MediaAssetKind.VoiceFile:
                 return await _editor.AddVoiceAtAsync((long)Math.Round(resultMs));
             case MediaAssetKind.RecordVoice:
@@ -534,19 +538,16 @@ internal sealed partial class TimelineViewModel
         return next.LengthMs > 0 && next != shown && _editor.ChangeLookShown(clip.Id, next, VideoEditorViewModel.TRIM_CLIP_TITLE);
     }
 
-    /// <summary>Where a caption or effect dropped at <paramref name="resultMs"/> shows: from there for a few seconds, within its stretch.</summary>
+    /// <summary>Where a caption or effect dropped at <paramref name="resultMs"/> shows, in source time: as <see cref="LookResultAt"/> shows it.</summary>
     private static TimeRange? LookSpanAt(EditDecisionList edits, double resultMs)
     {
-        var anchor = (long)Math.Round(Math.Clamp(resultMs, 0, Math.Max(0, edits.ResultDurationMs - 1)));
-        if (edits.ContiguousResultAround(anchor) is not { } span)
+        if (LookResultAt(edits, resultMs) is not { } shownInResult)
         {
             return null;
         }
 
-        // From the drop for a few seconds, shorter where its stretch ends first; right at a stretch's end, before it.
-        var end = Math.Min(span.EndMs, anchor + NEW_LOOK_MS);
-        var start = end - anchor >= MIN_LOOK_MS ? anchor : Math.Max(span.StartMs, end - NEW_LOOK_MS);
-        TimeRange shown = new(edits.SourceInStretch(anchor, start), edits.SourceInStretch(anchor, end));
+        var anchor = (long)Math.Round(Math.Clamp(resultMs, 0, Math.Max(0, edits.ResultDurationMs - 1)));
+        TimeRange shown = new(edits.SourceInStretch(anchor, shownInResult.StartMs), edits.SourceInStretch(anchor, shownInResult.EndMs));
         return shown.LengthMs > 0 ? shown : null;
     }
 
@@ -614,17 +615,6 @@ internal sealed partial class TimelineViewModel
         }
 
         command.Execute(null);
-        return true;
-    }
-
-    private static async Task<bool> RunAsync(IAsyncRelayCommand command)
-    {
-        if (!command.CanExecute(null))
-        {
-            return false;
-        }
-
-        await command.ExecuteAsync(null);
         return true;
     }
 }

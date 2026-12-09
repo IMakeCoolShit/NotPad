@@ -693,6 +693,20 @@
       <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
     </Style>
 
+    <!-- Compact tracks on a short window: smaller headers to match, the lock still there to hold. -->
+    <Style Selector="Panel.compactTracks TextBlock.trackShort">
+      <Setter Property="FontSize" Value="10" />
+    </Style>
+    <Style Selector="Panel.compactTracks TextBlock.trackName">
+      <Setter Property="FontSize" Value="9.5" />
+    </Style>
+    <Style Selector="Panel.compactTracks ToggleButton.trackLock">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="MinWidth" Value="16" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+
     <!-- The lanes' panel and its little captions. -->
     <Style Selector="TextBlock.laneCaption">
       <Setter Property="FontSize" Value="10.5" />
@@ -721,16 +735,17 @@
     </Style>
 
     <!-- What to do next reads in full in a small window: two lines rather than an ellipsis. -->
+    <!-- The next step, one short line along the picture's foot: it never runs across the picture. -->
     <Style Selector="TextBlock.hint">
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="11" />
       <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Bottom" />
       <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-      <Setter Property="MaxLines" Value="2" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="MaxLines" Value="1" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-      <Setter Property="Margin" Value="14,0,14,7" />
+      <Setter Property="Margin" Value="14,0,14,6" />
     </Style>
 
     <!-- The cuts list: a pill in the lanes' header that opens the list of removed parts. -->
@@ -1222,12 +1237,18 @@
 
     <!-- A tile: a thumbnail with a "+" in its corner, and its name under it, as in CapCut's media panel. -->
     <Style Selector="StackPanel.tile">
-      <Setter Property="Width" Value="80" />
+      <Setter Property="Width" Value="92" />
       <Setter Property="Margin" Value="0,0,6,10" />
       <Setter Property="Spacing" Value="5" />
     </Style>
+    <Style Selector="controls|MiniWaveform">
+      <Setter Property="Brush" Value="#DB5C9A" />
+    </Style>
+    <Style Selector="controls|MiniWaveform.music">
+      <Setter Property="Brush" Value="#E0973A" />
+    </Style>
     <Style Selector="Border.tileThumb">
-      <Setter Property="Height" Value="50" />
+      <Setter Property="Height" Value="56" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="ClipToBounds" Value="True" />
       <Setter Property="Background" Value="{DynamicResource EditorSurfaceBrush}" />
@@ -1455,6 +1476,9 @@
     </Style>
   </Window.Styles>
 
+  <!-- On a big screen the whole editor is drawn larger (UiScale), as a major editor's panels are: type and controls
+       keep their size to the eye instead of shrinking into a sea of picture. -->
+  <LayoutTransformControl x:Name="UiScaler">
   <Panel x:Name="Root">
 
     <!-- The major editors' layout: a top bar; the media panel, the player and the Inspector side by side; the timeline
@@ -1646,7 +1670,7 @@
                 </Button>
               </Grid>
             </Border>
-            <Border Grid.Row="1" Classes="pictureBar">
+            <Border x:Name="PictureBar" Grid.Row="1" Classes="pictureBar">
               <Border.IsVisible>
                 <MultiBinding Converter="{x:Static BoolConverters.Or}">
                   <Binding Path="IsDrawing" />
@@ -1723,18 +1747,21 @@
   
                   <!-- Something on the picture selected: what it is and how to move it, and Done. Its choices are on its
                        own Tools page (words on Text, the rest on Picture), so nothing here takes the picture's room. -->
-                  <StackPanel x:Name="SelectedLookStrip" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" IsVisible="{Binding ShowSelectedLookStrip}">
-                    <Border Classes="modeHint">
-                      <TextBlock x:Name="SelectedLookHint" Text="{Binding SelectedLookHintText}" />
-                    </Border>
+                  <!-- Done first in reading order but docked right, so a long hint gives way to it, never the other way. -->
+                  <DockPanel x:Name="SelectedLookStrip" HorizontalAlignment="Center" IsVisible="{Binding ShowSelectedLookStrip}">
                     <Button x:Name="SelectedLookDoneButton"
+                            DockPanel.Dock="Right"
+                            Margin="6,0,0,0"
                             Classes="ed pictureTool primary"
                             Padding="14,0"
                             Content="Done"
                             Command="{Binding DeselectLookCommand}"
                             AutomationProperties.Name="Done"
                             ToolTip.Tip="Done with this (Esc)" />
-                  </StackPanel>
+                    <Border Classes="modeHint">
+                      <TextBlock x:Name="SelectedLookHint" TextTrimming="CharacterEllipsis" Text="{Binding SelectedLookHintText}" ToolTip.Tip="{Binding SelectedLookHintText}" />
+                    </Border>
+                  </DockPanel>
                 </Panel>
               </ScrollViewer>
             </Border>
@@ -2144,9 +2171,12 @@
                       <DataTemplate x:DataType="media:MediaAssetViewModel">
                         <StackPanel Classes="tile" ToolTip.Tip="{Binding Description}" AutomationProperties.Name="{Binding Name}">
                           <Panel>
+                            <!-- What it is at a glance: a clip's picture, a style's words, a sound's waveform, else an icon. -->
                             <Border Classes="tileThumb">
                               <Panel>
-                                <Path Classes="tileIcon" IsVisible="{Binding !HasStyleSample}" Data="{Binding Converter={StaticResource MediaIcon}}" />
+                                <Image IsVisible="{Binding HasThumbnail}" Stretch="UniformToFill" Source="{Binding Thumbnail}" />
+                                <controls:MiniWaveform Classes.music="{Binding IsMusic}" IsVisible="{Binding HasWaveform}" Peaks="{Binding Peaks}" />
+                                <Path Classes="tileIcon" IsVisible="{Binding ShowsIcon}" Data="{Binding Converter={StaticResource MediaIcon}}" />
                                 <Image IsVisible="{Binding HasStyleSample}" Stretch="UniformToFill" Source="{Binding Payload, Converter={StaticResource CaptionStyleSample}}" />
                               </Panel>
                             </Border>
@@ -2298,9 +2328,11 @@
                     <TextBlock Grid.Column="2" MinWidth="40" VerticalAlignment="Center" TextAlignment="Right" Classes="choiceTitle" Text="{Binding FadeLengthText}" />
                   </Grid>
                   <TextBlock Classes="sectionTitle" Text="Crop" />
-                  <Grid ColumnDefinitions="*,6,*">
+                  <!-- One button to crop; once cropped, a small cross beside it to keep the whole picture again. -->
+                  <Grid ColumnDefinitions="*,Auto">
                     <Button x:Name="ProjectCropButton"
                             Classes="ed outline"
+                            HorizontalAlignment="Stretch"
                             Command="{Binding StartCropCommand}"
                             AutomationProperties.Name="Crop the picture"
                             ToolTip.Tip="{Binding CropToolTip}"
@@ -2310,13 +2342,16 @@
                         <TextBlock Classes="label" Text="Crop…" />
                       </StackPanel>
                     </Button>
-                    <Button Grid.Column="2"
-                            Classes="ed outline"
-                            Content="No crop"
-                            IsEnabled="{Binding HasCrop}"
+                    <Button x:Name="ProjectNoCropButton"
+                            Grid.Column="1"
+                            Classes="ed square muted"
+                            Margin="6,0,0,0"
+                            IsVisible="{Binding HasCrop}"
                             Command="{Binding RemoveCropCommand}"
                             AutomationProperties.Name="No crop"
-                            ToolTip.Tip="Keep the whole picture" />
+                            ToolTip.Tip="No crop: keep the whole picture">
+                      <Path Classes="icon" Data="{StaticResource EditorCloseIcon}" />
+                    </Button>
                   </Grid>
                   <TextBlock Classes="sectionTitle" Text="Transitions" />
                   <Button x:Name="ProjectCrossfadeButton"
@@ -2986,6 +3021,14 @@
                             AutomationProperties.Name="Remove the music"
                             ToolTip.Tip="Take the music away (Undo brings it back)" />
                   </Grid>
+                  <Button x:Name="MusicWholeVideoButton"
+                          Classes="ed outline"
+                          HorizontalAlignment="Stretch"
+                          Content="Play under the whole video"
+                          IsVisible="{Binding IsMusicPlaced}"
+                          Command="{Binding PlayMusicUnderWholeVideoCommand}"
+                          AutomationProperties.Name="Play the music under the whole video"
+                          ToolTip.Tip="Put the music back from the very start to the very end, from the start of the song" />
                   <StackPanel Spacing="6" IsVisible="{Binding HasMusic}">
                     <TextBlock Classes="popHeading" Text="Music volume" />
                     <Grid ColumnDefinitions="*,Auto">
@@ -3010,7 +3053,7 @@
                               AutomationProperties.Name="Lower the music while someone talks">
                       <StackPanel Spacing="1">
                         <TextBlock Classes="choiceTitle" Text="Lower the music while someone talks" />
-                        <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="The music steps back whenever the recording has sound of its own." />
+                        <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="The music steps back whenever the recording or a voice-over is heard." />
                       </StackPanel>
                     </CheckBox>
                     <CheckBox x:Name="MusicFadeInBox" IsChecked="{Binding MusicFadesIn, Mode=TwoWay}" Content="Fade the music in at the start" />
@@ -3237,6 +3280,7 @@
                           <Binding Path="Kind" />
                           <Binding Path="Rows" />
                           <Binding Path="IsEmpty" />
+                          <Binding Path="$parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).Timeline.IsCompactTracks" />
                         </MultiBinding>
                       </Border.Height>
                       <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,2">
@@ -3509,5 +3553,6 @@
     </Border>
 
   </Panel>
+  </LayoutTransformControl>
 
 </Window>

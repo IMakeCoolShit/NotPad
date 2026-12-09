@@ -63,6 +63,13 @@ internal interface IRecordingEditService
         Task.FromResult<IReadOnlyList<ClipChoice>>([]);
 
     /// <summary>
+    /// A small picture of <paramref name="clip"/> for its tile in the media panel, encoded (PNG or JPEG) at most
+    /// <paramref name="maxHeight"/> tall where it is drawn from a video; null when there is none to show.
+    /// </summary>
+    public Task<byte[]?> ClipThumbnailAsync(ClipChoice clip, int maxHeight, CancellationToken cancellationToken) =>
+        Task.FromResult<byte[]?>(null);
+
+    /// <summary>
     /// Makes <paramref name="clip"/> into a stretch of the working video of <paramref name="source"/>'s edit, the
     /// recording's own stretch first if it is not made yet. Returns the stretch's file name and length.
     /// </summary>

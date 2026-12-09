@@ -11,7 +11,7 @@ namespace NotPad.ViewModels.Timeline;
 internal sealed partial class TimelineClipViewModel(TimelineTrackViewModel track, SequenceItem item) : ObservableObject
 {
     private const string TOOL_TIP_FORMAT = "{0} · {1} · Double-click for properties";
-    private const string MUSIC_TIP_SUFFIX = " · Music plays under the whole video, from the start, so it can't be moved or trimmed";
+    private const string MUSIC_TIP_SUFFIX = " · Drag it to move it, drag its ends to trim it";
     private const string LOCKED_TIP_SUFFIX = " · Its track is locked";
 
     /// <summary>What the layout says about it; a new one each edit that changes it.</summary>
@@ -46,11 +46,14 @@ internal sealed partial class TimelineClipViewModel(TimelineTrackViewModel track
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
-    /// <summary>True when its ends can be dragged: everything but the music, which plays under the whole video.</summary>
-    public bool CanTrim => Item.Track != SequenceTrackKind.Music;
+    /// <summary>True when its ends can be dragged: every clip, as in any major editor.</summary>
+    public bool CanTrim => true;
 
-    /// <summary>True when it can be dragged along: V1 parts (to play in another order), text, effects and voice-overs.</summary>
-    public bool CanMove => Item.Track is SequenceTrackKind.Video or SequenceTrackKind.Text or SequenceTrackKind.Effects or SequenceTrackKind.Voice;
+    /// <summary>
+    /// True when it can be dragged along: V1 parts (to play in another order), text, effects, the music and voice-overs;
+    /// A1 is the V1 clips' own sound and goes where they go.
+    /// </summary>
+    public bool CanMove => Item.Track != SequenceTrackKind.RecordingSound;
 
     /// <summary>True when a fade handle sits at its start: the first V1 clip (the video's fade in), any A1 clip, the music.</summary>
     public bool CanFadeIn => Item.Track switch
@@ -73,7 +76,7 @@ internal sealed partial class TimelineClipViewModel(TimelineTrackViewModel track
     /// <summary>True when a volume line can be dragged up and down on it: sound clips, the music and voice-overs.</summary>
     public bool HasVolumeLine => Item.Track is SequenceTrackKind.RecordingSound or SequenceTrackKind.Music or SequenceTrackKind.Voice;
 
-    /// <summary>"Demo · 0:04.2 · Double-click for properties", with why it can't be changed when it can't.</summary>
+    /// <summary>"Demo · 0:04.2 · Double-click for properties", with how to move it, or why it can't be changed when it can't.</summary>
     public string ToolTip =>
         string.Format(CultureInfo.CurrentCulture, TOOL_TIP_FORMAT, Label, VideoEditorViewModel.FormatLength((long)LengthMs))
         + (Item.Track == SequenceTrackKind.Music ? MUSIC_TIP_SUFFIX : string.Empty)

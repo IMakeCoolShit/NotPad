@@ -12,7 +12,8 @@ internal sealed record PlaybackMusic(BackgroundMusic Music, double StartResultMs
 /// </summary>
 /// <remarks>
 /// One ffmpeg decodes the music, looping, at the playback speed, in the speaker's format; each chunk of the
-/// recording's sound fed to the speaker has the same length of music added to it. Ducking follows the loudest sample
+/// recording's sound fed to the speaker has the same length of music added to it. Music moved later in the result is
+/// not read until playback reaches it, so it starts where a save starts it. Ducking follows the loudest sample
 /// of each chunk, gliding towards <see cref="BackgroundMusic.DUCKED_LEVEL"/> and back as a save's compressor does.
 /// A music decoder that cannot start or breaks off leaves the recording's own sound playing on its own.
 /// </remarks>
@@ -48,13 +49,17 @@ internal sealed class MusicMixer : IDisposable
         }
     }
 
-    /// <summary>The music decoder's arguments: looped forever from where the result starts, at <paramref name="speed"/>.</summary>
+    /// <summary>
+    /// The music decoder's arguments: looped forever from where the music is when it is first heard (where playback
+    /// starts, or where the music starts if that is later), at <paramref name="speed"/>.
+    /// </summary>
     internal static IReadOnlyList<string> Arguments(PlaybackMusic music, int sampleRate, int channels, double speed)
     {
+        var firstHeardMs = Math.Max(music.StartResultMs, music.Music.StartIn(music.ResultDurationMs));
         List<string> arguments =
         [
             "-stream_loop", "-1",
-            "-ss", FfmpegProcess.Seconds((long)Math.Round(music.Music.MusicMsAt(music.StartResultMs))),
+            "-ss", FfmpegProcess.Seconds((long)Math.Round(music.Music.MusicMsAt(firstHeardMs))),
             "-i", music.Music.Path,
             "-map", "0:a:0",
             "-vn", "-sn", "-dn"
@@ -87,13 +92,16 @@ internal sealed class MusicMixer : IDisposable
             return;
         }
 
-        if (_scratch.Length < count)
+        // Before the music starts nothing is read from it: the frames up to its start only move playback along.
+        var lead = (int)LeadFrames(_mixedBytes / frameBytes, count / frameBytes) * frameBytes;
+        var wanted = count - lead;
+        if (_scratch.Length < wanted)
         {
-            _scratch = new byte[count];
+            _scratch = new byte[wanted];
         }
 
-        var read = await ReadMusicAsync(count, token);
-        Mix(pcm.AsSpan(0, count), _scratch.AsSpan(0, read));
+        var read = wanted > 0 ? await ReadMusicAsync(wanted, token) : 0;
+        Mix(pcm.AsSpan(0, count), _scratch.AsSpan(0, read), lead / frameBytes);
         _mixedBytes += count;
     }
 
@@ -152,7 +160,19 @@ internal sealed class MusicMixer : IDisposable
         return read - (read % (_channels * BYTES_PER_SAMPLE));
     }
 
-    private void Mix(Span<byte> pcm, ReadOnlySpan<byte> music)
+    /// <summary>
+    /// How many of the <paramref name="frames"/> frames from frame <paramref name="mixedFrames"/> on come before the
+    /// music starts in the result: all of them while it is still to come, none once it has started.
+    /// </summary>
+    internal long LeadFrames(long mixedFrames, long frames)
+    {
+        var startMs = _music.Music.StartIn(_music.ResultDurationMs);
+        var frameMs = MILLISECONDS_PER_SECOND / _sampleRate * _speed;
+        var firstMs = _music.StartResultMs + (mixedFrames * frameMs);
+        return firstMs >= startMs ? 0 : Math.Clamp((long)Math.Ceiling((startMs - firstMs) / frameMs), 0, frames);
+    }
+
+    private void Mix(Span<byte> pcm, ReadOnlySpan<byte> music, int leadFrames)
     {
         var samples = MemoryMarshal.Cast<byte, float>(pcm);
         var musicSamples = MemoryMarshal.Cast<byte, float>(music);
@@ -168,15 +188,15 @@ internal sealed class MusicMixer : IDisposable
         _duck = NextDuck(_duck, loudest, chunkMs, _music.Music.LowerUnderSpeech);
         var firstResultMs = _music.StartResultMs + (_mixedBytes / (double)(_channels * BYTES_PER_SAMPLE) / _sampleRate * MILLISECONDS_PER_SECOND * _speed);
         var musicFrames = musicSamples.Length / _channels;
-        for (var frame = 0; frame < Math.Min(frames, musicFrames); frame++)
+        for (var frame = leadFrames; frame < Math.Min(frames, leadFrames + musicFrames); frame++)
         {
             var along = frames <= 1 ? 1 : (double)frame / (frames - 1);
             var resultMs = firstResultMs + (frame * MILLISECONDS_PER_SECOND / _sampleRate * _speed);
             var gain = (float)(GainAt(_music, resultMs) * (startDuck + ((_duck - startDuck) * along)));
+            var musicIndex = (frame - leadFrames) * _channels;
             for (var channel = 0; channel < _channels; channel++)
             {
-                var index = (frame * _channels) + channel;
-                samples[index] += musicSamples[index] * gain;
+                samples[(frame * _channels) + channel] += musicSamples[musicIndex + channel] * gain;
             }
         }
     }

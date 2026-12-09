@@ -114,10 +114,13 @@ internal sealed class SequenceLayout
         if (edits.Music is { } song && edits.ResultDurationMs > 0)
         {
             var duration = edits.ResultDurationMs;
+            var plays = song.InResult(duration);
             music.Add(new SequenceItem(
-                MusicId, SequenceTrackKind.Music, SequenceItemKind.Music, new TimeRange(0, duration), 0, song.Name,
+                MusicId, SequenceTrackKind.Music, SequenceItemKind.Music, plays, 0, song.Name,
                 Gain: song.ClampedVolume, FadeInMs: song.FadeInLengthMs(duration), FadeOutMs: song.FadeOutLengthMs(duration)));
-            for (var seam = song.LengthMs; song.LengthMs > 0 && seam < duration; seam += song.LengthMs)
+
+            // Where the song starts over: the rest of the file after its trimmed start, then every whole file.
+            for (var seam = plays.StartMs + song.LengthMs - (song.FromMs % Math.Max(1, song.LengthMs)); song.LengthMs > 0 && seam < plays.EndMs; seam += song.LengthMs)
             {
                 seams.Add(seam);
             }
