@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace NotPad.Core.Recording.Editing;
@@ -9,7 +10,8 @@ namespace NotPad.Core.Recording.Editing;
 /// again later in the part, it holds still until just before then and glides over, so it never drifts slowly across
 /// what is between the two (a name at the edge, half in the frame for seconds); elsewhere it follows what the edit points at: a mark (an arrow or a box)
 /// while it shows, and a close-up, which already fills the frame with what matters, in its middle; between them it
-/// holds still. The path is smoothed, so the window glides rather than jumps. The editor's preview and a save both
+/// holds still. The path is smoothed, so the window glides rather than jumps, and its bends are rounded, so the
+/// window's speed changes a little every frame rather than in a step every few. The editor's preview and a save both
 /// work it out here, so they agree.
 /// </summary>
 internal static class Reframe
@@ -31,11 +33,23 @@ internal static class Reframe
     /// </summary>
     private const double TOLERANCE = 0.0001;
 
+    /// <summary>
+    /// How long each bend of the path is rounded over: the speed changes evenly through it, frame by frame, rather than
+    /// all at once where a straight stretch meets the next (a stair-step every <see cref="STEP_MS"/>, three frames).
+    /// </summary>
+    private const long ROUND_MS = STEP_MS;
+
+    /// <summary>
+    /// How finely a stretch's speed is written (shares of the width a second): the speeds are chosen with this in mind,
+    /// each landing its stretch's end where the track has it, so their rounding never adds up along a long edit.
+    /// </summary>
+    private const int SPEED_DECIMALS = 9;
+
     /// <summary>The middle, where the window starts with nothing to follow.</summary>
     private const double CENTRE = 0.5;
 
-    /// <summary>How a place is written into an ffmpeg expression: fine enough that a few hundred moves add up true.</summary>
-    private const string EXPRESSION_NUMBER = "0.0#######";
+    /// <summary>Each track's path as bends, worked out once: the preview asks for the same track's places many times.</summary>
+    private static readonly ConditionalWeakTable<IReadOnlyList<(long Ms, double X)>, GlidePath> _paths = [];
 
     /// <summary>
     /// The window's middle over the result, as moments (result milliseconds) and shares of the frame's width (the
@@ -86,26 +100,19 @@ internal static class Reframe
 
     /// <summary>
     /// The window's middle at <paramref name="resultMs"/> on <paramref name="track"/>, as <see cref="Expression"/> has a
-    /// save work it out: straight lines between the points, the ends held.
+    /// save work it out: straight lines between the points with each bend rounded over <see cref="ROUND_MS"/>, the ends held.
     /// </summary>
     public static double ValueAt(IReadOnlyList<(long Ms, double X)> track, double resultMs)
     {
-        if (track.Count == 0)
+        var path = PathOf(track);
+        var seconds = resultMs / 1_000;
+        var x = path.Start;
+        foreach (var bend in path.Bends)
         {
-            return CENTRE;
+            x += bend.Change * Rounded(seconds - bend.From);
         }
 
-        for (var index = 0; index < track.Count - 1; index++)
-        {
-            var (fromMs, fromX) = track[index];
-            var (toMs, toX) = track[index + 1];
-            if (resultMs < toMs)
-            {
-                return fromX + ((toX - fromX) * Math.Clamp((resultMs - fromMs) / Math.Max(1, toMs - fromMs), 0, 1));
-            }
-        }
-
-        return track[^1].X;
+        return x;
     }
 
     /// <summary>The window's left edge, as a share of the frame, for its middle at <paramref name="x"/>: kept inside the picture.</summary>
@@ -190,36 +197,80 @@ internal static class Reframe
     }
 
     /// <summary>
-    /// An ffmpeg expression for <paramref name="track"/> at the time <paramref name="seconds"/> (an expression in seconds):
-    /// the first place plus each stretch's move, as far through it as the time is. The moves are added in pairs, pairs of
+    /// An ffmpeg expression for <paramref name="track"/> at the time <paramref name="seconds"/> (an expression in seconds),
+    /// as <see cref="ValueAt"/> works it out: the first place plus, for each bend, its change of speed times how far the
+    /// time is past it, the bend rounded (a quadratic over <see cref="ROUND_MS"/>). The terms are added in pairs, pairs of
     /// pairs and so on, because ffmpeg refuses an expression nested deeper than about a hundred, and a long, busy edit has
-    /// more stretches than that.
+    /// more bends than that.
     /// </summary>
     public static string Expression(IReadOnlyList<(long Ms, double X)> track, string seconds)
     {
-        if (track.Count == 0)
+        var path = PathOf(track);
+        var round = Text(ROUND_MS / 1_000m);
+        var twice = Text(2 * ROUND_MS / 1_000m);
+        List<string> terms = [path.StartText];
+        foreach (var bend in path.Bends)
         {
-            return CENTRE.ToString(CultureInfo.InvariantCulture);
-        }
-
-        List<string> terms = [track[0].X.ToString(EXPRESSION_NUMBER, CultureInfo.InvariantCulture)];
-        for (var index = 0; index < track.Count - 1; index++)
-        {
-            var (fromMs, fromX) = track[index];
-            var (toMs, toX) = track[index + 1];
-            var move = toX - fromX;
-            if (move != 0)
-            {
-                var span = Math.Max(1, toMs - fromMs) / 1_000d;
-                terms.Add(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{move.ToString(EXPRESSION_NUMBER, CultureInfo.InvariantCulture)}*clip(({seconds}-{FfmpegProcess.Seconds(fromMs)})/{span:0.###},0,1)"));
-            }
+            terms.Add($"{bend.ChangeText}*(pow(clip({Since(seconds, bend.FromSeconds)},0,{round}),2)/{twice}+max({Since(seconds, bend.FromSeconds + (ROUND_MS / 1_000m))},0))");
         }
 
         StringBuilder expression = new();
         AppendSum(expression, terms, 0, terms.Count);
         return expression.ToString();
+    }
+
+    /// <summary>How far a rounded bend has got <paramref name="sinceSeconds"/> after it starts: a speed of one, eased in over <see cref="ROUND_MS"/>.</summary>
+    private static double Rounded(double sinceSeconds)
+    {
+        var round = ROUND_MS / 1_000d;
+        var easing = Math.Clamp(sinceSeconds, 0, round);
+        return (easing * easing / (2 * round)) + Math.Max(sinceSeconds - round, 0);
+    }
+
+    /// <summary>The time <paramref name="seconds"/> less <paramref name="at"/>, written for ffmpeg.</summary>
+    private static string Since(string seconds, decimal at) => at < 0 ? $"{seconds}+{Text(-at)}" : $"{seconds}-{Text(at)}";
+
+    private static string Text(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The path of <paramref name="track"/> as a start and bends: worked out once for each track.</summary>
+    private static GlidePath PathOf(IReadOnlyList<(long Ms, double X)> track) => _paths.GetValue(track, Bent);
+
+    /// <summary>
+    /// <paramref name="track"/> as a start and the bends where its speed changes: each stretch's speed written to
+    /// <see cref="SPEED_DECIMALS"/> places and chosen to land the stretch's end where the track has it, from wherever the
+    /// written speeds before it have left the window.
+    /// </summary>
+    private static GlidePath Bent(IReadOnlyList<(long Ms, double X)> track)
+    {
+        if (track.Count == 0)
+        {
+            return new GlidePath((decimal)CENTRE, []);
+        }
+
+        var start = Math.Round((decimal)track[0].X, SPEED_DECIMALS);
+        var place = start;
+        var speed = 0m;
+        List<(decimal At, decimal Change)> bends = [];
+        for (var index = 0; index < track.Count - 1; index++)
+        {
+            var (fromMs, _) = track[index];
+            var (toMs, toX) = track[index + 1];
+            var span = Math.Max(1, toMs - fromMs) / 1_000m;
+            var next = Math.Round(((decimal)toX - place) / span, SPEED_DECIMALS);
+            place += next * span;
+            if (next != speed)
+            {
+                bends.Add((fromMs / 1_000m, next - speed));
+                speed = next;
+            }
+        }
+
+        if (speed != 0)
+        {
+            bends.Add((track[^1].Ms / 1_000m, -speed));
+        }
+
+        return new GlidePath(start, [.. bends.Select(bend => (bend.At - (ROUND_MS / 2_000m), bend.Change))]);
     }
 
     /// <summary>Terms <paramref name="from"/> up to <paramref name="to"/> added as two halves, each added the same way.</summary>
@@ -278,5 +329,45 @@ internal static class Reframe
 
         kept.Add(points[^1]);
         return kept;
+    }
+
+    /// <summary>
+    /// A track as ffmpeg and the preview both work it out: <see cref="Start"/>, then each bend's change of speed from its
+    /// moment on (seconds, the start of its rounding), the numbers taken as written so both read the same.
+    /// </summary>
+    private sealed class GlidePath
+    {
+        public GlidePath(decimal start, IReadOnlyList<(decimal FromSeconds, decimal Change)> bends)
+        {
+            StartText = Text(start);
+            Start = double.Parse(StartText, CultureInfo.InvariantCulture);
+            Bends = [.. bends.Select(bend => new Bend(bend.FromSeconds, bend.Change))];
+        }
+
+        public string StartText { get; }
+
+        public double Start { get; }
+
+        public IReadOnlyList<Bend> Bends { get; }
+    }
+
+    /// <summary>One bend: from when its rounding starts, and by how much the speed changes.</summary>
+    private sealed class Bend
+    {
+        public Bend(decimal fromSeconds, decimal change)
+        {
+            FromSeconds = fromSeconds;
+            From = double.Parse(Text(fromSeconds), CultureInfo.InvariantCulture);
+            ChangeText = Text(change);
+            Change = double.Parse(ChangeText, CultureInfo.InvariantCulture);
+        }
+
+        public decimal FromSeconds { get; }
+
+        public double From { get; }
+
+        public string ChangeText { get; }
+
+        public double Change { get; }
     }
 }
