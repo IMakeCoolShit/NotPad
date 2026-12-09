@@ -12,7 +12,7 @@
         Title="{Binding Title}"
         Width="960"
         Height="680"
-        MinWidth="760"
+        MinWidth="480"
         MinHeight="540"
         ShowInTaskbar="True"
         WindowStartupLocation="Manual"
@@ -283,6 +283,12 @@
     </Style>
     <Style Selector="Panel.compact :is(Control).compactOnly">
       <Setter Property="IsVisible" Value="True" />
+    </Style>
+
+    <!-- A phone-narrow window: the timeline toolbar's least-needed parts go (the result's length is still on the
+         transport's clock), so its zoom buttons stay on screen. -->
+    <Style Selector="Panel.phone Slider#ZoomSlider, Panel.phone :is(Control).phoneHidden">
+      <Setter Property="IsVisible" Value="False" />
     </Style>
 
     <Style Selector="Panel.medium Slider#VolumeSlider">
@@ -1494,6 +1500,11 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="BoxShadow" Value="0 12 36 0 #80000000" />
     </Style>
+    <!-- On a phone-narrow window the Export card takes the window's width, its two columns one above the other. -->
+    <Style Selector="Panel.phone Border.exportCard">
+      <Setter Property="Width" Value="NaN" />
+      <Setter Property="Margin" Value="10" />
+    </Style>
     <Style Selector="TextBlock.exportTitle">
       <Setter Property="FontSize" Value="16" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -1517,7 +1528,9 @@
 
       <!-- Undo and redo; the project's name; help, the theme, close, and Export, the one call to action. -->
       <Border x:Name="TopBar" Grid.Row="0" Classes="topBar">
-        <Grid ColumnDefinitions="*,Auto,*">
+        <!-- The title is centred between equal sides; on a compact window the sides keep their buttons and the
+             title takes what is left (see FitTopBar), so Export never runs off the edge. -->
+        <Grid x:Name="TopBarRow" ColumnDefinitions="*,Auto,*">
           <!-- A recording that cannot be opened has nothing to edit or save: only Close is left. -->
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding !HasLoadFailure}">
             <Button x:Name="UndoButton"
@@ -3241,7 +3254,7 @@
                       ToolTip.Tip="Show the settings of what is selected, or of the whole video">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Path Classes="icon" Data="{StaticResource EditorToolsIcon}" />
-                  <TextBlock Classes="label" Text="Properties" />
+                  <TextBlock Classes="label phoneHidden" Text="Properties" />
                 </StackPanel>
               </Button>
               <Border Classes="toolbarDivider" />
@@ -3270,7 +3283,7 @@
               </Button>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-              <Border Classes="pill" ToolTip.Tip="How long the saved video will be">
+              <Border Classes="pill phoneHidden" ToolTip.Tip="How long the saved video will be">
                 <TextBlock Text="{Binding ResultDurationText}" />
               </Border>
               <Button x:Name="CutsButton"
@@ -3325,7 +3338,7 @@
                       ToolTip.Tip="Show the whole video (0)">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <Path Classes="icon" Data="{StaticResource EditorFitIcon}" />
-                  <TextBlock Classes="label" Text="Fit" />
+                  <TextBlock Classes="label phoneHidden" Text="Fit" />
                 </StackPanel>
               </Button>
             </StackPanel>
@@ -3502,8 +3515,8 @@
                             </StackPanel>
                             <TextBlock x:Name="ExportNameNotice" Classes="popHelp" IsVisible="{Binding HasExportNameNotice}" Text="{Binding ExportNameNotice}" />
                           </StackPanel>
-                          <Grid ColumnDefinitions="Auto,Auto">
-                            <StackPanel Grid.Column="0" Width="290" Spacing="6" Margin="0,0,16,0" IsVisible="{Binding IsVideoSource}">
+                          <Grid x:Name="SaveOptionsColumns" ColumnDefinitions="Auto,Auto">
+                            <StackPanel x:Name="SaveOptionsLeft" Grid.Column="0" Width="290" Spacing="6" Margin="0,0,16,0" IsVisible="{Binding IsVideoSource}">
                               <StackPanel Spacing="2">
                                 <TextBlock Classes="popHeading" Text="Made for" />
                                 <ListBox x:Name="ShapeChoices"
@@ -3536,7 +3549,7 @@
                                 </StackPanel>
                               </CheckBox>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Width="290" Spacing="6">
+                            <StackPanel x:Name="SaveOptionsRight" Grid.Column="1" Width="290" Spacing="6">
                               <TextBlock Classes="popHelp"
                                          IsVisible="{Binding ShowRecordingSaveNote}"
                                          Text="A recording is saved exactly as it was captured, frame for frame, so there is nothing to choose here." />

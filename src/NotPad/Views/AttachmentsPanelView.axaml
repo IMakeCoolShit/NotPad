@@ -79,11 +79,11 @@
       <Panel>
 
         <StackPanel IsVisible="{Binding !HasItems}" Margin="2,16" Spacing="10">
-          <TextBlock Classes="muted" Text="Nothing attached yet." />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Nothing attached yet." />
           <StackPanel Spacing="5">
-            <TextBlock Classes="faint" FontSize="11.5" Text="&#8226;&#160;&#160;Drop files here" />
-            <TextBlock Classes="faint" FontSize="11.5" Text="&#8226;&#160;&#160;Paste with Ctrl+Shift+V" />
-            <TextBlock Classes="faint" FontSize="11.5" Text="&#8226;&#160;&#160;Screenshot with Ctrl+Shift+1" />
+            <TextBlock Classes="faint" FontSize="11.5" TextWrapping="Wrap" Text="&#8226;&#160;&#160;Drop files here" />
+            <TextBlock Classes="faint" FontSize="11.5" TextWrapping="Wrap" Text="&#8226;&#160;&#160;Paste with Ctrl+Shift+V" />
+            <TextBlock Classes="faint" FontSize="11.5" TextWrapping="Wrap" Text="&#8226;&#160;&#160;Screenshot with Ctrl+Shift+1" />
           </StackPanel>
           <TextBlock Classes="faint"
                      FontSize="11"

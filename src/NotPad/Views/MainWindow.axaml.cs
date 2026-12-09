@@ -55,6 +55,29 @@ public partial class MainWindow : Window, IMainWindowView
 
         // Tunnel on the card, so the arrows, Enter and Escape work whether the box or the list has focus.
         SwitcherCard.AddHandler(KeyDownEvent, OnSwitcherCardKeyDown, RoutingStrategies.Tunnel);
+
+        TabRow.SizeChanged += (_, _) => FitTabStrip();
+        NoteTabStrip.SelectionChanged += (_, _) => Dispatcher.UIThread.Post(ShowSelectedTab, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// The tab strip gets the row's width less Back, Forward and the new-tab button, so on a narrow window it scrolls
+    /// instead of pushing the selected tab and the new-tab button off the right edge.
+    /// </summary>
+    private void FitTabStrip()
+    {
+        // Desired sizes, so the buttons' margins are counted too.
+        TabScroller.MaxWidth = Math.Max(0, TabRow.Bounds.Width - TabNavButtons.DesiredSize.Width - NewTabButton.DesiredSize.Width);
+        ShowSelectedTab();
+    }
+
+    /// <summary>Scrolls the strip so the selected tab is in sight, as a browser does on a narrow window.</summary>
+    private void ShowSelectedTab()
+    {
+        if (NoteTabStrip.SelectedIndex >= 0 && NoteTabStrip.ContainerFromIndex(NoteTabStrip.SelectedIndex) is { } selected)
+        {
+            selected.BringIntoView();
+        }
     }
 
     /// <summary>True when a status message put on the strip right now would actually be seen.</summary>

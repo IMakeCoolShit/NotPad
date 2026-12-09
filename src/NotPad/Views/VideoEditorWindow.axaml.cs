@@ -34,6 +34,16 @@ public partial class VideoEditorWindow : Window
     /// </summary>
     internal const double NARROW_WIDTH = 1000;
 
+    /// <summary>
+    /// Below this width (a portrait screen, a window snapped to a third) the timeline's zoom keeps its buttons but not
+    /// its slider, Properties and Fit show their icons only and the result's length is left to the transport's clock,
+    /// so the toolbar fits on one line; the Export card stacks its two columns.
+    /// </summary>
+    internal const double PHONE_WIDTH = 700;
+
+    /// <summary>Each of the Export card's two option columns, side by side on a window wider than a phone.</summary>
+    private const double SAVE_OPTIONS_COLUMN_WIDTH = 290;
+
     /// <summary>The narrow window's rail, and the flyout and drawer that open over the player.</summary>
     internal const double RAIL_WIDTH = 44;
     private const double FLYOUT_PAGE_WIDTH = 280;
@@ -85,6 +95,7 @@ public partial class VideoEditorWindow : Window
     private const string COMPACT_CLASS = "compact";
     private const string MEDIUM_CLASS = "medium";
     private const string NARROW_CLASS = "narrow";
+    private const string PHONE_CLASS = "phone";
     private const string COMPACT_TRACKS_CLASS = "compactTracks";
     private const string OVERLAY_CLASS = "overlay";
     private const string TIGHT_PLAYER_CLASS = "tightPlayer";
@@ -306,6 +317,45 @@ public partial class VideoEditorWindow : Window
     }
 
     /// <summary>
+    /// The top bar's columns: the title centred between two equal sides, or, on a compact window where those sides
+    /// cannot hold Undo and Redo on one and Help to Export on the other, the buttons at their own width and the title
+    /// in the room between them, shortened with an ellipsis.
+    /// </summary>
+    private void FitTopBar(bool compact)
+    {
+        var columns = TopBarRow.ColumnDefinitions;
+        if (columns[0].Width.IsAuto == compact)
+        {
+            return;
+        }
+
+        columns[0].Width = compact ? GridLength.Auto : GridLength.Star;
+        columns[1].Width = compact ? GridLength.Star : GridLength.Auto;
+        columns[2].Width = compact ? GridLength.Auto : GridLength.Star;
+        ProjectTitle.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+    }
+
+    /// <summary>
+    /// The Export card's options: two columns side by side, or on a phone-narrow window one above the other at the card's
+    /// width, so the card fits inside the window rather than running past both sides of it.
+    /// </summary>
+    private void FitSaveOptions(bool stacked)
+    {
+        if (SaveOptionsColumns.ColumnDefinitions.Count == (stacked ? 1 : 2))
+        {
+            return;
+        }
+
+        SaveOptionsColumns.ColumnDefinitions = stacked ? new ColumnDefinitions("*") : new ColumnDefinitions("Auto,Auto");
+        SaveOptionsColumns.RowDefinitions = stacked ? new RowDefinitions("Auto,Auto") : [];
+        Grid.SetColumn(SaveOptionsRight, stacked ? 0 : 1);
+        Grid.SetRow(SaveOptionsRight, stacked ? 1 : 0);
+        SaveOptionsLeft.Width = stacked ? double.NaN : SAVE_OPTIONS_COLUMN_WIDTH;
+        SaveOptionsRight.Width = stacked ? double.NaN : SAVE_OPTIONS_COLUMN_WIDTH;
+        SaveOptionsLeft.Margin = stacked ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 16, 0);
+    }
+
+    /// <summary>
     /// The panels for the window's size: the media panel, the player and the Inspector side by side, or on a narrow
     /// window the rail with its flyout and the Inspector's drawer over the player; the timeline's height below them.
     /// </summary>
@@ -323,6 +373,10 @@ public partial class VideoEditorWindow : Window
         var width = windowWidth / scale;
         var height = windowHeight / scale;
         Root.Classes.Set(COMPACT_CLASS, width < COMPACT_WIDTH);
+        FitTopBar(width < COMPACT_WIDTH);
+        var phone = width < PHONE_WIDTH;
+        Root.Classes.Set(PHONE_CLASS, phone);
+        FitSaveOptions(phone);
         Root.Classes.Set(MEDIUM_CLASS, width < MEDIUM_WIDTH);
         var narrow = width < NARROW_WIDTH;
         Root.Classes.Set(NARROW_CLASS, narrow);
