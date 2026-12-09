@@ -1,3 +1,4 @@
+using NotPad.Core;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
 using Xunit;
@@ -132,6 +133,85 @@ public sealed class TimelineAnchoredLooksTests : IDisposable
             Assert.Equal(sourceLooks.CaptionsAt(sourceMs).Any(), looks.CaptionsAt(resultMs).Any());
             Assert.Equal(sourceLooks.HiddenAt(sourceMs).Any(), looks.HiddenAt(resultMs).Any());
         }
+    }
+
+    [Fact]
+    public async Task OldFormatProject_LoadsWithItsLooksWhereTheyShowed_AndIsWrittenBackInTheNewFormatAsync()
+    {
+        // A project kept by NotPad before captions were timeline items: version 1, every Shown in source time. Parts
+        // 0–3 s, 3–6 s at 2x, 6–10 s, the last moved first.
+        var sourceId = Guid.NewGuid();
+        EditProjectStore store = new(_root, NullLogSink.Instance);
+        var folder = store.FolderFor(sourceId);
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "project.json"), $$"""
+            {
+              "Version": 1,
+              "Edit": {
+                "SourceDurationMs": 10000,
+                "Kept": [ { "StartMs": 0, "EndMs": 10000 } ],
+                "SplitPoints": [ 3000, 6000 ],
+                "Muted": [],
+                "Looks": {
+                  "Hidden": [
+                    { "Id": "{{_hiddenId}}", "Area": { "X": 0.5, "Y": 0.5, "Width": 0.2, "Height": 0.2 }, "Style": "Solid", "Shown": { "StartMs": 6500, "EndMs": 7500 } }
+                  ],
+                  "Crop": null,
+                  "Captions": [
+                    { "Id": "{{_captionId}}", "Text": "Hello", "Placement": "Bottom", "Size": "Large", "Shown": { "StartMs": 1000, "EndMs": 7000 } }
+                  ],
+                  "FadeIn": false,
+                  "FadeOut": false,
+                  "Marks": [],
+                  "Zooms": [],
+                  "FadeMs": 1000
+                },
+                "SpedUp": [ { "Range": { "StartMs": 3000, "EndMs": 6000 }, "Factor": 2, "Ramp": false } ],
+                "Sound": null,
+                "Volumes": [],
+                "PartFades": [],
+                "Transitions": [],
+                "PartOrder": [ { "StartMs": 6000, "EndMs": 10000 }, { "StartMs": 0, "EndMs": 3000 }, { "StartMs": 3000, "EndMs": 6000 } ],
+                "Music": null,
+                "Clips": [],
+                "Voices": []
+              }
+            }
+            """);
+
+        var loaded = await store.LoadAsync(sourceId, SOURCE_MS, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(8_500, loaded.ResultDurationMs);
+
+        // 6–7 s, moved first, plays at 0–1 s; 1–3 s at 5–7 s and 3–6 s (2x) at 7–8.5 s.
+        Assert.Equal(
+            [(_captionId, new TimeRange(0, 1_000)), (StretchOf(loaded.Looks, _captionId), new TimeRange(5_000, 8_500))],
+            loaded.Looks.Captions.Select(caption => (caption.Id, caption.Shown)));
+        Assert.Equal(new TimeRange(500, 1_500), Assert.Single(loaded.Looks.Hidden).Shown);
+
+        // Written back in the new format, it loads as it is: nothing moves twice.
+        await store.SaveAsync(sourceId, loaded, CancellationToken.None);
+        Assert.Contains($"\"Version\": {EditProjectStore.VERSION}", await File.ReadAllTextAsync(Path.Combine(folder, "project.json")), StringComparison.Ordinal);
+        var again = await store.LoadAsync(sourceId, SOURCE_MS, CancellationToken.None);
+        Assert.NotNull(again);
+        Assert.True(again.IsSameEdit(loaded));
+    }
+
+    [Fact]
+    public async Task NewFormatProject_RoundTrips_WithItsLooksInTimelineTimeAsync()
+    {
+        var sourceId = Guid.NewGuid();
+        EditProjectStore store = new(_root, NullLogSink.Instance);
+        var edits = WithEveryLook(EditDecisionList.Whole(SOURCE_MS).Split(4_000).SpeedUp(0, 4_000, 2), new TimeRange(1_000, 7_000));
+        edits = edits.MovePart(new TimeRange(4_000, SOURCE_MS), 0);
+
+        await store.SaveAsync(sourceId, edits, CancellationToken.None);
+        var back = await store.LoadAsync(sourceId, SOURCE_MS, CancellationToken.None);
+
+        Assert.NotNull(back);
+        Assert.True(back.IsSameEdit(edits));
+        Assert.All(TimesOf(back.Looks), time => Assert.Equal(new TimeRange(1_000, 7_000), time));
     }
 
     /// <summary>The id <see cref="PictureLooks.InTimelineTime"/> gave the second stretch of <paramref name="id"/>.</summary>

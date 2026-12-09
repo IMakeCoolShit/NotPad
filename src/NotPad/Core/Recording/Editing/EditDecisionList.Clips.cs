@@ -215,6 +215,18 @@ internal sealed partial class EditDecisionList
         return restored.Kept.Count == 0 ? throw new RecordingEditException(NOTHING_LEFT_MESSAGE) : restored;
     }
 
+    /// <summary>
+    /// An edit kept by an older NotPad, whose captions, hidden areas, marks and close-ups were in source time: put back
+    /// together as it was kept, then each of those moved to where it played on that edit's timeline
+    /// (<see cref="PictureLooks.InTimelineTime"/>), so it looks exactly as it did.
+    /// </summary>
+    /// <exception cref="RecordingEditException">Nothing is kept.</exception>
+    internal static EditDecisionList FromSourceTimeParts(EditParts parts)
+    {
+        var restored = FromParts(parts);
+        return restored.WithLooks(restored.Looks.InTimelineTime(restored));
+    }
+
     /// <summary>What this edit is made of, for saving it as a project; <see cref="FromParts"/> makes it again.</summary>
     internal EditParts ToParts() => new(
         SourceDurationMs,
