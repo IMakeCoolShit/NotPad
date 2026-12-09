@@ -271,7 +271,6 @@
     <Style Selector="ListBox.toolTabs">
       <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
       <Setter Property="Padding" Value="3" />
-      <Setter Property="Margin" Value="10,0,10,4" />
       <Setter Property="Height" Value="72" />
       <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
       <Setter Property="BorderThickness" Value="0" />
@@ -339,14 +338,6 @@
     </Style>
     <Style Selector="StackPanel.toolWords TextBlock">
       <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <!-- On a narrow window the panel slides over the picture rather than squeezing it, with a shadow to say so. -->
-    <Style Selector="Panel.compact Border.changesPanel">
-      <Setter Property="Grid.Column" Value="0" />
-      <Setter Property="Grid.ColumnSpan" Value="2" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="ZIndex" Value="10" />
-      <Setter Property="BoxShadow" Value="-6 0 24 0 #50000000" />
     </Style>
 
     <!-- The getting-started card over the picture, until the first change. -->
@@ -796,6 +787,13 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
     </Style>
+    <!-- Beside Tools on a narrow window, the camera alone, so it stays clear of the picture; its tooltip names it. -->
+    <Style Selector="Panel.compact Button.ed.frameButton">
+      <Setter Property="Padding" Value="7,0" />
+    </Style>
+    <Style Selector="Panel.compact Button.ed.frameButton TextBlock.label">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="Button.ed.frameButton /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
     </Style>
@@ -840,15 +838,6 @@
       <Setter Property="Padding" Value="10,0" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
-    </Style>
-    <!-- The picture tools wrap onto a second row in a narrow window rather than running off its edge; a little
-         tighter there, so all six usually still fit on one. -->
-    <Style Selector="WrapPanel#PictureTools > Button">
-      <Setter Property="Margin" Value="3,0,3,4" />
-    </Style>
-    <Style Selector="Panel.compact WrapPanel#PictureTools > Button">
-      <Setter Property="Margin" Value="2,0,2,4" />
-      <Setter Property="Padding" Value="7,0" />
     </Style>
     <Style Selector="Button.ed.pictureTool /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
@@ -916,30 +905,24 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
     </Style>
 
-    <!-- The selected hidden area, caption, mark or zoom: what it is, its choices, and a way to remove it, docked as one
-         strip above the picture (in place of the picture tools) so it never covers what is being adjusted. -->
+    <!-- The selected hidden area, caption, mark or zoom: what it is, its choices, and a way to remove it, as a card at
+         the top of the Tools page that owns it, so it never takes the picture's room. -->
     <Style Selector="Border.lookCard">
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentForegroundBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="10,4,6,4" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Border.lookCard WrapPanel > :is(Control)">
-      <Setter Property="Margin" Value="0,2,8,2" />
-      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Padding" Value="12,10,12,12" />
     </Style>
     <Style Selector="Border.lookCard TextBlock.stripTitle">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="13.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <Style Selector="Border.lookCard TextBlock.stripNote">
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
-    </Style>
-    <Style Selector="Border.lookCard Button.ed">
-      <Setter Property="Height" Value="28" />
+    <Style Selector="StackPanel.pageGroup">
+      <Setter Property="Spacing" Value="6" />
     </Style>
     <!-- A colour to pick for an arrow or box: a round swatch. -->
     <Style Selector="Ellipse.swatch">
@@ -958,6 +941,21 @@
     </Style>
     <Style Selector="Button.ed.danger /template/ ContentPresenter">
       <Setter Property="Foreground" Value="{DynamicResource RecordingBrush}" />
+    </Style>
+    <!-- The styles for new words: a small picture of each, three to a row, so the rest of the Text page is in view. -->
+    <Style Selector="ListBox.styleChips">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.styleChips ListBoxItem">
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+    <Style Selector="ListBox.styleChips TextBlock.choiceTitle">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
   </Window.Styles>
 
@@ -1276,284 +1274,20 @@
                           ToolTip.Tip="Finish cropping (Esc)" />
                 </StackPanel>
   
-                <!-- The selected hidden area: blurred or covered, when it shows, and a way to remove it. -->
-                <Border x:Name="HiddenAreaCard" Classes="lookCard" IsVisible="{Binding HasSelectedHiddenArea}">
-                  <WrapPanel Orientation="Horizontal">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
-                      <TextBlock Classes="stripTitle" Text="Hidden area" />
-                    </StackPanel>
-                    <ListBox x:Name="HideStyles"
-                             Classes="segments"
-                             ItemsSource="{Binding HideStyleChoices}"
-                             SelectedItem="{Binding SelectedHideStyleChoice, Mode=TwoWay}"
-                             SelectionMode="Single,AlwaysSelected"
-                             AutomationProperties.Name="How to hide it">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorChoice">
-                          <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
-                    <Button Classes="ed outline"
-                            Content="Only the selection"
-                            Command="{Binding ShowSelectedOverSelectionCommand}"
-                            IsEnabled="{Binding HasSelection}"
-                            ToolTip.Tip="{Binding UseSelectionToolTip}"
-                            ToolTip.ShowOnDisabled="True" />
-                    <Button Classes="ed outline"
-                            Content="Whole recording"
-                            Command="{Binding ShowSelectedOverWholeCommand}"
-                            ToolTip.Tip="Show it from the start to the end" />
-                    <Button x:Name="RemoveHiddenButton"
-                            Classes="ed danger"
-                            Command="{Binding RemoveSelectedLookCommand}"
-                            AutomationProperties.Name="Remove"
-                            ToolTip.Tip="Show this part of the picture again (Delete)">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                        <TextBlock Classes="label" Text="Remove" />
-                      </StackPanel>
-                    </Button>
-                    <Button Classes="ed pictureTool primary"
-                            Padding="14,0"
-                            Content="Done"
-                            Command="{Binding DeselectLookCommand}"
-                            AutomationProperties.Name="Done"
-                            ToolTip.Tip="Done with this hidden area (Esc). Drag it, or its edges, on the picture to move or resize it." />
-                  </WrapPanel>
-                </Border>
-  
-                <!-- The selected caption: its words, where, how big, when, and a way to remove it. -->
-                <Border x:Name="CaptionCard" Classes="lookCard" IsVisible="{Binding HasSelectedCaption}">
-                  <WrapPanel Orientation="Horizontal">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Path Classes="icon" Data="{StaticResource EditorTextIcon}" />
-                      <TextBlock Classes="stripTitle" Text="Text" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                      <TextBox x:Name="CaptionTextBox"
-                               Width="170"
-                               Text="{Binding SelectedCaptionText, Mode=TwoWay}"
-                               MaxLength="120"
-                               KeyDown="OnCaptionTextKeyDown"
-                               AutomationProperties.Name="Words shown" />
-                      <TextBox x:Name="CaptionSubtitleBox"
-                               Width="170"
-                               IsVisible="{Binding SelectedCaptionHasSubtitle}"
-                               Text="{Binding SelectedCaptionSubtitle, Mode=TwoWay}"
-                               PlaceholderText="Second line (optional)"
-                               MaxLength="120"
-                               KeyDown="OnCaptionTextKeyDown"
-                               AutomationProperties.Name="Card's second line" />
-                      <Button Classes="ed outline"
-                              Content="Update"
-                              Command="{Binding UpdateCaptionTextCommand}"
-                              ToolTip.Tip="Show these words instead (Enter)" />
-                    </StackPanel>
-                    <ListBox x:Name="CaptionPlacements"
-                             Classes="segments"
-                             IsVisible="{Binding !IsSelectedCard}"
-                             ItemsSource="{Binding CaptionPlacementChoices}"
-                             SelectedItem="{Binding SelectedCaptionPlacementChoice, Mode=TwoWay}"
-                             SelectionMode="Single,AlwaysSelected"
-                             AutomationProperties.Name="Where">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorChoice">
-                          <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <ListBox x:Name="CaptionSizes"
-                             Classes="segments"
-                             IsVisible="{Binding !IsSelectedCard}"
-                             ItemsSource="{Binding CaptionSizeChoices}"
-                             SelectedItem="{Binding SelectedCaptionSizeChoice, Mode=TwoWay}"
-                             SelectionMode="Single,AlwaysSelected"
-                             AutomationProperties.Name="Size">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorChoice">
-                          <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <ListBox x:Name="CaptionColors"
-                             Classes="segments"
-                             ItemsSource="{Binding CaptionColorChoices}"
-                             SelectedItem="{Binding SelectedCaptionColorChoice, Mode=TwoWay}"
-                             SelectionMode="Single,AlwaysSelected"
-                             AutomationProperties.Name="Colour">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorChoice">
-                          <Ellipse Classes="swatch"
-                                   Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
-                                   AutomationProperties.Name="{Binding Label}"
-                                   ToolTip.Tip="{Binding Description}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <ComboBox x:Name="CaptionFonts"
-                              ItemsSource="{Binding CaptionFontChoices}"
-                              SelectedItem="{Binding SelectedCaptionFontChoice, Mode=TwoWay}"
-                              MinWidth="120"
-                              VerticalAlignment="Center"
-                              AutomationProperties.Name="Lettering"
-                              ToolTip.Tip="The lettering the words are set in">
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorChoice">
-                          <TextBlock Text="{Binding Label}"
-                                     FontSize="14"
-                                     FontFamily="{Binding Choice, Converter={StaticResource CaptionFontFamily}}"
-                                     ToolTip.Tip="{Binding Description}" />
-                        </DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
-                    <Button Classes="ed outline"
-                            Content="Only the selection"
-                            Command="{Binding ShowSelectedOverSelectionCommand}"
-                            IsEnabled="{Binding HasSelection}"
-                            ToolTip.Tip="{Binding UseSelectionToolTip}"
-                            ToolTip.ShowOnDisabled="True" />
-                    <Button Classes="ed outline"
-                            Content="Whole recording"
-                            Command="{Binding ShowSelectedOverWholeCommand}"
-                            ToolTip.Tip="Show it from the start to the end" />
-                    <Button x:Name="RemoveCaptionButton"
-                            Classes="ed danger"
-                            Command="{Binding RemoveSelectedLookCommand}"
-                            AutomationProperties.Name="Remove"
-                            ToolTip.Tip="Take these words off the picture (Delete)">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                        <TextBlock Classes="label" Text="Remove" />
-                      </StackPanel>
-                    </Button>
-                    <Button Classes="ed pictureTool primary"
-                            Padding="14,0"
-                            Content="Done"
-                            Command="{Binding DeselectLookCommand}"
-                            AutomationProperties.Name="Done"
-                            ToolTip.Tip="Done with this text (Esc)" />
-                  </WrapPanel>
-                </Border>
-  
-                <!-- The selected arrow or box: its colour, its line, when it shows, and a way to remove it. -->
-                <Border x:Name="MarkCard" Classes="lookCard" IsVisible="{Binding HasSelectedMark}">
-                  <WrapPanel Orientation="Horizontal">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Path Classes="icon" Data="{StaticResource EditorDrawIcon}" />
-                      <TextBlock Classes="stripTitle" Text="{Binding SelectedMarkTitle}" />
-                    </StackPanel>
-                    <ListBox x:Name="MarkColors"
-                             Classes="segments"
-                             ItemsSource="{Binding MarkColorChoices}"
-                             SelectedItem="{Binding SelectedMarkColorChoice, Mode=TwoWay}"
-                             SelectionMode="Single,AlwaysSelected"
-                             AutomationProperties.Name="Colour">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorChoice">
-                          <Ellipse Classes="swatch"
-                                   Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
-                                   AutomationProperties.Name="{Binding Label}"
-                                   ToolTip.Tip="{Binding Description}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <ListBox x:Name="MarkThicknesses"
-                             Classes="segments"
-                             ItemsSource="{Binding MarkThicknessChoices}"
-                             SelectedItem="{Binding SelectedMarkThicknessChoice, Mode=TwoWay}"
-                             SelectionMode="Single,AlwaysSelected"
-                             AutomationProperties.Name="Line">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorChoice">
-                          <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
-                    <Button Classes="ed outline"
-                            Content="Only the selection"
-                            Command="{Binding ShowSelectedOverSelectionCommand}"
-                            IsEnabled="{Binding HasSelection}"
-                            ToolTip.Tip="{Binding UseSelectionToolTip}"
-                            ToolTip.ShowOnDisabled="True" />
-                    <Button Classes="ed outline"
-                            Content="Whole recording"
-                            Command="{Binding ShowSelectedOverWholeCommand}"
-                            ToolTip.Tip="Show it from the start to the end" />
-                    <Button x:Name="RemoveMarkButton"
-                            Classes="ed danger"
-                            Command="{Binding RemoveSelectedLookCommand}"
-                            AutomationProperties.Name="Remove"
-                            ToolTip.Tip="Take this off the picture (Delete)">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                        <TextBlock Classes="label" Text="Remove" />
-                      </StackPanel>
-                    </Button>
-                    <Button Classes="ed pictureTool primary"
-                            Padding="14,0"
-                            Content="Done"
-                            Command="{Binding DeselectLookCommand}"
-                            AutomationProperties.Name="Done"
-                            ToolTip.Tip="Done with this (Esc). Drag it, or its edges, on the picture to move or resize it." />
-                  </WrapPanel>
-                </Border>
-  
-                <!-- The selected zoom: how close, when, and a way to remove it; its box is dragged on the whole picture. -->
-                <Border x:Name="ZoomCard" Classes="lookCard" IsVisible="{Binding HasSelectedZoom}">
-                  <WrapPanel Orientation="Horizontal">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
-                      <TextBlock Classes="stripTitle" Text="Zoom in" />
-                    </StackPanel>
-                    <TextBlock Classes="stripNote" Text="{Binding SelectedZoomText}" ToolTip.Tip="Drag the box, or its corners, on the picture to choose what to zoom in on" />
-                    <TextBlock Classes="stripNote" Text="{Binding SelectedLookShownText}" />
-                    <TextBlock x:Name="ZoomMotionText" Classes="stripNote" Text="{Binding SelectedZoomMotionText}" />
-                    <Button x:Name="MoveCameraButton"
-                            Classes="ed outline"
-                            Content="Move the camera…"
-                            Command="{Binding ChooseZoomEndCommand}"
-                            AutomationProperties.Name="Move the camera"
-                            ToolTip.Tip="Choose where the camera glides to while zoomed in: drag a box there on the picture" />
-                    <Button x:Name="HoldStillButton"
-                            Classes="ed outline"
-                            Content="Hold still"
-                            IsVisible="{Binding SelectedZoomMoves}"
-                            Command="{Binding HoldZoomStillCommand}"
-                            AutomationProperties.Name="Hold still"
-                            ToolTip.Tip="Stay on the zoomed-in area rather than gliding" />
-                    <Button Classes="ed outline"
-                            Content="Only the selection"
-                            Command="{Binding ShowSelectedOverSelectionCommand}"
-                            IsEnabled="{Binding HasSelection}"
-                            ToolTip.Tip="{Binding UseSelectionToolTip}"
-                            ToolTip.ShowOnDisabled="True" />
-                    <Button Classes="ed outline"
-                            Content="Whole recording"
-                            Command="{Binding ShowSelectedOverWholeCommand}"
-                            ToolTip.Tip="Show it from the start to the end" />
-                    <Button x:Name="RemoveZoomButton"
-                            Classes="ed danger"
-                            Command="{Binding RemoveSelectedLookCommand}"
-                            AutomationProperties.Name="Remove"
-                            ToolTip.Tip="Stop zooming in here (Delete)">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
-                        <TextBlock Classes="label" Text="Remove" />
-                      </StackPanel>
-                    </Button>
-                    <Button Classes="ed pictureTool primary"
-                            Padding="14,0"
-                            Content="Done"
-                            Command="{Binding DeselectLookCommand}"
-                            AutomationProperties.Name="Done"
-                            ToolTip.Tip="Done (Esc): the picture shows the zoom again" />
-                  </WrapPanel>
-                </Border>
+                <!-- Something on the picture selected: what it is and how to move it, and Done. Its choices are on its
+                     own Tools page (words on Text, the rest on Picture), so nothing here takes the picture's room. -->
+                <StackPanel x:Name="SelectedLookStrip" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" IsVisible="{Binding ShowSelectedLookStrip}">
+                  <Border Classes="modeHint">
+                    <TextBlock x:Name="SelectedLookHint" Text="{Binding SelectedLookHintText}" />
+                  </Border>
+                  <Button x:Name="SelectedLookDoneButton"
+                          Classes="ed pictureTool primary"
+                          Padding="14,0"
+                          Content="Done"
+                          Command="{Binding DeselectLookCommand}"
+                          AutomationProperties.Name="Done"
+                          ToolTip.Tip="Done with this (Esc)" />
+                </StackPanel>
               </Panel>
             </ScrollViewer>
           </Border>
@@ -1755,34 +1489,34 @@
               Grid.Column="1"
               Classes="changesPanel"
               IsVisible="{Binding ShowChangesPanel}">
-        <Grid RowDefinitions="Auto,Auto,*">
-          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="12,8,6,4">
-            <Path Grid.Column="0" Classes="laneIcon" Margin="0,0,8,0" VerticalAlignment="Center" Data="{StaticResource EditorChangesIcon}" />
-            <TextBlock Grid.Column="1" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Tools" />
-            <Button Grid.Column="2"
+        <Grid RowDefinitions="Auto,*">
+          <!-- The pages' tabs, and a way to put the panel away; the Tools button, lit while it is open, brings it back. -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="10,8,4,4">
+            <ListBox x:Name="ToolTabStrip"
+                     Classes="toolTabs"
+                     ItemsSource="{Binding ToolTabs}"
+                     SelectedItem="{Binding SelectedToolTabChoice, Mode=TwoWay}"
+                     SelectionMode="Single,AlwaysSelected"
+                     AutomationProperties.Name="Tool pages">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:EditorChoice">
+                  <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" ToolTip.Tip="{Binding Description}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Column="1"
                     Classes="ed square muted"
+                    VerticalAlignment="Top"
+                    Margin="2,0,0,0"
                     Content="&#215;"
                     FontSize="16"
                     AutomationProperties.Name="Hide tools"
                     Command="{Binding ToggleToolsCommand}"
                     ToolTip.Tip="Hide the tools; the Tools button shows them again" />
           </Grid>
-          <ListBox x:Name="ToolTabStrip"
-                   Grid.Row="1"
-                   Classes="toolTabs"
-                   ItemsSource="{Binding ToolTabs}"
-                   SelectedItem="{Binding SelectedToolTabChoice, Mode=TwoWay}"
-                   SelectionMode="Single,AlwaysSelected"
-                   AutomationProperties.Name="Tool pages">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:EditorChoice">
-                <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" ToolTip.Tip="{Binding Description}" />
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
 
           <!-- Edit: the parts. -->
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsEditTab}">
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsEditTab}">
             <StackPanel x:Name="EditPage" Classes="toolPage">
               <TextBlock Classes="pageHelp" Text="Split the recording into parts, then click a part on the timeline to select it." />
               <Border Classes="pill selection" HorizontalAlignment="Left" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
@@ -1990,7 +1724,7 @@
           </ScrollViewer>
 
           <!-- Sound: louder and quieter, fades, mute, clean up and quiet parts. -->
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsSoundTab}">
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsSoundTab}">
             <StackPanel x:Name="SoundPage" Classes="toolPage">
               <TextBlock Classes="pageHelp" Text="{Binding SoundPageHelpText}" />
               <TextBlock Classes="sectionTitle" Text="Volume" />
@@ -2342,7 +2076,7 @@
           </ScrollViewer>
 
           <!-- Effects: fades of the whole video, transitions at the joins, animation of text and drawings. -->
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsEffectsTab}">
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsEffectsTab}">
             <StackPanel x:Name="EffectsPage" Classes="toolPage">
               <TextBlock Classes="sectionTitle" Margin="0" Text="Fade the whole video" />
               <TextBlock Classes="pageHelp" Text="From black at the start, to black at the end. The sound fades with the picture." />
@@ -2465,274 +2199,613 @@
           </ScrollViewer>
 
           <!-- Text: words on the picture. -->
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsTextTab}">
+          <ScrollViewer Grid.Row="1" x:Name="TextPageScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsTextTab}">
             <StackPanel x:Name="AddTextPanel" Classes="toolPage">
-              <TextBlock Classes="pageHelp" Text="Put words on the picture, like a title or a note. Click words on the picture later to change them." />
-              <TextBlock Classes="popHeading" Text="Style" />
-              <ListBox x:Name="NewCaptionStyles"
-                       Classes="styleChips"
-                       ItemsSource="{Binding CaptionStyleChoices}"
-                       SelectedItem="{Binding NewCaptionStyle, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                       AutomationProperties.Name="Style">
-                <ListBox.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <UniformGrid Columns="2" />
-                  </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <StackPanel Spacing="3" ToolTip.Tip="{Binding Description}">
-                      <Border Classes="styleChip" CornerRadius="5" ClipToBounds="True">
-                        <Image Source="{Binding Choice, Converter={StaticResource CaptionStyleSample}}" Stretch="Uniform" />
-                      </Border>
-                      <TextBlock Classes="choiceTitle" HorizontalAlignment="Center" Text="{Binding Label}" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <TextBox x:Name="NewCaptionBox"
-                       Text="{Binding NewCaptionText, Mode=TwoWay}"
-                       PlaceholderText="{Binding NewCaptionPlaceholder}"
-                       MaxLength="120"
-                       AutomationProperties.Name="Words to show" />
-              <TextBox x:Name="NewCaptionSubtitleBox"
-                       IsVisible="{Binding NewStyleHasSecondLine}"
-                       Text="{Binding NewCaptionSubtitle, Mode=TwoWay}"
-                       PlaceholderText="{Binding NewSecondLinePlaceholder}"
-                       MaxLength="120"
-                       AutomationProperties.Name="Second line" />
-              <TextBlock Classes="popHeading" Text="Colour" />
-              <ListBox x:Name="NewCaptionColors"
-                       Classes="segments"
-                       ItemsSource="{Binding CaptionColorChoices}"
-                       SelectedItem="{Binding NewCaptionColor, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       AutomationProperties.Name="Colour">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <Ellipse Classes="swatch"
-                             Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
-                             AutomationProperties.Name="{Binding Label}"
-                             ToolTip.Tip="{Binding Description}" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Classes="popHeading" Text="Lettering" />
-              <ListBox x:Name="NewCaptionFonts"
-                       Classes="segments"
-                       ItemsSource="{Binding CaptionFontChoices}"
-                       SelectedItem="{Binding NewCaptionFont, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                       AutomationProperties.Name="Lettering">
-                <ListBox.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" />
-                  </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <TextBlock Text="{Binding Label}"
-                               FontSize="14"
-                               FontFamily="{Binding Choice, Converter={StaticResource CaptionFontFamily}}"
-                               ToolTip.Tip="{Binding Description}" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <CheckBox x:Name="NewCaptionOutlinedBox" IsChecked="{Binding NewCaptionOutlined, Mode=TwoWay}">
-                <StackPanel Spacing="1">
-                  <TextBlock Classes="choiceTitle" Text="Outline and shadow" />
-                  <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Words with a dark edge instead of a box; panels cast a soft shadow." />
+              <!-- The selected words: what they say, how they look, when they show, and a way to remove them. In place of
+                   the tools for new words until Done, so the page has one set of choices at a time. -->
+              <Border x:Name="CaptionCard" Classes="lookCard" IsVisible="{Binding HasSelectedCaption}">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Path Classes="icon" Data="{StaticResource EditorTextIcon}" />
+                    <TextBlock Grid.Column="1" Classes="stripTitle" Text="{Binding SelectedCaptionTitle}" />
+                  </Grid>
+                  <TextBlock Classes="popHeading" Text="Words" />
+                  <TextBox x:Name="CaptionTextBox"
+                           Text="{Binding SelectedCaptionText, Mode=TwoWay}"
+                           MaxLength="120"
+                           KeyDown="OnCaptionTextKeyDown"
+                           AutomationProperties.Name="Words shown" />
+                  <TextBox x:Name="CaptionSubtitleBox"
+                           IsVisible="{Binding SelectedCaptionHasSubtitle}"
+                           Text="{Binding SelectedCaptionSubtitle, Mode=TwoWay}"
+                           PlaceholderText="Second line (optional)"
+                           MaxLength="120"
+                           KeyDown="OnCaptionTextKeyDown"
+                           AutomationProperties.Name="Card's second line" />
+                  <Button x:Name="UpdateCaptionButton"
+                          Classes="ed outline"
+                          Content="Show these words"
+                          Command="{Binding UpdateCaptionTextCommand}"
+                          AutomationProperties.Name="Show these words"
+                          ToolTip.Tip="Show the words typed above instead (Enter)" />
+                  <TextBlock Classes="popHeading" Text="Colour" />
+                  <ListBox x:Name="CaptionColors"
+                           Classes="segments"
+                           ItemsSource="{Binding CaptionColorChoices}"
+                           SelectedItem="{Binding SelectedCaptionColorChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Colour">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <Ellipse Classes="swatch"
+                                 Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                                 AutomationProperties.Name="{Binding Label}"
+                                 ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="popHeading" Text="Lettering" />
+                  <ListBox x:Name="CaptionFonts"
+                           Classes="segments"
+                           ItemsSource="{Binding CaptionFontChoices}"
+                           SelectedItem="{Binding SelectedCaptionFontChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                           AutomationProperties.Name="Lettering">
+                    <ListBox.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}"
+                                   FontSize="14"
+                                   FontFamily="{Binding Choice, Converter={StaticResource CaptionFontFamily}}"
+                                   ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="popHeading" Text="Where" IsVisible="{Binding !IsSelectedCard}" />
+                  <ListBox x:Name="CaptionPlacements"
+                           Classes="segments"
+                           IsVisible="{Binding !IsSelectedCard}"
+                           ItemsSource="{Binding CaptionPlacementChoices}"
+                           SelectedItem="{Binding SelectedCaptionPlacementChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Where">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="popHeading" Text="Size" IsVisible="{Binding !IsSelectedCard}" />
+                  <ListBox x:Name="CaptionSizes"
+                           Classes="segments"
+                           IsVisible="{Binding !IsSelectedCard}"
+                           ItemsSource="{Binding CaptionSizeChoices}"
+                           SelectedItem="{Binding SelectedCaptionSizeChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Size">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="popHeading" Text="When it shows" />
+                  <TextBlock Classes="pageHelp" Text="{Binding SelectedLookShownText}" />
+                  <Grid ColumnDefinitions="*,6,*">
+                    <Button Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Only the selection"
+                            Command="{Binding ShowSelectedOverSelectionCommand}"
+                            IsEnabled="{Binding HasSelection}"
+                            ToolTip.Tip="{Binding UseSelectionToolTip}"
+                            ToolTip.ShowOnDisabled="True" />
+                    <Button Grid.Column="2"
+                            Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Whole recording"
+                            Command="{Binding ShowSelectedOverWholeCommand}"
+                            ToolTip.Tip="Show it from the start to the end" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,6,*" Margin="0,6,0,0">
+                    <Button x:Name="RemoveCaptionButton"
+                            Classes="ed outline danger"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding RemoveSelectedLookCommand}"
+                            AutomationProperties.Name="Remove"
+                            ToolTip.Tip="Take these words off the picture (Delete)">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                        <TextBlock Classes="label" Text="Remove" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2"
+                            Classes="ed primary"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Content="Done"
+                            Command="{Binding DeselectLookCommand}"
+                            AutomationProperties.Name="Done"
+                            ToolTip.Tip="Done with these words (Esc): the page goes back to adding text" />
+                  </Grid>
                 </StackPanel>
-              </CheckBox>
-              <TextBlock Classes="popHeading" Text="Where" />
-              <ListBox x:Name="NewCaptionPlacements"
-                       Classes="segments"
-                       ItemsSource="{Binding CaptionPlacementChoices}"
-                       SelectedItem="{Binding NewCaptionPlacement, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       AutomationProperties.Name="Where">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Classes="popHeading" Text="Size" />
-              <ListBox x:Name="NewCaptionSizes"
-                       Classes="segments"
-                       ItemsSource="{Binding CaptionSizeChoices}"
-                       SelectedItem="{Binding NewCaptionSize, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       AutomationProperties.Name="Size">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Classes="pageHelp" Text="{Binding NewCaptionWhenText}" />
-              <Button x:Name="AddCaptionButton"
-                      Classes="ed primary"
-                      HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center"
-                      Command="{Binding AddCaptionCommand}"
-                      AutomationProperties.Name="Add the text"
-                      ToolTip.Tip="{Binding AddCaptionToolTip}"
-                      ToolTip.ShowOnDisabled="True"
-                      Content="Add text" />
+              </Border>
+              <StackPanel x:Name="NewTextTools" Classes="pageGroup" IsVisible="{Binding !HasSelectedCaption}">
+                <TextBlock Classes="pageHelp" Text="Put words on the picture, like a title or a note. Click words on the picture later to change them." />
+                <TextBlock Classes="popHeading" Text="Style" />
+                <ListBox x:Name="NewCaptionStyles"
+                         Classes="styleChips"
+                         ItemsSource="{Binding CaptionStyleChoices}"
+                         SelectedItem="{Binding NewCaptionStyle, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Style">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="3" />
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <StackPanel Spacing="3" ToolTip.Tip="{Binding Description}">
+                        <Border Classes="styleChip" CornerRadius="5" ClipToBounds="True">
+                          <Image Source="{Binding Choice, Converter={StaticResource CaptionStyleSample}}" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock Classes="choiceTitle" HorizontalAlignment="Center" Text="{Binding Label}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBox x:Name="NewCaptionBox"
+                         Text="{Binding NewCaptionText, Mode=TwoWay}"
+                         PlaceholderText="{Binding NewCaptionPlaceholder}"
+                         MaxLength="120"
+                         AutomationProperties.Name="Words to show" />
+                <TextBox x:Name="NewCaptionSubtitleBox"
+                         IsVisible="{Binding NewStyleHasSecondLine}"
+                         Text="{Binding NewCaptionSubtitle, Mode=TwoWay}"
+                         PlaceholderText="{Binding NewSecondLinePlaceholder}"
+                         MaxLength="120"
+                         AutomationProperties.Name="Second line" />
+                <TextBlock Classes="popHeading" Text="Colour" />
+                <ListBox x:Name="NewCaptionColors"
+                         Classes="segments"
+                         ItemsSource="{Binding CaptionColorChoices}"
+                         SelectedItem="{Binding NewCaptionColor, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         AutomationProperties.Name="Colour">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <Ellipse Classes="swatch"
+                               Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                               AutomationProperties.Name="{Binding Label}"
+                               ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="popHeading" Text="Lettering" />
+                <ListBox x:Name="NewCaptionFonts"
+                         Classes="segments"
+                         ItemsSource="{Binding CaptionFontChoices}"
+                         SelectedItem="{Binding NewCaptionFont, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Lettering">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <TextBlock Text="{Binding Label}"
+                                 FontSize="14"
+                                 FontFamily="{Binding Choice, Converter={StaticResource CaptionFontFamily}}"
+                                 ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <CheckBox x:Name="NewCaptionOutlinedBox" IsChecked="{Binding NewCaptionOutlined, Mode=TwoWay}">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="choiceTitle" Text="Outline and shadow" />
+                    <TextBlock Classes="choiceHelp" TextWrapping="Wrap" Text="Words with a dark edge instead of a box; panels cast a soft shadow." />
+                  </StackPanel>
+                </CheckBox>
+                <TextBlock Classes="popHeading" Text="Where" />
+                <ListBox x:Name="NewCaptionPlacements"
+                         Classes="segments"
+                         ItemsSource="{Binding CaptionPlacementChoices}"
+                         SelectedItem="{Binding NewCaptionPlacement, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         AutomationProperties.Name="Where">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="popHeading" Text="Size" />
+                <ListBox x:Name="NewCaptionSizes"
+                         Classes="segments"
+                         ItemsSource="{Binding CaptionSizeChoices}"
+                         SelectedItem="{Binding NewCaptionSize, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         AutomationProperties.Name="Size">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="pageHelp" Text="{Binding NewCaptionWhenText}" />
+                <Button x:Name="AddCaptionButton"
+                        Classes="ed primary"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Command="{Binding AddCaptionCommand}"
+                        AutomationProperties.Name="Add the text"
+                        ToolTip.Tip="{Binding AddCaptionToolTip}"
+                        ToolTip.ShowOnDisabled="True"
+                        Content="Add text" />
 
-              <TextBlock Classes="popHeading" Text="Title and end cards" />
-              <TextBlock Classes="pageHelp" Text="Big words filling the picture over the first or last three seconds. They use the words typed above, or words to change later." />
-              <TextBox x:Name="NewCardSubtitleBox"
-                       Text="{Binding NewCardSubtitle, Mode=TwoWay}"
-                       PlaceholderText="Second line (optional)"
-                       MaxLength="120"
-                       AutomationProperties.Name="Card's second line" />
-              <ListBox x:Name="NewCardStyles"
-                       Classes="segments"
-                       ItemsSource="{Binding CardStyleChoices}"
-                       SelectedItem="{Binding NewCardStyle, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       AutomationProperties.Name="Card background">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <Grid ColumnDefinitions="*,6,*">
-                <Button x:Name="AddTitleCardButton"
-                        Classes="ed outline"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Center"
-                        Command="{Binding AddTitleCardCommand}"
-                        AutomationProperties.Name="Add title card"
-                        ToolTip.Tip="{Binding AddTitleCardToolTip}"
-                        Content="Add title card" />
-                <Button x:Name="AddEndCardButton"
-                        Grid.Column="2"
-                        Classes="ed outline"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Center"
-                        Command="{Binding AddEndCardCommand}"
-                        AutomationProperties.Name="Add end card"
-                        ToolTip.Tip="{Binding AddEndCardToolTip}"
-                        Content="Add end card" />
-              </Grid>
+                <TextBlock Classes="popHeading" Text="Title and end cards" />
+                <TextBlock Classes="pageHelp" Text="Big words filling the picture over the first or last three seconds. They use the words typed above, or words to change later." />
+                <TextBox x:Name="NewCardSubtitleBox"
+                         Text="{Binding NewCardSubtitle, Mode=TwoWay}"
+                         PlaceholderText="Second line (optional)"
+                         MaxLength="120"
+                         AutomationProperties.Name="Card's second line" />
+                <ListBox x:Name="NewCardStyles"
+                         Classes="segments"
+                         ItemsSource="{Binding CardStyleChoices}"
+                         SelectedItem="{Binding NewCardStyle, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         AutomationProperties.Name="Card background">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Grid ColumnDefinitions="*,6,*">
+                  <Button x:Name="AddTitleCardButton"
+                          Classes="ed outline"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center"
+                          Command="{Binding AddTitleCardCommand}"
+                          AutomationProperties.Name="Add title card"
+                          ToolTip.Tip="{Binding AddTitleCardToolTip}"
+                          Content="Add title card" />
+                  <Button x:Name="AddEndCardButton"
+                          Grid.Column="2"
+                          Classes="ed outline"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center"
+                          Command="{Binding AddEndCardCommand}"
+                          AutomationProperties.Name="Add end card"
+                          ToolTip.Tip="{Binding AddEndCardToolTip}"
+                          Content="Add end card" />
+                </Grid>
+              </StackPanel>
             </StackPanel>
           </ScrollViewer>
 
           <!-- Picture: hide, crop, zoom in and draw, each done with the mouse on the picture itself. -->
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsPictureTab}">
+          <ScrollViewer Grid.Row="1" x:Name="PicturePageScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsPictureTab}">
             <StackPanel x:Name="PicturePage" Classes="toolPage">
-              <TextBlock Classes="pageHelp" Text="Pick a tool, then drag on the picture. Click something you added to change or remove it." />
-              <Button x:Name="HideAreaButton"
-                      Classes="ed bigTool"
-                      Classes.active="{Binding IsHiding}"
-                      Command="{Binding StartHidingCommand}"
-                      AutomationProperties.Name="Hide area"
-                      ToolTip.Tip="{Binding HideToolTip}">
-                <Grid ColumnDefinitions="Auto,*">
-                  <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
-                  <StackPanel Grid.Column="1" Classes="toolWords">
-                    <TextBlock Classes="choiceTitle" Text="Hide area" />
-                    <TextBlock Classes="choiceHelp" Text="Blur something private, like a password" />
-                  </StackPanel>
-                </Grid>
-              </Button>
-              <Button x:Name="CropButton"
-                      Classes="ed bigTool"
-                      Classes.active="{Binding HasCrop}"
-                      Command="{Binding StartCropCommand}"
-                      AutomationProperties.Name="Crop"
-                      ToolTip.Tip="{Binding CropToolTip}">
-                <Grid ColumnDefinitions="Auto,*">
-                  <Path Classes="icon" Data="{StaticResource EditorCropIcon}" />
-                  <StackPanel Grid.Column="1" Classes="toolWords">
-                    <TextBlock Classes="choiceTitle" Text="Crop" />
-                    <TextBlock Classes="choiceHelp" Text="Keep only part of the picture" />
-                  </StackPanel>
-                </Grid>
-              </Button>
-              <Button x:Name="ZoomPictureButton"
-                      Classes="ed bigTool"
-                      Command="{Binding StartZoomCommand}"
-                      AutomationProperties.Name="Zoom in"
-                      ToolTip.Tip="{Binding ZoomToolTip}">
-                <Grid ColumnDefinitions="Auto,*">
-                  <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
-                  <StackPanel Grid.Column="1" Classes="toolWords">
-                    <TextBlock Classes="choiceTitle" Text="Zoom in" />
-                    <TextBlock Classes="choiceHelp" Text="Close in on an area for a while" />
-                  </StackPanel>
-                </Grid>
-              </Button>
-              <TextBlock Classes="sectionTitle" Text="Draw" />
-              <TextBlock Classes="pageHelp" Text="Point something out with an arrow or a box." />
-              <TextBlock Classes="popHeading" Text="Colour" />
-              <ListBox x:Name="NewMarkColors"
-                       Classes="segments"
-                       ItemsSource="{Binding MarkColorChoices}"
-                       SelectedItem="{Binding NewMarkColor, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       AutomationProperties.Name="Colour">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <Ellipse Classes="swatch"
-                             Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
-                             AutomationProperties.Name="{Binding Label}"
-                             ToolTip.Tip="{Binding Description}" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Classes="popHeading" Text="Line" />
-              <ListBox x:Name="NewMarkThicknesses"
-                       Classes="segments"
-                       ItemsSource="{Binding MarkThicknessChoices}"
-                       SelectedItem="{Binding NewMarkThickness, Mode=TwoWay}"
-                       SelectionMode="Single,AlwaysSelected"
-                       AutomationProperties.Name="Line">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EditorChoice">
-                    <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <Grid ColumnDefinitions="*,6,*">
-                <Button x:Name="DrawArrowButton"
-                        Classes="ed outline"
-                        HorizontalContentAlignment="Center"
-                        Command="{Binding StartArrowCommand}"
-                        AutomationProperties.Name="Arrow"
-                        ToolTip.Tip="Draw an arrow: drag from where it starts to what it points at">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorArrowIcon}" />
-                    <TextBlock Classes="label" Text="Arrow" />
-                  </StackPanel>
+              <!-- The selected hidden area: blurred or covered, when it shows, and a way to remove it. -->
+              <Border x:Name="HiddenAreaCard" Classes="lookCard" IsVisible="{Binding HasSelectedHiddenArea}">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
+                    <TextBlock Grid.Column="1" Classes="stripTitle" Text="Hidden area" />
+                  </Grid>
+                  <TextBlock Classes="pageHelp" Text="Drag it on the picture to move it, or drag a handle to resize it." />
+                  <TextBlock Classes="popHeading" Text="How to hide it" />
+                  <ListBox x:Name="HideStyles"
+                           Classes="segments"
+                           ItemsSource="{Binding HideStyleChoices}"
+                           SelectedItem="{Binding SelectedHideStyleChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="How to hide it">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="popHeading" Text="When it shows" />
+                  <TextBlock Classes="pageHelp" Text="{Binding SelectedLookShownText}" />
+                  <Grid ColumnDefinitions="*,6,*">
+                    <Button Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Only the selection"
+                            Command="{Binding ShowSelectedOverSelectionCommand}"
+                            IsEnabled="{Binding HasSelection}"
+                            ToolTip.Tip="{Binding UseSelectionToolTip}"
+                            ToolTip.ShowOnDisabled="True" />
+                    <Button Grid.Column="2"
+                            Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Whole recording"
+                            Command="{Binding ShowSelectedOverWholeCommand}"
+                            ToolTip.Tip="Show it from the start to the end" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,6,*" Margin="0,6,0,0">
+                    <Button x:Name="RemoveHiddenButton"
+                            Classes="ed outline danger"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding RemoveSelectedLookCommand}"
+                            AutomationProperties.Name="Remove"
+                            ToolTip.Tip="Show this part of the picture again (Delete)">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                        <TextBlock Classes="label" Text="Remove" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2"
+                            Classes="ed primary"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Content="Done"
+                            Command="{Binding DeselectLookCommand}"
+                            AutomationProperties.Name="Done"
+                            ToolTip.Tip="Done with this hidden area (Esc)" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <!-- The selected arrow or box: its colour, its line, when it shows, and a way to remove it. -->
+              <Border x:Name="MarkCard" Classes="lookCard" IsVisible="{Binding HasSelectedMark}">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Path Classes="icon" Data="{StaticResource EditorDrawIcon}" />
+                    <TextBlock Grid.Column="1" Classes="stripTitle" Text="{Binding SelectedMarkTitle}" />
+                  </Grid>
+                  <TextBlock Classes="pageHelp" Text="Drag it on the picture to move it, or drag a handle to resize it." />
+                  <TextBlock Classes="popHeading" Text="Colour" />
+                  <ListBox x:Name="MarkColors"
+                           Classes="segments"
+                           ItemsSource="{Binding MarkColorChoices}"
+                           SelectedItem="{Binding SelectedMarkColorChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Colour">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <Ellipse Classes="swatch"
+                                 Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                                 AutomationProperties.Name="{Binding Label}"
+                                 ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="popHeading" Text="Line" />
+                  <ListBox x:Name="MarkThicknesses"
+                           Classes="segments"
+                           ItemsSource="{Binding MarkThicknessChoices}"
+                           SelectedItem="{Binding SelectedMarkThicknessChoice, Mode=TwoWay}"
+                           SelectionMode="Single,AlwaysSelected"
+                           AutomationProperties.Name="Line">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Classes="popHeading" Text="When it shows" />
+                  <TextBlock Classes="pageHelp" Text="{Binding SelectedLookShownText}" />
+                  <Grid ColumnDefinitions="*,6,*">
+                    <Button Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Only the selection"
+                            Command="{Binding ShowSelectedOverSelectionCommand}"
+                            IsEnabled="{Binding HasSelection}"
+                            ToolTip.Tip="{Binding UseSelectionToolTip}"
+                            ToolTip.ShowOnDisabled="True" />
+                    <Button Grid.Column="2"
+                            Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Whole recording"
+                            Command="{Binding ShowSelectedOverWholeCommand}"
+                            ToolTip.Tip="Show it from the start to the end" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,6,*" Margin="0,6,0,0">
+                    <Button x:Name="RemoveMarkButton"
+                            Classes="ed outline danger"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding RemoveSelectedLookCommand}"
+                            AutomationProperties.Name="Remove"
+                            ToolTip.Tip="Take this off the picture (Delete)">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                        <TextBlock Classes="label" Text="Remove" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2"
+                            Classes="ed primary"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Content="Done"
+                            Command="{Binding DeselectLookCommand}"
+                            AutomationProperties.Name="Done"
+                            ToolTip.Tip="Done with this (Esc)" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <!-- The selected zoom: how close, whether the camera moves, when, and a way to remove it; its box is dragged
+                   on the whole picture. -->
+              <Border x:Name="ZoomCard" Classes="lookCard" IsVisible="{Binding HasSelectedZoom}">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
+                    <TextBlock Grid.Column="1" Classes="stripTitle" Text="Zoom in" />
+                  </Grid>
+                  <TextBlock Classes="pageHelp" Text="Drag its box, or the corners, on the picture to choose what to zoom in on." />
+                  <TextBlock Classes="pageHelp" Text="{Binding SelectedZoomText}" />
+                  <TextBlock x:Name="ZoomMotionText" Classes="pageHelp" Text="{Binding SelectedZoomMotionText}" />
+                  <Button x:Name="MoveCameraButton"
+                          Classes="ed outline"
+                          Content="Move the camera…"
+                          Command="{Binding ChooseZoomEndCommand}"
+                          AutomationProperties.Name="Move the camera"
+                          ToolTip.Tip="Choose where the camera glides to while zoomed in: drag a box there on the picture" />
+                  <Button x:Name="HoldStillButton"
+                          Classes="ed outline"
+                          Content="Hold still"
+                          IsVisible="{Binding SelectedZoomMoves}"
+                          Command="{Binding HoldZoomStillCommand}"
+                          AutomationProperties.Name="Hold still"
+                          ToolTip.Tip="Stay on the zoomed-in area rather than gliding" />
+                  <TextBlock Classes="popHeading" Text="When it shows" />
+                  <TextBlock Classes="pageHelp" Text="{Binding SelectedLookShownText}" />
+                  <Grid ColumnDefinitions="*,6,*">
+                    <Button Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Only the selection"
+                            Command="{Binding ShowSelectedOverSelectionCommand}"
+                            IsEnabled="{Binding HasSelection}"
+                            ToolTip.Tip="{Binding UseSelectionToolTip}"
+                            ToolTip.ShowOnDisabled="True" />
+                    <Button Grid.Column="2"
+                            Classes="ed outline"
+                            HorizontalContentAlignment="Center"
+                            Content="Whole recording"
+                            Command="{Binding ShowSelectedOverWholeCommand}"
+                            ToolTip.Tip="Show it from the start to the end" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,6,*" Margin="0,6,0,0">
+                    <Button x:Name="RemoveZoomButton"
+                            Classes="ed outline danger"
+                            HorizontalContentAlignment="Center"
+                            Command="{Binding RemoveSelectedLookCommand}"
+                            AutomationProperties.Name="Remove"
+                            ToolTip.Tip="Stop zooming in here (Delete)">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                        <TextBlock Classes="label" Text="Remove" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2"
+                            Classes="ed primary"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Content="Done"
+                            Command="{Binding DeselectLookCommand}"
+                            AutomationProperties.Name="Done"
+                            ToolTip.Tip="Done (Esc): the picture shows the zoom again" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <StackPanel x:Name="PictureToolList" Classes="pageGroup" IsVisible="{Binding !HasSelectedPictureLook}">
+                <TextBlock Classes="pageHelp" Text="Pick a tool, then drag on the picture. Click something you added to change or remove it." />
+                <Button x:Name="HideAreaButton"
+                        Classes="ed bigTool"
+                        Classes.active="{Binding IsHiding}"
+                        Command="{Binding StartHidingCommand}"
+                        AutomationProperties.Name="Hide area"
+                        ToolTip.Tip="{Binding HideToolTip}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Path Classes="icon" Data="{StaticResource EditorHideIcon}" />
+                    <StackPanel Grid.Column="1" Classes="toolWords">
+                      <TextBlock Classes="choiceTitle" Text="Hide area" />
+                      <TextBlock Classes="choiceHelp" Text="Blur something private, like a password" />
+                    </StackPanel>
+                  </Grid>
                 </Button>
-                <Button x:Name="DrawBoxButton"
-                        Grid.Column="2"
-                        Classes="ed outline"
-                        HorizontalContentAlignment="Center"
-                        Command="{Binding StartBoxCommand}"
-                        AutomationProperties.Name="Box"
-                        ToolTip.Tip="Draw a box around something: drag over it">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="icon" Data="{StaticResource EditorBoxIcon}" />
-                    <TextBlock Classes="label" Text="Box" />
-                  </StackPanel>
+                <Button x:Name="CropButton"
+                        Classes="ed bigTool"
+                        Classes.active="{Binding HasCrop}"
+                        Command="{Binding StartCropCommand}"
+                        AutomationProperties.Name="Crop"
+                        ToolTip.Tip="{Binding CropToolTip}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Path Classes="icon" Data="{StaticResource EditorCropIcon}" />
+                    <StackPanel Grid.Column="1" Classes="toolWords">
+                      <TextBlock Classes="choiceTitle" Text="Crop" />
+                      <TextBlock Classes="choiceHelp" Text="Keep only part of the picture" />
+                    </StackPanel>
+                  </Grid>
                 </Button>
-              </Grid>
-              <TextBlock Classes="pageHelp" Text="{Binding NewCaptionWhenText}" />
+                <Button x:Name="ZoomPictureButton"
+                        Classes="ed bigTool"
+                        Command="{Binding StartZoomCommand}"
+                        AutomationProperties.Name="Zoom in"
+                        ToolTip.Tip="{Binding ZoomToolTip}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
+                    <StackPanel Grid.Column="1" Classes="toolWords">
+                      <TextBlock Classes="choiceTitle" Text="Zoom in" />
+                      <TextBlock Classes="choiceHelp" Text="Close in on an area for a while" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+                <TextBlock Classes="sectionTitle" Text="Draw" />
+                <TextBlock Classes="pageHelp" Text="Point something out with an arrow or a box." />
+                <TextBlock Classes="popHeading" Text="Colour" />
+                <ListBox x:Name="NewMarkColors"
+                         Classes="segments"
+                         ItemsSource="{Binding MarkColorChoices}"
+                         SelectedItem="{Binding NewMarkColor, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         AutomationProperties.Name="Colour">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <Ellipse Classes="swatch"
+                               Fill="{Binding Choice, Converter={StaticResource MarkColorBrush}}"
+                               AutomationProperties.Name="{Binding Label}"
+                               ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="popHeading" Text="Line" />
+                <ListBox x:Name="NewMarkThicknesses"
+                         Classes="segments"
+                         ItemsSource="{Binding MarkThicknessChoices}"
+                         SelectedItem="{Binding NewMarkThickness, Mode=TwoWay}"
+                         SelectionMode="Single,AlwaysSelected"
+                         AutomationProperties.Name="Line">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChoice">
+                      <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Grid ColumnDefinitions="*,6,*">
+                  <Button x:Name="DrawArrowButton"
+                          Classes="ed outline"
+                          HorizontalContentAlignment="Center"
+                          Command="{Binding StartArrowCommand}"
+                          AutomationProperties.Name="Arrow"
+                          ToolTip.Tip="Draw an arrow: drag from where it starts to what it points at">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Classes="icon" Data="{StaticResource EditorArrowIcon}" />
+                      <TextBlock Classes="label" Text="Arrow" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="DrawBoxButton"
+                          Grid.Column="2"
+                          Classes="ed outline"
+                          HorizontalContentAlignment="Center"
+                          Command="{Binding StartBoxCommand}"
+                          AutomationProperties.Name="Box"
+                          ToolTip.Tip="Draw a box around something: drag over it">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Classes="icon" Data="{StaticResource EditorBoxIcon}" />
+                      <TextBlock Classes="label" Text="Box" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock Classes="pageHelp" Text="{Binding NewCaptionWhenText}" />
+              </StackPanel>
             </StackPanel>
           </ScrollViewer>
 
           <!-- Changes: what is changed now, in timeline order. A click goes to the change; its × takes back just that
                change, whatever order they were made in. -->
-          <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsChangesTab}">
+          <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsChangesTab}">
             <TextBlock Grid.Row="0" Classes="changesDetail" Margin="14,8,14,2" Text="{Binding ChangesCountText}" />
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
               <Panel>

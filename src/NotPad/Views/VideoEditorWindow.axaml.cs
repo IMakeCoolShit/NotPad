@@ -30,6 +30,13 @@ public partial class VideoEditorWindow : Window
     private const double MIN_SOUND_HEIGHT = 48;
     private const double MAX_SOUND_HEIGHT = 80;
     private const double SOUND_GROWTH = 0.07;
+    private const double SHORT_WINDOW_HEIGHT = 540;
+    private const double SHORT_TIMELINE_HEIGHT = 58;
+    private const double SHORT_SOUND_HEIGHT = 34;
+    private const double MUSIC_HEIGHT = 30;
+    private const double SHORT_MUSIC_HEIGHT = 22;
+    private const double VOICE_HEIGHT = 40;
+    private const double SHORT_VOICE_HEIGHT = 28;
 
     private VideoEditorViewModel? _editor;
     private bool _closeConfirmed;
@@ -65,15 +72,29 @@ public partial class VideoEditorWindow : Window
     }
 
     /// <summary>
-    /// How tall the timeline and the sound lane are in a window <paramref name="windowHeight"/> tall: their smallest at
-    /// the default size, growing modestly on a big window so the filmstrip and the waveform are easier to read.
+    /// How tall the timeline and the lanes are in a window <paramref name="windowHeight"/> tall: their usual size at the
+    /// default height, growing modestly on a big window so the filmstrip and the waveform are easier to read, and
+    /// slimmer on a short one so the picture keeps a useful size.
     /// </summary>
-    internal static (double Timeline, double Sound) LaneHeights(double windowHeight)
+    internal static (double Timeline, double Sound, double Music, double Voice) LaneHeights(double windowHeight)
     {
-        var extra = Math.Max(0, windowHeight - BASE_WINDOW_HEIGHT);
+        if (windowHeight < BASE_WINDOW_HEIGHT)
+        {
+            var room = Math.Clamp((windowHeight - SHORT_WINDOW_HEIGHT) / (BASE_WINDOW_HEIGHT - SHORT_WINDOW_HEIGHT), 0, 1);
+            static double Between(double low, double high, double at) => low + ((high - low) * at);
+            return (
+                Between(SHORT_TIMELINE_HEIGHT, MIN_TIMELINE_HEIGHT, room),
+                Between(SHORT_SOUND_HEIGHT, MIN_SOUND_HEIGHT, room),
+                Between(SHORT_MUSIC_HEIGHT, MUSIC_HEIGHT, room),
+                Between(SHORT_VOICE_HEIGHT, VOICE_HEIGHT, room));
+        }
+
+        var extra = windowHeight - BASE_WINDOW_HEIGHT;
         return (
-            Math.Clamp(MIN_TIMELINE_HEIGHT + (extra * TIMELINE_GROWTH), MIN_TIMELINE_HEIGHT, MAX_TIMELINE_HEIGHT),
-            Math.Clamp(MIN_SOUND_HEIGHT + (extra * SOUND_GROWTH), MIN_SOUND_HEIGHT, MAX_SOUND_HEIGHT));
+            Math.Min(MIN_TIMELINE_HEIGHT + (extra * TIMELINE_GROWTH), MAX_TIMELINE_HEIGHT),
+            Math.Min(MIN_SOUND_HEIGHT + (extra * SOUND_GROWTH), MAX_SOUND_HEIGHT),
+            MUSIC_HEIGHT,
+            VOICE_HEIGHT);
     }
 
     /// <summary>Closes without asking, for when the app itself is shutting down.</summary>
@@ -113,6 +134,7 @@ public partial class VideoEditorWindow : Window
         {
             _editor.Saved -= OnSaved;
             _editor.CloseRequested -= OnCloseRequested;
+            _editor.PropertyChanged -= OnEditorPropertyChanged;
         }
 
         _editor = DataContext as VideoEditorViewModel;
@@ -120,6 +142,7 @@ public partial class VideoEditorWindow : Window
         {
             _editor.Saved += OnSaved;
             _editor.CloseRequested += OnCloseRequested;
+            _editor.PropertyChanged += OnEditorPropertyChanged;
 
             // The Changes panel starts open on a roomy window; the size it opens at decides until it is resized.
             _editor.FitChangesToWidth((Bounds.Width > 0 ? Bounds.Width : Width) >= COMPACT_WIDTH);
@@ -129,9 +152,11 @@ public partial class VideoEditorWindow : Window
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        var (timeline, sound) = LaneHeights(e.NewSize.Height);
+        var (timeline, sound, music, voice) = LaneHeights(e.NewSize.Height);
         Timeline.Height = timeline;
         SoundLane.Waveform.Height = sound;
+        MusicLane.Height = music;
+        VoiceLane.Height = voice;
         Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
         Root.Classes.Set(MEDIUM_CLASS, e.NewSize.Width < MEDIUM_WIDTH);
         _editor?.FitChangesToWidth(e.NewSize.Width >= COMPACT_WIDTH);
@@ -202,6 +227,16 @@ public partial class VideoEditorWindow : Window
 
         _closeConfirmed = true;
         Close();
+    }
+
+    /// <summary>Something newly selected shows its card at the top of its page, scrolled into view.</summary>
+    private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(VideoEditorViewModel.SelectedLookId) && _editor?.SelectedLookId != null)
+        {
+            TextPageScroller.Offset = default;
+            PicturePageScroller.Offset = default;
+        }
     }
 
     private void OnSaved(object? sender, EventArgs e)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -32,6 +33,11 @@ internal enum EditorToolTab
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
+    internal const string SELECTED_TEXT_HINT = "Words selected";
+    internal const string SELECTED_HIDDEN_HINT = "Hidden area selected";
+    internal const string SELECTED_ZOOM_HINT = "Zoom selected";
+    private const string SELECTED_MARK_HINT_FORMAT = "{0} selected";
+
     private static readonly IReadOnlyList<EditorChoice<EditorToolTab>> _toolTabs =
     [
         new(EditorToolTab.Edit, "Edit", "Split the recording into parts, delete or keep parts, speed a part up"),
@@ -81,6 +87,23 @@ internal sealed partial class VideoEditorViewModel
 
     public bool IsChangesTab => SelectedToolTab == EditorToolTab.Changes;
 
+    /// <summary>True while an arrow, box, hidden area or zoom is selected: the Picture page shows its card.</summary>
+    public bool HasSelectedPictureLook => HasSelectedHiddenArea || HasSelectedMark || HasSelectedZoom;
+
+    /// <summary>The page that changes the selected thing: words on Text, everything else drawn on the picture on Picture.</summary>
+    public EditorToolTab? SelectedLookTab => HasSelectedCaption ? EditorToolTab.Text : HasSelectedPictureLook ? EditorToolTab.Picture : null;
+
+    /// <summary>Above the picture while something on it is selected: what it is and how to move it.</summary>
+    public string SelectedLookHintText =>
+        HasSelectedCaption ? SELECTED_TEXT_HINT
+        : HasSelectedHiddenArea ? SELECTED_HIDDEN_HINT
+        : HasSelectedMark ? string.Format(CultureInfo.CurrentCulture, SELECTED_MARK_HINT_FORMAT, SelectedMarkTitle)
+        : HasSelectedZoom ? SELECTED_ZOOM_HINT
+        : string.Empty;
+
+    /// <summary>The strip above the picture saying what is selected, in place of Preview as.</summary>
+    public bool ShowSelectedLookStrip => HasSelectedLook && PictureMode == PictureEditMode.None;
+
     /// <summary>True while the panel shows Changes: the Changes button is lit.</summary>
     public bool IsChangesShowing => IsChangesOpen && IsChangesTab;
 
@@ -111,6 +134,26 @@ internal sealed partial class VideoEditorViewModel
     {
         SelectedToolTab = tab;
         IsChangesOpen = true;
+    }
+
+    /// <summary>
+    /// Something picked on the picture or in Changes opens the Tools page that changes it, with its card on top: words
+    /// on Text, a hidden area, arrow, box or zoom on Picture.
+    /// </summary>
+    private void ShowSelectedLookTab()
+    {
+        if (SelectedLookTab is { } tab)
+        {
+            ShowToolTab(tab);
+        }
+    }
+
+    private void RaiseSelectedLookChanged()
+    {
+        OnPropertyChanged(nameof(HasSelectedPictureLook));
+        OnPropertyChanged(nameof(SelectedLookTab));
+        OnPropertyChanged(nameof(SelectedLookHintText));
+        OnPropertyChanged(nameof(ShowSelectedLookStrip));
     }
 
     partial void OnSelectedToolTabChanged(EditorToolTab value)

@@ -19,6 +19,7 @@ internal sealed partial class VideoEditorViewModel
     private const string CARD_CHANGE_TITLE_FORMAT = "Card “{0}”";
     private const string HEADLINE_CHANGE_TITLE_FORMAT = "Headline “{0}”";
     private const string STYLED_CHANGE_TITLE_FORMAT = "{0} “{1}”";
+    private const string SELECTED_CARD_TITLE = "Title or end card";
     private const string SECOND_LINE_PLACEHOLDER = "Second line (optional)";
     private const string ROLE_PLACEHOLDER = "What they do, like Founder of NotPad (optional)";
     private const string NAME_PLACEHOLDER = "Their name, like Alex Morgan";
@@ -149,6 +150,11 @@ internal sealed partial class VideoEditorViewModel
 
     public bool IsSelectedCard => SelectedCaption?.IsCard == true;
 
+    /// <summary>What the selected words are, to head their card: "Card", "Lower third", "Caption"…</summary>
+    public string SelectedCaptionTitle => SelectedCaption is not { } caption ? string.Empty
+        : caption.IsCard ? SELECTED_CARD_TITLE
+        : _captionStyles.FirstOrDefault(choice => choice.Value == caption.Card)?.Label ?? _captionStyles[0].Label;
+
     public string AddTitleCardToolTip => ADD_TITLE_CARD_TIP;
 
     public string AddEndCardToolTip => ADD_END_CARD_TIP;
@@ -212,6 +218,7 @@ internal sealed partial class VideoEditorViewModel
     {
         OnPropertyChanged(nameof(IsSelectedCard));
         OnPropertyChanged(nameof(SelectedCaptionHasSubtitle));
+        OnPropertyChanged(nameof(SelectedCaptionTitle));
         AddTitleCardCommand.NotifyCanExecuteChanged();
         AddEndCardCommand.NotifyCanExecuteChanged();
     }

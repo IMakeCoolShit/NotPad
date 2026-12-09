@@ -438,7 +438,11 @@ internal sealed partial class VideoEditorViewModel
     public void SetCrop(PictureRect crop) => Apply(CROP_TITLE, edits => edits.WithLooks(edits.Looks.WithCrop(crop.Inside())));
 
     /// <summary>A click on the picture: selects the hidden area or caption there, or nothing.</summary>
-    public void SelectLook(Guid? id) => SelectedLookId = id;
+    public void SelectLook(Guid? id)
+    {
+        SelectedLookId = id;
+        ShowSelectedLookTab();
+    }
 
     private bool CanUsePictureTools() => HasRecording && !IsSaving;
 
@@ -584,6 +588,7 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SelectedCaptionFontChoice));
         OnPropertyChanged(nameof(SelectedCaptionColorChoice));
         OnPropertyChanged(nameof(ShowPictureTools));
+        RaiseSelectedLookChanged();
         RemoveSelectedLookCommand.NotifyCanExecuteChanged();
         UpdateCaptionTextCommand.NotifyCanExecuteChanged();
         StartHidingCommand.NotifyCanExecuteChanged();
@@ -616,12 +621,7 @@ internal sealed partial class VideoEditorViewModel
             DismissGuide();
         }
 
-        // On a narrow window the Tools panel lies over the picture: it steps aside so the picture can be drawn on.
-        if (value != PictureEditMode.None && IsNarrow)
-        {
-            IsChangesOpen = false;
-        }
-
+        OnPropertyChanged(nameof(ShowSelectedLookStrip));
         RaiseDrawingModeChanged();
         RedrawPreview();
         RaiseShapePreviewChanged();
@@ -633,7 +633,10 @@ internal sealed partial class VideoEditorViewModel
         SelectedCaptionSubtitle = SelectedCaption?.Subtitle ?? string.Empty;
         OnPropertyChanged(nameof(IsSelectedCard));
         OnPropertyChanged(nameof(SelectedCaptionHasSubtitle));
+        OnPropertyChanged(nameof(SelectedCaptionTitle));
         OnPropertyChanged(nameof(AnimationTargetText));
+        RaiseSelectedLookChanged();
+        ShowSelectedLookTab();
 
         // A selected close-up shows the whole picture with its box on it, so the picture is drawn again.
         RedrawPreview();
@@ -772,6 +775,7 @@ internal sealed partial class VideoEditorViewModel
             case EditorChangeKind.HiddenArea or EditorChangeKind.Text or EditorChangeKind.Arrow or EditorChangeKind.Box or EditorChangeKind.Zoom:
                 PictureMode = PictureEditMode.None;
                 SelectedLookId = change.LookId;
+                ShowSelectedLookTab();
                 break;
             case EditorChangeKind.Crop:
                 SelectedLookId = null;

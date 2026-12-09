@@ -404,14 +404,16 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
-    public void LaneHeights_GrowModestlyOnABigWindow()
+    public void LaneHeights_GrowModestlyOnABigWindow_AndSlimOnAShortOne()
     {
         var small = VideoEditorWindow.LaneHeights(640);
         var big = VideoEditorWindow.LaneHeights(1_080);
         var huge = VideoEditorWindow.LaneHeights(4_000);
+        var shortest = VideoEditorWindow.LaneHeights(540);
 
         Assert.True(big.Timeline > small.Timeline && big.Sound > small.Sound);
-        Assert.Equal(small, VideoEditorWindow.LaneHeights(420));
+        Assert.True(shortest.Timeline < small.Timeline && shortest.Sound < small.Sound && shortest.Music < small.Music && shortest.Voice < small.Voice);
+        Assert.Equal(shortest, VideoEditorWindow.LaneHeights(420));
         Assert.True(huge.Timeline <= 2 * small.Timeline && huge.Sound <= 2 * small.Sound);
     }
 
@@ -500,6 +502,13 @@ public sealed class VideoEditorShellTests
             await HeadlessShell.PumpAsync(50);
 
             var picture = window.FindControl<Image>("PreviewImage")!.FindAncestorOfType<Border>()!;
+            Assert.True(picture.Bounds.Height >= 0.4 * window.MinHeight, $"The picture's area is {picture.Bounds.Height} tall.");
+
+            // With Tools open beside it, the picture keeps most of the width and all of its height.
+            Click(window, window.FindControl<Button>("ToolsButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible);
+            Assert.True(picture.Bounds.Width >= 0.6 * window.MinWidth, $"The picture's area is {picture.Bounds.Width} wide.");
             Assert.True(picture.Bounds.Height >= 0.4 * window.MinHeight, $"The picture's area is {picture.Bounds.Height} tall.");
             window.CloseWithoutAsking();
         });
@@ -721,12 +730,15 @@ public sealed class VideoEditorShellTests
                 window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
             }
 
-            // Tools, Picture, then Arrow; the slide-over steps aside, and a drag up and to the left points the arrow there.
+            // Tools, Picture, then Arrow; Tools sits beside the picture, never over it, and a drag up and to the left points
+            // the arrow there.
             await OpenToolPageAsync(window, "Picture");
-            Assert.True(window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible);
+            var panel = window.FindControl<Border>("ChangesPanel")!;
+            Assert.True(panel.IsEffectivelyVisible);
             Click(window, window.FindControl<Button>("DrawArrowButton")!);
             await HeadlessShell.PumpAsync(50);
-            Assert.False(window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible);
+            Assert.True(panel.IsEffectivelyVisible);
+            Assert.False(OnWindow(panel).Intersects(OnWindow(image)), "Tools covers the picture");
             Assert.True(window.FindControl<TextBlock>("DrawingModeHint")!.IsEffectivelyVisible);
             Drag(At(0.7, 0.7), At(0.3, 0.3));
             await HeadlessShell.PumpAsync(50);
@@ -735,7 +747,8 @@ public sealed class VideoEditorShellTests
             Assert.Equal((MarkShape.Arrow, ArrowTip.TopLeft), (mark.Shape, mark.Tip));
             var card = window.FindControl<Border>("MarkCard")!;
             Assert.True(card.IsEffectivelyVisible);
-            Assert.False(OnWindow(card).Intersects(OnWindow(image)), "The arrow's strip covers the picture");
+            Assert.False(OnWindow(card).Intersects(OnWindow(image)), "The arrow's card covers the picture");
+            Assert.Equal("Picture", (window.FindControl<ListBox>("ToolTabStrip")!.SelectedItem as EditorChoice)?.Label);
             Click(window, window.FindControl<Button>("RemoveMarkButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.Empty(editor.Marks);
@@ -752,7 +765,7 @@ public sealed class VideoEditorShellTests
             await HeadlessShell.PumpAsync(50);
             var hiddenCard = window.FindControl<Border>("HiddenAreaCard")!;
             Assert.True(hiddenCard.IsEffectivelyVisible);
-            Assert.False(OnWindow(hiddenCard).Intersects(OnWindow(image)), "The hidden area's strip covers the picture");
+            Assert.False(OnWindow(hiddenCard).Intersects(OnWindow(image)), "The hidden area's card covers the picture");
             editor.DeselectLookCommand.Execute(null);
 
             // Zoom in over the first half: the drawn box is kept to the picture's shape.
@@ -818,6 +831,22 @@ public sealed class VideoEditorShellTests
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
             Assert.Single(editor.Segments);
             Assert.Single(editor.Captions);
+
+            // Done puts the words' card away; a click on them in Changes opens the Text page on their card again.
+            Click(window, window.FindControl<Button>("SelectedLookDoneButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.False(window.FindControl<Border>("CaptionCard")!.IsEffectivelyVisible);
+            Assert.True(window.FindControl<Button>("AddCaptionButton")!.IsEffectivelyVisible);
+            Click(window, window.FindControl<Button>("ChangesButton")!);
+            await HeadlessShell.PumpAsync(50);
+            var row = window.FindControl<ItemsControl>("ChangesList")!.ContainerFromIndex(0)!.GetVisualDescendants().OfType<Button>()
+                .First(button => button.Classes.Contains("changeRow"));
+            Click(window, row);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal("Text", (window.FindControl<ListBox>("ToolTabStrip")!.SelectedItem as EditorChoice)?.Label);
+            Assert.True(window.FindControl<Border>("CaptionCard")!.IsEffectivelyVisible);
+            Assert.False(window.FindControl<Button>("AddCaptionButton")!.IsEffectivelyVisible);
+            editor.DeselectLookCommand.Execute(null);
 
             editor.FadeIn = true;
             editor.FadeOut = true;
