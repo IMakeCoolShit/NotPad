@@ -97,7 +97,9 @@ internal sealed partial class VideoEditorViewModel
 
             // With parts moved, the end of the part that plays last can be the start of one that plays earlier: a moment
             // before it is the end, not the start.
-            if (wanted > 0 && edits.ToResultMs(sourceMs) is { } back && Math.Abs(back - wanted) > 1)
+            // Likewise the result's end after a trimmed end is the last kept frame, not the first one cut.
+            var back = edits.ToResultMs(sourceMs);
+            if (wanted > 0 && (back is { } at ? Math.Abs(at - wanted) > 1 : sourceMs < edits.SourceDurationMs))
             {
                 sourceMs = Math.Max(0, sourceMs - 1);
             }

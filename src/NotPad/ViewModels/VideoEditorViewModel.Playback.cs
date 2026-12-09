@@ -4,6 +4,7 @@ using NotPad.Core;
 using NotPad.Core.Imaging;
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.Services;
 
 namespace NotPad.ViewModels;
@@ -14,6 +15,9 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Shift+Left/Right: a second at a time, where stepping frames would take too long.</summary>
     private const long JUMP_MS = 1_000;
+
+    /// <summary>The most a part is slowed (½x plays each source millisecond for two): how far one frame can reach in the result.</summary>
+    private const long MAX_SLOW_DOWN = (long)(1 / SpeedRange.SLOW_MOTION);
 
     private const string SPEED_TIP = "Playback speed: Shift+, slower · Shift+. faster · L again while playing, faster";
 
@@ -85,13 +89,16 @@ internal sealed partial class VideoEditorViewModel
         }
     }
 
-    /// <summary>Back to the start of the recording.</summary>
+    /// <summary>
+    /// Home: back to the start of the video as it plays on the timeline, the first kept moment of the part played first,
+    /// not the recording's first moment, which a trim may have cut.
+    /// </summary>
     [RelayCommand]
-    private void GoToStart() => SeekTo(0);
+    private void GoToStart() => SeekInResult(0);
 
-    /// <summary>On to the end of the recording.</summary>
+    /// <summary>End: on to the last moment of the video as it plays on the timeline.</summary>
     [RelayCommand]
-    private void GoToEnd() => SeekTo(DurationMs);
+    private void GoToEnd() => SeekInResult(Edits?.ResultDurationMs ?? (long)DurationMs);
 
     /// <summary>Moves the playhead, as the timeline asks. Plays on if playing.</summary>
     public void SeekTo(double positionMs) => SetPosition(positionMs);
@@ -177,7 +184,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        JumpTo(PositionMs - JUMP_MS);
+        JumpBy(-JUMP_MS);
     }
 
     [RelayCommand]
@@ -187,46 +194,105 @@ internal sealed partial class VideoEditorViewModel
     private void StepBack() => StepBy(-1);
 
     [RelayCommand]
-    private void JumpForward() => JumpTo(PositionMs + JUMP_MS);
+    private void JumpForward() => JumpBy(JUMP_MS);
 
     [RelayCommand]
-    private void JumpBack() => JumpTo(PositionMs - JUMP_MS);
+    private void JumpBack() => JumpBy(-JUMP_MS);
 
-    /// <summary>To the next mark or edge of a kept part after the playhead, or the end.</summary>
+    /// <summary>To the next clip edge, marker or mark after the playhead on the timeline, or the end.</summary>
     [RelayCommand]
-    private void NextEditPoint() => JumpTo(EditPoints().Where(point => point > (long)PositionMs).DefaultIfEmpty((long)DurationMs).Min());
+    private void NextEditPoint()
+    {
+        var here = PlayheadResultMs;
+        var end = Edits?.ResultDurationMs ?? (long)DurationMs;
+        PauseAndSeekInResult(EditPoints().Where(point => point > here + 1).DefaultIfEmpty(end).Min());
+    }
 
-    /// <summary>To the previous mark or edge of a kept part before the playhead, or the start.</summary>
+    /// <summary>To the previous clip edge, marker or mark before the playhead on the timeline, or the start.</summary>
     [RelayCommand]
-    private void PreviousEditPoint() => JumpTo(EditPoints().Where(point => point < (long)PositionMs).DefaultIfEmpty(0).Max());
+    private void PreviousEditPoint()
+    {
+        var here = PlayheadResultMs;
+        PauseAndSeekInResult(EditPoints().Where(point => point < here - 1).DefaultIfEmpty(0).Max());
+    }
 
-    /// <summary>Where something changes: the marks, the markers on the ruler (one cut away, at its cut) and both ends of every kept part.</summary>
+    /// <summary>
+    /// Where something changes, in result time as the timeline shows it: both ends of every clip on V1 (so each split
+    /// and each moved part is a stop), the markers on the ruler (one cut away, at its cut) and the marks.
+    /// </summary>
     private IEnumerable<long> EditPoints()
     {
-        foreach (var range in KeptRanges)
+        if (Edits is not { } edits)
         {
-            yield return range.StartMs;
-            yield return LastShownMs(range, (long)DurationMs);
+            yield break;
         }
 
-        // A marker on a moment cut away is reached at the cut it went at: the kept moment after it.
-        foreach (var marker in Edits?.Markers ?? [])
+        foreach (var item in Timeline.Layout.ItemsOn(SequenceTrackKind.Video))
         {
-            if ((Edits!.ToResultMs(marker.AtMs) != null ? marker.AtMs : Edits.NextKeptMs(marker.AtMs)) is { } at)
+            yield return item.Result.StartMs;
+            yield return item.Result.EndMs;
+        }
+
+        foreach (var marker in edits.Markers)
+        {
+            if (edits.ToResultMsAtCut(marker.AtMs) is { } at)
             {
                 yield return at;
             }
         }
 
-        if (InMs is { } inMs)
+        if (InMs is { } inMs && edits.ToResultMs(inMs) is { } inAt)
         {
-            yield return inMs;
+            yield return inAt;
         }
 
-        if (OutMs is { } outMs)
+        if (OutMs is { } outMs && edits.ToResultMsAtCut(outMs) is { } outAt)
         {
-            yield return outMs;
+            yield return outAt;
         }
+    }
+
+    /// <summary>
+    /// Shift+Left/Right and J: a second along the timeline, so a jump across a cut or into a moved part lands where the
+    /// video plays a second on, not a second on in the recording.
+    /// </summary>
+    private void JumpBy(long deltaMs)
+    {
+        if (_frames == null)
+        {
+            return;
+        }
+
+        if (Edits == null)
+        {
+            JumpTo(PositionMs + deltaMs);
+            return;
+        }
+
+        PauseAndSeekInResult(PlayheadResultMs + deltaMs);
+    }
+
+    private void PauseAndSeekInResult(long resultMs)
+    {
+        if (_frames == null)
+        {
+            return;
+        }
+
+        Pause();
+        SeekInResult(resultMs);
+    }
+
+    /// <summary>Moves the playhead to <paramref name="resultMs"/> of the result; before the recording is open, of the recording.</summary>
+    private void SeekInResult(long resultMs)
+    {
+        if (Edits == null)
+        {
+            SetPosition(resultMs);
+            return;
+        }
+
+        SeekToResult(resultMs);
     }
 
     /// <summary>
@@ -255,7 +321,34 @@ internal sealed partial class VideoEditorViewModel
         }
 
         Pause();
-        SetPosition(_frames.StepMs((long)PositionMs, direction));
+        var from = (long)PositionMs;
+        var to = _frames.StepMs(from, direction);
+
+        // The next frame in the recording is the next one on the timeline unless the step crosses a cut or a moved part's
+        // edge: then the frame a step along the timeline is shown instead.
+        if (Edits is { } edits && to != from && !StepsAlongTheResult(edits, from, to, direction))
+        {
+            SeekToResult(PlayheadResultMs + (direction * Math.Abs(to - from)));
+            return;
+        }
+
+        SetPosition(to);
+    }
+
+    /// <summary>
+    /// True when the recording's frame at <paramref name="toMs"/> plays just after (or before) <paramref name="fromMs"/>'s
+    /// in the result; false across a cut, a moved part's edge, or onto the recording's end after a trimmed end.
+    /// </summary>
+    private bool StepsAlongTheResult(EditDecisionList edits, long fromMs, long toMs, int direction)
+    {
+        if (edits.ToResultMs(toMs) is not { } toResult)
+        {
+            // The recording's very end shows its last frame only when the end was kept.
+            return toMs >= edits.SourceDurationMs && edits.Runs[^1].EndMs == edits.SourceDurationMs;
+        }
+
+        var moved = toResult - PlayheadResultMs;
+        return Math.Sign(moved) == direction && Math.Abs(moved) <= (MAX_SLOW_DOWN * Math.Abs(toMs - fromMs)) + 1;
     }
 
     private void Play()

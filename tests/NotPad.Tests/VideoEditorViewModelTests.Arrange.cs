@@ -80,6 +80,38 @@ public sealed partial class VideoEditorViewModelTests
             Assert.InRange(editor.PositionMs, 1_900, 2_000);
         });
 
+    [Fact]
+    public Task Transport_HomeEndAndFrameSteps_FollowTheTimeline_NotTheRecordingAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+
+            // Both ends trimmed: Home is the first kept frame and End the last, neither on a moment cut away.
+            editor.TrimEnds(500, 2_500);
+            editor.GoToStartCommand.Execute(null);
+            Assert.Equal((500, false), (editor.PositionMs, editor.IsInCut));
+            editor.GoToEndCommand.Execute(null);
+            Assert.Equal((2_499, false), (editor.PositionMs, editor.IsInCut));
+            Assert.Equal("0:01.9 in result", editor.ResultPositionText);
+
+            // The second half moved to the front: Home and End are the ends of what plays first and last.
+            editor.SeekTo(1_500);
+            editor.SplitAtPlayheadCommand.Execute(null);
+            editor.MovePartBefore(new TimeRange(1_500, 2_500), new TimeRange(500, 1_500));
+            editor.GoToStartCommand.Execute(null);
+            Assert.Equal(1_500, editor.PositionMs);
+            editor.GoToEndCommand.Execute(null);
+            Assert.Equal(1_499, editor.PositionMs);
+
+            // A frame on from the end of the part played first is the start of the one played next.
+            editor.SeekTo(2_400);
+            editor.StepForwardCommand.Execute(null);
+            Assert.Equal(500, editor.PositionMs);
+            editor.StepBackCommand.Execute(null);
+            Assert.Equal(2_400, editor.PositionMs);
+            Assert.False(editor.IsInCut);
+        });
+
     private static void SplitIntoThree(VideoEditorViewModel editor)
     {
         editor.SeekTo(1_000);
