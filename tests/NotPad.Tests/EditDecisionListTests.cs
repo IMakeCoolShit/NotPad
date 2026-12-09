@@ -342,4 +342,51 @@ public sealed class EditDecisionListTests
         Assert.Equal([new TimeRange(1_000, 2_000), new TimeRange(7_000, 8_000)], edits.MutedInResult());
         Assert.Empty(EditDecisionList.Whole(DURATION_MS).Cut(1_000, 2_000).Mute(1_200, 1_800).MutedInResult());
     }
+
+    [Fact]
+    public void Split_IsAJoin_ThatChangesNothingPlayedUntilItHasATransition()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Split(4_000);
+
+        // Offered as a join, but the result is still one run, as long as before.
+        Assert.Equal([4_000L], edits.JoinPoints);
+        Assert.Equal([new TimeRange(0, DURATION_MS)], edits.Runs);
+        Assert.Equal(DURATION_MS, edits.ResultDurationMs);
+
+        // A crossfade there breaks the run in two and overlaps the sides by its length.
+        var faded = edits.WithTransition(4_000, TransitionKind.Crossfade, 500);
+        var transition = Assert.Single(faded.Transitions);
+        Assert.Equal((4_000L, TransitionKind.Crossfade, 500L), (transition.AtMs, transition.Kind, transition.LengthMs));
+        Assert.Equal([new TimeRange(0, 4_000), new TimeRange(4_000, DURATION_MS)], faded.Runs);
+        Assert.Equal(DURATION_MS - 500, faded.ResultDurationMs);
+
+        // A plain cut again is one run again.
+        var plain = faded.WithTransition(4_000, TransitionKind.None, 0);
+        Assert.Empty(plain.Transitions);
+        Assert.Equal([new TimeRange(0, DURATION_MS)], plain.Runs);
+        Assert.Equal(DURATION_MS, plain.ResultDurationMs);
+    }
+
+    [Fact]
+    public void JoiningASplit_TakesItsTransitionAway()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Split(4_000).WithTransition(4_000, TransitionKind.DipToBlack, 400).Join(4_000);
+
+        Assert.Empty(edits.JoinPoints);
+        Assert.Empty(edits.Transitions);
+        Assert.Equal(DURATION_MS, edits.ResultDurationMs);
+    }
+
+    [Fact]
+    public void JoinPoints_ListCutsAndSplits_InTheOrderTheyPlay()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(2_000, 3_000).Split(6_000).Split(1_000);
+
+        Assert.Equal([1_000L, 3_000L, 6_000L], edits.JoinPoints);
+
+        // Every join, splits included, takes a transition at once.
+        var all = edits.WithTransitionEverywhere(TransitionKind.Crossfade, 300);
+        Assert.Equal([1_000L, 3_000L, 6_000L], all.Transitions.Select(transition => transition.AtMs));
+        Assert.Equal(DURATION_MS - 1_000 - (3 * 300), all.ResultDurationMs);
+    }
 }

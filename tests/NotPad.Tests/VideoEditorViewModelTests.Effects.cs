@@ -47,6 +47,32 @@ public sealed partial class VideoEditorViewModelTests
         mp4: true);
 
     [Fact]
+    public Task Transition_OnASplit_NeedsNothingCut_AndItsXLeavesThePlainSplitAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var whole = editor.Edits!.ResultDurationMs;
+            editor.SeekTo(1_000);
+            editor.SplitAtPlayheadCommand.Execute(null);
+
+            // As a first-time user would: split where one moment should pass into the next, then pick the transition.
+            var join = Assert.Single(editor.Joins);
+            Assert.Equal(1_000, join.AtMs);
+            Assert.True(editor.CanUseTransitions);
+            editor.TransitionSeconds = 0.3;
+            editor.SetTransitionCommand.Execute(TransitionKind.Crossfade);
+            Assert.Equal([new JoinTransition(1_000, TransitionKind.Crossfade, 300)], editor.Edits!.Transitions);
+            Assert.Equal(whole - 300, editor.Edits!.ResultDurationMs);
+
+            // Its × in Changes takes just the transition back: the split stays, and nothing else is left of it.
+            editor.RemoveChangeCommand.Execute(Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Transition));
+            Assert.Empty(editor.Edits!.Transitions);
+            Assert.Equal([1_000L], editor.Edits!.SplitPoints);
+            Assert.Equal(whole, editor.Edits!.ResultDurationMs);
+        },
+        mp4: true);
+
+    [Fact]
     public Task Transitions_AreNotOfferedForAScreenRecordingAsync() => RunAsync(
         async (editor, _) =>
         {

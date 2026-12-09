@@ -33,7 +33,7 @@ public sealed class RearrangedPartsTests
         Assert.True(edits.HasChanges);
         Assert.Equal([_last, _first, _middle], edits.PartOrder);
         Assert.Equal([_last, new TimeRange(0, 6_000)], edits.Runs);
-        Assert.Equal([0L], edits.JoinPoints);
+        Assert.Equal([0L, 3_000L], edits.JoinPoints);
         Assert.Equal(CLIP_MS, edits.ResultDurationMs);
         Assert.Equal(0, edits.ToResultMs(6_000));
         Assert.Equal(3_000, edits.ToResultMs(0));

@@ -24,7 +24,7 @@ internal sealed partial class VideoEditorViewModel
     private const string JOIN_LABEL_FORMAT = "Join {0} at {1} · {2}";
     private const string TRANSITION_DETAIL_FORMAT = "at {0} · {1}";
     private const string REMOVE_TRANSITION_TIP = "Make this join a plain cut again";
-    private const string NO_JOINS_TEXT = "There are no joins yet. Delete a part from the middle and its two sides meet at a join.";
+    private const string NO_JOINS_TEXT = "There are no joins yet. Press Split on the Edit page, or delete a part from the middle, to make one.";
     private const string RECORDING_JOINS_TEXT = "Transitions need a video (MP4). A screen recording is joined with plain cuts.";
     private const string JOINS_TEXT = "Pick a join, then how the picture passes through it.";
     private const string ANIMATE_SELECTED_TEXT = "The selected words or drawing.";

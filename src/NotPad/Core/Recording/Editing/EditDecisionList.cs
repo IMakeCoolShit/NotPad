@@ -10,7 +10,7 @@ namespace NotPad.Core.Recording.Editing;
 /// returning an empty list, so an editor never holds an edit with nothing in it.
 /// <para>
 /// Split points divide a kept range into <see cref="Segments"/> the editor can select and remove one at a time. They
-/// change nothing that is saved or played: only <see cref="Kept"/> does. A split point is always strictly inside a
+/// change nothing that is saved or played (only <see cref="Kept"/> does) until a transition is put on one. A split point is always strictly inside a
 /// kept range; one an operation leaves on an edge or in a cut is dropped.
 /// </para>
 /// <para>
@@ -62,8 +62,15 @@ internal sealed partial class EditDecisionList
         PartFades = partFades == null ? [] : NormaliseFades(partFades, Segments);
         PartOrder = order == null ? Segments : NormaliseOrder(order, Segments);
         IsReordered = !PartOrder.SequenceEqual(Segments);
-        Runs = BreakAtClips(IsReordered ? Merge(PartOrder) : Kept, Clips);
-        Transitions = transitions == null ? [] : NormaliseTransitions(transitions, Runs, PlayedSpeeds);
+        var played = BreakAtClips(IsReordered ? Merge(PartOrder) : Kept, Clips);
+        JoinPoints = JoinsOf(played, SplitPoints);
+
+        // A split point is a join too, but the result only breaks there once a transition is put on it, so a plain split
+        // still changes nothing that is saved or played.
+        List<JoinTransition> asked = transitions == null ? [] : [.. transitions];
+        var atSplits = SplitPoints.Where(point => asked.Any(transition => transition.AtMs == point)).ToList();
+        Transitions = asked.Count == 0 ? [] : NormaliseTransitions(asked, BreakAt(played, atSplits), PlayedSpeeds);
+        Runs = BreakAt(played, [.. atSplits.Where(point => Transitions.Any(transition => transition.AtMs == point))]);
         Pieces = CutIntoPieces(Runs, PlayedSpeeds, Transitions);
         ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
     }
@@ -99,8 +106,11 @@ internal sealed partial class EditDecisionList
     /// </summary>
     public IReadOnlyList<JoinTransition> Transitions { get; }
 
-    /// <summary>Where one stretch follows another in the result: the start of every run but the first.</summary>
-    public IEnumerable<long> JoinPoints => Runs.Skip(1).Select(range => range.StartMs);
+    /// <summary>
+    /// Where one part follows another in the result, in the order it plays them: the start of every run but the first,
+    /// and every split point, each of which can take a transition.
+    /// </summary>
+    public IReadOnlyList<long> JoinPoints { get; }
 
     /// <summary>
     /// The parts (<see cref="Segments"/>) in the order the result plays them: the same as <see cref="Segments"/> until a
@@ -867,6 +877,43 @@ internal sealed partial class EditDecisionList
         }
 
         return [.. placed.OrderBy(entry => entry.Place).ThenBy(entry => entry.Part.StartMs).Select(entry => entry.Part)];
+    }
+
+    /// <summary><paramref name="runs"/> with each cut in two at every one of <paramref name="points"/> strictly inside it.</summary>
+    private static List<TimeRange> BreakAt(IReadOnlyList<TimeRange> runs, IReadOnlyList<long> points)
+    {
+        List<TimeRange> broken = [];
+        foreach (var run in runs)
+        {
+            var start = run.StartMs;
+            foreach (var point in points.Where(point => point > run.StartMs && point < run.EndMs).Order())
+            {
+                broken.Add(new TimeRange(start, point));
+                start = point;
+            }
+
+            broken.Add(new TimeRange(start, run.EndMs));
+        }
+
+        return broken;
+    }
+
+    /// <summary>The start of every run but the first, with the split points inside each run, in the order they play.</summary>
+    private static List<long> JoinsOf(IReadOnlyList<TimeRange> runs, IReadOnlyList<long> splitPoints)
+    {
+        List<long> joins = [];
+        for (var index = 0; index < runs.Count; index++)
+        {
+            var run = runs[index];
+            if (index > 0)
+            {
+                joins.Add(run.StartMs);
+            }
+
+            joins.AddRange(splitPoints.Where(point => point > run.StartMs && point < run.EndMs).Order());
+        }
+
+        return joins;
     }
 
     /// <summary>Ranges in order with those that follow on (one ends where the next starts) joined into one.</summary>
