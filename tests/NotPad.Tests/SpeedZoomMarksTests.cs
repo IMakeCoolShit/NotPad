@@ -258,6 +258,48 @@ public sealed class SpeedZoomMarksTests
     }
 
     [Fact]
+    public void ZoomWindow_OnAPlainCut_IsHeldAcrossIt_InsteadOfPumpingOutAndIn()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 5_000);
+        edits = edits.WithLooks(edits.Looks
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), new TimeRange(1_000, 4_000)))
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.5, 0.5), new TimeRange(5_000, 8_000))));
+
+        // Away from the cut each still eases: in from the whole picture, and out to it at the end.
+        Assert.Null(edits.Looks.ZoomWindowAt(1_000, edits));
+        Assert.Equal(0.75, edits.Looks.ZoomWindowAt(1_200, edits)!.Value.Width, 3);
+        Assert.True(edits.Looks.ZoomWindowAt(6_900, edits)!.Value.Width > 0.5);
+
+        // Up to the cut the first is all the way in, and from it the second is.
+        Assert.Equal(new PictureRect(0, 0, 0.5, 0.5), edits.Looks.ZoomWindowAt(3_800, edits));
+        Assert.Equal(new PictureRect(0, 0, 0.5, 0.5), edits.Looks.ZoomWindowAt(3_999, edits));
+        Assert.Equal(new PictureRect(0.5, 0.5, 0.5, 0.5), edits.Looks.ZoomWindowAt(4_000, edits));
+        Assert.Equal(new PictureRect(0.5, 0.5, 0.5, 0.5), edits.Looks.ZoomWindowAt(4_150, edits));
+
+        // The save does the same: held from and to the cut's frame, eased at the outer ends.
+        var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, hasAudio: false, FfmpegArgumentsBuilder.LIBX264, "out.mp4", null, 240, 320));
+        Assert.Contains("lt(((on-1)/30)+0.0005,4)", graph, StringComparison.Ordinal);
+        Assert.Contains("gte(((on-1)/30)+0.0005,4)", graph, StringComparison.Ordinal);
+        Assert.Contains("(((on-1)/30)-1)/0.4", graph, StringComparison.Ordinal);
+        Assert.Contains("(7-((on-1)/30))/0.4", graph, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ZoomWindow_AcrossATransition_StillEasesOutAndIn()
+    {
+        var edits = EditDecisionList.Whole(DURATION_MS).Cut(4_000, 5_000).WithTransitionEverywhere(TransitionKind.Crossfade, 400);
+        edits = edits.WithLooks(edits.Looks
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), new TimeRange(1_000, 4_000)))
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.5, 0.5), new TimeRange(5_000, 8_000))));
+
+        // Both shots share the frame while they blend, under one camera: it eases out of the one and into the other.
+        var first = PictureLooks.ZoomTiming(edits.Looks.Zooms[0], edits)!.Value;
+        var second = PictureLooks.ZoomTiming(edits.Looks.Zooms[1], edits)!.Value;
+        Assert.Equal(PictureLooks.ZOOM_EASE_MS, first.EaseOutMs);
+        Assert.Equal(PictureLooks.ZOOM_EASE_MS, second.EaseInMs);
+    }
+
+    [Fact]
     public void Painter_Zoom_FillsTheFrameWithTheWindow()
     {
         // Left half white, right half black: zoomed into the top-left quarter, all of it is white.

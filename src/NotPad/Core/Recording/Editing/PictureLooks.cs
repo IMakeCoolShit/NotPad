@@ -223,6 +223,9 @@ internal sealed class PictureLooks
     /// <summary>How long a close-up takes to ease in, and out again, unless it is too short for that.</summary>
     public const long ZOOM_EASE_MS = 400;
 
+    /// <summary>How near a cut a close-up must start or end to be held across it: within about half a frame.</summary>
+    public const long ZOOM_ON_CUT_MS = 20;
+
     /// <summary>The closest a close-up goes: a tenth of the picture across, ten times as big.</summary>
     public const double MIN_ZOOM_SIDE = 0.1;
 
@@ -439,12 +442,13 @@ internal sealed class PictureLooks
 
         foreach (var zoom in Zooms)
         {
-            if (ZoomTiming(zoom, edits) is not { } timing || at < timing.StartMs || at > timing.EndMs)
+            if (ZoomTiming(zoom, edits) is not { } timing || at < timing.StartMs || at > timing.EndMs
+                || (timing.EaseOutMs == 0 && at == timing.EndMs))
             {
                 continue;
             }
 
-            var amount = Ease(Math.Clamp(Math.Min(at - timing.StartMs, timing.EndMs - at) / (double)timing.RampMs, 0, 1));
+            var amount = timing.AmountAt(at);
             if (amount <= 0)
             {
                 return null;
@@ -492,7 +496,7 @@ internal sealed class PictureLooks
     /// What a close-up fills the frame with at <paramref name="resultMs"/>: its area, or on the way to its end area,
     /// gliding (eased) between the end of its ease in and the start of its ease out.
     /// </summary>
-    public static PictureRect ZoomTargetAt(PictureZoom zoom, long resultMs, (long StartMs, long EndMs, long RampMs) timing, PictureRect? crop)
+    public static PictureRect ZoomTargetAt(PictureZoom zoom, long resultMs, ZoomTimes timing, PictureRect? crop)
     {
         var from = ZoomTarget(zoom.Area, crop);
         if (!zoom.Moves)
@@ -501,7 +505,7 @@ internal sealed class PictureLooks
         }
 
         var to = ZoomTarget(zoom.EndArea!.Value, crop);
-        var glide = Ease(Math.Clamp((resultMs - timing.StartMs - timing.RampMs) / (double)GlideMs(timing), 0, 1));
+        var glide = Ease(Math.Clamp((resultMs - timing.StartMs - timing.EaseInMs) / (double)timing.GlideMs, 0, 1));
         return new PictureRect(
             from.X + ((to.X - from.X) * glide),
             from.Y + ((to.Y - from.Y) * glide),
@@ -509,14 +513,13 @@ internal sealed class PictureLooks
             from.Height + ((to.Height - from.Height) * glide));
     }
 
-    /// <summary>How long a moving close-up takes to glide: its whole time but the easing in and out.</summary>
-    public static long GlideMs((long StartMs, long EndMs, long RampMs) timing) => Math.Max(1, timing.EndMs - timing.StartMs - (2 * timing.RampMs));
-
     /// <summary>
     /// When a close-up runs in the result: from the start of its first kept moment to the end of its last, and how long
-    /// it takes to ease in and out. Null when all of it is cut.
+    /// it takes to ease in and out. A close-up that starts on a cut is already close in on the cut's first frame, and one
+    /// that ends on a cut stays close in to its last: easing out to the whole picture and back in around a cut made the
+    /// picture pump at every plain cut. Null when all of it is cut.
     /// </summary>
-    public static (long StartMs, long EndMs, long RampMs)? ZoomTiming(PictureZoom zoom, EditDecisionList edits)
+    public static ZoomTimes? ZoomTiming(PictureZoom zoom, EditDecisionList edits)
     {
         var shown = edits.InResult(zoom.Shown);
         if (shown.Count == 0)
@@ -525,7 +528,22 @@ internal sealed class PictureLooks
         }
 
         var (start, end) = (shown[0].StartMs, shown[^1].EndMs);
-        return (start, end, Math.Max(1, Math.Min(ZOOM_EASE_MS, (end - start) / 2)));
+        var ease = Math.Max(1, Math.Min(ZOOM_EASE_MS, (end - start) / 2));
+        var (startsOnCut, endsOnCut) = (false, false);
+        var pieces = edits.Pieces;
+        for (var index = 1; index < pieces.Count; index++)
+        {
+            // A plain cut: the picture jumps to another moment. Across a transition both shots are on screen under one
+            // camera, so each close-up still eases there.
+            if (pieces[index - 1].Source.EndMs != pieces[index].Source.StartMs
+                && Math.Abs(pieces[index - 1].ResultEndMs - pieces[index].ResultStartMs) < 1)
+            {
+                startsOnCut |= Math.Abs(pieces[index].ResultStartMs - start) <= ZOOM_ON_CUT_MS;
+                endsOnCut |= Math.Abs(pieces[index - 1].ResultEndMs - end) <= ZOOM_ON_CUT_MS;
+            }
+        }
+
+        return new ZoomTimes(start, end, startsOnCut ? 0 : ease, endsOnCut ? 0 : ease);
     }
 
     /// <summary>
@@ -582,6 +600,22 @@ internal sealed class PictureLooks
 
     /// <summary>Slow at both ends, quick in the middle: a close-up glides rather than jumps.</summary>
     public static double Ease(double amount) => amount * amount * (3 - (2 * amount));
+
+    /// <summary>
+    /// When a close-up runs in the result, and how long it eases in from the whole picture and out to it again; none
+    /// (zero) at an end held across a cut.
+    /// </summary>
+    internal readonly record struct ZoomTimes(long StartMs, long EndMs, long EaseInMs, long EaseOutMs)
+    {
+        /// <summary>How long a moving close-up takes to glide: its whole time but the easing in and out.</summary>
+        public long GlideMs => Math.Max(1, EndMs - StartMs - EaseInMs - EaseOutMs);
+
+        /// <summary>How far in it is at <paramref name="resultMs"/> (inside its time), eased: 0 the whole picture, 1 all the way.</summary>
+        public double AmountAt(double resultMs) =>
+            Ease(Math.Clamp(Math.Min(Share(resultMs - StartMs, EaseInMs), Share(EndMs - resultMs, EaseOutMs)), 0, 1));
+
+        private static double Share(double sinceEdge, long easeMs) => easeMs == 0 ? 1 : sinceEdge / easeMs;
+    }
 
     private PictureLooks Copy(
         IReadOnlyList<HiddenArea>? hidden = null,

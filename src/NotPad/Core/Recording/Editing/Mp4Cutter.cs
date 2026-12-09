@@ -103,6 +103,12 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>The frame rate a close-up is worked out at: the recorder's own.</summary>
     internal const int ZOOM_FPS = 30;
 
+    /// <summary>
+    /// A frame's moment counts as at or after a cut this little before it (seconds), so a frame on the cut is the next
+    /// shot's though the sum that makes its moment falls a hair short.
+    /// </summary>
+    private const string ON_CUT_SLACK = "0.0005";
+
     /// <summary>How a close-up is sampled: smoothly between pixels, worked out again for every frame.</summary>
     private const string ZOOM_SAMPLING = ":interpolation=cubic:sense=source:eval=frame";
 
@@ -849,8 +855,10 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             var t = FrameSeconds();
             var start = FfmpegProcess.Seconds(timing.StartMs);
             var end = FfmpegProcess.Seconds(timing.EndMs);
-            var ramp = FfmpegProcess.Seconds(timing.RampMs);
-            var u = string.Create(CultureInfo.InvariantCulture, $"clip(min({t}-{start},{end}-{t})/{ramp},0,1)");
+            // Eased in from the whole picture and out to it, or held from (and to) a cut: on from its frame, off at the next.
+            var easeIn = timing.EaseInMs == 0 ? $"gte({t}+{ON_CUT_SLACK},{start})" : $"({t}-{start})/{FfmpegProcess.Seconds(timing.EaseInMs)}";
+            var easeOut = timing.EaseOutMs == 0 ? $"lt({t}+{ON_CUT_SLACK},{end})" : $"({end}-{t})/{FfmpegProcess.Seconds(timing.EaseOutMs)}";
+            var u = $"clip(min({easeIn},{easeOut}),0,1)";
             var from = PictureLooks.ZoomTarget(zoom.Area, looks.Crop);
             if (!zoom.Moves)
             {
@@ -860,8 +868,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
 
             // A moving close-up glides from its area to its end area, eased, between easing in and easing out.
             var to = PictureLooks.ZoomTarget(zoom.EndArea!.Value, looks.Crop);
-            var glideStart = FfmpegProcess.Seconds(timing.StartMs + timing.RampMs);
-            var glide = FfmpegProcess.Seconds(PictureLooks.GlideMs(timing));
+            var glideStart = FfmpegProcess.Seconds(timing.StartMs + timing.EaseInMs);
+            var glide = FfmpegProcess.Seconds(timing.GlideMs);
             var p = string.Create(CultureInfo.InvariantCulture, $"clip(({t}-{glideStart})/{glide},0,1)");
             var g = $"({p}*{p}*(3-2*{p}))";
             string Between(double a, double b) => string.Create(CultureInfo.InvariantCulture, $"({a:0.######}+{b - a:0.######}*{g})");

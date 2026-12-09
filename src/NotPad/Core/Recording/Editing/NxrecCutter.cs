@@ -141,13 +141,13 @@ internal static class NxrecCutter
             }
 
             // Through the easing in and out, step by step; held in between, where the picture itself changes.
-            for (var at = timing.StartMs; at < timing.StartMs + timing.RampMs; at += FADE_STEP_MS)
+            for (var at = timing.StartMs; at < timing.StartMs + timing.EaseInMs; at += FADE_STEP_MS)
             {
                 moments.Add(at);
             }
 
-            moments.Add(timing.StartMs + timing.RampMs);
-            for (var at = timing.EndMs - timing.RampMs; at < timing.EndMs; at += FADE_STEP_MS)
+            moments.Add(timing.StartMs + timing.EaseInMs);
+            for (var at = timing.EndMs - timing.EaseOutMs; at < timing.EndMs; at += FADE_STEP_MS)
             {
                 moments.Add(at);
             }
