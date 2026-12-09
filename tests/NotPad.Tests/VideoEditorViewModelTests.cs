@@ -1798,6 +1798,27 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task Text_TypedWords_PutNoNoteOverThePicture_WhichWouldCoverThemAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.NewCaptionText = "Hello";
+        editor.AddCaptionCommand.Execute(null);
+        editor.DismissToastCommand.Execute(null);
+
+        // The typed words are themselves on the picture; a "Type words" note there would sit over them.
+        foreach (var typed in new[] { "Hello t", "Hello th", "Hello there" })
+        {
+            editor.SelectedCaptionText = typed;
+            Assert.Equal(typed, Assert.Single(editor.Captions).Text);
+            Assert.Equal(string.Empty, editor.ToastText);
+        }
+
+        // The step is still named where steps are named: undo says what it took back.
+        editor.UndoCommand.Execute(null);
+        Assert.Contains(VideoEditorViewModel.TYPE_TEXT_TITLE, editor.ToastText, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task Text_AddedOverTheSelection_EditableInPlace_AndRemovedAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);

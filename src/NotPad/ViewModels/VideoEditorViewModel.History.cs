@@ -102,9 +102,10 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     /// <remarks>
     /// With <paramref name="mergeWithLast"/>, a step straight after one of the same name replaces it, so a slider
-    /// dragged through many values is one undo step.
+    /// dragged through many values is one undo step. Without <paramref name="toast"/> the step is not named over the
+    /// picture: for an edit that is itself seen on the picture as it is made.
     /// </remarks>
-    private bool Apply(string title, Func<EditDecisionList, EditDecisionList> operation, bool mergeWithLast = false)
+    private bool Apply(string title, Func<EditDecisionList, EditDecisionList> operation, bool mergeWithLast = false, bool toast = true)
     {
         if (Edits == null || _historyIndex < 0)
         {
@@ -148,7 +149,11 @@ internal sealed partial class VideoEditorViewModel
         RaiseHistoryChanged();
 
         // Every edit says what it did, briefly, over the picture: a change made with a drag or a key is seen to land.
-        ShowToast(title);
+        if (toast)
+        {
+            ShowToast(title);
+        }
+
         return true;
     }
 

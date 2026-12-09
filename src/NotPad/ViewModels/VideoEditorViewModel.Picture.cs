@@ -338,7 +338,8 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var typed = caption with { Text = SelectedCaptionText, Subtitle = caption.HasSubtitle ? SelectedCaptionSubtitle : caption.Subtitle };
-        if (Apply(TYPE_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(typed)), mergeWithLast: _typedCaptionId == caption.Id))
+        // No note over the picture for it: the words being typed are what the picture shows, and a note there would cover them.
+        if (Apply(TYPE_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(typed)), mergeWithLast: _typedCaptionId == caption.Id, toast: false))
         {
             _typedCaptionId = caption.Id;
         }
