@@ -45,8 +45,8 @@ public sealed class QuickNotesShellTests
                 await viewModel.ToggleQuickNotesCommand.ExecuteAsync(null);
             }
 
-            HeadlessShell.Press(window, PhysicalKey.F10, RawInputModifiers.None);
-            await HeadlessShell.SettleUntilAsync(() => FocusedDataContext(window) is QuickNoteItemViewModel);
+            await HeadlessShell.PressUntilAsync(
+                window, PhysicalKey.F10, RawInputModifiers.None, () => FocusedDataContext(window) is QuickNoteItemViewModel);
             Assert.Equal(RightPanelTab.QuickNotes, viewModel.RightPanel.SelectedTab);
 
             // Esc first clears a selection, if focusing selected the card; with none it hands the keyboard back.
@@ -55,8 +55,8 @@ public sealed class QuickNotesShellTests
                 HeadlessShell.Press(window, PhysicalKey.Escape, RawInputModifiers.None);
             }
 
-            HeadlessShell.Press(window, PhysicalKey.Escape, RawInputModifiers.None);
-            await HeadlessShell.SettleUntilAsync(() => window.EditorHost.IsKeyboardFocusWithin);
+            await HeadlessShell.PressUntilAsync(
+                window, PhysicalKey.Escape, RawInputModifiers.None, () => window.EditorHost.IsKeyboardFocusWithin);
         });
 
     [Fact]

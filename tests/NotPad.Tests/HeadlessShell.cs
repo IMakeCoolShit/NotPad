@@ -184,6 +184,32 @@ internal static class HeadlessShell
         Assert.True(condition(), "The shell did not reach the expected state in time.");
     }
 
+    /// <summary>
+    /// Presses <paramref name="key"/> and pumps until <paramref name="condition"/> holds, pressing it again whenever another
+    /// test's window has taken the keyboard away before the key's effect showed (see <see cref="FocusWithin"/>).
+    /// </summary>
+    public static async Task PressUntilAsync(Window window, PhysicalKey key, RawInputModifiers modifiers, Func<bool> condition)
+    {
+        Press(window, key, modifiers);
+        for (var waited = 0; waited < SETTLE_LIMIT_MS; waited += SETTLE_STEP_MS)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition())
+            {
+                return;
+            }
+
+            if (!window.IsKeyboardFocusWithin)
+            {
+                Press(window, key, modifiers);
+            }
+
+            await Task.Delay(SETTLE_STEP_MS);
+        }
+
+        Assert.True(condition(), "The shell did not reach the expected state in time.");
+    }
+
     /// <summary>Pumps the UI thread for <paramref name="milliseconds"/>, letting debounces and the watcher run.</summary>
     public static async Task PumpAsync(int milliseconds)
     {
