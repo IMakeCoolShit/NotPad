@@ -234,6 +234,39 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
+    public Task Timeline_SWithTextSelected_SplitsTheText_NotTheVideo_AsOneUndoStepAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+            editor.SeekTo(500);
+            editor.NewCaptionText = "Hello";
+            editor.AddCaptionCommand.Execute(null);
+            var original = Assert.Single(editor.Captions);
+            timeline.Select(Assert.Single(timeline.TrackOf(SequenceTrackKind.Text).Clips));
+
+            editor.SeekTo(1_500);
+            timeline.SplitCommand.Execute(null);
+
+            Assert.Single(editor.Segments);
+            Assert.Equal(
+                [new TimeRange(original.Shown.StartMs, 1_500), new TimeRange(1_500, original.Shown.EndMs)],
+                editor.Captions.Select(caption => caption.Shown).OrderBy(shown => shown.StartMs));
+            Assert.All(editor.Captions, caption => Assert.Equal("Hello", caption.Text));
+            Assert.Equal(1_500, timeline.SelectedClip?.Item.Result.StartMs);
+
+            editor.UndoCommand.Execute(null);
+            Assert.Equal(original, Assert.Single(editor.Captions));
+
+            // With the playhead at the very edge of the text, S splits the video as ever.
+            timeline.Select(Assert.Single(timeline.TrackOf(SequenceTrackKind.Text).Clips));
+            editor.SeekTo(original.Shown.StartMs + 50);
+            timeline.SplitCommand.Execute(null);
+            Assert.Equal(2, editor.Segments.Count);
+            Assert.Single(editor.Captions);
+        });
+
+    [Fact]
     public Task Timeline_SplitsAndTheirUndo_SelectNoCutTheUserDidNotPickAsync() => RunAsync(
         async (editor, _) =>
         {

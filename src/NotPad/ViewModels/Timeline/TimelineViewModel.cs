@@ -168,10 +168,19 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RazorTool() => Tool = TimelineTool.Razor;
 
-    /// <summary>Splits the clip under the playhead, at the playhead (S); not on a locked V1.</summary>
+    /// <summary>
+    /// S: splits the selected caption, hidden area or drawing at the playhead when it is over it, as CapCut splits the
+    /// selected clip; otherwise the V1 clip under the playhead (not on a locked V1).
+    /// </summary>
     [RelayCommand]
     private void Split()
     {
+        if (SelectedClip is { Item.Track: SequenceTrackKind.Text or SequenceTrackKind.Effects } look && !look.Track.IsLocked && !_editor.IsSaving
+            && _editor.SplitLook(look.Id, (long)_editor.PositionMs))
+        {
+            return;
+        }
+
         if (!TrackOf(SequenceTrackKind.Video).IsLocked && _editor.SplitAtPlayheadCommand.CanExecute(null))
         {
             _editor.SplitAtPlayheadCommand.Execute(null);
