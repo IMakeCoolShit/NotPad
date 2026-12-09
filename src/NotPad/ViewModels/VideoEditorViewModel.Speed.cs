@@ -92,8 +92,6 @@ internal sealed partial class VideoEditorViewModel
 
             // A refused change (nothing sped up, or saving) must put the box back as it was.
             OnPropertyChanged(nameof(SelectionSpeedEased));
-        OnPropertyChanged(nameof(SelectionSpeedFactor));
-        OnPropertyChanged(nameof(ClipSpeedChoices));
         }
     }
 
@@ -297,6 +295,8 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SpeedUpTargetText));
         OnPropertyChanged(nameof(SelectionIsSpedUp));
         OnPropertyChanged(nameof(SelectionSpeedEased));
+        OnPropertyChanged(nameof(SelectionSpeedFactor));
+        OnPropertyChanged(nameof(ClipSpeedChoices));
         OnPropertyChanged(nameof(CanEaseSpeed));
         OnPropertyChanged(nameof(EaseSpeedToolTip));
         OnPropertyChanged(nameof(SpedUpRanges));

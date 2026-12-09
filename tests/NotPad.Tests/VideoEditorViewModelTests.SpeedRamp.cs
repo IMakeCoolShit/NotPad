@@ -93,8 +93,11 @@ public sealed partial class VideoEditorViewModelTests
         editor.SpeedUpSelectionCommand.Execute(4d);
         Assert.Equal(4d, Assert.Single(editor.ClipSpeedChoices, choice => choice.IsCurrent).Value);
 
-        // Another clip shows its own speed; a selection across two speeds marks none.
+        // Another clip shows its own speed, and the buttons are told so; a selection across two speeds marks none.
+        List<string?> raised = [];
+        editor.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
         editor.SelectPartAt(2_500);
+        Assert.Contains(nameof(editor.ClipSpeedChoices), raised);
         Assert.DoesNotContain(editor.ClipSpeedChoices, choice => choice.IsCurrent);
         editor.SpeedUpSelectionCommand.Execute(0.5);
         Assert.Equal(0.5, Assert.Single(editor.ClipSpeedChoices, choice => choice.IsCurrent).Value);
