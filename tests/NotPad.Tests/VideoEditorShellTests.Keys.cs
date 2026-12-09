@@ -1,5 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
+using NotPad.Views.Controls;
 using Xunit;
 
 namespace NotPad.Tests;
@@ -59,6 +62,43 @@ public sealed partial class VideoEditorShellTests
 
             Assert.Equal(1_000, editor.PositionMs);
             Assert.NotEqual(first, rail.SelectedIndex);
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task Keys_DSelectsTheClipUnderThePlayhead_AndTheMenuKeyOpensItsMenuAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            editor.SeekTo(1_000);
+            HeadlessShell.Press(window, PhysicalKey.S, RawInputModifiers.None);
+            editor.SeekTo(500);
+
+            HeadlessShell.Press(window, PhysicalKey.D, RawInputModifiers.None);
+            Assert.Equal(new TimeRange(0, 1_000), editor.Timeline.SelectedClip?.Part?.Source);
+            Assert.Equal(SequenceTrackKind.Video, editor.Timeline.SelectedClip!.Item.Track);
+
+            // The menu key (Shift+F10 on Windows) on the focused timeline: the selected clip's menu, as a right-click on it opens.
+            var timeline = window.FindControl<TrackTimeline>("Timeline")!;
+            Assert.True(timeline.Focus(NavigationMethod.Tab));
+            Assert.True(timeline.IsFocusVisible);
+            var armed = 0;
+            timeline.MenuRequested += (_, _) => armed++;
+            HeadlessShell.Press(window, PhysicalKey.ContextMenu, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            var menu = window.FindControl<ContextMenu>("LaneMenu")!;
+            Assert.Equal(1, armed);
+            Assert.True(menu.IsOpen);
+            Assert.Equal(new TimeRange(0, 1_000), editor.Timeline.SelectedClip?.Part?.Source);
+            menu.Close();
+
+            // Delete removes it, V1 closing up.
+            HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
+            Assert.Equal([new TimeRange(1_000, DURATION_MS)], editor.Edits!.Kept);
             window.CloseWithoutAsking();
         });
 

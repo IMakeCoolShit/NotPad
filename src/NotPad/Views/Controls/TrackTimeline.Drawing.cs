@@ -70,6 +70,8 @@ internal sealed partial class TrackTimeline
     private const byte TILE_SEPARATOR_ALPHA = 0x80;
     private const byte OPAQUE = 0xFF;
     private const double MARK_THICKNESS = 2;
+    private const double FOCUS_OUTLINE = 2;
+    private const string FOCUS_VISIBLE = ":focus-visible";
     private const double CUT_THICKNESS = 1.5;
     private const double VOLUME_THICKNESS = 1.5;
     private const int MAX_CACHED_LABELS = 512;
@@ -210,8 +212,17 @@ internal sealed partial class TrackTimeline
         }
 
         DrawMarkers(context, palette, timeline);
+        if (IsFocusVisible)
+        {
+            // Reached by Tab: an outline says the keys (D, Delete, the menu key) now act on the timeline.
+            context.DrawRectangle(null, palette.FocusPen, new Rect(Bounds.Size).Deflate(FOCUS_OUTLINE / 2));
+        }
+
         TrackRedraws++;
     }
+
+    /// <summary>True while the timeline has focus reached by keyboard, and shows it.</summary>
+    internal bool IsFocusVisible => IsFocused && Classes.Contains(FOCUS_VISIBLE);
 
     /// <summary>How many times the tracks have been drawn; the playhead is drawn on its own layer. For tests.</summary>
     internal int TrackRedraws { get; private set; }
@@ -851,6 +862,7 @@ internal sealed partial class TrackTimeline
             HatchPen = new Pen(faint, 1);
             SeamPen = new Pen(WithAlpha(Foreground, SEAM_ALPHA), 1, new DashStyle(_seamDashes, 0));
             MarkPen = new Pen(Accent, MARK_THICKNESS);
+            FocusPen = new Pen(Accent, FOCUS_OUTLINE);
             CutPen = new Pen(Foreground, CUT_THICKNESS);
             TransitionPen = new Pen(Accent, 1);
             HandlePen = new Pen(WithAlpha(lane, OPAQUE), 1);
@@ -881,6 +893,9 @@ internal sealed partial class TrackTimeline
         public IBrush Accent { get; }
 
         public IBrush OnAccent { get; }
+
+        /// <summary>The outline round the timeline while it has focus from the keyboard.</summary>
+        public Pen FocusPen { get; }
 
         public IBrush Ruler { get; }
 

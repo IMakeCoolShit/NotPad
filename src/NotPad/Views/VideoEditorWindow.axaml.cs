@@ -694,7 +694,7 @@ public partial class VideoEditorWindow : Window
     }
 
     /// <summary>
-    /// The editor's keys: the major editors' own (Space, J K L, I O, S or Ctrl+B to split, V and B for the tools,
+    /// The editor's keys: the major editors' own (Space, J K L, I O, S or Ctrl+B to split, V and B for the tools, D to select the clip under the playhead,
     /// Delete and Shift+Delete, Alt+arrows to move a clip, the arrows to step, M for a marker), each also a button or a menu
     /// item.
     /// </summary>
@@ -718,6 +718,7 @@ public partial class VideoEditorWindow : Window
             (Key.T, KeyModifiers.None) => editor.TrimToSelectionCommand,
             (Key.S, KeyModifiers.None) or (Key.B, KeyModifiers.Control) or (Key.K, KeyModifiers.Control) => timeline.SplitCommand,
             (Key.V, KeyModifiers.None) => timeline.SelectToolCommand,
+            (Key.D, KeyModifiers.None) => timeline.SelectAtPlayheadCommand,
             (Key.B, KeyModifiers.None) => timeline.RazorToolCommand,
             (Key.N, KeyModifiers.None) => timeline.ToggleSnapCommand,
             (Key.Z, KeyModifiers.None) => editor.ZoomToSelectionCommand,

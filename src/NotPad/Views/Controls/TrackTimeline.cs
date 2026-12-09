@@ -229,7 +229,11 @@ internal sealed partial class TrackTimeline : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TimelineProperty)
+        if (change.Property == IsFocusedProperty)
+        {
+            InvalidateVisual();
+        }
+        else if (change.Property == TimelineProperty)
         {
             Watch(VisualRoot != null ? change.NewValue as TimelineViewModel : null);
             ResetDrag();
@@ -351,12 +355,17 @@ internal sealed partial class TrackTimeline : Control
 
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (Timeline is not { } timeline || !e.TryGetPosition(this, out var point))
+        if (Timeline is not { } timeline)
         {
             e.Handled = true;
             return;
         }
 
+        // From the keyboard (Shift+F10 or the menu key) there is no pointer: the menu is for the selected clip, else for
+        // V1 at the playhead.
+        var point = e.TryGetPosition(this, out var at) ? at
+            : timeline.SelectedClip is { } selected ? ClipRect(selected).Center
+            : PointAt(SequenceTrackKind.Video, timeline.PlayheadMs);
         var hit = HitTest(point);
         if (!timeline.OpenMenu(hit.Clip, hit.Cut, MsAt(point.X), MARKER_REACH_PIXELS / Math.Max(PixelsPerMs, double.Epsilon)))
         {

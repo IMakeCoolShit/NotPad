@@ -1927,7 +1927,7 @@
                       <TextBlock x:Name="GuideKeys"
                                  Classes="changesNote"
                                  TextWrapping="Wrap"
-                                 Text="Keys: Space play · J K L shuttle · I / O mark in and out · S split · Delete remove · Shift+Delete ripple · M marker · Shift+M mute · Ctrl+Z undo" />
+                                 Text="Keys: Space play · J K L shuttle · I / O mark in and out · D select clip · S split · Delete remove · Shift+Delete ripple · M marker · Shift+M mute · Ctrl+Z undo" />
                       <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
                         <TextBlock Classes="changesNote"
                                    VerticalAlignment="Center"

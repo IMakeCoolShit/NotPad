@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using NotPad.Core.Recording.Editing.Sequence;
 
 namespace NotPad.ViewModels.Timeline;
@@ -75,6 +76,27 @@ internal sealed partial class TimelineViewModel
         {
             _bridging = false;
         }
+    }
+
+    /// <summary>
+    /// D: selects the clip under the playhead, V1's first; pressed again, the clip there on the next track, round and
+    /// round. The keyboard's way to pick a clip, as a click is the mouse's: Delete, Alt+arrows and the menu then act on it.
+    /// </summary>
+    [RelayCommand]
+    private void SelectAtPlayhead()
+    {
+        var at = PlayheadMs;
+        List<TimelineClipViewModel> under = [.. Tracks.Where(track => !track.IsLocked).SelectMany(track => track.Clips).Where(clip => clip.StartMs <= at && at < clip.EndMs)];
+        if (under.Count == 0)
+        {
+            // At the very end nothing is under the playhead: the clips that end there.
+            under = [.. Tracks.Where(track => !track.IsLocked).SelectMany(track => track.Clips).Where(clip => clip.EndMs == at && clip.LengthMs > 0)];
+        }
+
+        var index = SelectedClip is { } current ? under.IndexOf(current) : -1;
+        Select(index >= 0
+            ? under[(index + 1) % under.Count]
+            : under.FirstOrDefault(clip => clip.Item.Track == SequenceTrackKind.Video) ?? under.FirstOrDefault());
     }
 
     /// <summary>Selects the cut <paramref name="cut"/> between two V1 clips (null: nothing), to change its transition.</summary>
