@@ -128,6 +128,29 @@ public sealed partial class VideoEditorViewModelTests
         mp4: true);
 
     [Fact]
+    public Task Razor_OnATransition_SplitsNothing_ButStillSplitsOutsideItAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            editor.SeekTo(2_000);
+            editor.SplitAtPlayheadCommand.Execute(null);
+            var timeline = editor.Timeline;
+            var crossfade = editor.Media.Transitions.First(asset => asset.Payload is TransitionKind.Crossfade);
+            Assert.True(await timeline.DropAssetAsync(crossfade, SequenceTrackKind.Video, 2_000));
+            var cut = Assert.Single(timeline.Layout.Cuts);
+            var half = cut.Transition!.Value.LengthMs / 2.0;
+            var before = editor.Edits;
+
+            Assert.False(timeline.SplitAt(cut.AtResultMs + (half / 2)));
+            Assert.False(timeline.SplitAt(cut.AtResultMs - (half / 2)));
+            Assert.Same(before, editor.Edits);
+
+            Assert.True(timeline.SplitAt(500));
+            Assert.Equal(2, editor.Edits!.SplitPoints.Count);
+        },
+        mp4: true);
+
+    [Fact]
     public Task Timeline_Music_MovesAndTrimsLikeAnyClip_EachOneUndoStepAsync() => RunAsync(
         async (editor, service) =>
         {

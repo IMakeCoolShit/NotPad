@@ -79,10 +79,13 @@ internal sealed partial class TimelineViewModel
         };
     }
 
-    /// <summary>Splits the V1 clip under <paramref name="resultMs"/> there: the Razor tool's click.</summary>
+    /// <summary>
+    /// Splits the V1 clip under <paramref name="resultMs"/> there: the Razor tool's click. A click on a transition's overlap
+    /// is on a cut already, and splitting there would only leave a sliver of a clip inside it, so it splits nothing.
+    /// </summary>
     public bool SplitAt(double resultMs)
     {
-        if (TrackOf(SequenceTrackKind.Video).IsLocked || Layout.ItemAt(SequenceTrackKind.Video, 0, (long)Math.Round(resultMs))?.Part is not { } part)
+        if (TrackOf(SequenceTrackKind.Video).IsLocked || IsInTransition(resultMs) || Layout.ItemAt(SequenceTrackKind.Video, 0, (long)Math.Round(resultMs))?.Part is not { } part)
         {
             return false;
         }
@@ -621,6 +624,10 @@ internal sealed partial class TimelineViewModel
     /// <summary>The voices kept in step with the picture when <paramref name="linked"/>; <paramref name="after"/> as it is otherwise.</summary>
     private static EditDecisionList Linked(EditDecisionList before, EditDecisionList after, long fromResultMs, bool linked) =>
         linked ? after.WithVoicesKeptInStep(before, fromResultMs) : after;
+
+    /// <summary>True when <paramref name="resultMs"/> is inside a transition's overlap, where one part passes into the next.</summary>
+    private bool IsInTransition(double resultMs) =>
+        Layout.Cuts.Any(cut => cut.Transition is { } transition && Math.Abs(resultMs - cut.AtResultMs) < transition.LengthMs / 2.0);
 
     /// <summary>Where among the parts something dropped at <paramref name="resultMs"/> goes: after every clip whose middle is before it.</summary>
     private int PlaceAt(double resultMs) =>
