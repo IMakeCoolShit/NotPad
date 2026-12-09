@@ -61,8 +61,8 @@ internal sealed class ZoomPanImage : Control
     public static readonly StyledProperty<Color> AnnotationColorProperty =
         AvaloniaProperty.Register<ZoomPanImage, Color>(nameof(AnnotationColor), defaultValue: Colors.Red);
 
-    private static readonly Cursor _panCursor = new(StandardCursorType.SizeAll);
-    private static readonly Cursor _drawCursor = new(StandardCursorType.Cross);
+    private static readonly Cursor _panCursor = StandardCursors.Get(StandardCursorType.SizeAll);
+    private static readonly Cursor _drawCursor = StandardCursors.Get(StandardCursorType.Cross);
 
     private Point _dragOrigin;
     private bool _isPanning;

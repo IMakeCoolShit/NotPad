@@ -143,13 +143,13 @@ internal sealed class PictureEditOverlay : Control
     private const double SAFE_DASH = 4;
     private const byte SAFE_ALPHA = 0x90;
 
-    private readonly Cursor _drawCursor = new(StandardCursorType.Cross);
-    private readonly Cursor _moveCursor = new(StandardCursorType.SizeAll);
-    private readonly Cursor _pickCursor = new(StandardCursorType.Hand);
-    private readonly Cursor _sideCursor = new(StandardCursorType.SizeWestEast);
-    private readonly Cursor _upDownCursor = new(StandardCursorType.SizeNorthSouth);
-    private readonly Cursor _diagonalCursor = new(StandardCursorType.TopLeftCorner);
-    private readonly Cursor _otherDiagonalCursor = new(StandardCursorType.TopRightCorner);
+    private readonly Cursor _drawCursor = StandardCursors.Get(StandardCursorType.Cross);
+    private readonly Cursor _moveCursor = StandardCursors.Get(StandardCursorType.SizeAll);
+    private readonly Cursor _pickCursor = StandardCursors.Get(StandardCursorType.Hand);
+    private readonly Cursor _sideCursor = StandardCursors.Get(StandardCursorType.SizeWestEast);
+    private readonly Cursor _upDownCursor = StandardCursors.Get(StandardCursorType.SizeNorthSouth);
+    private readonly Cursor _diagonalCursor = StandardCursors.Get(StandardCursorType.TopLeftCorner);
+    private readonly Cursor _otherDiagonalCursor = StandardCursors.Get(StandardCursorType.TopRightCorner);
 
     private Grip _grip;
     private Point _pressAt;

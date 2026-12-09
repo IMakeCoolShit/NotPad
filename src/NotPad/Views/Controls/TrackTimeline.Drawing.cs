@@ -102,10 +102,10 @@ internal sealed partial class TrackTimeline
 
     private static readonly long[] _rulerSteps = [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000];
 
-    private readonly Cursor _scrubCursor = new(StandardCursorType.Hand);
-    private readonly Cursor _resizeCursor = new(StandardCursorType.SizeWestEast);
-    private readonly Cursor _volumeCursor = new(StandardCursorType.SizeNorthSouth);
-    private readonly Cursor _razorCursor = new(StandardCursorType.Cross);
+    private readonly Cursor _scrubCursor = StandardCursors.Get(StandardCursorType.Hand);
+    private readonly Cursor _resizeCursor = StandardCursors.Get(StandardCursorType.SizeWestEast);
+    private readonly Cursor _volumeCursor = StandardCursors.Get(StandardCursorType.SizeNorthSouth);
+    private readonly Cursor _razorCursor = StandardCursors.Get(StandardCursorType.Cross);
     private readonly List<(double X, FormattedText? Label)> _ruler = [];
 
     /// <summary>Where the markers' flags stand on the ruler this frame, so its labels can step clear of them.</summary>
