@@ -240,14 +240,11 @@
     </Style>
 
     <!-- The Changes panel: what is changed now, each with a way to go to it and a × to take it back. -->
+    <!-- Its width follows the window's (VideoEditorWindow.ToolsWidth). -->
     <Style Selector="Border.changesPanel">
-      <Setter Property="Width" Value="300" />
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
       <Setter Property="BorderThickness" Value="1,0,0,0" />
-    </Style>
-    <Style Selector="Panel.compact Border.changesPanel">
-      <Setter Property="Width" Value="280" />
     </Style>
     <!-- Tools down beside the transport on a short window: a line under it, where it meets the lanes. -->
     <Style Selector="Panel.toolsTall Border.changesPanel">

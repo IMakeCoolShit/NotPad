@@ -21,8 +21,26 @@ public partial class VideoEditorWindow : Window
     /// <summary>Below this width undo and redo show their arrows only, and the volume drops its number.</summary>
     internal const double MEDIUM_WIDTH = 1100;
 
-    /// <summary>Below this height an open Tools panel runs down beside the transport, which keeps to the picture's width.</summary>
+    /// <summary>
+    /// Below this height, or from <see cref="WIDE_TOOLS_WIDTH"/> across, an open Tools panel runs down beside the
+    /// transport, which keeps to the picture's width.
+    /// </summary>
     internal const double TALL_TOOLS_HEIGHT = 800;
+
+    /// <summary>From this width the transport has room to spare beside Tools, which runs down beside it for a longer page.</summary>
+    internal const double WIDE_TOOLS_WIDTH = 1_400;
+
+    /// <summary>
+    /// Below this height an open Tools panel folds the sound, music and voice lanes to slim strips (but not on its Sound
+    /// page, which works on them), so the picture keeps a useful size; the timeline stays as it is.
+    /// </summary>
+    internal const double FOLD_LANES_HEIGHT = 640;
+
+    /// <summary>Tools' width: slimmer on a narrow window, and on a big one a share of it, so its pages need less scrolling.</summary>
+    private const double COMPACT_TOOLS_WIDTH = 280;
+    private const double MIN_TOOLS_WIDTH = 300;
+    private const double MAX_TOOLS_WIDTH = 560;
+    private const double TOOLS_WIDTH_SHARE = 0.24;
 
     private const string COMPACT_CLASS = "compact";
     private const string MEDIUM_CLASS = "medium";
@@ -35,11 +53,26 @@ public partial class VideoEditorWindow : Window
     private const double MIN_SAVE_OPTIONS_HEIGHT = 160;
     private const double BASE_WINDOW_HEIGHT = 640;
     private const double MIN_TIMELINE_HEIGHT = 76;
-    private const double MAX_TIMELINE_HEIGHT = 112;
+    private const double MAX_TIMELINE_HEIGHT = 150;
     private const double TIMELINE_GROWTH = 0.08;
     private const double MIN_SOUND_HEIGHT = 48;
-    private const double MAX_SOUND_HEIGHT = 80;
+    private const double MAX_SOUND_HEIGHT = 96;
     private const double SOUND_GROWTH = 0.07;
+    private const double MAX_MUSIC_HEIGHT = 48;
+    private const double MAX_VOICE_HEIGHT = 60;
+
+    /// <summary>
+    /// Up to this height the picture has the first claim on the room (on a 1080p screen it is no smaller than before);
+    /// above it the lanes keep growing, the music and voice lanes too, on these shares of the rest.
+    /// </summary>
+    private const double PICTURE_FIRST_HEIGHT = 1_080;
+    private const double TALL_TIMELINE_GROWTH = 0.1;
+    private const double TALL_SOUND_GROWTH = 0.05;
+    private const double TALL_MUSIC_GROWTH = 0.04;
+    private const double TALL_VOICE_GROWTH = 0.05;
+    private const double FOLDED_SOUND_HEIGHT = 14;
+    private const double FOLDED_MUSIC_HEIGHT = 10;
+    private const double FOLDED_VOICE_HEIGHT = 14;
     private const double SHORT_WINDOW_HEIGHT = 540;
     private const double SHORT_TIMELINE_HEIGHT = 58;
     private const double SHORT_SOUND_HEIGHT = 34;
@@ -52,8 +85,8 @@ public partial class VideoEditorWindow : Window
     private bool _closeConfirmed;
     private bool _confirming;
 
-    /// <summary>Whether Tools runs down beside the transport now; unset until the first fit.</summary>
-    private bool? _toolsBeside;
+    /// <summary>Whether Tools runs down beside the transport now, and the playback settings sit in the lanes' header; unset until the first fit.</summary>
+    private (bool Beside, bool SettingsBelow)? _toolsBeside;
 
     /// <summary>Set by a lane as its menu is asked for, so a right-click anywhere else in the lanes' panel opens nothing.</summary>
     private bool _laneMenuArmed;
@@ -86,11 +119,17 @@ public partial class VideoEditorWindow : Window
 
     /// <summary>
     /// How tall the timeline and the lanes are in a window <paramref name="windowHeight"/> tall: their usual size at the
-    /// default height, growing modestly on a big window so the filmstrip and the waveform are easier to read, and
-    /// slimmer on a short one so the picture keeps a useful size.
+    /// default height, growing on a big window so the filmstrip, the waveforms and the voice-overs are easier to read and
+    /// take hold of, and slimmer on a short one so the picture keeps a useful size. With <paramref name="folded"/> (Tools
+    /// open on a short window), the sound, music and voice lanes are slim strips.
     /// </summary>
-    internal static (double Timeline, double Sound, double Music, double Voice) LaneHeights(double windowHeight)
+    internal static (double Timeline, double Sound, double Music, double Voice) LaneHeights(double windowHeight, bool folded = false)
     {
+        if (folded)
+        {
+            return (LaneHeights(windowHeight).Timeline, FOLDED_SOUND_HEIGHT, FOLDED_MUSIC_HEIGHT, FOLDED_VOICE_HEIGHT);
+        }
+
         if (windowHeight < BASE_WINDOW_HEIGHT)
         {
             var room = Math.Clamp((windowHeight - SHORT_WINDOW_HEIGHT) / (BASE_WINDOW_HEIGHT - SHORT_WINDOW_HEIGHT), 0, 1);
@@ -102,13 +141,18 @@ public partial class VideoEditorWindow : Window
                 Between(SHORT_VOICE_HEIGHT, VOICE_HEIGHT, room));
         }
 
-        var extra = windowHeight - BASE_WINDOW_HEIGHT;
+        var extra = Math.Min(windowHeight, PICTURE_FIRST_HEIGHT) - BASE_WINDOW_HEIGHT;
+        var tall = Math.Max(0, windowHeight - PICTURE_FIRST_HEIGHT);
         return (
-            Math.Min(MIN_TIMELINE_HEIGHT + (extra * TIMELINE_GROWTH), MAX_TIMELINE_HEIGHT),
-            Math.Min(MIN_SOUND_HEIGHT + (extra * SOUND_GROWTH), MAX_SOUND_HEIGHT),
-            MUSIC_HEIGHT,
-            VOICE_HEIGHT);
+            Math.Min(MIN_TIMELINE_HEIGHT + (extra * TIMELINE_GROWTH) + (tall * TALL_TIMELINE_GROWTH), MAX_TIMELINE_HEIGHT),
+            Math.Min(MIN_SOUND_HEIGHT + (extra * SOUND_GROWTH) + (tall * TALL_SOUND_GROWTH), MAX_SOUND_HEIGHT),
+            Math.Min(MUSIC_HEIGHT + (tall * TALL_MUSIC_GROWTH), MAX_MUSIC_HEIGHT),
+            Math.Min(VOICE_HEIGHT + (tall * TALL_VOICE_GROWTH), MAX_VOICE_HEIGHT));
     }
+
+    /// <summary>Tools' width in a window <paramref name="windowWidth"/> across.</summary>
+    internal static double ToolsWidth(double windowWidth) =>
+        windowWidth < COMPACT_WIDTH ? COMPACT_TOOLS_WIDTH : Math.Clamp(windowWidth * TOOLS_WIDTH_SHARE, MIN_TOOLS_WIDTH, MAX_TOOLS_WIDTH);
 
     /// <summary>Closes without asking, for when the app itself is shutting down.</summary>
     internal void CloseWithoutAsking()
@@ -165,38 +209,51 @@ public partial class VideoEditorWindow : Window
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        var (timeline, sound, music, voice) = LaneHeights(e.NewSize.Height);
+        Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
+        Root.Classes.Set(MEDIUM_CLASS, e.NewSize.Width < MEDIUM_WIDTH);
+        ChangesPanel.Width = ToolsWidth(e.NewSize.Width);
+        _editor?.FitChangesToWidth(e.NewSize.Width >= COMPACT_WIDTH);
+        FitLanes();
+        FitToolsBesideTransport();
+    }
+
+    /// <summary>The lanes' heights for the window's height, folded while Tools is open on a short window away from its Sound page.</summary>
+    private void FitLanes()
+    {
+        var height = Bounds.Height > 0 ? Bounds.Height : Height;
+        var folded = height < FOLD_LANES_HEIGHT && _editor is { ShowChangesPanel: true, IsSoundTab: false };
+        var (timeline, sound, music, voice) = LaneHeights(height, folded);
         Timeline.Height = timeline;
         SoundLane.Waveform.Height = sound;
         MusicLane.Height = music;
         VoiceLane.Height = voice;
-        Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
-        Root.Classes.Set(MEDIUM_CLASS, e.NewSize.Width < MEDIUM_WIDTH);
-        _editor?.FitChangesToWidth(e.NewSize.Width >= COMPACT_WIDTH);
-        FitToolsBesideTransport();
     }
 
     /// <summary>
-    /// On a short window with Tools open, Tools runs down beside the transport so its pages have more room: the
-    /// transport keeps to the picture's width, and its playback settings go to the lanes' header. Otherwise the
-    /// transport spans the window, settings and all.
+    /// On a short window, or a wide one, with Tools open, Tools runs down beside the transport so its pages have more
+    /// room, and the transport keeps to the picture's width. On a short (narrower) one its playback settings go to the
+    /// lanes' header, so it stays one row; on a wide one they stay in it, so the lanes' header keeps its slim height and
+    /// the picture its room. Otherwise the transport spans the window, settings and all.
     /// </summary>
     private void FitToolsBesideTransport()
     {
         var height = Bounds.Height > 0 ? Bounds.Height : Height;
-        var beside = _editor is { ShowChangesPanel: true } && height < TALL_TOOLS_HEIGHT;
-        if (beside == _toolsBeside)
+        var width = Bounds.Width > 0 ? Bounds.Width : Width;
+        var open = _editor is { ShowChangesPanel: true };
+        var beside = open && (height < TALL_TOOLS_HEIGHT || width >= WIDE_TOOLS_WIDTH);
+        var settingsBelow = beside && width < WIDE_TOOLS_WIDTH;
+        if ((beside, settingsBelow) == _toolsBeside)
         {
             return;
         }
 
-        _toolsBeside = beside;
+        _toolsBeside = (beside, settingsBelow);
         Root.Classes.Set(TOOLS_TALL_CLASS, beside);
         Grid.SetRowSpan(ChangesPanel, beside ? 3 : 2);
         Grid.SetColumnSpan(TransportBar, beside ? 1 : 2);
-        TransportGrid.ColumnDefinitions = new ColumnDefinitions(beside ? BESIDE_TOOLS_TRANSPORT_COLUMNS : WIDE_TRANSPORT_COLUMNS);
+        TransportGrid.ColumnDefinitions = new ColumnDefinitions(settingsBelow ? BESIDE_TOOLS_TRANSPORT_COLUMNS : WIDE_TRANSPORT_COLUMNS);
 
-        var (from, to) = beside ? (TransportSettingsHost, LaneSettingsHost) : (LaneSettingsHost, TransportSettingsHost);
+        var (from, to) = settingsBelow ? (TransportSettingsHost, LaneSettingsHost) : (LaneSettingsHost, TransportSettingsHost);
         if (from.Children.Remove(PlaybackSettings))
         {
             to.Children.Add(PlaybackSettings);
@@ -282,7 +339,13 @@ public partial class VideoEditorWindow : Window
     {
         if (e.PropertyName == nameof(VideoEditorViewModel.ShowChangesPanel))
         {
+            FitLanes();
             FitToolsBesideTransport();
+        }
+
+        if (e.PropertyName == nameof(VideoEditorViewModel.SelectedToolTab))
+        {
+            FitLanes();
         }
 
         if (e.PropertyName == nameof(VideoEditorViewModel.SelectedLookId) && _editor?.SelectedLookId != null)

@@ -487,7 +487,7 @@ internal sealed class VoiceLane : Control
             Typeface.Default,
             LABEL_FONT_SIZE,
             foreground);
-        if (label.Width + (2 * LABEL_PADDING) <= block.Width)
+        if (label.Width + (2 * LABEL_PADDING) <= block.Width && label.Height + (2 * BLOCK_INSET) + 1 <= Bounds.Height)
         {
             context.DrawText(label, new Point(left + LABEL_PADDING, BLOCK_INSET + 1));
         }

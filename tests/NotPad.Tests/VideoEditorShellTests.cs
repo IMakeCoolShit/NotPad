@@ -423,6 +423,35 @@ public sealed class VideoEditorShellTests
     }
 
     [Fact]
+    public void LaneHeights_OnA1080pWindow_LeaveThePictureItsRoom_AndATallerOneGrowsEveryLane()
+    {
+        var fullHd = VideoEditorWindow.LaneHeights(1_080);
+        var tall = VideoEditorWindow.LaneHeights(1_440);
+
+        Assert.True(fullHd.Timeline + fullHd.Sound + fullHd.Music + fullHd.Voice <= 262, $"{fullHd}");
+        Assert.True(tall.Timeline > fullHd.Timeline && tall.Sound > fullHd.Sound && tall.Music > fullHd.Music && tall.Voice > fullHd.Voice);
+    }
+
+    [Fact]
+    public void FoldedLanes_KeepTheTimeline_AndSlimTheSoundMusicAndVoice()
+    {
+        var open = VideoEditorWindow.LaneHeights(540);
+        var folded = VideoEditorWindow.LaneHeights(540, folded: true);
+
+        Assert.Equal(open.Timeline, folded.Timeline);
+        Assert.True(folded.Sound < open.Sound / 2 && folded.Music < open.Music && folded.Voice < open.Voice, $"{folded}");
+    }
+
+    [Fact]
+    public void ToolsWidth_GrowsWithABigWindow_WithinItsBounds()
+    {
+        Assert.Equal(280, VideoEditorWindow.ToolsWidth(760));
+        Assert.Equal(300, VideoEditorWindow.ToolsWidth(1_000));
+        Assert.InRange(VideoEditorWindow.ToolsWidth(1_920), 440, 480);
+        Assert.Equal(560, VideoEditorWindow.ToolsWidth(2_560));
+    }
+
+    [Fact]
     public Task WindowSize_NarrowKeepsTheToolbarsWords_TallGrowsTheLanesAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
@@ -646,6 +675,69 @@ public sealed class VideoEditorShellTests
             Assert.True(panel.IsEffectivelyVisible);
             Assert.Equal(window.Bounds.Width, transport.Bounds.Width, 1);
             Assert.Contains(transport, speed.GetVisualAncestors());
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task WideWindow_ToolsRunDownBesideTheTransport_WhichKeepsItsSettingsAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 1_920;
+            window.Height = 1_080;
+            if (!editor.ShowChangesPanel)
+            {
+                editor.ToggleToolsCommand.Execute(null);
+            }
+
+            await HeadlessShell.PumpAsync(50);
+            var panel = window.FindControl<Border>("ChangesPanel")!;
+            var transport = window.FindControl<Border>("TransportBar")!;
+            Rect InWindow(Visual visual) => new(visual.TranslatePoint(default, window)!.Value, visual.Bounds.Size);
+            var panelRect = InWindow(panel);
+            var transportRect = InWindow(transport);
+            Assert.Equal(transportRect.Bottom, panelRect.Bottom, 1);
+            Assert.True(transportRect.Right <= panelRect.X + 0.5, $"The transport ({transportRect}) runs under Tools ({panelRect}).");
+            Assert.True(panel.Bounds.Width > 400, $"Tools is only {panel.Bounds.Width} wide on a big window.");
+            Assert.Contains(transport, window.FindControl<ComboBox>("SpeedBox")!.GetVisualAncestors());
+            window.CloseWithoutAsking();
+        });
+
+    [Fact]
+    public Task ShortWindow_ToolsOpen_FoldTheSoundLanes_ButNotOnTheSoundPageAsync() =>
+        HeadlessShell.RunAsync(async (_, viewModel, services) =>
+        {
+            var noteId = await ActiveNoteAsync(viewModel);
+            var original = await AddNxrecAsync(services, noteId);
+            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
+
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
+            window.Width = 760;
+            window.Height = 540;
+            await HeadlessShell.PumpAsync(50);
+            var timeline = window.FindControl<EditTimeline>("Timeline")!;
+            var sound = window.FindControl<SoundLaneView>("SoundLane")!.Waveform;
+            if (editor.ShowChangesPanel)
+            {
+                editor.ToggleToolsCommand.Execute(null);
+            }
+
+            await HeadlessShell.PumpAsync(50);
+            var (closedTimeline, closedSound) = (timeline.Height, sound.Height);
+
+            editor.ShowToolTabCommand.Execute(EditorToolTab.Text);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(editor.ShowChangesPanel);
+            Assert.Equal(closedTimeline, timeline.Height);
+            Assert.True(sound.Height < closedSound / 2, $"The sound lane is {sound.Height} tall with Tools open.");
+
+            editor.ShowToolTabCommand.Execute(EditorToolTab.Sound);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(closedSound, sound.Height);
             window.CloseWithoutAsking();
         });
 

@@ -186,7 +186,11 @@ internal sealed class MusicLane : Control
             Typeface.Default,
             LABEL_FONT_SIZE,
             this.ResolveBrush(FOREGROUND_BRUSH_KEY, Colors.White));
-        context.DrawText(label, new Point(LABEL_LEFT, LABEL_TOP));
+        // A lane folded to a slim strip has no room for its name.
+        if (label.Height + LABEL_TOP <= Bounds.Height)
+        {
+            context.DrawText(label, new Point(LABEL_LEFT, LABEL_TOP));
+        }
 
         var lineY = VolumeLineY;
         context.DrawLine(new Pen(new SolidColorBrush(_musicColor), LINE_THICKNESS), new Point(0, lineY), new Point(width, lineY));
