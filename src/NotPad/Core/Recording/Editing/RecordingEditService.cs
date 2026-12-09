@@ -81,7 +81,7 @@ internal sealed class RecordingEditService(
         }
 
         var sourcePath = RequireSourcePath(source);
-        if (edits.Clips.Count > 0)
+        if (ClipReel.NeedsWorkingVideo(edits, IsNxrec(source)))
         {
             return SaveWithClipsAsync(new Mp4Save(source, sourcePath, edits, options, noteId, displayName), progress, cancellationToken);
         }
@@ -269,6 +269,7 @@ internal sealed class RecordingEditService(
     {
         var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var folder = projects?.FolderFor(source.Id) ?? throw new RecordingEditException(NO_CLIPS_MESSAGE);
+        await EnsureRecordingStretchAsync(ffmpeg, folder, source, edits.RecordingDurationMs, null, cancellationToken).ConfigureAwait(false);
         var segments = ClipReel.SegmentsOf(edits);
         var reel = await ClipReel.JoinAsync(ffmpeg, folder, segments, log, cancellationToken).ConfigureAwait(false);
         return await Mp4FrameSource.OpenAsync(ffmpeg, reel, log, cancellationToken).ConfigureAwait(false);
@@ -336,8 +337,9 @@ internal sealed class RecordingEditService(
     {
         var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var folder = projects?.FolderFor(save.Source.Id) ?? throw new RecordingEditException(NO_CLIPS_MESSAGE);
+        await EnsureRecordingStretchAsync(ffmpeg, folder, save.Source, save.Edits.RecordingDurationMs, null, cancellationToken).ConfigureAwait(false);
         var reel = await ClipReel.JoinAsync(ffmpeg, folder, ClipReel.SegmentsOf(save.Edits), log, cancellationToken).ConfigureAwait(false);
-        // A recording with clips is saved as a video, so its name says so.
+        // A recording with clips or music is saved as a video, so its name says so.
         var name = Path.GetExtension(save.DisplayName).Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
             ? Path.ChangeExtension(save.DisplayName, AppConstants.MP4_EXTENSION)
             : save.DisplayName;

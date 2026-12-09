@@ -76,6 +76,12 @@ internal static class ClipReel
     }
 
     /// <summary>The stretches of an edit's working video, in order: the recording's, then each clip's.</summary>
+    /// <summary>
+    /// True when <paramref name="edits"/> is previewed and saved from the working video rather than the recording itself:
+    /// with clips, and for a .nxrec (<paramref name="isRecording"/>), which has no sound of its own, with music or a voice-over.
+    /// </summary>
+    public static bool NeedsWorkingVideo(EditDecisionList edits, bool isRecording) => edits.Clips.Count > 0 || (isRecording && (edits.Music != null || edits.Voices.Count > 0));
+
     public static IReadOnlyList<string> SegmentsOf(EditDecisionList edits) => [RECORDING_SEGMENT, .. edits.Clips.Select(clip => clip.Segment)];
 
     /// <summary>

@@ -102,7 +102,7 @@ internal sealed partial class VideoEditorViewModel
         get
         {
             var name = _source.DisplayName.Trim();
-            return Edits?.Clips.Count > 0 && Path.GetExtension(name).Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
+            return Edits is { } edits && UsesWorkingVideo(edits) && Path.GetExtension(name).Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
                 ? Path.ChangeExtension(name, AppConstants.MP4_EXTENSION)
                 : name;
         }

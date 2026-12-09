@@ -370,7 +370,11 @@ internal sealed partial class VideoEditorViewModel
         }
     }
 
-    private static string FramesKey(EditDecisionList edits) => edits.Clips.Count == 0 ? string.Empty : string.Join('|', ClipReel.SegmentsOf(edits));
+    private string FramesKey(EditDecisionList edits) =>
+        UsesWorkingVideo(edits) ? string.Join('|', ClipReel.SegmentsOf(edits)) : string.Empty;
+
+    /// <summary>True when <paramref name="edits"/> plays from the working video: with clips, or a .nxrec with music.</summary>
+    private bool UsesWorkingVideo(EditDecisionList edits) => ClipReel.NeedsWorkingVideo(edits, !RecordingEditService.NeedsFfmpeg(_source));
 
     /// <summary>Keeps <paramref name="edits"/> once the edit has been still for a moment.</summary>
     private void ScheduleKeep(EditDecisionList edits)
