@@ -128,6 +128,9 @@ public partial class VideoEditorWindow : Window
     /// <summary>True while the player itself is narrower than <see cref="TIGHT_PLAYER_WIDTH"/>.</summary>
     private bool _playerTooNarrow;
 
+    /// <summary>What the transport was last fitted for: its width, what its groups need, the player's narrowness and the classes then.</summary>
+    private (double Available, double Needs, bool TooNarrow, bool Tight, bool Cramped) _transportFitFor;
+
     /// <summary>The key whose press the editor took, so its release is swallowed too.</summary>
     private Key? _keyTaken;
 
@@ -260,9 +263,18 @@ public partial class VideoEditorWindow : Window
     /// </summary>
     private void FitTransport()
     {
-        var tight = Root.Classes.Contains(TIGHT_PLAYER_CLASS);
-        var wasTight = tight;
+        // Every layout pass in the window comes here (a playing clock lays out on each frame): with nothing it looks at
+        // changed, there is nothing to work out again.
         var available = TransportGrid.Bounds.Width;
+        var tight = Root.Classes.Contains(TIGHT_PLAYER_CLASS);
+        var fitFor = (available, TransportNeeds(), _playerTooNarrow, tight, Root.Classes.Contains(CRAMPED_PLAYER_CLASS));
+        if (fitFor == _transportFitFor)
+        {
+            return;
+        }
+
+        _transportFitFor = fitFor;
+        var wasTight = tight;
         if (!tight && !_playerTooNarrow && available > 0)
         {
             var needed = TransportNeeds();
@@ -306,8 +318,17 @@ public partial class VideoEditorWindow : Window
     /// </summary>
     private static double RowWidth(StackPanel row)
     {
-        var shown = row.Children.Where(child => child.IsVisible).ToList();
-        return shown.Sum(child => child.DesiredSize.Width) + (Math.Max(0, shown.Count - 1) * row.Spacing) + row.Margin.Left + row.Margin.Right;
+        var (width, shown) = (0d, 0);
+        foreach (var child in row.Children)
+        {
+            if (child.IsVisible)
+            {
+                width += child.DesiredSize.Width;
+                shown++;
+            }
+        }
+
+        return width + (Math.Max(0, shown - 1) * row.Spacing) + row.Margin.Left + row.Margin.Right;
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
