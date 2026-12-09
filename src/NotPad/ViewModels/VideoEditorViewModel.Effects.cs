@@ -19,6 +19,7 @@ internal sealed partial class VideoEditorViewModel
 {
     internal const string FADE_LENGTH_TITLE = "Fade length";
     internal const string TRANSITION_TITLE_FORMAT = "{0} at a join";
+    internal const string TRANSITION_LENGTH_TITLE = "Transition length";
     internal const string ALL_TRANSITIONS_TITLE_FORMAT = "{0} at every join";
     internal const string ANIMATE_TITLE = "Animated";
     private const string JOIN_LABEL_FORMAT = "Join {0} at {1} · {2}";

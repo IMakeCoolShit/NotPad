@@ -92,7 +92,17 @@ internal sealed partial class VideoEditorViewModel
     {
         if (Edits is { } edits)
         {
-            SeekTo(edits.ToSourceMs((long)Math.Round(resultMs)));
+            var wanted = (long)Math.Round(resultMs);
+            var sourceMs = edits.ToSourceMs(wanted);
+
+            // With parts moved, the end of the part that plays last can be the start of one that plays earlier: a moment
+            // before it is the end, not the start.
+            if (wanted > 0 && edits.ToResultMs(sourceMs) is { } back && Math.Abs(back - wanted) > 1)
+            {
+                sourceMs = Math.Max(0, sourceMs - 1);
+            }
+
+            SeekTo(sourceMs);
         }
     }
 

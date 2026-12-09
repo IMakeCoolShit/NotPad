@@ -156,8 +156,7 @@ internal sealed partial class TimelineViewModel
                 var edgeMs = edge == ClipEdge.Start ? part.Source.StartMs : part.Source.EndMs;
                 return _editor.ApplyEdit(
                     fadeEdge == FadeEdge.In ? VideoEditorViewModel.SOUND_FADE_IN_TITLE : VideoEditorViewModel.SOUND_FADE_OUT_TITLE,
-                    edits => edits.WithPartFade(edgeMs, fadeEdge, length),
-                    mergeWithLast: true);
+                    edits => edits.WithPartFade(edgeMs, fadeEdge, length));
             case SequenceTrackKind.Music:
                 return _editor.SetMusicFade(fadeEdge, length);
             default:
@@ -179,7 +178,7 @@ internal sealed partial class TimelineViewModel
                 var source = part.Source;
                 var clamped = Math.Max(0, gain);
                 return _editor.Edits is { } edits && Math.Abs(edits.VolumeAt(source.StartMs) - clamped) > 0.001
-                    && _editor.ApplyEdit(VideoEditorViewModel.VOLUME_TITLE, current => current.SetVolume(source.StartMs, source.EndMs, clamped), mergeWithLast: true);
+                    && _editor.ApplyEdit(VideoEditorViewModel.VOLUME_TITLE, current => current.SetVolume(source.StartMs, source.EndMs, clamped));
             case SequenceTrackKind.Music:
                 return _editor.SetMusicVolume(gain);
             case SequenceTrackKind.Voice:
@@ -221,7 +220,7 @@ internal sealed partial class TimelineViewModel
 
         var length = Math.Clamp(lengthMs, JoinTransition.MIN_MS, JoinTransition.MAX_MS);
         return _editor.ApplyEdit(
-            VideoEditorViewModel.TransitionTitle(transition.Kind), edits => edits.WithTransition(cut.JoinSourceMs, transition.Kind, length), mergeWithLast: true);
+            VideoEditorViewModel.TRANSITION_LENGTH_TITLE, edits => edits.WithTransition(cut.JoinSourceMs, transition.Kind, length), mergeWithLast: true);
     }
 
     /// <summary>
@@ -295,6 +294,10 @@ internal sealed partial class TimelineViewModel
         {
             SetTransitionAt(cut, TransitionKind.None);
         }
+        else if (TrackOf(SequenceTrackKind.Video).IsLocked)
+        {
+            return;
+        }
         else if (SelectedKeyframeId is { } aim)
         {
             _editor.RemoveAim(aim);
@@ -342,8 +345,7 @@ internal sealed partial class TimelineViewModel
         !_editor.IsSaving
         && ((SelectedClip is { } clip && !clip.Track.IsLocked)
             || SelectedCut is { Transition: not null }
-            || SelectedKeyframeId != null
-            || _editor.CutSelectionCommand.CanExecute(null));
+            || (!TrackOf(SequenceTrackKind.Video).IsLocked && (SelectedKeyframeId != null || _editor.CutSelectionCommand.CanExecute(null))));
 
     private bool CanRippleDelete() => !_editor.IsSaving && SelectedClip is { Part: not null } clip && !clip.Track.IsLocked;
 
@@ -383,10 +385,19 @@ internal sealed partial class TimelineViewModel
         Func<EditDecisionList, EditDecisionList> operation;
         long fromMs;
         long keptAt;
+
+        // Measured from the edge as drawn: next to a transition that is the cut's middle, not the part's own end, so
+        // letting go where the edge is changes nothing.
+        var drawn = clip.Item.Result;
+        if (edge == ClipEdge.Start ? resultMs == drawn.StartMs : resultMs == drawn.EndMs)
+        {
+            return false;
+        }
+
         if (edge == ClipEdge.Start)
         {
             fromMs = (long)Math.Floor(part.ResultStartMs);
-            if (resultMs >= part.ResultStartMs)
+            if (resultMs > drawn.StartMs)
             {
                 var at = part.ToSourceMs(resultMs);
                 if (at <= source.StartMs || at >= source.EndMs)
@@ -405,7 +416,7 @@ internal sealed partial class TimelineViewModel
                     return false;
                 }
 
-                var at = Math.Max(removed.StartMs, source.StartMs - (long)Math.Round(part.ResultStartMs - resultMs));
+                var at = Math.Max(removed.StartMs, source.StartMs - (long)Math.Round(drawn.StartMs - resultMs));
                 if (at >= source.StartMs)
                 {
                     return false;
@@ -418,7 +429,7 @@ internal sealed partial class TimelineViewModel
         }
         else
         {
-            if (resultMs <= part.ResultEndMs)
+            if (resultMs < drawn.EndMs)
             {
                 var at = part.ToSourceMs(resultMs);
                 if (at <= source.StartMs || at >= source.EndMs)
@@ -437,7 +448,7 @@ internal sealed partial class TimelineViewModel
                     return false;
                 }
 
-                var at = Math.Min(removed.EndMs, source.EndMs + (long)Math.Round(resultMs - part.ResultEndMs));
+                var at = Math.Min(removed.EndMs, source.EndMs + (long)Math.Round(resultMs - drawn.EndMs));
                 if (at <= source.EndMs)
                 {
                     return false;
@@ -506,6 +517,18 @@ internal sealed partial class TimelineViewModel
         var start = (long)Math.Round(Math.Clamp(resultStartMs, span.StartMs, Math.Max(span.StartMs, span.EndMs - length)));
         var end = Math.Min(span.EndMs, start + length);
         TimeRange shown = new(edits.SourceInStretch(start, start), edits.SourceInStretch(start, end));
+        if (PiecesOf(clip).Count > 1 && LookShown(edits, clip.Id) is { } whole
+            && edits.ContiguousResultAround(clip.Item.Result.StartMs) is { } own)
+        {
+            // One piece of a look shown over a cut: the whole look moves with it, as long as it was, by as much as the
+            // piece moved within its own stretch.
+            var pieceAt = clip.Item.Result.StartMs;
+            var from = edits.SourceInStretch(pieceAt, pieceAt);
+            var to = edits.SourceInStretch(pieceAt, Math.Clamp(resultStartMs, own.StartMs, own.EndMs));
+            var shift = Math.Clamp(to - from, -whole.StartMs, Math.Max(0, edits.SourceDurationMs - whole.EndMs));
+            shown = new TimeRange(whole.StartMs + shift, whole.EndMs + shift);
+        }
+
         return shown.LengthMs > 0 && _editor.ChangeLookShown(clip.Id, shown, VideoEditorViewModel.MOVE_CLIP_TITLE);
     }
 
@@ -517,6 +540,21 @@ internal sealed partial class TimelineViewModel
         }
 
         var result = clip.Item.Result;
+
+        // A look over a cut shows in pieces: only the piece holding its start or its end has that edge. The others' edges
+        // are the cut, which a trim cannot move.
+        var pieces = PiecesOf(clip);
+        if (pieces.Count > 1)
+        {
+            var holdsEdge = edge == ClipEdge.Start
+                ? pieces.MinBy(piece => edits.SourceInStretch(piece.Item.Result.StartMs, piece.Item.Result.StartMs)) == clip
+                : pieces.MaxBy(piece => edits.SourceInStretch(Math.Max(piece.Item.Result.StartMs, piece.Item.Result.EndMs - 1), piece.Item.Result.EndMs)) == clip;
+            if (!holdsEdge)
+            {
+                return false;
+            }
+        }
+
         TimeRange next;
         if (edge == ClipEdge.Start)
         {
@@ -542,6 +580,10 @@ internal sealed partial class TimelineViewModel
 
         return next.LengthMs > 0 && next != shown && _editor.ChangeLookShown(clip.Id, next, VideoEditorViewModel.TRIM_CLIP_TITLE);
     }
+
+    /// <summary>Every piece on the timeline of the look <paramref name="clip"/> is one of.</summary>
+    private static List<TimelineClipViewModel> PiecesOf(TimelineClipViewModel clip) =>
+        [.. clip.Track.Clips.Where(other => other.Id == clip.Id)];
 
     /// <summary>Where a caption or effect dropped at <paramref name="resultMs"/> shows, in source time: as <see cref="LookResultAt"/> shows it.</summary>
     private static TimeRange? LookSpanAt(EditDecisionList edits, double resultMs)

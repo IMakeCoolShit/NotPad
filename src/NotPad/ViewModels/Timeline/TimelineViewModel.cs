@@ -168,11 +168,11 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RazorTool() => Tool = TimelineTool.Razor;
 
-    /// <summary>Splits the clip under the playhead, at the playhead (S).</summary>
+    /// <summary>Splits the clip under the playhead, at the playhead (S); not on a locked V1.</summary>
     [RelayCommand]
     private void Split()
     {
-        if (_editor.SplitAtPlayheadCommand.CanExecute(null))
+        if (!TrackOf(SequenceTrackKind.Video).IsLocked && _editor.SplitAtPlayheadCommand.CanExecute(null))
         {
             _editor.SplitAtPlayheadCommand.Execute(null);
         }
@@ -303,6 +303,11 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
 
     private void OnTrackChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(TimelineTrackViewModel.IsLocked))
+        {
+            DeleteCommand.NotifyCanExecuteChanged();
+        }
+
         // A clip on a track just locked lets go of its selection: it can't be changed until unlocked.
         if (e.PropertyName == nameof(TimelineTrackViewModel.IsLocked) && sender is TimelineTrackViewModel { IsLocked: true } track
             && SelectedClip?.Track == track)
