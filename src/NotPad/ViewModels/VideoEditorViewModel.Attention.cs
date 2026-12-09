@@ -17,9 +17,10 @@ internal sealed partial class VideoEditorViewModel
     internal const string BOX_TITLE = "Box";
     internal const string ZOOM_TITLE = "Zoom in";
     internal const string MOVE_MARK_TITLE = "Move mark";
-    internal const string CHANGE_MARK_TITLE = "Change mark";
+    internal const string MARK_COLOUR_TITLE = "Change mark colour";
+    internal const string MARK_THICKNESS_TITLE = "Change mark thickness";
+    internal const string MARK_TIMING_TITLE = "Change when the mark shows";
     internal const string MOVE_ZOOM_TITLE = "Move zoom";
-    internal const string CHANGE_ZOOM_TITLE = "Change zoom";
     internal const string ZOOM_MOVES_TITLE = "Move the camera";
     internal const string ZOOM_STILL_TITLE = "Hold the camera still";
     internal const string ZOOM_END_HINT = "Drag a box where the camera should end up. While the zoom is on, it glides there from where it starts.";
@@ -93,7 +94,7 @@ internal sealed partial class VideoEditorViewModel
         {
             if (value != null && SelectedMark is { } mark && mark.Color != value.Value)
             {
-                ChangeMark(mark with { Color = value.Value }, CHANGE_MARK_TITLE);
+                ChangeMark(mark with { Color = value.Value }, MARK_COLOUR_TITLE);
             }
         }
     }
@@ -106,7 +107,7 @@ internal sealed partial class VideoEditorViewModel
         {
             if (value != null && SelectedMark is { } mark && mark.Thickness != value.Value)
             {
-                ChangeMark(mark with { Thickness = value.Value }, CHANGE_MARK_TITLE);
+                ChangeMark(mark with { Thickness = value.Value }, MARK_THICKNESS_TITLE);
             }
         }
     }

@@ -35,7 +35,7 @@ internal sealed partial class VideoEditorViewModel
     public partial Guid? SelectedVoiceId { get; set; }
 
     /// <summary>True when a voice-over can be added: an MP4 being edited, not saving.</summary>
-    public bool CanAddVoice => CanAddMusic;
+    public bool CanAddVoice => !IsSaving && Edits != null && _streamSource != null;
 
     public string AddVoiceToolTip => _streamSource == null && Edits != null ? VOICE_NEEDS_MP4_TIP : ADD_VOICE_TIP;
 

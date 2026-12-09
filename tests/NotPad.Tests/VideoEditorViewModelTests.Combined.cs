@@ -81,8 +81,8 @@ public sealed partial class VideoEditorViewModelTests
 
         // Nothing removed, but the result's clock already differs from the recording's.
         editor.SeekTo(2_500);
-        Assert.True(editor.ShowResultPosition);
-        Assert.Equal("0:01.5 in result", editor.ResultPositionText);
+        Assert.True(editor.ShowRecordingPosition);
+        Assert.Equal(("0:01.5", "0:02.5 in recording"), (editor.PositionText, editor.RecordingPositionText));
 
         Mark(editor, 1_000, 1_400);
         editor.CutSelectionCommand.Execute(null);

@@ -110,6 +110,33 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
+    public Task CtrlD_OnAVideoClip_PlaysACopyRightAfterIt_AsOneUndoStepAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            service.KeptEdit = EditDecisionList.Whole(DURATION_MS);
+            service.HoldClip = new TaskCompletionSource();
+            service.HoldClip.SetResult();
+            await LoadAsync(editor);
+            editor.SeekTo(1_000);
+            editor.SplitAtPlayheadCommand.Execute(null);
+            var timeline = editor.Timeline;
+            timeline.Select(timeline.TrackOf(SequenceTrackKind.Video).Clips[0]);
+            Assert.True(timeline.DuplicateCommand.CanExecute(null));
+
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)timeline.DuplicateCommand).ExecuteAsync(null);
+
+            Assert.Equal([new TimeRange(0, 1_000)], service.Excerpts);
+            var copy = Assert.Single(editor.Edits!.Clips);
+            Assert.Equal([new TimeRange(0, 1_000), copy.Range, new TimeRange(1_000, DURATION_MS)], editor.Edits.PartOrder);
+            Assert.Equal(DURATION_MS + 1_000, editor.Edits.ResultDurationMs);
+            Assert.Equal(VideoEditorViewModel.DUPLICATE_TITLE, editor.ToastText);
+
+            editor.UndoCommand.Execute(null);
+            Assert.Empty(editor.Edits!.Clips);
+            Assert.Equal(DURATION_MS, editor.Edits.ResultDurationMs);
+        });
+
+    [Fact]
     public Task Drop_ATransition_ShowsOnTheNearestCut_AndGoesThereAsync() => RunAsync(
         async (editor, _) =>
         {

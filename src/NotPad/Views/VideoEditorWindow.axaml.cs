@@ -232,7 +232,6 @@ public partial class VideoEditorWindow : Window
 
         if (_editor != null)
         {
-            _editor.Saved -= OnSaved;
             _editor.CloseRequested -= OnCloseRequested;
             _editor.PropertyChanged -= OnEditorPropertyChanged;
             _editor.Timeline.InspectorRequested -= OnInspectorRequested;
@@ -244,7 +243,6 @@ public partial class VideoEditorWindow : Window
         _editor = DataContext as VideoEditorViewModel;
         if (_editor != null)
         {
-            _editor.Saved += OnSaved;
             _editor.CloseRequested += OnCloseRequested;
             _editor.PropertyChanged += OnEditorPropertyChanged;
             _editor.Timeline.InspectorRequested += OnInspectorRequested;
@@ -614,12 +612,6 @@ public partial class VideoEditorWindow : Window
         {
             InspectorScroller.Offset = default;
         }
-    }
-
-    private void OnSaved(object? sender, EventArgs e)
-    {
-        _closeConfirmed = true;
-        Close();
     }
 
     private void OnCloseRequested(object? sender, EventArgs e) => Close();

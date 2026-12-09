@@ -81,7 +81,7 @@ internal sealed class RecordingEditService(
         }
 
         var sourcePath = RequireSourcePath(source);
-        if (edits.Clips.Count > 0)
+        if (ClipReel.NeedsWorkingVideo(edits, IsNxrec(source)))
         {
             return SaveWithClipsAsync(new Mp4Save(source, sourcePath, edits, options, noteId, displayName), progress, cancellationToken);
         }
@@ -200,16 +200,9 @@ internal sealed class RecordingEditService(
     {
         var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var folder = projects?.FolderFor(source.Id) ?? throw new RecordingEditException(NO_CLIPS_MESSAGE);
-        Directory.CreateDirectory(folder);
-        var recording = Path.Combine(folder, ClipReel.RECORDING_SEGMENT);
-        var makesRecording = !File.Exists(recording);
+        var (recording, makesRecording) = await EnsureRecordingStretchAsync(ffmpeg, folder, source, recordingDurationMs, progress, cancellationToken)
+            .ConfigureAwait(false);
         var clipShare = makesRecording ? 0.5 : 1;
-        if (makesRecording)
-        {
-            var sourcePath = RequireSourcePath(source);
-            await MakeStretchAsync(ffmpeg, sourcePath, IsNxrec(source) ? ClipKind.Recording : ClipKind.Video, null, recordingDurationMs, recording,
-                progress == null ? null : new Progress<double>(done => progress.Report(done / 2)), cancellationToken).ConfigureAwait(false);
-        }
 
         var segment = ClipReel.NewSegmentName();
         var length = await MakeStretchAsync(
@@ -224,10 +217,59 @@ internal sealed class RecordingEditService(
         return (segment, length);
     }
 
+    public async Task<(string Segment, long LengthMs)> MakeExcerptAsync(
+        Attachment source, EditDecisionList edits, TimeRange range, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
+        var folder = projects?.FolderFor(source.Id) ?? throw new RecordingEditException(NO_CLIPS_MESSAGE);
+        var (recording, makesRecording) = await EnsureRecordingStretchAsync(ffmpeg, folder, source, edits.RecordingDurationMs, progress, cancellationToken)
+            .ConfigureAwait(false);
+        var copyShare = makesRecording ? 0.5 : 1;
+        var reel = await ClipReel.JoinAsync(ffmpeg, folder, ClipReel.SegmentsOf(edits), log, cancellationToken).ConfigureAwait(false);
+        var size = await Mp4Probe.ProbeAsync(ffmpeg, recording, log, cancellationToken).ConfigureAwait(false);
+        if (size.Width is not > 0 || size.Height is not > 0)
+        {
+            throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
+        }
+
+        var segment = ClipReel.NewSegmentName();
+        var length = await ClipReel.MakeSegmentAsync(
+            ffmpeg,
+            reel,
+            isPicture: false,
+            EvenUp(size.Width.Value),
+            EvenUp(size.Height.Value),
+            range.LengthMs,
+            Path.Combine(folder, segment),
+            log,
+            progress == null ? null : new Progress<double>(done => progress.Report((1 - copyShare) + (done * copyShare))),
+            cancellationToken,
+            range.StartMs).ConfigureAwait(false);
+        return (segment, length);
+    }
+
+    /// <summary>The recording's own stretch of the working video, made first if it is not there yet; and whether it was made now.</summary>
+    private async Task<(string Path, bool Made)> EnsureRecordingStretchAsync(
+        string ffmpeg, string folder, Attachment source, long recordingDurationMs, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(folder);
+        var recording = Path.Combine(folder, ClipReel.RECORDING_SEGMENT);
+        if (File.Exists(recording))
+        {
+            return (recording, false);
+        }
+
+        var sourcePath = RequireSourcePath(source);
+        await MakeStretchAsync(ffmpeg, sourcePath, IsNxrec(source) ? ClipKind.Recording : ClipKind.Video, null, recordingDurationMs, recording,
+            progress == null ? null : new Progress<double>(done => progress.Report(done / 2)), cancellationToken).ConfigureAwait(false);
+        return (recording, true);
+    }
+
     public async Task<IVideoFrameSource> OpenWithClipsAsync(Attachment source, EditDecisionList edits, CancellationToken cancellationToken)
     {
         var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var folder = projects?.FolderFor(source.Id) ?? throw new RecordingEditException(NO_CLIPS_MESSAGE);
+        await EnsureRecordingStretchAsync(ffmpeg, folder, source, edits.RecordingDurationMs, null, cancellationToken).ConfigureAwait(false);
         var segments = ClipReel.SegmentsOf(edits);
         var reel = await ClipReel.JoinAsync(ffmpeg, folder, segments, log, cancellationToken).ConfigureAwait(false);
         return await Mp4FrameSource.OpenAsync(ffmpeg, reel, log, cancellationToken).ConfigureAwait(false);
@@ -295,8 +337,9 @@ internal sealed class RecordingEditService(
     {
         var ffmpeg = findFfmpeg() ?? throw new RecordingEditException(NO_FFMPEG_MESSAGE);
         var folder = projects?.FolderFor(save.Source.Id) ?? throw new RecordingEditException(NO_CLIPS_MESSAGE);
+        await EnsureRecordingStretchAsync(ffmpeg, folder, save.Source, save.Edits.RecordingDurationMs, null, cancellationToken).ConfigureAwait(false);
         var reel = await ClipReel.JoinAsync(ffmpeg, folder, ClipReel.SegmentsOf(save.Edits), log, cancellationToken).ConfigureAwait(false);
-        // A recording with clips is saved as a video, so its name says so.
+        // A recording with clips or music is saved as a video, so its name says so.
         var name = Path.GetExtension(save.DisplayName).Equals(AppConstants.RECORDING_EXTENSION, StringComparison.OrdinalIgnoreCase)
             ? Path.ChangeExtension(save.DisplayName, AppConstants.MP4_EXTENSION)
             : save.DisplayName;

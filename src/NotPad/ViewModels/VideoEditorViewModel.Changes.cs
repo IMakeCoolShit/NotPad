@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
-using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
@@ -156,7 +155,7 @@ internal sealed partial class VideoEditorViewModel
     private static List<EditorChange> ToChanges(EditDecisionList edits, (int Width, int Height) pictureSize)
     {
         List<EditorChange> changes = [];
-        foreach (var cut in ToCuts(edits.Removed, edits.SourceDurationMs))
+        foreach (var cut in ToCuts(edits, edits.Removed, edits.SourceDurationMs))
         {
             var kind = cut.StartMs <= 0 ? EditorChangeKind.TrimmedStart
                 : cut.EndMs >= edits.SourceDurationMs ? EditorChangeKind.TrimmedEnd
@@ -168,13 +167,13 @@ internal sealed partial class VideoEditorViewModel
                 _ => cut.KindText
             };
             changes.Add(new EditorChange(
-                kind, cut.StartMs, cut.EndMs, title, Detail(cut.StartMs, cut.EndMs), kind == EditorChangeKind.Cut ? REMOVE_CUT_TIP : REMOVE_TRIM_TIP));
+                kind, cut.StartMs, cut.EndMs, title, Detail(edits, cut.StartMs, cut.EndMs), kind == EditorChangeKind.Cut ? REMOVE_CUT_TIP : REMOVE_TRIM_TIP));
         }
 
         foreach (var muted in edits.Muted)
         {
             changes.Add(new EditorChange(
-                EditorChangeKind.Muted, muted.StartMs, muted.EndMs, MUTED_TITLE, Detail(muted.StartMs, muted.EndMs) + RemovedSuffix(edits, muted), REMOVE_MUTE_TIP));
+                EditorChangeKind.Muted, muted.StartMs, muted.EndMs, MUTED_TITLE, Detail(edits, muted.StartMs, muted.EndMs) + RemovedSuffix(edits, muted), REMOVE_MUTE_TIP));
         }
 
         foreach (var split in edits.SplitPoints.Where(split => !IsClipStart(edits, split)))
@@ -184,7 +183,7 @@ internal sealed partial class VideoEditorViewModel
                 split,
                 split,
                 SPLIT_TITLE,
-                string.Format(CultureInfo.CurrentCulture, SPLIT_DETAIL_FORMAT, DurationConverter.FormatTenths(split)),
+                string.Format(CultureInfo.CurrentCulture, SPLIT_DETAIL_FORMAT, TimelineTime(edits, split)),
                 REMOVE_SPLIT_TIP));
         }
 
@@ -208,6 +207,6 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>How long <paramref name="range"/> lasts in the result: its kept share, the sped-up parts counting for less.</summary>
     private static long ResultLengthOf(EditDecisionList edits, TimeRange range) => edits.InResult(range).Sum(shown => shown.LengthMs);
 
-    private static string Detail(long startMs, long endMs) =>
-        string.Format(CultureInfo.CurrentCulture, CHANGE_DETAIL_FORMAT, Range(startMs, endMs), FormatLength(endMs - startMs));
+    private static string Detail(EditDecisionList edits, long startMs, long endMs) =>
+        string.Format(CultureInfo.CurrentCulture, CHANGE_DETAIL_FORMAT, Range(edits, startMs, endMs), FormatLength(endMs - startMs));
 }

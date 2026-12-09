@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sound;
 using NotPad.Services;
@@ -34,7 +35,7 @@ internal sealed partial class VideoEditorViewModel
     private const string MUSIC_DUCKED_SUFFIX = " · lowered under speech";
     private const string NO_MUSIC_TEXT = "No music yet. Add a song from an audio or video file; it plays under the whole video until you move or trim it.";
     private const string ADD_MUSIC_TIP = "Pick an audio or video file to play under the video";
-    private const string MUSIC_NEEDS_MP4_TIP = "Music can be added to MP4 videos; this recording is saved as a .nxrec";
+    private const string MUSIC_NEEDS_MP4_TIP = "Music needs ffmpeg and a kept edit; this recording can't have any";
     private const string REMOVE_MUSIC_TIP = "Take the music away";
     private const double MUSIC_PERCENT = 100;
 
@@ -48,10 +49,19 @@ internal sealed partial class VideoEditorViewModel
     [ObservableProperty]
     public partial bool IsMusicSelected { get; set; }
 
-    /// <summary>True when music can be added: an MP4 being edited, not saving.</summary>
-    public bool CanAddMusic => !IsSaving && Edits != null && _streamSource != null;
+    /// <summary>
+    /// True when music can be added, not saving: to an MP4, or to a .nxrec whose edit is kept, which then plays and
+    /// saves as a video (the recording made an MP4 with the music under it).
+    /// </summary>
+    public bool CanAddMusic => !IsSaving && Edits != null && (_streamSource != null || CanGiveRecordingMusic);
 
-    public string AddMusicToolTip => _streamSource == null && Edits != null ? MUSIC_NEEDS_MP4_TIP : ADD_MUSIC_TIP;
+    public string AddMusicToolTip => !CanAddMusic && Edits != null && !IsSaving ? MUSIC_NEEDS_MP4_TIP : ADD_MUSIC_TIP;
+
+    /// <summary>A .nxrec can have music once it plays from the working video, which needs a kept edit.</summary>
+    private bool CanGiveRecordingMusic => !RecordingEditService.NeedsFfmpeg(_source) && _edits.KeepsEdits;
+
+    /// <summary>The ffmpeg to read music with: the playing video's, or for a .nxrec the one the app would use.</summary>
+    private string? MusicFfmpeg => _streamSource?.FfmpegPath ?? (CanGiveRecordingMusic ? Mp4Exporter.FindFfmpeg() : null);
 
     public bool HasMusic => Edits?.Music != null;
 
@@ -157,12 +167,13 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     internal async Task<bool> AddMusicFromFileAsync(string path, long? atResultMs = null)
     {
-        if (!CanAddMusic || _streamSource is not { } mp4)
+        if (!CanAddMusic || MusicFfmpeg is not { } ffmpeg)
         {
+            ErrorText = CanAddMusic ? RecordingEditService.NO_FFMPEG_MESSAGE : string.Empty;
             return false;
         }
 
-        var info = await Mp4Probe.ProbeSoundAsync(mp4.FfmpegPath, path, Log, _lifetime.Token);
+        var info = await Mp4Probe.ProbeSoundAsync(ffmpeg, path, Log, _lifetime.Token);
         var problem = !info.HasAudio ? BackgroundMusic.NO_SOUND_MESSAGE
             : info.DurationMs is not { } length ? MUSIC_UNREADABLE_MESSAGE
             : length < BackgroundMusic.MIN_LENGTH_MS ? BackgroundMusic.TOO_SHORT_MESSAGE
@@ -285,9 +296,9 @@ internal sealed partial class VideoEditorViewModel
 
         _musicPeaksPath = path;
         MusicPeaks = null;
-        if (path != null && Edits?.Music is { } music && _streamSource is { } mp4)
+        if (path != null && Edits?.Music is { } music && MusicFfmpeg is { } ffmpeg)
         {
-            _ = ExecuteGuardedAsync(() => LoadMusicPeaksAsync(mp4.FfmpegPath, music), nameof(LoadMusicPeaksAsync));
+            _ = ExecuteGuardedAsync(() => LoadMusicPeaksAsync(ffmpeg, music), nameof(LoadMusicPeaksAsync));
         }
     }
 

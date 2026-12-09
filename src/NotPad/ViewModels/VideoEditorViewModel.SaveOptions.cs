@@ -81,10 +81,10 @@ internal sealed partial class VideoEditorViewModel
         : VideoSaveOptions.Default;
 
     /// <summary>
-    /// True for an MP4, which is encoded again and so has choices, and for any edit with clips, which is saved as one;
-    /// false for a .nxrec alone.
+    /// True for an MP4, which is encoded again and so has choices, and for any edit with clips (or a .nxrec with music),
+    /// which is saved as one; false for a .nxrec alone.
     /// </summary>
-    public bool IsVideoSource => RecordingEditService.NeedsFfmpeg(_source) || Edits?.Clips.Count > 0;
+    public bool IsVideoSource => RecordingEditService.NeedsFfmpeg(_source) || (Edits is { } edits && UsesWorkingVideo(edits));
 
     /// <summary>Quality is offered for an MP4, not a GIF.</summary>
     public bool ShowQualityChoices => IsVideoSource && SelectedShape.Value != SaveShape.Gif;

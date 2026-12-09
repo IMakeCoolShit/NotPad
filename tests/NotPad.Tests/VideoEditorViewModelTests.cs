@@ -93,7 +93,8 @@ public sealed partial class VideoEditorViewModelTests
         editor.TrimToSelectionCommand.Execute(null);
         editor.SeekTo(1_234);
 
-        Assert.Equal("0:01.2", editor.PositionText);
+        // The clock reads the timeline: 1.234 s into the recording is 0.984 s into the trimmed video.
+        Assert.Equal("0:00.9", editor.PositionText);
         Assert.StartsWith("Result 0:01.2 of ", editor.ResultDurationText, StringComparison.Ordinal);
     });
 
@@ -866,7 +867,8 @@ public sealed partial class VideoEditorViewModelTests
         Assert.Equal("1 cut, 1 trim", editor.CutsCountText);
         var cuts = editor.Cuts;
         Assert.Equal(["Trimmed from the start", "Cut 1"], cuts.Select(cut => cut.KindText));
-        Assert.Equal("0:01.0 – 0:01.8", cuts[1].RangeText);
+        // Where each sits on the timeline: a cut part is at the cut it left.
+        Assert.Equal("at 0:00.5", cuts[1].RangeText);
         Assert.Equal("0.8 s", cuts[1].LengthText);
 
         editor.JumpToCutCommand.Execute(cuts[1]);
@@ -987,19 +989,21 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task ResultPosition_ShowsOnceCut_AndSaysWhenOnACutAsync() => RunAsync(async (editor, _) =>
+    public Task Clock_ReadsTheTimeline_AndTheRecordingTimeShowsOnceCut_SayingWhenOnACutAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
-        Assert.False(editor.ShowResultPosition);
+        Assert.False(editor.ShowRecordingPosition);
+        Assert.Equal("0:03.0", editor.DurationText);
 
         Mark(editor, 500, 1_500);
         editor.CutSelectionCommand.Execute(null);
         editor.SeekTo(2_000);
-        Assert.True(editor.ShowResultPosition);
-        Assert.Equal("0:01.0 in result", editor.ResultPositionText);
+        Assert.True(editor.ShowRecordingPosition);
+        Assert.Equal(("0:01.0", "0:02.0"), (editor.PositionText, editor.DurationText));
+        Assert.Equal("0:02.0 in recording", editor.RecordingPositionText);
 
         editor.SeekTo(1_000);
-        Assert.Equal("Not in result", editor.ResultPositionText);
+        Assert.Equal("Not in result", editor.RecordingPositionText);
     });
 
     [Fact]
@@ -1041,10 +1045,11 @@ public sealed partial class VideoEditorViewModelTests
                 (EditorChangeKind.TrimmedEnd, "Trimmed end"),
             ],
             editor.Changes.Select(change => (change.Kind, change.Title)));
-        Assert.StartsWith("0:00.0 – 0:00.5 · ", editor.Changes[0].Detail, StringComparison.Ordinal);
-        Assert.StartsWith("0:01.0 – 0:01.2 · ", editor.Changes[1].Detail, StringComparison.Ordinal);
-        Assert.Equal("at 0:01.5", editor.Changes[2].Detail);
-        Assert.StartsWith("0:02.0 – 0:02.4 · ", editor.Changes[3].Detail, StringComparison.Ordinal);
+        // Times as the timeline's ruler reads them, so each row matches what is seen there.
+        Assert.StartsWith("at 0:00.0 · ", editor.Changes[0].Detail, StringComparison.Ordinal);
+        Assert.StartsWith("at 0:00.5 · ", editor.Changes[1].Detail, StringComparison.Ordinal);
+        Assert.Equal("at 0:00.8", editor.Changes[2].Detail);
+        Assert.StartsWith("0:01.3 – 0:01.7 · ", editor.Changes[3].Detail, StringComparison.Ordinal);
         Assert.Equal("5 changes", editor.ChangesCountText);
         Assert.True(editor.HasAnyChanges);
     });
@@ -1269,7 +1274,7 @@ public sealed partial class VideoEditorViewModelTests
         editor.SeekTo(1_500);
         Assert.False(editor.SplitAtPlayheadCommand.CanExecute(null));
         Assert.Contains("removed part", editor.SplitToolTip, StringComparison.Ordinal);
-        Assert.Equal("Bring back Cut 1 (0:01.0 – 0:02.0)", editor.RestoreToolTip);
+        Assert.Equal("Bring back Cut 1 (at 0:01.0)", editor.RestoreToolTip);
         editor.RestoreAtPlayheadCommand.Execute(null);
         Assert.True(editor.Edits!.IsUnchanged);
         Assert.Equal("Undo “Bring back Cut 1” (Ctrl+Z)", editor.UndoToolTip);
@@ -2132,6 +2137,22 @@ public sealed partial class VideoEditorViewModelTests
 
             await HoldClip.Task.WaitAsync(cancellationToken);
             return ("clip.mp4", clip.LengthMs ?? 1_000);
+        }
+
+        /// <summary>Every stretch of the working video asked for as a copy, for a duplicated clip.</summary>
+        public List<TimeRange> Excerpts { get; } = [];
+
+        public async Task<(string Segment, long LengthMs)> MakeExcerptAsync(
+            Attachment source, EditDecisionList edits, TimeRange range, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            if (HoldClip == null)
+            {
+                throw new RecordingEditException(ClipReel.NOT_A_CLIP_MESSAGE);
+            }
+
+            await HoldClip.Task.WaitAsync(cancellationToken);
+            Excerpts.Add(range);
+            return ("copy.mp4", range.LengthMs);
         }
 
         /// <summary>Makes adding the saved edit's tile fail, after the file itself was written.</summary>

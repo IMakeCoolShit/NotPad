@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
-using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
@@ -282,7 +281,7 @@ internal sealed partial class VideoEditorViewModel
         {
             var where = aim.X < AIM_SIDE ? AIM_LEFT_TEXT : aim.X > 1 - AIM_SIDE ? AIM_RIGHT_TEXT : AIM_MIDDLE_TEXT;
             var part = PartAt(edits, aim.AtMs);
-            var detail = string.Format(CultureInfo.CurrentCulture, AIM_DETAIL_FORMAT, DurationConverter.FormatTenths(aim.AtMs), where)
+            var detail = string.Format(CultureInfo.CurrentCulture, AIM_DETAIL_FORMAT, TimelineTime(edits, aim.AtMs), where)
                 + (part == null || edits.ToResultMs(aim.AtMs) == null ? IN_REMOVED_PART_SUFFIX : string.Empty);
             yield return new EditorChange(
                 EditorChangeKind.FrameAim, aim.AtMs, part?.EndMs ?? aim.AtMs, AIM_CHANGE_TITLE, detail, REMOVE_AIM_TIP, aim.Id);
