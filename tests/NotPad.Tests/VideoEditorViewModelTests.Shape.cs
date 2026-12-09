@@ -87,7 +87,7 @@ public sealed partial class VideoEditorViewModelTests
         mp4: true);
 
     [Fact]
-    public Task AimHere_AddsAMomentToAimFrom_AndTheFrameGlidesBetweenAsync() => RunAsync(
+    public Task AimHere_AddsAMomentToAimFrom_AndTheFrameHolds_ThenGlidesOverJustBeforeAsync() => RunAsync(
         async (editor, _) =>
         {
             await LoadAsync(editor);
@@ -103,8 +103,9 @@ public sealed partial class VideoEditorViewModelTests
             Assert.Equal([500L, 2_500L], editor.Edits!.Looks.Aims.Select(aim => aim.AtMs));
             var (first, last) = (editor.Edits.Looks.Aims[0].X, editor.Edits.Looks.Aims[1].X);
             Assert.True(last > first, $"{first} → {last}");
-            var middle = Reframe.AimedAt(editor.Edits, 1_500)!.Value;
-            Assert.InRange(middle, first + 0.001, last - 0.001);
+            Assert.Equal(first, Reframe.AimedAt(editor.Edits, 1_200)!.Value, 3);
+            var gliding = Reframe.AimedAt(editor.Edits, 1_600)!.Value;
+            Assert.InRange(gliding, first + 0.001, last - 0.001);
             Assert.Equal(2, editor.Changes.Count(item => item.Kind == EditorChangeKind.FrameAim));
         },
         mp4: true);

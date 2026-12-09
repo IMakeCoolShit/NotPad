@@ -34,7 +34,7 @@ public sealed class ShapePreviewTests
     }
 
     [Fact]
-    public void TwoAims_InOnePart_GlideFromOneToTheOther()
+    public void TwoAims_InOnePart_HoldTheFirst_ThenGlideToTheSecondJustBeforeIt()
     {
         var edits = EditDecisionList.Whole(LENGTH_MS);
         edits = edits.WithLooks(edits.Looks
@@ -42,12 +42,19 @@ public sealed class ShapePreviewTests
             .WithAim(new FrameAim(Guid.NewGuid(), 1_000, 0.2)));
 
         Assert.Equal([1_000L, 5_000L], edits.Looks.Aims.Select(aim => aim.AtMs));
+        // Held at the first all the way through, not drifting across what lies between; the glide is due 0.6 s ahead
+        // of the second (4.4 s), taking 0.6 s, so it is halfway at 4.1 s.
         Assert.Equal(0.2, Reframe.AimedAt(edits, 500)!.Value, 3);
-        Assert.Equal(0.5, Reframe.AimedAt(edits, 3_000)!.Value, 3);
+        Assert.Equal(0.2, Reframe.AimedAt(edits, 3_000)!.Value, 3);
+        Assert.Equal(0.2, Reframe.AimedAt(edits, 3_800)!.Value, 3);
+        Assert.Equal(0.5, Reframe.AimedAt(edits, 4_100)!.Value, 3);
+        Assert.Equal(0.8, Reframe.AimedAt(edits, 4_400)!.Value, 3);
         Assert.Equal(0.8, Reframe.AimedAt(edits, 7_000)!.Value, 3);
 
+        // On the smoothed track too: still at the first well before, there as the second starts.
         var track = Reframe.FocusTrack(edits, SHARE);
-        Assert.Equal(0.5, Reframe.ValueAt(track, 3_000), 2);
+        Assert.Equal(0.2, Reframe.ValueAt(track, 3_000), 2);
+        Assert.Equal(0.8, Reframe.ValueAt(track, 5_000), 2);
         Assert.Equal(0.8, Reframe.ValueAt(track, 8_000), 2);
         Assert.Equal(edits.Looks.Aims[1].Id, Reframe.AimInForce(edits, 6_000)!.Id);
         Assert.Equal(edits.Looks.Aims[0].Id, Reframe.AimInForce(edits, 200)!.Id);
@@ -56,13 +63,14 @@ public sealed class ShapePreviewTests
     [Fact]
     public void AGlide_ThroughASpedUpStretch_KeepsItsPaceAsTheResultPlays()
     {
-        // 1-3 s plays twice as fast, so the glide from 1 s to 5 s takes 3 s of the result (1 s to 4 s): halfway is 2.5 s.
-        var edits = EditDecisionList.Whole(LENGTH_MS).SpeedUp(1_000, 3_000, 2);
+        // 3.5-6 s plays twice as fast, so the aim at 5 s comes at 4.25 s of the result: the glide is due at 3.65 s and
+        // starts 0.6 s before, at 3.05 s, so it is halfway at 3.35 s of the result, though it straddles the change of speed.
+        var edits = EditDecisionList.Whole(LENGTH_MS).SpeedUp(3_500, 6_000, 2);
         edits = edits.WithLooks(edits.Looks
             .WithAim(new FrameAim(Guid.NewGuid(), 1_000, 0.2))
             .WithAim(new FrameAim(Guid.NewGuid(), 5_000, 0.8)));
 
-        Assert.Equal(0.5, Reframe.AimedAt(edits, edits.ToSourceMs(2_500))!.Value, 2);
+        Assert.Equal(0.5, Reframe.AimedAt(edits, edits.ToSourceMs(3_350))!.Value, 2);
     }
 
     [Fact]

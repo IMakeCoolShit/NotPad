@@ -5,8 +5,9 @@ namespace NotPad.Core.Recording.Editing;
 
 /// <summary>
 /// "Fill the frame" for a shape narrower than the picture (a phone's 9:16): where across the picture the window should
-/// sit at each moment. Where it has been aimed (<see cref="FrameAim"/>), it goes there for the rest of that part,
-/// gliding between two aims in one part; elsewhere it follows what the edit points at: a mark (an arrow or a box)
+/// sit at each moment. Where it has been aimed (<see cref="FrameAim"/>), it stays there for the rest of that part; aimed
+/// again later in the part, it holds still until just before then and glides over, so it never drifts slowly across
+/// what is between the two (a name at the edge, half in the frame for seconds); elsewhere it follows what the edit points at: a mark (an arrow or a box)
 /// while it shows, and a close-up, which already fills the frame with what matters, in its middle; between them it
 /// holds still. The path is smoothed, so the window glides rather than jumps. The editor's preview and a save both
 /// work it out here, so they agree.
@@ -16,6 +17,13 @@ internal static class Reframe
     /// <summary>How often the focus is looked at, and how long the window takes to glide to a new one.</summary>
     private const long STEP_MS = 100;
     private const long SMOOTH_MS = 1_200;
+
+    /// <summary>
+    /// How long the frame takes to move from one aim to the next, and how far ahead of the next it gets there: the
+    /// smoothing spreads the move by half of <see cref="SMOOTH_MS"/> either side, so it is done as the next aim starts.
+    /// </summary>
+    private const long AIM_GLIDE_MS = 600;
+    private const long AIM_ARRIVE_EARLY_MS = 600;
 
     /// <summary>
     /// A point that a straight line from its neighbours misses by less than this (a share of the width) is left out: on a
@@ -105,7 +113,7 @@ internal static class Reframe
 
     /// <summary>
     /// Where the frame is aimed at <paramref name="sourceMs"/>: the aim before it in its part (the first, before any),
-    /// gliding (eased) to the next one; null in a part that has not been aimed.
+    /// held until just before the next one, then gliding (eased) to it; null in a part that has not been aimed.
     /// </summary>
     public static double? AimedAt(EditDecisionList edits, long sourceMs)
     {
@@ -139,13 +147,20 @@ internal static class Reframe
     }
 
     /// <summary>
-    /// How far <paramref name="sourceMs"/> is from <paramref name="fromMs"/> to <paramref name="toMs"/>, 0 to 1, as the
-    /// result plays them: a glide through a slowed or sped-up stretch keeps its pace rather than lurching where the speed changes.
+    /// How far the glide from the aim at <paramref name="fromMs"/> to the one at <paramref name="toMs"/> has got at
+    /// <paramref name="sourceMs"/>, 0 to 1: none until <see cref="AIM_GLIDE_MS"/> before it is due, which is
+    /// <see cref="AIM_ARRIVE_EARLY_MS"/> ahead of the next aim (or halfway, for two aims close together). Timed as the
+    /// result plays, so a glide through a slowed or sped-up stretch keeps its pace rather than lurching where the speed changes.
     /// </summary>
-    private static double Progress(EditDecisionList edits, long fromMs, long toMs, long sourceMs) =>
-        (edits.ToResultMs(fromMs), edits.ToResultMs(toMs), edits.ToResultMs(sourceMs)) is ({ } from, { } to, { } at)
-            ? Math.Clamp((at - from) / (double)Math.Max(1, to - from), 0, 1)
-            : Math.Clamp((sourceMs - fromMs) / (double)Math.Max(1, toMs - fromMs), 0, 1);
+    private static double Progress(EditDecisionList edits, long fromMs, long toMs, long sourceMs)
+    {
+        var (from, to, at) = (edits.ToResultMs(fromMs), edits.ToResultMs(toMs), edits.ToResultMs(sourceMs)) is ({ } resultFrom, { } resultTo, { } resultAt)
+            ? (resultFrom, resultTo, resultAt)
+            : (fromMs, toMs, sourceMs);
+        var due = Math.Max(from + ((to - from) / 2), to - AIM_ARRIVE_EARLY_MS);
+        var start = Math.Max(from, due - AIM_GLIDE_MS);
+        return Math.Clamp((at - start) / (double)Math.Max(1, due - start), 0, 1);
+    }
 
     /// <summary>The aim the frame follows at <paramref name="sourceMs"/>: the last at or before it in its part, else its part's first; null when none.</summary>
     public static FrameAim? AimInForce(EditDecisionList edits, long sourceMs)

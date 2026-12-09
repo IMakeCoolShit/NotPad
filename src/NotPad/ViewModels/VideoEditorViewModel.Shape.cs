@@ -8,8 +8,8 @@ namespace NotPad.ViewModels;
 /// <summary>
 /// "Preview as": the picture shown as the save will make it, wide, for a phone (9:16) or square, with the words laid out
 /// for that shape. A phone's or square's frame, filled by a window across the picture, can be aimed: dragged across
-/// the picture for the part under the playhead, or aimed from the playhead on ("Aim here"), the frame gliding between
-/// two aims in one part. Each aim is a change of its own in Changes, and undoable.
+/// the picture for the part under the playhead, or aimed from the playhead on ("Aim here"), the frame holding still
+/// between two aims in one part and gliding over just before the second. Each aim is a change of its own in Changes, and undoable.
 /// </summary>
 /// <remarks>
 /// The preview works the window out with the same <see cref="Reframe"/> track a save does, and draws the shape with the
@@ -26,7 +26,7 @@ internal sealed partial class VideoEditorViewModel
     private const string AIM_MIDDLE_TEXT = "middle";
     private const string AIM_RIGHT_TEXT = "right side";
     private const string REMOVE_AIM_TIP = "Let the frame follow what you point at again";
-    private const string AIM_HERE_TIP = "Keep the frame where it is from the playhead on; aim it again later and it glides between the two";
+    private const string AIM_HERE_TIP = "Keep the frame where it is from the playhead on; aim it again later and it stays put until just before then, and glides over";
     private const string AIM_IN_CUT_TIP = "Move the playhead onto a kept part to aim the frame there";
     private const string AIM_HINT_TEXT = "Drag the bright frame left or right to aim it";
     private const string FIT_HINT_TEXT = "The whole picture sits on a blurred copy. Turn on Fill the frame to aim it";
