@@ -46,10 +46,10 @@ public sealed class CombinedEditSaveTests
         Assert.Null(edits.ToResultMs(6_200));
         Assert.Equal(9_000, edits.ToSourceMs(edits.ToResultMs(9_000)!.Value));
 
-        // The text the cut runs through shows either side of it; the text inside the cut never shows.
-        Assert.Equal([new TimeRange(1_500, 3_500)], edits.InResult(edits.Looks.Captions[0].Shown));
-        Assert.Empty(edits.InResult(edits.Looks.Captions[1].Shown));
-        Assert.Null(PictureLooks.ZoomTiming(edits.Looks.Zooms[0], edits));
+        // The text over the cut shows on over the join; the text past the end never shows.
+        Assert.Equal(new TimeRange(1_500, 3_500), edits.LookInResult(edits.Looks.Captions[0].Shown));
+        Assert.Null(edits.LookInResult(edits.Looks.Captions[1].Shown));
+        Assert.Null(PictureLooks.ZoomTiming(edits.Looks.Zooms[1], edits));
         Assert.Equal([new TimeRange(500, 1_500)], edits.MutedInResult());
     }
 
@@ -74,7 +74,7 @@ public sealed class CombinedEditSaveTests
                 var savedRgb = await GrabRgbAsync(saved, atMs, 240, 240, directory);
                 var sourceMs = edits.ToSourceMs(atMs);
                 using var still = codec.Decode(await frames.GetFrameAsync(sourceMs, CancellationToken.None));
-                using var preview = PictureLooksPainter.Apply(still, Moment(edits, sourceMs));
+                using var preview = PictureLooksPainter.Apply(still, Moment(edits, atMs));
                 AssertLooksAlike(preview, savedRgb, MP4_BLOCK_SLACK, atMs);
             }
 
@@ -124,7 +124,7 @@ public sealed class CombinedEditSaveTests
             using var shown = codec.Decode(saved.ReadFramePayload(saved.FindFrameIndexAt((int)atMs)));
             var sourceMs = edits.ToSourceMs(atMs);
             using var still = codec.Decode(source.ReadFramePayload(source.FindFrameIndexAt((int)sourceMs)));
-            using var preview = PictureLooksPainter.Apply(still, Moment(edits, sourceMs));
+            using var preview = PictureLooksPainter.Apply(still, Moment(edits, atMs));
             AssertLooksAlike(preview, ToRgb(shown), NXREC_BLOCK_SLACK, atMs);
         }
     }
@@ -140,25 +140,25 @@ public sealed class CombinedEditSaveTests
             .Mute(1_000, 2_000)
             .Mute(3_200, 3_800)
             .WithSound(new SoundCleanup(ReduceNoise: true, EvenVolume: true));
+        // On the timeline (result time): over the cuts and the sped-up parts, and two past the end.
         var looks = edits.Looks
             .WithCrop(new PictureRect(0, 0, 0.75, 1))
-            .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.2, 0.2), HideStyle.Solid, new TimeRange(1_000, 11_000)))
+            .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0.5, 0.5, 0.2, 0.2), HideStyle.Solid, new TimeRange(500, 6_375)))
             .WithMark(new PictureMark(
-                Guid.NewGuid(), MarkShape.Box, new PictureRect(0.05, 0.55, 0.3, 0.3), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Thick, new TimeRange(1_000, 2_500)))
-            .WithCaption(new Caption(Guid.NewGuid(), "Hello there", CaptionPlacement.Bottom, CaptionSize.Large, new TimeRange(2_000, 5_000)))
-            .WithCaption(new Caption(Guid.NewGuid(), "Never seen", CaptionPlacement.Top, CaptionSize.Large, new TimeRange(3_200, 3_800)))
-            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.3, 0.3, 0.1, 0.1), new TimeRange(3_100, 3_900)))
-            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.25, 0.25), new TimeRange(9_500, 11_500)))
+                Guid.NewGuid(), MarkShape.Box, new PictureRect(0.05, 0.55, 0.3, 0.3), ArrowTip.TopLeft, MarkColor.Red, MarkThickness.Thick, new TimeRange(500, 2_000)))
+            .WithCaption(new Caption(Guid.NewGuid(), "Hello there", CaptionPlacement.Bottom, CaptionSize.Large, new TimeRange(1_500, 3_500)))
+            .WithCaption(new Caption(Guid.NewGuid(), "Never seen", CaptionPlacement.Top, CaptionSize.Large, new TimeRange(7_500, 8_000)))
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0.3, 0.3, 0.1, 0.1), new TimeRange(8_000, 9_000)))
+            .WithZoom(new PictureZoom(Guid.NewGuid(), new PictureRect(0, 0, 0.25, 0.25), new TimeRange(4_875, 6_875)))
             .WithFades(fadeIn: true, fadeOut: true);
         return edits.WithLooks(looks);
     }
 
-    /// <summary>What the editor's preview draws at <paramref name="sourceMs"/> when nothing is selected.</summary>
-    private static PictureMoment Moment(EditDecisionList edits, long sourceMs)
+    /// <summary>What the editor's preview draws at <paramref name="resultMs"/> when nothing is selected.</summary>
+    private static PictureMoment Moment(EditDecisionList edits, long resultMs)
     {
-        var resultMs = edits.ToResultMs(sourceMs);
         return new PictureMoment(
-            edits.Looks, sourceMs, edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(resultMs, edits));
+            edits.Looks, resultMs, edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(resultMs, edits));
     }
 
     /// <summary>The two pictures split into blocks: each block's average colour must be close, so a look in the wrong place fails.</summary>

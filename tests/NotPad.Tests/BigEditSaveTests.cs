@@ -278,7 +278,7 @@ public sealed class BigEditSaveTests
             var sourceMs = edits.ToSourceMs(atMs);
             using var still = codec.Decode(await frames.GetFrameAsync(sourceMs, CancellationToken.None));
             var moment = new PictureMoment(
-                edits.Looks, sourceMs, edits.Looks.LevelAt(atMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(atMs, edits),
+                edits.Looks, atMs, edits.Looks.LevelAt(atMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(atMs, edits),
                 Poses: LookPoses.For(edits, atMs), CardLevels: LookPoses.CardLevels(edits, atMs));
             using var preview = PictureLooksPainter.Apply(still, moment);
             var previewRgb = ToRgb(preview);

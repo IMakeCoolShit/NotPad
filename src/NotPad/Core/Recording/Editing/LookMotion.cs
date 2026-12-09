@@ -154,10 +154,6 @@ internal static class LookPoses
         return levels.Count == 0 ? null : id => levels.TryGetValue(id, out var level) ? level : 1;
     }
 
-    /// <summary>When <paramref name="shown"/> (source time) runs in the result, first kept moment to last; null when all of it is cut.</summary>
-    public static TimeRange? ShownInResult(EditDecisionList edits, TimeRange shown)
-    {
-        var inResult = edits.InResult(shown);
-        return inResult.Count == 0 ? null : new TimeRange(inResult[0].StartMs, inResult[^1].EndMs);
-    }
+    /// <summary>When <paramref name="shown"/> (timeline time) runs in the result; null when it is wholly past the end.</summary>
+    public static TimeRange? ShownInResult(EditDecisionList edits, TimeRange shown) => edits.LookInResult(shown);
 }

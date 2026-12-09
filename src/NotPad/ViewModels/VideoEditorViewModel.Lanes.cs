@@ -43,8 +43,12 @@ internal sealed partial class VideoEditorViewModel
             .Concat(looks.Zooms.Select(item => item.Shown))
             .Concat(looks.Hidden.Select(item => item.Shown)))
         {
-            targets.Add(shown.StartMs);
-            targets.Add(shown.EndMs);
+            // On the timeline: snapped to where in the recording those moments play now.
+            if (edits.LookInResult(shown) is { } played)
+            {
+                targets.Add(edits.ToSourceMs(played.StartMs));
+                targets.Add(edits.ToSourceMs(played.EndMs));
+            }
         }
 
         foreach (var voice in edits.Voices)

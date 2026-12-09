@@ -10,7 +10,8 @@ namespace NotPad.Core.Recording.Editing.Sequence;
 /// <remarks>
 /// Built once per edit, never per frame. The parts on V1 touch, never overlap: a transition's overlap is split at its
 /// middle, where the cut is drawn. V3, V2 and A3 grow extra rows when their clips overlap in time, packed by start (and
-/// id, so the rows are stable); a look that shows over a cut or a moved part is a clip for each stretch it shows in.
+/// id, so the rows are stable). A look (caption, hidden area, mark, close-up) is one clip at its own place on the
+/// timeline, whatever is cut, moved or sped up on V1 under it.
 /// </remarks>
 internal sealed class SequenceLayout
 {
@@ -90,23 +91,23 @@ internal sealed class SequenceLayout
         var looks = edits.Looks;
         foreach (var caption in looks.Captions)
         {
-            AddFragments(text, edits, caption.Id, SequenceTrackKind.Text, caption.IsCard ? SequenceItemKind.Card : SequenceItemKind.Caption, caption.Shown, caption.Text);
+            AddLook(text, edits, caption.Id, SequenceTrackKind.Text, caption.IsCard ? SequenceItemKind.Card : SequenceItemKind.Caption, caption.Shown, caption.Text);
         }
 
         foreach (var hidden in looks.Hidden)
         {
-            AddFragments(effects, edits, hidden.Id, SequenceTrackKind.Effects, SequenceItemKind.HiddenArea, hidden.Shown, hidden.Style == HideStyle.Solid ? BLACK_BOX_LABEL : BLUR_LABEL);
+            AddLook(effects, edits, hidden.Id, SequenceTrackKind.Effects, SequenceItemKind.HiddenArea, hidden.Shown, hidden.Style == HideStyle.Solid ? BLACK_BOX_LABEL : BLUR_LABEL);
         }
 
         foreach (var mark in looks.Marks)
         {
             var isBox = mark.Shape == MarkShape.Box;
-            AddFragments(effects, edits, mark.Id, SequenceTrackKind.Effects, isBox ? SequenceItemKind.Box : SequenceItemKind.Arrow, mark.Shown, isBox ? BOX_LABEL : ARROW_LABEL);
+            AddLook(effects, edits, mark.Id, SequenceTrackKind.Effects, isBox ? SequenceItemKind.Box : SequenceItemKind.Arrow, mark.Shown, isBox ? BOX_LABEL : ARROW_LABEL);
         }
 
         foreach (var zoom in looks.Zooms)
         {
-            AddFragments(effects, edits, zoom.Id, SequenceTrackKind.Effects, SequenceItemKind.Zoom, zoom.Shown, zoom.Moves ? PANNING_ZOOM_LABEL : ZOOM_LABEL);
+            AddLook(effects, edits, zoom.Id, SequenceTrackKind.Effects, SequenceItemKind.Zoom, zoom.Shown, zoom.Moves ? PANNING_ZOOM_LABEL : ZOOM_LABEL);
         }
 
         List<SequenceItem> music = [];
@@ -343,56 +344,18 @@ internal sealed class SequenceLayout
         return result;
     }
 
-    /// <summary>A look's clips: one for each stretch of the result it shows in.</summary>
-    private static void AddFragments(
+    /// <summary>
+    /// A look's clip: where it is on the timeline, its own start and length whatever the video under it does, up to the
+    /// video's end. One wholly past the end has no clip, as one over a part cut away had none before: Changes still
+    /// lists it.
+    /// </summary>
+    private static void AddLook(
         List<SequenceItem> items, EditDecisionList edits, Guid id, SequenceTrackKind track, SequenceItemKind kind, TimeRange shown, string label)
     {
-        var fragment = 0;
-        foreach (var result in StretchesOf(edits, shown))
+        if (edits.LookInResult(shown) is { } result)
         {
-            items.Add(new SequenceItem(id, track, kind, result, 0, label, Fragment: fragment++));
+            items.Add(new SequenceItem(id, track, kind, result, 0, label));
         }
-    }
-
-    /// <summary>
-    /// Where <paramref name="shown"/> plays, one stretch for each run of the recording that plays straight on: a cut or a
-    /// move inside it starts a new stretch even where the two touch in the result, so each can be dragged on its own.
-    /// </summary>
-    private static List<TimeRange> StretchesOf(EditDecisionList edits, TimeRange shown)
-    {
-        List<TimeRange> stretches = [];
-        long? followsAt = null;
-        foreach (var piece in edits.Pieces)
-        {
-            var from = Math.Max(piece.Source.StartMs, shown.StartMs);
-            var to = Math.Min(piece.Source.EndMs, shown.EndMs);
-            if (to <= from)
-            {
-                followsAt = null;
-                continue;
-            }
-
-            var start = (long)Math.Round(piece.ResultStartMs + ((from - piece.Source.StartMs) / piece.Factor));
-            var end = (long)Math.Round(piece.ResultStartMs + ((to - piece.Source.StartMs) / piece.Factor));
-            if (end <= start)
-            {
-                continue;
-            }
-
-            if (followsAt == from && stretches.Count > 0)
-            {
-                stretches[^1] = new TimeRange(stretches[^1].StartMs, Math.Max(stretches[^1].EndMs, end));
-            }
-            else
-            {
-                stretches.Add(new TimeRange(start, end));
-            }
-
-            followsAt = to == piece.Source.EndMs ? to : null;
-        }
-
-        stretches.Sort((one, other) => one.StartMs.CompareTo(other.StartMs));
-        return stretches;
     }
 
     private static List<long> SnapPoints(

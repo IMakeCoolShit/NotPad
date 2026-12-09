@@ -45,6 +45,9 @@ internal sealed class PictureEditOverlay : Control
     /// <summary>How near a handle, in pixels, a press grabs it.</summary>
     internal const double HANDLE_REACH = 9;
 
+    /// <summary>The moment read when the playhead is on a part cut away: no caption or effect shows there.</summary>
+    private const long NOT_ON_TIMELINE_MS = -1;
+
     /// <summary>The smallest box a drag draws, in pixels; anything less is a click.</summary>
     internal const double MIN_DRAW_PIXELS = 6;
 
@@ -337,7 +340,7 @@ internal sealed class PictureEditOverlay : Control
         set => SetValue(PictureAspectProperty, value);
     }
 
-    /// <summary>The playhead: which hidden areas and captions are showing.</summary>
+    /// <summary>The playhead on the timeline (result time), or -1 on a part cut away: which hidden areas and captions are showing.</summary>
     public double PositionMs
     {
         get => GetValue(PositionMsProperty);
@@ -910,7 +913,7 @@ internal sealed class PictureEditOverlay : Control
         }
     }
 
-    private long LookMs => (long)Math.Clamp(PositionMs, 0, Math.Max(0, DurationMs - 1));
+    private long LookMs => PositionMs < 0 ? NOT_ON_TIMELINE_MS : (long)Math.Clamp(PositionMs, 0, Math.Max(0, DurationMs - 1));
 
     /// <summary>The boxes that can be selected, moved and resized: hidden areas, then marks (drawn over them), then close-ups.</summary>
     private IEnumerable<EditBox> Boxes() =>

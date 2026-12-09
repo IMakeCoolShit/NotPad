@@ -17,8 +17,8 @@ namespace NotPad.Core.Recording.Editing.Sequence;
 /// <param name="FadeInMs">How long it fades in at its start: the video's fade on the first part, a sound fade, the music's.</param>
 /// <param name="FadeOutMs">How long it fades out at its end.</param>
 /// <param name="Fragment">
-/// Which piece of a look it is: a caption over a cut or a moved part shows in more than one stretch of the result, each
-/// a clip with the same <paramref name="Id"/>.
+/// Which piece of the item it is, with the same <paramref name="Id"/>: 0, as every clip is one piece now that a look is
+/// a timeline item of its own; kept so clips are matched by it alike.
 /// </param>
 internal sealed record SequenceItem(
     Guid Id,

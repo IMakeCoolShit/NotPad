@@ -18,7 +18,7 @@ namespace NotPad.ViewModels.Timeline;
 /// </remarks>
 internal sealed partial class TimelineViewModel
 {
-    /// <summary>How long a caption or effect dropped on the timeline lasts, as long as its stretch allows.</summary>
+    /// <summary>How long a caption or effect dropped on the timeline lasts, as long as the video allows.</summary>
     internal const long NEW_LOOK_MS = 3_000;
 
     /// <summary>The shortest a caption or drawing can be trimmed to.</summary>
@@ -124,7 +124,7 @@ internal sealed partial class TimelineViewModel
                 SeekTo(resultMs);
                 return Run(_editor.RecordVoiceCommand);
             case MediaAssetKind.TextStyle when asset.Payload is CaptionCard style:
-                return LookSpanAt(edits, resultMs) is { } shown && _editor.AddCaptionAt(style, shown);
+                return LookResultAt(edits, resultMs) is { } shown && _editor.AddCaptionAt(style, shown);
             case MediaAssetKind.TitleCard:
                 return Run(_editor.AddTitleCardCommand);
             case MediaAssetKind.EndCard:
@@ -132,7 +132,7 @@ internal sealed partial class TimelineViewModel
             case MediaAssetKind.Transition when asset.Payload is TransitionKind kind:
                 return Layout.NearestCut(resultMs) is { } cut && SetTransitionAt(cut, kind);
             case MediaAssetKind.Blur or MediaAssetKind.BlackBox or MediaAssetKind.Arrow or MediaAssetKind.Box or MediaAssetKind.Zoom:
-                return LookSpanAt(edits, resultMs) is { } span && _editor.StartDrawingOver(span, DrawModeOf(asset.Kind), asset.Kind == MediaAssetKind.BlackBox ? HideStyle.Solid : HideStyle.Blur);
+                return LookResultAt(edits, resultMs) is { } span && _editor.StartDrawingOver(span, DrawModeOf(asset.Kind), asset.Kind == MediaAssetKind.BlackBox ? HideStyle.Solid : HideStyle.Blur);
             default:
                 return false;
         }
@@ -341,11 +341,10 @@ internal sealed partial class TimelineViewModel
             return Task.CompletedTask;
         }
 
-        var start = clip.Item.Result.EndMs;
-        if (edits.ContiguousResultAround(start) is { } span && start < span.EndMs)
+        // Right after it on the timeline, as long as it is, whatever plays under it there.
+        if (VideoEditorViewModel.LookShown(edits.Looks, clip.Id) is { } shown && shown.EndMs < edits.ResultDurationMs)
         {
-            var end = Math.Min(span.EndMs, start + clip.Item.Result.LengthMs);
-            _editor.DuplicateLook(clip.Id, new TimeRange(edits.SourceInStretch(start, start), edits.SourceInStretch(start, end)));
+            _editor.DuplicateLook(clip.Id, new TimeRange(shown.EndMs, shown.EndMs + shown.LengthMs));
         }
 
         return Task.CompletedTask;
@@ -520,105 +519,31 @@ internal sealed partial class TimelineViewModel
 
     private bool MoveLook(EditDecisionList edits, TimelineClipViewModel clip, double resultStartMs)
     {
-        var length = clip.Item.Result.LengthMs;
-        var anchor = (long)Math.Round(Math.Clamp(resultStartMs + (length / 2.0), 0, Math.Max(0, edits.ResultDurationMs - 1)));
-        if (edits.ContiguousResultAround(anchor) is not { } span)
+        // A timeline item: it goes where it is dropped, as long as it was, over cuts and moved parts alike, kept on the
+        // timeline (from its start to the video's end).
+        if (VideoEditorViewModel.LookShown(edits.Looks, clip.Id) is not { } whole)
         {
             return false;
         }
 
-        // Kept within the stretch its middle lands in: it stops at the cut rather than run over it.
-        var start = (long)Math.Round(Math.Clamp(resultStartMs, span.StartMs, Math.Max(span.StartMs, span.EndMs - length)));
-        var end = Math.Min(span.EndMs, start + length);
-        TimeRange shown = new(edits.SourceInStretch(start, start), edits.SourceInStretch(start, end));
-        if (PiecesOf(clip).Count > 1 && LookShown(edits, clip.Id) is { } whole
-            && edits.ContiguousResultAround(clip.Item.Result.StartMs) is { } own)
-        {
-            // One piece of a look shown over a cut: the whole look moves with it, as long as it was, by as much as the
-            // piece moved within its own stretch.
-            var pieceAt = clip.Item.Result.StartMs;
-            var from = edits.SourceInStretch(pieceAt, pieceAt);
-            var to = edits.SourceInStretch(pieceAt, Math.Clamp(resultStartMs, own.StartMs, own.EndMs));
-            var shift = Math.Clamp(to - from, -whole.StartMs, Math.Max(0, edits.SourceDurationMs - whole.EndMs));
-            shown = new TimeRange(whole.StartMs + shift, whole.EndMs + shift);
-        }
-
-        return shown.LengthMs > 0 && _editor.ChangeLookShown(clip.Id, shown, VideoEditorViewModel.MOVE_CLIP_TITLE);
+        var start = (long)Math.Round(Math.Clamp(resultStartMs, 0, Math.Max(0, edits.ResultDurationMs - whole.LengthMs)));
+        TimeRange shown = new(start, start + whole.LengthMs);
+        return shown != whole && _editor.ChangeLookShown(clip.Id, shown, VideoEditorViewModel.MOVE_CLIP_TITLE);
     }
 
     private bool TrimLook(EditDecisionList edits, TimelineClipViewModel clip, ClipEdge edge, double resultMs)
     {
-        if (LookShown(edits, clip.Id) is not { } shown)
+        if (VideoEditorViewModel.LookShown(edits.Looks, clip.Id) is not { } shown)
         {
             return false;
         }
 
-        var result = clip.Item.Result;
-
-        // A look over a cut shows in pieces: only the piece holding its start or its end has that edge. The others' edges
-        // are the cut, which a trim cannot move.
-        var pieces = PiecesOf(clip);
-        if (pieces.Count > 1)
-        {
-            var holdsEdge = edge == ClipEdge.Start
-                ? pieces.MinBy(piece => edits.SourceInStretch(piece.Item.Result.StartMs, piece.Item.Result.StartMs)) == clip
-                : pieces.MaxBy(piece => edits.SourceInStretch(Math.Max(piece.Item.Result.StartMs, piece.Item.Result.EndMs - 1), piece.Item.Result.EndMs)) == clip;
-            if (!holdsEdge)
-            {
-                return false;
-            }
-        }
-
-        TimeRange next;
-        if (edge == ClipEdge.Start)
-        {
-            if (edits.ContiguousResultAround(result.StartMs) is not { } span)
-            {
-                return false;
-            }
-
-            var at = Math.Clamp(resultMs, span.StartMs, Math.Max(span.StartMs, result.EndMs - MIN_LOOK_MS));
-            next = new TimeRange(edits.SourceInStretch(result.StartMs, at), shown.EndMs);
-        }
-        else
-        {
-            var anchor = Math.Max(result.StartMs, result.EndMs - 1);
-            if (edits.ContiguousResultAround(anchor) is not { } span)
-            {
-                return false;
-            }
-
-            var at = Math.Clamp(resultMs, Math.Min(span.EndMs, result.StartMs + MIN_LOOK_MS), span.EndMs);
-            next = new TimeRange(shown.StartMs, edits.SourceInStretch(anchor, at));
-        }
-
+        // Either edge goes anywhere on the timeline, over cuts too, leaving it at least MIN_LOOK_MS long.
+        var at = (long)Math.Round(resultMs);
+        TimeRange next = edge == ClipEdge.Start
+            ? new TimeRange(Math.Clamp(at, 0, Math.Max(0, shown.EndMs - MIN_LOOK_MS)), shown.EndMs)
+            : new TimeRange(shown.StartMs, Math.Clamp(at, shown.StartMs + MIN_LOOK_MS, Math.Max(shown.StartMs + MIN_LOOK_MS, edits.ResultDurationMs)));
         return next.LengthMs > 0 && next != shown && _editor.ChangeLookShown(clip.Id, next, VideoEditorViewModel.TRIM_CLIP_TITLE);
-    }
-
-    /// <summary>Every piece on the timeline of the look <paramref name="clip"/> is one of.</summary>
-    private static List<TimelineClipViewModel> PiecesOf(TimelineClipViewModel clip) =>
-        [.. clip.Track.Clips.Where(other => other.Id == clip.Id)];
-
-    /// <summary>Where a caption or effect dropped at <paramref name="resultMs"/> shows, in source time: as <see cref="LookResultAt"/> shows it.</summary>
-    private static TimeRange? LookSpanAt(EditDecisionList edits, double resultMs)
-    {
-        if (LookResultAt(edits, resultMs) is not { } shownInResult)
-        {
-            return null;
-        }
-
-        var anchor = (long)Math.Round(Math.Clamp(resultMs, 0, Math.Max(0, edits.ResultDurationMs - 1)));
-        TimeRange shown = new(edits.SourceInStretch(anchor, shownInResult.StartMs), edits.SourceInStretch(anchor, shownInResult.EndMs));
-        return shown.LengthMs > 0 ? shown : null;
-    }
-
-    private static TimeRange? LookShown(EditDecisionList edits, Guid id)
-    {
-        var looks = edits.Looks;
-        return looks.Captions.FirstOrDefault(item => item.Id == id)?.Shown
-            ?? looks.Hidden.FirstOrDefault(item => item.Id == id)?.Shown
-            ?? looks.Marks.FirstOrDefault(item => item.Id == id)?.Shown
-            ?? looks.Zooms.FirstOrDefault(item => item.Id == id)?.Shown;
     }
 
     private static PictureEditMode DrawModeOf(MediaAssetKind kind) => kind switch

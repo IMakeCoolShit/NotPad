@@ -239,17 +239,16 @@ internal sealed partial class VideoEditorViewModel
             SelectedLookId = caption.Id;
 
             // The playhead goes to the card, once it has risen into place, so the picture shows what was just added.
-            JumpTo(Math.Min(caption.Shown.StartMs + CARD_MOTION_MS, caption.Shown.EndMs - 1));
+            SeekToResult(Math.Min(caption.Shown.StartMs + CARD_MOTION_MS, caption.Shown.EndMs - 1));
         }
     }
 
-    /// <summary>The first or last <see cref="PictureLooks.CARD_MS"/> of the result (all of a shorter one), in source time.</summary>
+    /// <summary>The first or last <see cref="PictureLooks.CARD_MS"/> of the timeline (all of a shorter one).</summary>
     internal static TimeRange CardShown(EditDecisionList edits, bool atEnd)
     {
         var length = Math.Min(PictureLooks.CARD_MS, edits.ResultDurationMs);
-        var startMs = edits.ToSourceMs(atEnd ? edits.ResultDurationMs - length : 0);
-        var endMs = atEnd ? edits.ToSourceMs(edits.ResultDurationMs) : edits.ToSourceMs(length);
-        return new TimeRange(startMs, Math.Max(startMs + 1, endMs));
+        var startMs = atEnd ? edits.ResultDurationMs - length : 0;
+        return new TimeRange(startMs, Math.Max(startMs + 1, startMs + length));
     }
 
     private static string CardChangeTitle(Caption caption) => string.Format(CultureInfo.CurrentCulture, CARD_CHANGE_TITLE_FORMAT, caption.Text);

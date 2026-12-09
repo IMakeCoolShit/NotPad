@@ -131,7 +131,8 @@ internal sealed partial class EditDecisionList
 
     /// <summary>
     /// Takes the clip <paramref name="id"/> away: its stretch leaves source time, everything after it moves back by its
-    /// length, and whatever was on it (cuts, captions, speed, fades) goes with it. An id that is no clip changes nothing.
+    /// length, and whatever was on it (cuts, speed, fades, aims) goes with it. The Text and Effects items are timeline
+    /// items and stay where they are, as they do over any clip deleted in CapCut. An id that is no clip changes nothing.
     /// </summary>
     public EditDecisionList WithoutClip(Guid id)
     {
@@ -171,7 +172,7 @@ internal sealed partial class EditDecisionList
             kept,
             SplitPoints.Where(Outside).Select(Point),
             [.. Spans(Muted)],
-            Looks.Retimed(Span),
+            Looks.RetimedAims(Span),
             SpedUp.Select(speed => Span(speed.Range) is { } range ? speed with { Range = range } : (SpeedRange?)null).OfType<SpeedRange>(),
             Sound,
             Volumes.Select(volume => Span(volume.Range) is { } range ? volume with { Range = range } : (VolumeRange?)null).OfType<VolumeRange>(),

@@ -86,14 +86,17 @@ internal enum CaptionFont
     Friendly,
 }
 
-/// <summary>A box on the picture hidden over <paramref name="Shown"/> (source time), for privacy.</summary>
+/// <summary>A box on the picture hidden over <paramref name="Shown"/> (timeline time), for privacy.</summary>
 /// <param name="Id">Which one it is, so it can be moved or removed whatever else has changed.</param>
 /// <param name="Area">Where, as fractions of the picture.</param>
 /// <param name="Style">Blurred or covered.</param>
-/// <param name="Shown">When, in source time; the parts of it that are cut simply never show.</param>
+/// <param name="Shown">
+/// When, in timeline (result) time, as an item on the Effects track: it stays there whatever is done to the video clips
+/// under it; past the video's end it does not show.
+/// </param>
 internal sealed record HiddenArea(Guid Id, PictureRect Area, HideStyle Style, TimeRange Shown);
 
-/// <summary>Words over the picture over <paramref name="Shown"/> (source time).</summary>
+/// <summary>Words over the picture over <paramref name="Shown"/> (timeline time), as an item on the Text track.</summary>
 /// <param name="Card">A caption, or a card filling the picture (a title or end card); a card ignores place and size.</param>
 /// <param name="Subtitle">A card's smaller second line, or empty.</param>
 /// <param name="Color">The words' colour, or the bar's and panels' for a styled caption.</param>
@@ -178,7 +181,7 @@ internal enum MarkThickness
 }
 
 /// <summary>
-/// An arrow or a box outline drawn on the picture over <paramref name="Shown"/> (source time), to draw attention to
+/// An arrow or a box outline drawn on the picture over <paramref name="Shown"/> (timeline time), to draw attention to
 /// something. Drawn under any zoom, so it stays on what it points at.
 /// </summary>
 /// <param name="Area">Its box, as fractions of the source picture: the outline, or the arrow's corners.</param>
@@ -187,7 +190,7 @@ internal sealed record PictureMark(
     Guid Id, MarkShape Shape, PictureRect Area, ArrowTip Tip, MarkColor Color, MarkThickness Thickness, TimeRange Shown, LookMotion Motion = default);
 
 /// <summary>
-/// A close-up: over <paramref name="Shown"/> (source time) the result eases in to fill the picture with
+/// A close-up: over <paramref name="Shown"/> (timeline time) the result eases in to fill the picture with
 /// <paramref name="Area"/>, and eases back out at its end.
 /// </summary>
 /// <param name="Area">
@@ -219,6 +222,12 @@ internal sealed record FrameAim(Guid Id, long AtMs, double X);
 /// Hidden areas and marks are in the source picture's fractions; hidden areas are applied before the crop, marks after
 /// it and before a close-up, so a mark stays on what it points at. Captions are placed on the cropped picture after a
 /// close-up, so they stay put. Fades and close-ups run in result time.
+/// <para>
+/// Captions, hidden areas, marks and close-ups are timeline items, as on the Text and Effects tracks of CapCut or
+/// Premiere: each keeps its own start and length in result time whatever is trimmed, split, deleted, moved or sped up
+/// on the video track under it (<see cref="EditDecisionList.LookInResult"/>). Only the frame's aims, which belong to
+/// the video, are in source time.
+/// </para>
 /// </remarks>
 internal sealed class PictureLooks
 {
@@ -242,6 +251,9 @@ internal sealed class PictureLooks
 
     /// <summary>How near two close-ups' framings must be, as shares of the frame, to count as one camera position.</summary>
     private const double SAME_FRAMING = 0.002;
+
+    /// <summary>Mixed into an id to make the ids of the stretches an older item over moved parts is split into.</summary>
+    private const byte STRETCH_ID_SALT = 0x5A;
 
     /// <summary>The closest a close-up goes: a tenth of the picture across, ten times as big.</summary>
     public const double MIN_ZOOM_SIDE = 0.1;
@@ -352,15 +364,61 @@ internal sealed class PictureLooks
     public PictureLooks WithoutZoom(Guid id) => Copy(zooms: [.. Zooms.Where(item => item.Id != id)]);
 
     /// <summary>
-    /// The same looks with every time they show moved by <paramref name="map"/> (source time to source time); one whose
-    /// time maps to nothing (null) is dropped.
+    /// The same looks with every frame aim moved by <paramref name="map"/> (source time to source time); one whose time
+    /// maps to nothing (null) is dropped. The Text and Effects items are in timeline time and stay where they are.
     /// </summary>
-    public PictureLooks Retimed(Func<TimeRange, TimeRange?> map) => Copy(
-        hidden: [.. Hidden.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<HiddenArea>()],
-        captions: [.. Captions.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<Caption>()],
-        marks: [.. Marks.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<PictureMark>()],
-        zooms: [.. Zooms.Select(item => map(item.Shown) is { } shown ? item with { Shown = shown } : null).OfType<PictureZoom>()],
+    public PictureLooks RetimedAims(Func<TimeRange, TimeRange?> map) => Copy(
         aims: [.. Aims.Select(item => map(new TimeRange(item.AtMs, item.AtMs + 1)) is { } at ? item with { AtMs = at.StartMs } : null).OfType<FrameAim>().OrderBy(item => item.AtMs)]);
+
+    /// <summary>
+    /// Looks kept by an older NotPad, whose Text and Effects items were in source time, moved to timeline time through
+    /// <paramref name="edits"/> (the edit they were kept with), so each shows exactly where it showed then: an item over
+    /// a cut runs on over the join; one over parts moved apart becomes one item for each stretch it showed in, the first
+    /// keeping its id; one wholly cut away, which showed nowhere, is dropped. A close-up ran from its first moment to its
+    /// last, so it stays one. The frame's aims stay in source time.
+    /// </summary>
+    internal PictureLooks InTimelineTime(EditDecisionList edits)
+    {
+        List<T> Spread<T>(IEnumerable<T> items, Func<T, TimeRange> shownOf, Func<T, Guid, TimeRange, T> placed, Func<T, Guid> idOf)
+        {
+            List<T> result = [];
+            foreach (var item in items)
+            {
+                var stretches = edits.InResult(shownOf(item));
+                for (var index = 0; index < stretches.Count; index++)
+                {
+                    result.Add(placed(item, index == 0 ? idOf(item) : StretchId(idOf(item), index), stretches[index]));
+                }
+            }
+
+            return result;
+        }
+
+        List<PictureZoom> zooms = [];
+        foreach (var zoom in Zooms)
+        {
+            if (edits.InResult(zoom.Shown) is { Count: > 0 } stretches)
+            {
+                zooms.Add(zoom with { Shown = new TimeRange(stretches[0].StartMs, stretches[^1].EndMs) });
+            }
+        }
+
+        return Copy(
+            hidden: Spread(Hidden, item => item.Shown, (item, id, shown) => item with { Id = id, Shown = shown }, item => item.Id),
+            captions: Spread(Captions, item => item.Shown, (item, id, shown) => item with { Id = id, Shown = shown }, item => item.Id),
+            marks: Spread(Marks, item => item.Shown, (item, id, shown) => item with { Id = id, Shown = shown }, item => item.Id),
+            zooms: [.. zooms.OrderBy(item => item.Shown.StartMs)]);
+    }
+
+    /// <summary>The id of stretch <paramref name="index"/> (1 on) of an item split by <see cref="InTimelineTime"/>: the same every load.</summary>
+    private static Guid StretchId(Guid id, int index)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        id.TryWriteBytes(bytes);
+        bytes[14] ^= STRETCH_ID_SALT;
+        bytes[15] ^= (byte)index;
+        return new Guid(bytes);
+    }
 
     /// <summary>Looks put back together from their parts, as a saved project holds them.</summary>
     internal static PictureLooks Restore(
@@ -375,8 +433,8 @@ internal sealed class PictureLooks
         IReadOnlyList<FrameAim>? aims = null) =>
         new(hidden, crop, captions, fadeIn, fadeOut, marks, [.. zooms.OrderBy(item => item.Shown.StartMs)], fadeMs, [.. (aims ?? []).OrderBy(item => item.AtMs)]);
 
-    /// <summary>The marks showing at <paramref name="sourceMs"/>.</summary>
-    public IEnumerable<PictureMark> MarksAt(long sourceMs) => Marks.Where(item => item.Shown.Contains(sourceMs));
+    /// <summary>The marks showing at <paramref name="resultMs"/> of the timeline.</summary>
+    public IEnumerable<PictureMark> MarksAt(long resultMs) => Marks.Where(item => item.Shown.Contains(resultMs));
 
     /// <summary>Adds <paramref name="caption"/>, or puts it in place of the one with its id.</summary>
     /// <exception cref="RecordingEditException">It has no words.</exception>
@@ -406,11 +464,11 @@ internal sealed class PictureLooks
     /// <summary>The same fades, lasting <paramref name="fadeMs"/> (kept within what can be asked for).</summary>
     public PictureLooks WithFadeLength(long fadeMs) => new(Hidden, Crop, Captions, FadeIn, FadeOut, Marks, Zooms, fadeMs, Aims);
 
-    /// <summary>The hidden areas showing at <paramref name="sourceMs"/>.</summary>
-    public IEnumerable<HiddenArea> HiddenAt(long sourceMs) => Hidden.Where(item => item.Shown.Contains(sourceMs));
+    /// <summary>The hidden areas showing at <paramref name="resultMs"/> of the timeline.</summary>
+    public IEnumerable<HiddenArea> HiddenAt(long resultMs) => Hidden.Where(item => item.Shown.Contains(resultMs));
 
-    /// <summary>The captions showing at <paramref name="sourceMs"/>.</summary>
-    public IEnumerable<Caption> CaptionsAt(long sourceMs) => Captions.Where(item => item.Shown.Contains(sourceMs));
+    /// <summary>The captions showing at <paramref name="resultMs"/> of the timeline.</summary>
+    public IEnumerable<Caption> CaptionsAt(long resultMs) => Captions.Where(item => item.Shown.Contains(resultMs));
 
     /// <summary>How long each fade lasts in a result <paramref name="resultDurationMs"/> long: <paramref name="fadeMs"/>, or a third of a short one.</summary>
     public static long FadeLengthMs(long resultDurationMs, long fadeMs = FADE_MS) => Math.Max(0, Math.Min(fadeMs, resultDurationMs / 3));
@@ -538,20 +596,19 @@ internal sealed class PictureLooks
     }
 
     /// <summary>
-    /// When a close-up runs in the result: from the start of its first kept moment to the end of its last, and how long
-    /// it takes to ease in and out. A close-up that starts on a cut is already close in on the cut's first frame, and one
+    /// When a close-up runs in the result: its own time, kept inside the result, and how long it takes to ease in and
+    /// out. A close-up that starts on a cut is already close in on the cut's first frame, and one
     /// that ends on a cut stays close in to its last: easing out to the whole picture and back in around a cut made the
-    /// picture pump at every plain cut. Null when all of it is cut.
+    /// picture pump at every plain cut. Null when it is wholly past the end.
     /// </summary>
     public static ZoomTimes? ZoomTiming(PictureZoom zoom, EditDecisionList edits)
     {
-        var shown = edits.InResult(zoom.Shown);
-        if (shown.Count == 0)
+        if (edits.LookInResult(zoom.Shown) is not { } shown)
         {
             return null;
         }
 
-        var (start, end) = (shown[0].StartMs, shown[^1].EndMs);
+        var (start, end) = (shown.StartMs, shown.EndMs);
         var ease = Math.Max(1, Math.Min(ZOOM_EASE_MS, (end - start) / 2));
         var (startsOnCut, endsOnCut) = (false, false);
         var pieces = edits.Pieces;
@@ -573,14 +630,14 @@ internal sealed class PictureLooks
         var framed = looks.Framing(zoom);
         foreach (var other in looks.Zooms)
         {
-            if (other.Id == zoom.Id || edits.InResult(other.Shown) is not { Count: > 0 } otherShown)
+            if (other.Id == zoom.Id || edits.LookInResult(other.Shown) is not { } otherShown)
             {
                 continue;
             }
 
             var neighbour = looks.Framing(other);
-            startsOnCut |= Math.Abs(otherShown[^1].EndMs - start) <= ZOOM_ON_CUT_MS && SameFraming(neighbour.EndArea ?? neighbour.Area, framed.Area, looks.Crop);
-            endsOnCut |= Math.Abs(otherShown[0].StartMs - end) <= ZOOM_ON_CUT_MS && SameFraming(framed.EndArea ?? framed.Area, neighbour.Area, looks.Crop);
+            startsOnCut |= Math.Abs(otherShown.EndMs - start) <= ZOOM_ON_CUT_MS && SameFraming(neighbour.EndArea ?? neighbour.Area, framed.Area, looks.Crop);
+            endsOnCut |= Math.Abs(otherShown.StartMs - end) <= ZOOM_ON_CUT_MS && SameFraming(framed.EndArea ?? framed.Area, neighbour.Area, looks.Crop);
         }
 
         return new ZoomTimes(start, end, startsOnCut ? 0 : ease, endsOnCut ? 0 : ease);

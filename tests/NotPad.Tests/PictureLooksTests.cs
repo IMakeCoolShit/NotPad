@@ -272,7 +272,8 @@ public sealed class PictureLooksTests
     [Fact]
     public void BuildArguments_Blur_CropsBlursAndLaysTheBoxBack_WhileItShowsInResultTime()
     {
-        var area = new HiddenArea(Guid.NewGuid(), new PictureRect(0.1, 0.2, 0.3, 0.4), HideStyle.Blur, new TimeRange(1_000, 3_000));
+        // On the timeline at 1–2.5 s, over the cut: it runs on over the join.
+        var area = new HiddenArea(Guid.NewGuid(), new PictureRect(0.1, 0.2, 0.3, 0.4), HideStyle.Blur, new TimeRange(1_000, 2_500));
         var edits = EditDecisionList.Whole(6_000).Cut(1_500, 2_000);
         edits = edits.WithLooks(edits.Looks.WithHidden(area));
 
@@ -284,12 +285,12 @@ public sealed class PictureLooksTests
     }
 
     [Fact]
-    public void BuildArguments_Solid_IsADrawbox_AndAHiddenAreaAllCutIsLeftOut()
+    public void BuildArguments_Solid_IsADrawbox_StoppingAtTheEnd_AndAHiddenAreaPastTheEndIsLeftOut()
     {
         var edits = EditDecisionList.Whole(6_000).Cut(1_000, 2_000);
         edits = edits.WithLooks(edits.Looks
             .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), HideStyle.Solid, new TimeRange(0, 6_000)))
-            .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), HideStyle.Blur, new TimeRange(1_200, 1_800))));
+            .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0, 0, 0.5, 0.5), HideStyle.Blur, new TimeRange(5_200, 5_800))));
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, false, FfmpegArgumentsBuilder.LIBX264, "out", null, 240, 320));
 
@@ -371,17 +372,17 @@ public sealed class PictureLooksTests
     }
 
     [Fact]
-    public void Nxrec_Caption_ShowsOverItsTime_AndFollowsACut()
+    public void Nxrec_Caption_ShowsOverItsTimelineTime_AfterACut()
     {
         using var source = OpenSource(Flat, [0]);
         var edits = EditDecisionList.Whole(DURATION_MS).Cut(0, 400);
-        edits = edits.WithLooks(edits.Looks.WithCaption(Caption("Hello", CaptionPlacement.Bottom, CaptionSize.Large) with { Shown = new TimeRange(600, 1_000) }));
+        edits = edits.WithLooks(edits.Looks.WithCaption(Caption("Hello", CaptionPlacement.Bottom, CaptionSize.Large) with { Shown = new TimeRange(200, 600) }));
 
         var (_, output) = Cut(source, edits);
 
         using (output)
         {
-            // [600, 1000) of the source is [200, 600) of the result.
+            // On the timeline at [200, 600): written again at each end.
             Assert.Equal([0, 200, 600], output.Frames.Select(frame => frame.TimestampMs));
             using var plain = new SkiaImageCodec().Decode(output.ReadFramePayload(0));
             using var captioned = new SkiaImageCodec().Decode(output.ReadFramePayload(1));

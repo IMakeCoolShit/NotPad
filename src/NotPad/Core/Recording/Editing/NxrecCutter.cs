@@ -105,9 +105,8 @@ internal static class NxrecCutter
     /// <summary>One frame as the edit shows it at <paramref name="resultMs"/>: decoded, drawn on, encoded again.</summary>
     private static byte[] Draw(IImageCodec codec, RecordingCodec format, byte[] payload, EditDecisionList edits, int resultMs)
     {
-        var sourceMs = edits.ToSourceMs(resultMs);
         PictureMoment moment = new(
-            edits.Looks, sourceMs, edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(resultMs, edits));
+            edits.Looks, resultMs, edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), ApplyCrop: true, edits.Looks.ZoomWindowAt(resultMs, edits));
         using var decoded = codec.Decode(payload);
         using var drawn = PictureLooksPainter.Apply(decoded, moment);
         return format == RecordingCodec.Png
@@ -126,7 +125,7 @@ internal static class NxrecCutter
             .Concat(edits.Looks.Captions.Select(caption => caption.Shown))
             .Concat(edits.Looks.Marks.Select(mark => mark.Shown)))
         {
-            foreach (var range in edits.InResult(shown))
+            if (edits.LookInResult(shown) is { } range)
             {
                 moments.Add(range.StartMs);
                 moments.Add(range.EndMs);

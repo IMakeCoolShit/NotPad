@@ -712,7 +712,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             for (var index = 0; index < (hiddenGroups == null ? looks.Hidden.Count : 0); index++)
             {
                 var area = looks.Hidden[index];
-                var shown = edits.InResult(area.Shown);
+                var shown = edits.LookStretches(area.Shown);
                 if (shown.Count == 0)
                 {
                     continue;
@@ -788,7 +788,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         // Cards' backgrounds first, under every caption's words, as the preview draws them.
         for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
         {
-            if (looks.Captions[index] is { IsCard: true } card && edits.InResult(card.Shown) is { Count: > 0 } shown)
+            if (looks.Captions[index] is { IsCard: true } card && edits.LookStretches(card.Shown) is { Count: > 0 } shown)
             {
                 picture = AppendCardBackground(graph, picture, card.Card, shown, edits.ResultDurationMs, wordFrame, index, Next);
             }
@@ -975,7 +975,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     private static (TimeRange Span, LookMotion Motion, (double X, double Y) Centre) Animated(
         EditDecisionList edits, TimeRange shown, LookMotion motion, (double X, double Y) centre)
     {
-        var inResult = edits.InResult(shown);
+        var inResult = edits.LookStretches(shown);
         return (new TimeRange(inResult[0].StartMs, inResult[^1].EndMs), motion, centre);
     }
 
@@ -1135,9 +1135,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     {
         var looks = edits.Looks;
         var captions = OverlayTrack.Plan(
-            [.. looks.Captions.Take(captionImages).Select((caption, index) => new OverlayItem(index, edits.InResult(caption.Shown), caption.Motion.IsNone, caption.Motion.Kind))]);
+            [.. looks.Captions.Take(captionImages).Select((caption, index) => new OverlayItem(index, edits.LookStretches(caption.Shown), caption.Motion.IsNone, caption.Motion.Kind))]);
         var marks = OverlayTrack.Plan(
-            [.. looks.Marks.Take(markImages).Select((mark, index) => new OverlayItem(index, edits.InResult(mark.Shown), mark.Motion.IsNone, mark.Motion.Kind))]);
+            [.. looks.Marks.Take(markImages).Select((mark, index) => new OverlayItem(index, edits.LookStretches(mark.Shown), mark.Motion.IsNone, mark.Motion.Kind))]);
         return (captions, marks);
     }
 
@@ -1190,7 +1190,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// </summary>
     internal static IReadOnlyList<HiddenGroup>? PlanHidden(EditDecisionList edits, int width, int height)
     {
-        var areas = edits.Looks.Hidden.Select((area, index) => (Area: area, Item: new OverlayItem(index, edits.InResult(area.Shown), Still: true)))
+        var areas = edits.Looks.Hidden.Select((area, index) => (Area: area, Item: new OverlayItem(index, edits.LookStretches(area.Shown), Still: true)))
             .Where(pair => pair.Item.Shown.Count > 0)
             .ToList();
         if (areas.Count <= MAX_SEPARATE_HIDDEN)

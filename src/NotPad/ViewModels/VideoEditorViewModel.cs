@@ -570,6 +570,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
         OnPropertyChanged(nameof(PlayheadResultMs));
+        OnPropertyChanged(nameof(LookPositionMs));
         RefreshFadePart();
         RefreshActionsAtPlayhead();
         RaiseAimHereChanged();

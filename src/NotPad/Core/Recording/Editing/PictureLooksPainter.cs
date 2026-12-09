@@ -7,7 +7,10 @@ namespace NotPad.Core.Recording.Editing;
 
 /// <summary>What is done to the picture at one moment: the looks, when, how faded, and whether the crop is applied.</summary>
 /// <param name="Looks">The edit's looks.</param>
-/// <param name="SourceMs">The moment, in source time: which hidden areas, marks and captions show.</param>
+/// <param name="ResultMs">
+/// The moment, in timeline (result) time: which hidden areas, marks and captions show. A moment not in the result (a
+/// cut part, seen while trimming) is -1, where none does.
+/// </param>
 /// <param name="Level">How much of the picture shows: 1 in full, 0 black (a fade).</param>
 /// <param name="ApplyCrop">
 /// True to cut the picture down to the crop, as saved; false to keep all of it (the editor's crop mode), with the
@@ -28,7 +31,7 @@ namespace NotPad.Core.Recording.Editing;
 /// </param>
 internal readonly record struct PictureMoment(
     PictureLooks Looks,
-    long SourceMs,
+    long ResultMs,
     double Level,
     bool ApplyCrop,
     PictureRect? ZoomWindow = null,
@@ -217,9 +220,9 @@ internal static class PictureLooksPainter
         || moment.Level < 1
         || (moment.ApplyCrop && moment.Looks.Crop != null)
         || moment.ZoomWindow is { IsWhole: false }
-        || moment.Looks.HiddenAt(moment.SourceMs).Any()
-        || moment.Looks.MarksAt(moment.SourceMs).Any()
-        || moment.Looks.CaptionsAt(moment.SourceMs).Any();
+        || moment.Looks.HiddenAt(moment.ResultMs).Any()
+        || moment.Looks.MarksAt(moment.ResultMs).Any()
+        || moment.Looks.CaptionsAt(moment.ResultMs).Any();
 
     /// <summary>The picture's size once cropped as <paramref name="looks"/> says (unchanged without a crop).</summary>
     public static (int Width, int Height) CroppedSize(int width, int height, PictureLooks looks, bool even)
@@ -453,7 +456,7 @@ internal static class PictureLooksPainter
     /// <summary>Blurs or covers the hidden areas showing at the moment, in place.</summary>
     private static unsafe void PaintHidden(byte[] bgra, int width, int height, int stride, PictureMoment moment)
     {
-        var areas = moment.Looks.HiddenAt(moment.SourceMs).ToList();
+        var areas = moment.Looks.HiddenAt(moment.ResultMs).ToList();
         if (areas.Count == 0)
         {
             return;
@@ -604,7 +607,7 @@ internal static class PictureLooksPainter
     /// </summary>
     private static unsafe void PaintPicture(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame, PictureRect region)
     {
-        var marks = moment.Looks.MarksAt(moment.SourceMs).ToList();
+        var marks = moment.Looks.MarksAt(moment.ResultMs).ToList();
         var zoom = moment.ZoomWindow is { IsWhole: false } window ? window : (PictureRect?)null;
         if (marks.Count == 0 && zoom == null)
         {
@@ -639,7 +642,7 @@ internal static class PictureLooksPainter
     /// </summary>
     private static unsafe void PaintWords(byte[] bgra, int width, int height, int stride, PictureMoment moment, SKRectI frame)
     {
-        var captions = moment.Looks.CaptionsAt(moment.SourceMs).ToList();
+        var captions = moment.Looks.CaptionsAt(moment.ResultMs).ToList();
         if (captions.Count == 0 && moment.Level >= 1)
         {
             return;

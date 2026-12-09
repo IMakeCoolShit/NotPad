@@ -58,7 +58,7 @@ public sealed partial class VideoEditorViewModelTests
             var title = Assert.Single(editor.Edits!.Looks.Captions);
             Assert.Equal(CaptionCard.Solid, title.Card);
             Assert.Equal("Notes, fast", title.Subtitle);
-            Assert.Equal(0, editor.Edits!.ToResultMs(title.Shown.StartMs));
+            Assert.Equal(0, title.Shown.StartMs);
             Assert.Equal(LookAnimation.SlideUp, title.Motion.Kind);
             Assert.True(editor.IsSelectedCard);
             Assert.Equal(string.Empty, editor.NewCaptionText);

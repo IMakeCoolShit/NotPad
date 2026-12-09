@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
@@ -34,6 +35,9 @@ internal enum PictureEditMode
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
+    /// <summary>The moment a picture not in the result (a cut part, while trimming) is painted at: no Text or Effects item shows.</summary>
+    private const long NOT_IN_RESULT_MS = -1;
+
     internal const string HIDE_TITLE = "Hide an area";
     internal const string MOVE_HIDDEN_TITLE = "Move hidden area";
     internal const string CROP_TITLE = "Crop";
@@ -72,6 +76,9 @@ internal sealed partial class VideoEditorViewModel
     private const string TEXT_TIP = "Put words on the picture, like a title or a note";
     private const string FADE_TIP = "Fade in from black at the start, or out to black at the end";
     private const string SHOWN_FORMAT = "Shown {0}";
+
+    /// <summary>Said of a caption or effect wholly past the video's end: kept, ready for a longer video, but not shown.</summary>
+    internal const string PAST_END_SUFFIX = " · past the end of the video";
     private const string SHOWN_WHOLE_TEXT = "Shown for the whole recording";
     private const string NEW_TEXT_WHEN_SELECTION_FORMAT = "Shown over the selection, {0}.";
     private const string NEW_TEXT_WHEN_WHOLE = "Shown for the whole recording. Select a part first to show it only there.";
@@ -447,9 +454,9 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand]
     private void ShowSelectedOverSelection()
     {
-        if (HasSelection)
+        if (SelectionOnTimeline() is { } shown)
         {
-            ChangeSelectedShown(new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs));
+            ChangeSelectedShown(shown);
         }
     }
 
@@ -459,7 +466,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (Edits is { } edits)
         {
-            ChangeSelectedShown(new TimeRange(0, edits.SourceDurationMs));
+            ChangeSelectedShown(new TimeRange(0, edits.ResultDurationMs));
         }
     }
 
@@ -537,9 +544,38 @@ internal sealed partial class VideoEditorViewModel
         SelectedCaption is { } caption && PictureLooks.CleanCaption(SelectedCaptionText) is { Length: > 0 } text
         && (text != caption.Text || (caption.HasSubtitle && PictureLooks.CleanCaption(SelectedCaptionSubtitle) != caption.Subtitle));
 
-    /// <summary>Over the selection when there is one, else the whole recording.</summary>
-    private TimeRange DefaultShown() =>
-        HasSelection ? new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs) : new TimeRange(0, Edits?.SourceDurationMs ?? 0);
+    /// <summary>
+    /// Where a new caption or drawing goes on the timeline: where it was dropped, else over the selection, else the whole
+    /// video as it is now.
+    /// </summary>
+    private TimeRange DefaultShown() => _drawOver ?? SelectionOnTimeline() ?? new TimeRange(0, Edits?.ResultDurationMs ?? 0);
+
+    /// <summary>
+    /// The selection as a stretch of the timeline: the selected part where it plays, else the marked stretch from where
+    /// its first kept moment plays to where its last ends; null without a selection, or one that plays nowhere.
+    /// </summary>
+    private TimeRange? SelectionOnTimeline()
+    {
+        if (Edits is not { } edits || SelectionRange is not { } selection)
+        {
+            return null;
+        }
+
+        if (SelectedPart is { } part && edits.ResultRangeOfPart(part) is { LengthMs: > 0 } played)
+        {
+            return played;
+        }
+
+        var stretches = edits.InResult(selection);
+        return stretches.Count == 0 ? null : new TimeRange(stretches[0].StartMs, stretches[^1].EndMs);
+    }
+
+    /// <summary>A Text or Effects item's time on the timeline, by id; null when <paramref name="id"/> is none of them.</summary>
+    internal static TimeRange? LookShown(PictureLooks looks, Guid id) =>
+        looks.Captions.FirstOrDefault(item => item.Id == id)?.Shown
+        ?? looks.Hidden.FirstOrDefault(item => item.Id == id)?.Shown
+        ?? looks.Marks.FirstOrDefault(item => item.Id == id)?.Shown
+        ?? looks.Zooms.FirstOrDefault(item => item.Id == id)?.Shown;
 
     private void ChangeCaption(Caption caption, string title = CHANGE_TEXT_TITLE)
     {
@@ -594,7 +630,7 @@ internal sealed partial class VideoEditorViewModel
         var poses = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.For(edits, resultMs) : null;
         var cards = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.CardLevels(edits, resultMs) : null;
         return new PictureMoment(
-            edits.Looks, at, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses, CardLevels: cards, Shape: PreviewShape(edits, resultMs ?? 0));
+            edits.Looks, resultMs ?? NOT_IN_RESULT_MS, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses, CardLevels: cards, Shape: PreviewShape(edits, resultMs ?? 0));
     }
 
     /// <summary>What the preview draws at a moment, as one number: when it differs, the picture is drawn again.</summary>
@@ -610,19 +646,19 @@ internal sealed partial class VideoEditorViewModel
         key.Add(edits.Looks);
         key.Add(moment.ApplyCrop);
         key.Add((int)Math.Round(moment.Level * 64));
-        foreach (var area in edits.Looks.HiddenAt(moment.SourceMs))
+        foreach (var area in edits.Looks.HiddenAt(moment.ResultMs))
         {
             key.Add(area.Id);
         }
 
-        foreach (var caption in edits.Looks.CaptionsAt(moment.SourceMs))
+        foreach (var caption in edits.Looks.CaptionsAt(moment.ResultMs))
         {
             key.Add(caption.Id);
             key.Add(PoseKey(moment, caption.Id));
             key.Add((int)Math.Round((moment.CardLevels?.Invoke(caption.Id) ?? 1) * POSE_STEPS));
         }
 
-        foreach (var mark in edits.Looks.MarksAt(moment.SourceMs))
+        foreach (var mark in edits.Looks.MarksAt(moment.ResultMs))
         {
             key.Add(mark.Id);
             key.Add(PoseKey(moment, mark.Id));
@@ -706,6 +742,11 @@ internal sealed partial class VideoEditorViewModel
 
     partial void OnPictureModeChanged(PictureEditMode value)
     {
+        if (value == PictureEditMode.None)
+        {
+            _drawOver = null;
+        }
+
         if (value != PictureEditMode.Zoom)
         {
             _zoomEndFor = null;
@@ -769,18 +810,36 @@ internal sealed partial class VideoEditorViewModel
     }
 
     private string ShownText(TimeRange shown) =>
-        Edits is { } edits && shown.StartMs <= 0 && shown.EndMs >= edits.SourceDurationMs
+        Edits is { } edits && IsWholeVideo(edits, shown)
             ? SHOWN_WHOLE_TEXT
-            : string.Format(CultureInfo.CurrentCulture, SHOWN_FORMAT, Range(Edits, shown.StartMs, shown.EndMs));
+            : string.Format(CultureInfo.CurrentCulture, SHOWN_FORMAT, TimelineRange(shown));
 
-    /// <summary>"Blurred · whole recording", "Bottom · 0:02.0 – 0:05.0": how and when, for a row in Changes.</summary>
+    /// <summary>
+    /// "Blurred · whole recording", "Bottom · 0:02.0 – 0:05.0": how and when (on the timeline, where the item is), for a
+    /// row in Changes; one wholly past the video's end says so.
+    /// </summary>
     private static string LookDetail(string how, TimeRange shown, EditDecisionList edits) =>
-        string.Format(
-            CultureInfo.CurrentCulture,
-            LOOK_DETAIL_FORMAT,
-            how,
-            shown.StartMs <= 0 && shown.EndMs >= edits.SourceDurationMs ? WHOLE_SHOWN_TEXT : Range(edits, shown.StartMs, shown.EndMs))
-        + RemovedSuffix(edits, shown);
+        string.Format(CultureInfo.CurrentCulture, LOOK_DETAIL_FORMAT, how, IsWholeVideo(edits, shown) ? WHOLE_SHOWN_TEXT : TimelineRange(shown))
+        + (edits.LookInResult(shown) == null ? PAST_END_SUFFIX : string.Empty);
+
+    /// <summary>True when an item over <paramref name="shown"/> covers the whole video.</summary>
+    private static bool IsWholeVideo(EditDecisionList edits, TimeRange shown) => shown.StartMs <= 0 && shown.EndMs >= edits.ResultDurationMs;
+
+    /// <summary>"0:02.0 – 0:05.0": a stretch already in timeline time.</summary>
+    private static string TimelineRange(TimeRange shown) =>
+        DurationConverter.FormatTenths(shown.StartMs) + RANGE_SEPARATOR + DurationConverter.FormatTenths(shown.EndMs);
+
+    /// <summary>
+    /// A Text or Effects item as a row in Changes: placed (for its order and the jump to it) where it starts playing in
+    /// the recording; past the video's end, at the end.
+    /// </summary>
+    private static EditorChange LookChange(EditDecisionList edits, EditorChangeKind kind, TimeRange shown, string title, string detail, string tip, Guid id)
+    {
+        var (startMs, endMs) = edits.LookInResult(shown) is { } played
+            ? (edits.ToSourceMs(played.StartMs), edits.ToSourceMs(played.EndMs))
+            : (edits.SourceDurationMs, edits.SourceDurationMs);
+        return new EditorChange(kind, startMs, Math.Max(startMs, endMs), title, detail, tip, id);
+    }
 
     private static string TextTitle(Caption caption) => string.Format(CultureInfo.CurrentCulture, TEXT_TITLE_FORMAT, caption.Text);
 
@@ -792,10 +851,10 @@ internal sealed partial class VideoEditorViewModel
         var looks = edits.Looks;
         foreach (var area in looks.Hidden)
         {
-            yield return new EditorChange(
+            yield return LookChange(
+                edits,
                 EditorChangeKind.HiddenArea,
-                area.Shown.StartMs,
-                area.Shown.EndMs,
+                area.Shown,
                 HIDDEN_TITLE,
                 LookDetail(area.Style == HideStyle.Solid ? SOLID_TEXT : BLUR_TEXT, area.Shown, edits),
                 REMOVE_HIDDEN_TIP,
@@ -812,10 +871,10 @@ internal sealed partial class VideoEditorViewModel
         foreach (var caption in looks.Captions)
         {
             var where = caption.IsCard ? CardStyleLabel(caption.Card) : _placementChoices.First(choice => choice.Value == caption.Placement).Label;
-            yield return new EditorChange(
+            yield return LookChange(
+                edits,
                 EditorChangeKind.Text,
-                caption.Shown.StartMs,
-                caption.Shown.EndMs,
+                caption.Shown,
                 caption.IsCard ? CardChangeTitle(caption) : caption.IsHeadline ? HeadlineChangeTitle(caption) : caption.Card != CaptionCard.None ? StyledChangeTitle(caption) : TextTitle(caption),
                 LookDetail(where, caption.Shown, edits) + MotionSuffix(caption.Motion),
                 REMOVE_TEXT_TIP,
