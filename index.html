@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NotPad - Not another notepad</title>
-<meta name="description" content="NotPad is a free, open source notepad for Windows and Linux with todos, screenshots, screen recording, markup, quick notes and version history. Everything stays on your PC.">
+<meta name="description" content="NotPad is a free, open source notepad for Windows and Linux. Take notes, grab screenshots, mark them up, record your screen and edit the video, all in one place on your PC.">
 <meta property="og:title" content="NotPad - Not another notepad">
-<meta property="og:description" content="Notes, todos, screenshots and screen recording in one fast, local app. Free and open source.">
+<meta property="og:description" content="Notes, screenshots, mark-up, screen recording and a built-in video editor in one fast, free app. This whole ad was made in NotPad.">
 <meta property="og:image" content="https://imakecoolshit.github.io/NotPad/img/poster.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -32,7 +32,7 @@ body {
 }
 a { color: var(--blue2); text-decoration: none; }
 a:hover { text-decoration: underline; }
-img, video { max-width: 100%; display: block; }
+img, video { max-width: 100%; height: auto; display: block; }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
 /* Glow backdrop */
@@ -72,7 +72,18 @@ h1 { font-size: clamp(52px, 9vw, 104px); line-height: 1; margin: 0; font-weight:
 
 .video { position: relative; z-index: 1; margin: 24px auto 0; max-width: 1080px; border-radius: 18px; overflow: hidden;
   border: 1px solid rgba(255,255,255,.08); box-shadow: 0 40px 120px rgba(0,0,0,.65), 0 0 0 1px rgba(59,130,246,.15); background: #000; }
-.video iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; display: block; }
+.video video { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; }
+.made { position: relative; z-index: 1; margin: 18px auto 0; color: var(--muted); font-size: 16px; }
+.made strong { color: var(--text); }
+.made a { white-space: nowrap; }
+
+.editor-shot { max-width: 1080px; margin: 0 auto 48px; }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; max-width: 1080px; margin: 0 auto; }
+.chips div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.chips b { display: block; font-size: 17px; margin-bottom: 4px; color: var(--text); }
+.chips span { color: var(--muted); font-size: 15px; }
+.editor .made-shot { max-width: 1080px; margin: 64px auto 0; text-align: center; }
+.editor .made-shot p { color: var(--muted); font-size: 18px; margin: 20px auto 0; max-width: 680px; }
 
 section { padding: 96px 0; }
 .kicker { font-size: 14px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
@@ -97,7 +108,7 @@ kbd {
   background: #1b2133; border: 1px solid #333c55; border-bottom-width: 3px; color: var(--text);
 }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .card h3 { margin: 0 0 6px; font-size: 19px; }
 .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
@@ -107,9 +118,11 @@ kbd {
 .keys div { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 24px; border-top: 1px solid var(--line); background: var(--card); }
 .keys div:first-child { border-top: 0; }
 .keys span { color: #cfd5e4; }
+.keys span:last-child { white-space: nowrap; }
 
 .get { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .get .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.get .cols > * { min-width: 0; }
 pre { margin: 12px 0 0; padding: 18px 20px; background: #070910; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto;
   font: 14.5px/1.7 Consolas, "Cascadia Code", Menlo, monospace; color: #d6dbe8; }
 .get .card h3 { font-size: 21px; }
@@ -138,6 +151,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
     <a class="brand" href="#"><img src="img/logo.png" alt="">NotPad</a>
     <div class="links">
       <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#editor">Video editor</a>
       <a class="opt" href="#shortcuts">Shortcuts</a>
       <a href="#download">Download</a>
       <a href="https://github.com/IMakeCoolShit/NotPad">GitHub</a>
@@ -152,7 +166,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
     <img class="logo" src="img/logo.png" alt="NotPad logo">
     <h1>NotPad</h1>
     <div class="tag">Not another notepad.</div>
-    <p class="lead">Notes, todos, screenshots and screen recording in one fast, local app. Capture a bug from any app, mark it up, link to the exact second, and paste it all anywhere.</p>
+    <p class="lead">Planning a trip, a project or just your week? Write it down, grab what you see, circle the good bit, record it and cut it into a little film. Notes, screenshots, mark-up, screen recording and a real video editor, all in one fast, free app.</p>
     <div class="cta">
       <a class="btn primary" href="#download">
         <svg viewBox="0 0 24 24"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/></svg>Download free
@@ -163,83 +177,116 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
     </div>
     <div class="meta">Free and open source (GPL-3.0) &middot; Windows and Linux &middot; No account, no cloud</div>
     <div class="video">
-      <iframe src="https://www.youtube-nocookie.com/embed/IFNtZZUeEVI?rel=0" title="NotPad demo video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe>
+      <video controls playsinline preload="metadata" poster="img/poster.jpg" aria-label="NotPad ad: planning a trip to Lisbon in NotPad">
+        <source src="video/notpad-ad.mp4" type="video/mp4">
+        Your browser can't play this video. <a href="video/notpad-ad.mp4">Download the MP4</a>.
+      </video>
     </div>
+    <p class="made"><strong>This whole ad was made in NotPad.</strong> The notes, the screenshots, the recordings and the edit. More on <a href="https://www.youtube.com/@IMakeCoolShit">YouTube</a>.</p>
   </div>
 </header>
 
 <section id="features">
   <div class="wrap">
     <div class="section-head">
-      <div class="kicker" style="color:#60a5fa">Built for the way you actually work</div>
-      <h2>From "huh, that's broken" to a full bug report in seconds.</h2>
-      <p>NotPad sits in the background. Grab what you see, jot what you think, and it all lands in the right note.</p>
+      <div class="kicker" style="color:#60a5fa">Write it. Grab it. Show it.</div>
+      <h2>Everything for your plans, in one place.</h2>
+      <p>Your notes, screenshots and videos live together in NotPad, not scattered across your desktop, downloads and a dozen folders.</p>
     </div>
 
-    <div class="row" style="--acc:#fbbf24">
+    <div class="row" style="--acc:#60a5fa">
       <div class="text">
-        <div class="kicker" style="color:#fbbf24">Capture</div>
-        <h2>Screenshot and record from any app.</h2>
-        <p>Global hotkeys work even when NotPad is closed to the tray. Drag a region, and the screenshot or recording is attached to your current note.</p>
+        <div class="kicker" style="color:#60a5fa">Notes</div>
+        <h2>Write it down. It saves itself.</h2>
+        <p>Open NotPad and type. There's no save button to remember: every note is kept as you write, and earlier versions are kept too.</p>
         <ul>
-          <li><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>1</kbd> takes a screenshot</li>
-          <li><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>2</kbd> starts and stops a recording</li>
-          <li>Recordings play back inside NotPad and export to MP4</li>
+          <li>Tabs that stay put, even after you close the app</li>
+          <li>Instant search across every title and every word</li>
+          <li><kbd>Ctrl</kbd> <kbd>P</kbd> jumps to any note</li>
         </ul>
       </div>
-      <div class="shot"><img src="img/capture.jpg" alt="Selecting a region of a browser window to screenshot" loading="lazy"></div>
+      <div class="shot"><img src="img/notes.jpg" width="1600" height="900" alt="A NotPad note titled Lisbon in May, listing coffee at a tiny cafe, the yellow tram and a sunset viewpoint" loading="lazy"></div>
     </div>
 
-    <div class="row flip" style="--acc:#c084fc">
+    <div class="row flip" style="--acc:#fbbf24">
       <div class="text">
-        <div class="kicker" style="color:#c084fc">Quick notes</div>
-        <h2>Jot it down without switching apps.</h2>
-        <p><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>3</kbd> opens a small capture box over whatever you're doing. Type a thought, drag your screenshot and recording straight in, press Enter.</p>
+        <div class="kicker" style="color:#fbbf24">Screenshots</div>
+        <h2>Grab any part of the screen.</h2>
+        <p>Spot a good deal? Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>1</kbd> in any app, drag around it, and the screenshot lands in your note, linked right from the text.</p>
         <ul>
-          <li>Jots go to your Inbox, to any note you pick, or wait as cards beside the open note</li>
-          <li>Drag one into the text when it fits</li>
+          <li>The hotkey works from any app, even with NotPad in the tray</li>
+          <li>Links like <code>[Screenshot1]</code> open it with a click</li>
         </ul>
       </div>
-      <div class="shot pad"><img src="img/quick.jpg" alt="The quick note box with screenshot and recording tiles" loading="lazy"></div>
+      <div class="shot"><img src="img/screenshot.jpg" width="1600" height="900" alt="The note now reads 'The deal: [Screenshot1]', with the screenshot in the attachments panel" loading="lazy"></div>
     </div>
 
     <div class="row" style="--acc:#f87171">
       <div class="text">
-        <div class="kicker" style="color:#f87171">Markup</div>
-        <h2>Mark it up. Blur the private stuff.</h2>
-        <p>Boxes, arrows, highlights, text and redaction, right on the screenshot. Save your marks and the original stays safe to revert to.</p>
+        <div class="kicker" style="color:#f87171">Mark-up</div>
+        <h2>Circle the good bit.</h2>
+        <p>Ovals, arrows, boxes, a pen, highlights and text labels, right on the picture. Blur out anything private before you share it.</p>
         <ul>
-          <li>Redact emails, card numbers, anything sensitive</li>
-          <li>Pick a color, undo, redo, revert to original</li>
+          <li>Pick a colour, undo, redo</li>
+          <li>Your original is kept, so you can always revert</li>
         </ul>
       </div>
-      <div class="shot"><img src="img/markup.jpg" alt="A screenshot marked up with a box, an arrow and redacted fields" loading="lazy"></div>
+      <div class="shot"><img src="img/markup.jpg" width="1600" height="900" alt="A screenshot of a Lisbon trip page with the 39 euro fare circled, an arrow and a 'this one!!' label" loading="lazy"></div>
     </div>
 
-    <div class="row flip" style="--acc:#a78bfa">
+    <div class="row flip" style="--acc:#c084fc">
       <div class="text">
-        <div class="kicker" style="color:#a78bfa">Links</div>
-        <h2>Links that jump to the moment.</h2>
-        <p>Drag an attachment into your text and it becomes a link like <code>[Recording1]</code>. Add a time, <code>[Recording1 @ 00:02]</code>, and clicking it opens the recording right at that second.</p>
+        <div class="kicker" style="color:#c084fc">Screen recording</div>
+        <h2>Show it. Record your screen.</h2>
+        <p>Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>2</kbd>, show what you mean, press it again. The video lands in your note, ready to play, edit or send.</p>
         <ul>
-          <li>Copy all puts every attachment on the clipboard as real files</li>
-          <li>Paste them into a folder, an email or a ticket</li>
+          <li>Recordings play back inside NotPad</li>
+          <li>Link to a moment: <code>[Recording1 @ 00:02]</code> opens it at that second</li>
         </ul>
       </div>
-      <div class="shot"><img src="img/hero.jpg" alt="A note with a link to a recording at 00:02" loading="lazy"></div>
+      <div class="shot"><img src="img/recording.jpg" width="1600" height="900" alt="The note with a recording and a screenshot side by side in the attachments panel" loading="lazy"></div>
     </div>
+  </div>
+</section>
 
+<section id="editor" class="editor" style="padding-top:0">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker" style="color:#34d399">New: video editor</div>
+      <h2>Make it yours. A real video editor, built in.</h2>
+      <p>Open any recording and you get an editor laid out the way video editors are: a media panel, a player, and a multi-track timeline. Drag clips and text where you want them.</p>
+    </div>
+    <div class="shot editor-shot"><img src="img/editor.jpg" width="1600" height="900" alt="The NotPad video editor with a media panel, a player showing the caption 'Lisbon, here we come', settings on the right and a multi-track timeline below" loading="lazy"></div>
+    <div class="chips">
+      <div><b>Split and trim</b><span>Cut at the playhead, delete the dull bits, ripple delete to close the gap.</span></div>
+      <div><b>Transitions</b><span>Crossfade, dip to black or slide between clips, or crossfade every cut at once.</span></div>
+      <div><b>Titles and captions</b><span>Headlines, lower thirds and subtitles, shown on the picture as you type.</span></div>
+      <div><b>Music</b><span>Add a track under the whole video. It steps back automatically when someone talks.</span></div>
+      <div><b>Voice-over</b><span>Record your voice straight onto its own track.</span></div>
+      <div><b>Speed and slow-mo</b><span>Speed a clip up to 8x, slow it to half speed, or ease in and out smoothly.</span></div>
+      <div><b>Zoom, blur and arrows</b><span>Zoom in on the good part, point at it, or blur out what's private.</span></div>
+      <div><b>Phone or square</b><span>Export 16:9, 9:16 for phones or 1:1 square. Your original recording stays as it is.</span></div>
+    </div>
+    <div class="made-shot">
+      <div class="shot"><img src="img/made-in-notpad.jpg" width="1600" height="900" alt="The full timeline of this ad in the NotPad editor, with text, effects, video, sound and music tracks" loading="lazy"></div>
+      <p>That's the timeline of the ad at the top of this page. <strong style="color:var(--text)">This whole ad was made in NotPad.</strong></p>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
     <div class="row" style="--acc:#2dd4bf">
       <div class="text">
-        <div class="kicker" style="color:#2dd4bf">Never lose a word</div>
-        <h2>Every version, kept.</h2>
-        <p>Notes save as you type, and earlier versions are kept automatically. Version history shows exactly what changed, line by line, and restores any version in a click.</p>
+        <div class="kicker" style="color:#2dd4bf">Everything in one place</div>
+        <h2>Your files live in NotPad.</h2>
+        <p>The note, the screenshot, the recording and the finished film sit together, linked from your text. No more hunting through Downloads for that one picture.</p>
         <ul>
-          <li><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>H</kbd> opens history</li>
-          <li><kbd>Ctrl</kbd> <kbd>P</kbd> jumps to any note by title or text</li>
+          <li>Copy all puts every attachment on the clipboard as real files</li>
+          <li>Paste them into a folder, an email or a chat</li>
         </ul>
       </div>
-      <div class="shot"><img src="img/history.jpg" alt="Version history showing a line-by-line diff" loading="lazy"></div>
+      <div class="shot"><img src="img/one-place.jpg" width="1600" height="900" alt="The Lisbon note linking a screenshot, a recording and the edited film, all three in the attachments panel" loading="lazy"></div>
     </div>
   </div>
 </section>
@@ -251,15 +298,15 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
       <h2>Everything a notepad should have been.</h2>
     </div>
     <div class="grid">
-      <div class="card" style="--acc:#34d399"><div class="dot"></div><h3>Todos in your text</h3><p><kbd>Ctrl</kbd> <kbd>Enter</kbd> turns a line into a todo. Click the box to tick it off; see them all in one panel.</p></div>
-      <div class="card" style="--acc:#60a5fa"><div class="dot"></div><h3>Tabs that persist</h3><p>Every tab is a note that's kept forever. Close the app, reopen it, everything's where you left it.</p></div>
+      <div class="card" style="--acc:#60a5fa"><div class="dot"></div><h3>Tabs that persist</h3><p>Every tab is a note that's kept. Close the app, reopen it, everything's where you left it.</p></div>
       <div class="card" style="--acc:#818cf8"><div class="dot"></div><h3>Instant search</h3><p>Find any note by its title or anything inside it, as fast as you can type.</p></div>
+      <div class="card" style="--acc:#2dd4bf"><div class="dot"></div><h3>Every version, kept</h3><p>Version history shows what changed, line by line, and brings back any version in a click.</p></div>
+      <div class="card" style="--acc:#c084fc"><div class="dot"></div><h3>Quick notes</h3><p><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>3</kbd> opens a small box over any app. Jot a thought and get back to what you were doing.</p></div>
       <div class="card" style="--acc:#f472b6"><div class="dot"></div><h3>Folders</h3><p>Group notes into folders and filter the list down to what you're working on.</p></div>
-      <div class="card" style="--acc:#38bdf8"><div class="dot"></div><h3>Folder sync</h3><p>Mirror your notes as Markdown files into any folder, like OneDrive or Dropbox. Edits there come back in.</p></div>
+      <div class="card" style="--acc:#38bdf8"><div class="dot"></div><h3>Folder sync</h3><p>Mirror your notes as Markdown files into any folder you like. Edits there come back in.</p></div>
       <div class="card" style="--acc:#fbbf24"><div class="dot"></div><h3>Code highlighting</h3><p>Syntax highlighting for code and config files, with line numbers when you want them.</p></div>
       <div class="card" style="--acc:#fb7185"><div class="dot"></div><h3>Huge files</h3><p>Open log files that would choke other editors, and scroll through them smoothly.</p></div>
-      <div class="card" style="--acc:#a3e635"><div class="dot"></div><h3>Spell check</h3><p>Catches typos as you write.</p></div>
-      <div class="card" style="--acc:#c084fc"><div class="dot"></div><h3>Local and private</h3><p>No account and no cloud. Your notes, screenshots and recordings stay on your PC.</p></div>
+      <div class="card" style="--acc:#a3e635"><div class="dot"></div><h3>Local and private</h3><p>No account and no cloud. Your notes, screenshots and videos stay on your PC.</p></div>
     </div>
   </div>
 </section>
@@ -275,10 +322,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
       <div><span>Screenshot a region</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>1</kbd></span></div>
       <div><span>Start / stop recording</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>2</kbd></span></div>
       <div><span>Quick note</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>3</kbd></span></div>
-      <div><span>Make a line a todo</span><span><kbd>Ctrl</kbd> <kbd>Enter</kbd></span></div>
-      <div><span>Go to a note</span><span><kbd>Ctrl</kbd> <kbd>P</kbd></span></div>
-      <div><span>Version history</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>H</kbd></span></div>
       <div><span>New note</span><span><kbd>Ctrl</kbd> <kbd>N</kbd></span></div>
+      <div><span>Go to a note</span><span><kbd>Ctrl</kbd> <kbd>P</kbd></span></div>
+      <div><span>Find in a note</span><span><kbd>Ctrl</kbd> <kbd>F</kbd></span></div>
+      <div><span>Version history</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>H</kbd></span></div>
     </div>
   </div>
 </section>
