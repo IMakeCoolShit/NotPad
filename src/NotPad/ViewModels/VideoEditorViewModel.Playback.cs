@@ -200,13 +200,21 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand]
     private void PreviousEditPoint() => JumpTo(EditPoints().Where(point => point < (long)PositionMs).DefaultIfEmpty(0).Max());
 
-    /// <summary>Where something changes: the marks and both ends of every kept part.</summary>
+    /// <summary>Where something changes: the marks, the markers on the ruler and both ends of every kept part.</summary>
     private IEnumerable<long> EditPoints()
     {
         foreach (var range in KeptRanges)
         {
             yield return range.StartMs;
             yield return LastShownMs(range, (long)DurationMs);
+        }
+
+        foreach (var marker in Edits?.Markers ?? [])
+        {
+            if (Edits!.ToResultMs(marker.AtMs) != null)
+            {
+                yield return marker.AtMs;
+            }
         }
 
         if (InMs is { } inMs)

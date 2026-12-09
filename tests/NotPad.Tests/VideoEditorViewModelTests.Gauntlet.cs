@@ -119,6 +119,22 @@ public sealed partial class VideoEditorViewModelTests
         });
 
     [Fact]
+    public Task Gauntlet_TheEditPointKeys_StopAtMarkersAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            editor.SeekTo(1_200);
+            editor.Timeline.AddMarkerCommand.Execute(null);
+            editor.SeekTo(0);
+
+            editor.NextEditPointCommand.Execute(null);
+            Assert.Equal(1_200, editor.PositionMs);
+            editor.NextEditPointCommand.Execute(null);
+            editor.PreviousEditPointCommand.Execute(null);
+            Assert.Equal(1_200, editor.PositionMs);
+        });
+
+    [Fact]
     public Task Gauntlet_ThePlayheadMoving_DoesNotDrawTheTracksAgainAsync() => RunTrackAsync(
         (window, control, editor) =>
         {
