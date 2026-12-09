@@ -13,7 +13,7 @@ internal sealed partial class VideoEditorViewModel
     [ObservableProperty]
     public partial bool IsExportOpen { get; set; }
 
-    /// <summary>Export in the top bar, Ctrl+E or Ctrl+S: opens the dialog.</summary>
+    /// <summary>Export in the top bar or Ctrl+E: opens the dialog. Ctrl+S skips it and exports with the choices already made.</summary>
     [RelayCommand(CanExecute = nameof(HasRecording))]
     private void OpenExport()
     {
