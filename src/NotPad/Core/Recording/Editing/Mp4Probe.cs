@@ -5,7 +5,8 @@ namespace NotPad.Core.Recording.Editing;
 
 /// <summary>What an MP4 holds, as far as cutting and previewing it care.</summary>
 /// <param name="FramesPerSecond">The video's frame rate as its listing gives it ("30 fps"), or null when unknown.</param>
-internal readonly record struct Mp4StreamInfo(bool HasAudio, int? Width, int? Height, double? FramesPerSecond = null);
+/// <param name="DurationMs">How long the listing says the file plays, or null when it does not say.</param>
+internal readonly record struct Mp4StreamInfo(bool HasAudio, int? Width, int? Height, double? FramesPerSecond = null, long? DurationMs = null);
 
 /// <summary>What a file offered as music holds: whether it has sound, and how long it plays (null when unknown).</summary>
 internal readonly record struct SoundFileInfo(bool HasAudio, long? DurationMs);
@@ -37,7 +38,7 @@ internal static partial class Mp4Probe
             log.Warn($"Mp4Probe - stream listing not read; treating the file as silent. TimedOut={run.TimedOut} ExitCode={run.ExitCode} File={Path.GetFileName(sourcePath)}");
         }
 
-        return new Mp4StreamInfo(HasAudioStream(run.StderrTail), size?.Width, size?.Height, ParseFramesPerSecond(run.StderrTail));
+        return new Mp4StreamInfo(HasAudioStream(run.StderrTail), size?.Width, size?.Height, ParseFramesPerSecond(run.StderrTail), ParseDuration(run.StderrTail));
     }
 
     /// <summary>Whether a file (audio or video, any format ffmpeg reads) has sound, and how long it plays.</summary>
