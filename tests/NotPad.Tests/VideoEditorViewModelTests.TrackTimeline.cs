@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.ViewModels;
+using NotPad.ViewModels.Inspector;
 using NotPad.ViewModels.Timeline;
 using NotPad.Views.Controls;
 using Xunit;
@@ -230,6 +231,39 @@ public sealed partial class VideoEditorViewModelTests
 
             timeline.ZoomLevel = 0;
             Assert.False(timeline.Viewport.IsZoomed);
+        });
+
+    [Fact]
+    public Task Timeline_SplitsAndTheirUndo_SelectNoCutTheUserDidNotPickAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            var timeline = editor.Timeline;
+
+            // Splitting, undoing a split or deleting a part never puts a cut, and its transition settings, in front of the
+            // user: the Inspector stays on what they had.
+            SplitIntoThree(editor);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+            editor.UndoCommand.Execute(null);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+            editor.RedoCommand.Execute(null);
+            timeline.Select(timeline.TrackOf(SequenceTrackKind.Video).Clips[1]);
+            timeline.DeleteCommand.Execute(null);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+
+            // Undoing a split before the listed join relabels it: still not a pick.
+            timeline.Select(null);
+            editor.SeekTo(500);
+            editor.SplitAtPlayheadCommand.Execute(null);
+            editor.UndoCommand.Execute(null);
+            Assert.Equal((null, InspectorSubject.Project), (timeline.SelectedCut, editor.Inspector.Subject));
+
+            // A cut the user picked stays picked through an unrelated edit.
+            timeline.SelectCut(timeline.Layout.Cuts[0]);
+            var picked = timeline.SelectedCut?.JoinSourceMs;
+            Assert.NotNull(picked);
+            editor.FadeIn = true;
+            Assert.Equal(picked, timeline.SelectedCut?.JoinSourceMs);
         });
 
     [Fact]
