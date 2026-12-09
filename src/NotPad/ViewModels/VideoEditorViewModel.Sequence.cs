@@ -119,11 +119,14 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>"Delete part …" or "Cut …": what removing <paramref name="range"/> is called.</summary>
     internal string RemovalTitle(TimeRange range) => DescribeRemoval(range.StartMs, range.EndMs);
 
-    internal static string TrimStartTitle(long sourceMs) => At(TRIMMED_START_FORMAT, sourceMs);
+    /// <summary>"Trim start to 0:00.5", with where on the timeline the start was let go.</summary>
+    internal static string TrimStartTitle(long resultMs) => AtResult(TRIMMED_START_FORMAT, resultMs);
 
-    internal static string TrimEndTitle(long sourceMs) => At(TRIMMED_END_FORMAT, sourceMs);
+    /// <summary>"Trim end to 0:05.5", with where on the timeline the end was let go.</summary>
+    internal static string TrimEndTitle(long resultMs) => AtResult(TRIMMED_END_FORMAT, resultMs);
 
-    internal static string SplitTitle(long sourceMs) => At(SPLIT_FORMAT, sourceMs);
+    /// <summary>"Split at 0:03.0", with where on the timeline it was split.</summary>
+    internal static string SplitTitle(long resultMs) => AtResult(SPLIT_FORMAT, resultMs);
 
     /// <summary>"Crossfade at a join", or "Cut at a join" for taking one away.</summary>
     internal static string TransitionTitle(TransitionKind kind) => string.Format(CultureInfo.CurrentCulture, TRANSITION_TITLE_FORMAT, ChoiceLabel(kind));

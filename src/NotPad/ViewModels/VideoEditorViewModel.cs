@@ -46,7 +46,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     private const string SAVE_TIP = "Save the result as a new recording beside the original (Ctrl+S)";
     private const string NOTHING_TO_SAVE_TIP = "Nothing to save yet: trim or cut a part first";
     private const string SAVED_TIP = "Saved";
-    private const string RESULT_POSITION_FORMAT = "{0} in result";
+    private const string RECORDING_POSITION_FORMAT = "{0} in recording";
     private const string NOT_IN_RESULT_TEXT = "Not in result";
 
     /// <summary>How far past its own size a small recording is drawn, to use a big window; smoothed, never blocky.</summary>
@@ -194,7 +194,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         nameof(DurationMs), nameof(DurationText), nameof(KeptRanges), nameof(ResultDurationText), nameof(CanSave), nameof(HasUnsavedEdits),
         nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText),
         nameof(SaveToolTip), nameof(ResultText), nameof(Segments), nameof(Cuts), nameof(HasCuts), nameof(CutsSummaryText), nameof(CutsCountText),
-        nameof(ResultPositionText), nameof(ShowResultPosition), nameof(ShowGuide), nameof(MarkInToolTip), nameof(MarkOutToolTip),
+        nameof(PositionText), nameof(RecordingPositionText), nameof(ShowRecordingPosition), nameof(ShowGuide), nameof(MarkInToolTip), nameof(MarkOutToolTip),
         nameof(MutedRanges), nameof(EstimatedSizeText), nameof(CanSaveFrame), nameof(SaveFrameToolTip))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(OpenExportCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand), nameof(SaveFrameCommand))]
     public partial EditDecisionList? Edits { get; private set; }
@@ -209,25 +209,24 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<TimeRange> KeptRanges => Edits?.Kept ?? [];
 
-    public string PositionText => DurationConverter.FormatTenths((long)PositionMs);
+    /// <summary>The big clock: where the playhead is on the timeline, as the ruler reads, as every major editor shows it.</summary>
+    public string PositionText => DurationConverter.FormatTenths(Edits == null ? (long)PositionMs : PlayheadResultMs);
 
-    public string DurationText => DurationConverter.FormatTenths((long)DurationMs);
+    /// <summary>The big clock's total: how long the video on the timeline is, which is what Export writes.</summary>
+    public string DurationText => DurationConverter.FormatTenths(Edits?.ResultDurationMs ?? (long)DurationMs);
 
     /// <summary>
-    /// Where the playhead falls in the saved result ("0:05.1 in result"), beside the source time once something has been
-    /// removed, so the two clocks can be told apart; "Not in result" on a cut part.
+    /// Beside the clock once the timeline differs from the recording (something removed, sped up or moved): where the
+    /// playhead is in the original recording ("0:05.1 in recording"), or "Not in result" on a part cut away.
     /// </summary>
-    public string ResultPositionText => Edits is not { } edits || !ResultTimeDiffers(edits)
+    public string RecordingPositionText => Edits is not { } edits || !ResultTimeDiffers(edits)
         ? string.Empty
         : IsInCut
             ? NOT_IN_RESULT_TEXT
-            : string.Format(CultureInfo.CurrentCulture, RESULT_POSITION_FORMAT, DurationConverter.FormatTenths(PlayheadResultMs));
+            : string.Format(CultureInfo.CurrentCulture, RECORDING_POSITION_FORMAT, DurationConverter.FormatTenths((long)PositionMs));
 
-    /// <summary>
-    /// True once something has been removed or sped up: before that, result time is source time and needs no second
-    /// clock.
-    /// </summary>
-    public bool ShowResultPosition => Edits is { } edits && ResultTimeDiffers(edits);
+    /// <summary>True once something has been removed, sped up or moved: before that, the two times are the same.</summary>
+    public bool ShowRecordingPosition => Edits is { } edits && ResultTimeDiffers(edits);
 
     public string ResultDurationText => Edits == null
         ? string.Empty
@@ -278,7 +277,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : EDITED_HINT;
 
     /// <summary>True when a moment of the result is not the same moment of the recording: a part is cut or plays faster.</summary>
-    private static bool ResultTimeDiffers(EditDecisionList edits) => !edits.IsUnchanged || edits.SpedUp.Count > 0;
+    private static bool ResultTimeDiffers(EditDecisionList edits) => !edits.IsUnchanged || edits.SpedUp.Count > 0 || edits.IsReordered;
 
     /// <summary>Trim's tooltip, which says why it is off when nothing is marked.</summary>
     public string TrimToolTip => HasSelection ? TRIM_TIP : NO_SELECTION_TIP;
@@ -566,7 +565,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     partial void OnPositionMsChanged(double value)
     {
         OnPropertyChanged(nameof(PositionText));
-        OnPropertyChanged(nameof(ResultPositionText));
+        OnPropertyChanged(nameof(RecordingPositionText));
         OnPropertyChanged(nameof(IsInCut));
         OnPropertyChanged(nameof(ShowCutNotice));
         OnPropertyChanged(nameof(PlayheadResultMs));

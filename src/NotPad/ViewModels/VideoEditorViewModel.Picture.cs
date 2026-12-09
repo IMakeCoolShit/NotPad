@@ -258,7 +258,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Says when a new caption will show: over the selection, or the whole recording.</summary>
     public string NewCaptionWhenText => HasSelection
-        ? string.Format(CultureInfo.CurrentCulture, NEW_TEXT_WHEN_SELECTION_FORMAT, Range(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs))
+        ? string.Format(CultureInfo.CurrentCulture, NEW_TEXT_WHEN_SELECTION_FORMAT, Range(Edits, SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs))
         : NEW_TEXT_WHEN_WHOLE;
 
     public string AddCaptionToolTip => PictureLooks.CleanCaption(NewCaptionText).Length > 0 ? ADD_TEXT_TIP : NO_TEXT_TIP;
@@ -771,7 +771,7 @@ internal sealed partial class VideoEditorViewModel
     private string ShownText(TimeRange shown) =>
         Edits is { } edits && shown.StartMs <= 0 && shown.EndMs >= edits.SourceDurationMs
             ? SHOWN_WHOLE_TEXT
-            : string.Format(CultureInfo.CurrentCulture, SHOWN_FORMAT, Range(shown.StartMs, shown.EndMs));
+            : string.Format(CultureInfo.CurrentCulture, SHOWN_FORMAT, Range(Edits, shown.StartMs, shown.EndMs));
 
     /// <summary>"Blurred · whole recording", "Bottom · 0:02.0 – 0:05.0": how and when, for a row in Changes.</summary>
     private static string LookDetail(string how, TimeRange shown, EditDecisionList edits) =>
@@ -779,7 +779,7 @@ internal sealed partial class VideoEditorViewModel
             CultureInfo.CurrentCulture,
             LOOK_DETAIL_FORMAT,
             how,
-            shown.StartMs <= 0 && shown.EndMs >= edits.SourceDurationMs ? WHOLE_SHOWN_TEXT : Range(shown.StartMs, shown.EndMs))
+            shown.StartMs <= 0 && shown.EndMs >= edits.SourceDurationMs ? WHOLE_SHOWN_TEXT : Range(edits, shown.StartMs, shown.EndMs))
         + RemovedSuffix(edits, shown);
 
     private static string TextTitle(Caption caption) => string.Format(CultureInfo.CurrentCulture, TEXT_TITLE_FORMAT, caption.Text);

@@ -1989,15 +1989,15 @@
                   <TextBlock x:Name="PositionClock"
                              Classes="clock"
                              Text="{Binding PositionText}"
-                             ToolTip.Tip="Where the playhead is" />
+                             ToolTip.Tip="Where the playhead is on the timeline" />
                   <TextBlock Classes="clockTotal roomy" Text="/" />
-                  <TextBlock Classes="clockTotal roomy" Text="{Binding DurationText}" ToolTip.Tip="The whole recording's length" />
+                  <TextBlock Classes="clockTotal roomy" Text="{Binding DurationText}" ToolTip.Tip="How long the video is: what Export writes" />
                   <Border x:Name="ResultClock"
                           Classes="resultClock"
                           Classes.inCut="{Binding IsInCut}"
-                          IsVisible="{Binding ShowResultPosition}"
-                          ToolTip.Tip="Where the playhead falls in the saved recording, which skips the cuts and plays the sped-up parts faster">
-                    <TextBlock Text="{Binding ResultPositionText}" />
+                          IsVisible="{Binding ShowRecordingPosition}"
+                          ToolTip.Tip="Where the playhead is in the original recording, which still has the parts cut away">
+                    <TextBlock Text="{Binding RecordingPositionText}" />
                   </Border>
                 </StackPanel>
 

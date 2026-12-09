@@ -106,7 +106,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>"The selection, 0:02.0 – 0:06.0 (4.0 s)." over the speed choices.</summary>
     public string SpeedUpTargetText => HasSelection
-        ? string.Format(CultureInfo.CurrentCulture, SPEED_TARGET_FORMAT, Range(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs), FormatLength(SelectionRange!.Value.EndMs - SelectionRange!.Value.StartMs))
+        ? string.Format(CultureInfo.CurrentCulture, SPEED_TARGET_FORMAT, Range(Edits, SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs), FormatLength(SelectionRange!.Value.EndMs - SelectionRange!.Value.StartMs))
         : NO_SELECTION_FOR_SPEED_TIP;
 
     /// <summary>True when part of the selection plays faster, so it can be put back to normal speed.</summary>
@@ -247,7 +247,7 @@ internal sealed partial class VideoEditorViewModel
         {
             var (start, end) = (speed.Range.StartMs, speed.Range.EndMs);
             var detail = string.Format(
-                CultureInfo.CurrentCulture, SPED_UP_DETAIL_FORMAT, Range(start, end), FormatLength(ResultLengthOf(edits, speed.Range)))
+                CultureInfo.CurrentCulture, SPED_UP_DETAIL_FORMAT, Range(edits, start, end), FormatLength(ResultLengthOf(edits, speed.Range)))
                 + RemovedSuffix(edits, speed.Range);
             yield return new EditorChange(
                 EditorChangeKind.SpedUp,

@@ -56,7 +56,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>What the volume controls act on: the selection, or the whole recording.</summary>
     public string VolumeTargetText => HasSelection
-        ? string.Format(CultureInfo.CurrentCulture, VOLUME_TARGET_FORMAT, Range(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs))
+        ? string.Format(CultureInfo.CurrentCulture, VOLUME_TARGET_FORMAT, Range(Edits, SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs))
         : VOLUME_TARGET_WHOLE;
 
     /// <summary>
@@ -107,7 +107,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>The part whose sound the fade buttons fade, in words; or how to pick one.</summary>
     public string SoundFadePartText => FadePart() is { } part
-        ? string.Format(CultureInfo.CurrentCulture, FADE_PART_FORMAT, Range(part.StartMs, part.EndMs))
+        ? string.Format(CultureInfo.CurrentCulture, FADE_PART_FORMAT, Range(Edits, part.StartMs, part.EndMs))
         : FADE_NO_PART;
 
     /// <summary>True when the part under the playhead fades its sound in.</summary>
@@ -226,7 +226,7 @@ internal sealed partial class VideoEditorViewModel
                 start,
                 end,
                 string.Format(CultureInfo.CurrentCulture, VOLUME_CHANGE_TITLE_FORMAT, percent),
-                Detail(start, end) + RemovedSuffix(edits, volume.Range),
+                Detail(edits, start, end) + RemovedSuffix(edits, volume.Range),
                 REMOVE_VOLUME_TIP);
         }
 
@@ -238,7 +238,7 @@ internal sealed partial class VideoEditorViewModel
                 start,
                 end,
                 fade.Edge == FadeEdge.In ? SOUND_FADE_IN_TITLE : SOUND_FADE_OUT_TITLE,
-                string.Format(CultureInfo.CurrentCulture, FADE_DETAIL_FORMAT, Range(start, end), FormatLength(fade.LengthMs)),
+                string.Format(CultureInfo.CurrentCulture, FADE_DETAIL_FORMAT, Range(edits, start, end), FormatLength(fade.LengthMs)),
                 REMOVE_FADE_TIP);
         }
     }

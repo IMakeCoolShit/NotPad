@@ -44,7 +44,7 @@ public sealed partial class VideoEditorShellTests
             editor.CutSelectionCommand.Execute(null);
             editor.SeekTo(2_000);
             await HeadlessShell.PumpAsync(100);
-            Assert.True(editor.ShowResultPosition);
+            Assert.True(editor.ShowRecordingPosition);
 
             var bar = window.FindControl<Border>("TransportBar")!;
             var area = Rect(window, bar);

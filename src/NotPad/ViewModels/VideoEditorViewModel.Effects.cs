@@ -1,7 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
@@ -204,7 +203,7 @@ internal sealed partial class VideoEditorViewModel
                 transition.AtMs,
                 transition.AtMs,
                 ChoiceLabel(transition.Kind),
-                string.Format(CultureInfo.CurrentCulture, TRANSITION_DETAIL_FORMAT, DurationConverter.FormatTenths(transition.AtMs), FormatLength(transition.LengthMs)),
+                string.Format(CultureInfo.CurrentCulture, TRANSITION_DETAIL_FORMAT, TimelineTime(edits, transition.AtMs), FormatLength(transition.LengthMs)),
                 REMOVE_TRANSITION_TIP);
         }
     }
@@ -235,7 +234,7 @@ internal sealed partial class VideoEditorViewModel
                     CultureInfo.CurrentCulture,
                     JOIN_LABEL_FORMAT,
                     index + 1,
-                    DurationConverter.FormatTenths(atMs),
+                    TimelineTime(edits, atMs),
                     ChoiceLabel(edits.TransitionAt(atMs)?.Kind ?? TransitionKind.None))))]
             : [];
         OnPropertyChanged(nameof(Joins));

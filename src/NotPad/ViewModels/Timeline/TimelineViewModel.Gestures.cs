@@ -92,7 +92,7 @@ internal sealed partial class TimelineViewModel
 
         var sourceMs = part.ToSourceMs(resultMs);
         return sourceMs > part.Source.StartMs && sourceMs < part.Source.EndMs
-            && _editor.ApplyEdit(VideoEditorViewModel.SplitTitle(sourceMs), edits => edits.Split(sourceMs));
+            && _editor.ApplyEdit(VideoEditorViewModel.SplitTitle((long)Math.Round(resultMs)), edits => edits.Split(sourceMs));
     }
 
     /// <summary>
@@ -411,7 +411,7 @@ internal sealed partial class TimelineViewModel
                     return false;
                 }
 
-                title = VideoEditorViewModel.TrimStartTitle(at);
+                title = VideoEditorViewModel.TrimStartTitle((long)Math.Round(resultMs));
                 operation = edits => edits.Cut(source.StartMs, at);
                 keptAt = source.EndMs - 1;
             }
@@ -428,7 +428,7 @@ internal sealed partial class TimelineViewModel
                     return false;
                 }
 
-                title = VideoEditorViewModel.TrimStartTitle(at);
+                title = VideoEditorViewModel.TrimStartTitle(drawn.StartMs - (source.StartMs - at));
                 operation = edits => edits.Extend(source, at, source.StartMs);
                 keptAt = source.EndMs - 1;
             }
@@ -444,7 +444,7 @@ internal sealed partial class TimelineViewModel
                 }
 
                 fromMs = (long)Math.Floor(resultMs);
-                title = VideoEditorViewModel.TrimEndTitle(at);
+                title = VideoEditorViewModel.TrimEndTitle((long)Math.Round(resultMs));
                 operation = edits => edits.Cut(at, source.EndMs);
             }
             else
@@ -461,7 +461,7 @@ internal sealed partial class TimelineViewModel
                 }
 
                 fromMs = (long)Math.Floor(part.ResultEndMs);
-                title = VideoEditorViewModel.TrimEndTitle(at);
+                title = VideoEditorViewModel.TrimEndTitle(drawn.EndMs + (at - source.EndMs));
                 operation = edits => edits.Extend(source, source.EndMs, at);
             }
 

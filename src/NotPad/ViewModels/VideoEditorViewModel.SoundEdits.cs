@@ -1,7 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sound;
 
@@ -113,7 +112,7 @@ internal sealed partial class VideoEditorViewModel
     public string MutePartToolTip =>
         !HasSoundToEdit ? (IsSoundLoading ? SOUND_STILL_LOADING_TIP : NO_SOUND_EDIT_TIP)
         : MutePartTarget() is not { } target ? MUTE_NOTHING_SELECTED_TIP
-        : target.Unmute ? string.Format(CultureInfo.CurrentCulture, UNMUTE_PART_TIP_FORMAT, Range(target.Range.StartMs, target.Range.EndMs))
+        : target.Unmute ? string.Format(CultureInfo.CurrentCulture, UNMUTE_PART_TIP_FORMAT, Range(Edits, target.Range.StartMs, target.Range.EndMs))
         : MUTE_PART_TIP;
 
     /// <summary>True when the lane menu was opened over a muted stretch, so it offers to turn the sound back on.</summary>
@@ -173,7 +172,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var title = parts.Count == 1
-            ? string.Format(CultureInfo.CurrentCulture, REMOVED_QUIET_ONE_FORMAT, Range(parts[0].Range.StartMs, parts[0].Range.EndMs))
+            ? string.Format(CultureInfo.CurrentCulture, REMOVED_QUIET_ONE_FORMAT, Range(Edits, parts[0].Range.StartMs, parts[0].Range.EndMs))
             : string.Format(CultureInfo.CurrentCulture, REMOVED_QUIET_ALL_FORMAT, parts.Count, FormatLength(QuietTotalMs()));
         if (Apply(title, edits => parts.Aggregate(edits, (next, part) => next.Cut(part.Range.StartMs, part.Range.EndMs))))
         {
@@ -187,7 +186,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (part != null && CanRemoveQuiet())
         {
-            Apply(string.Format(CultureInfo.CurrentCulture, REMOVED_QUIET_ONE_FORMAT, Range(part.Range.StartMs, part.Range.EndMs)),
+            Apply(string.Format(CultureInfo.CurrentCulture, REMOVED_QUIET_ONE_FORMAT, Range(Edits, part.Range.StartMs, part.Range.EndMs)),
                 edits => edits.Cut(part.Range.StartMs, part.Range.EndMs));
         }
     }
@@ -233,7 +232,7 @@ internal sealed partial class VideoEditorViewModel
 
     private void SetMuted(TimeRange range, bool mute)
     {
-        var title = string.Format(CultureInfo.CurrentCulture, mute ? MUTED_FORMAT : UNMUTED_FORMAT, Range(range.StartMs, range.EndMs));
+        var title = string.Format(CultureInfo.CurrentCulture, mute ? MUTED_FORMAT : UNMUTED_FORMAT, Range(Edits, range.StartMs, range.EndMs));
 
         // The selection stays, so the same button can turn the sound back on at once.
         Apply(title, edits => mute ? edits.Mute(range.StartMs, range.EndMs) : edits.Unmute(range.StartMs, range.EndMs));
@@ -247,7 +246,7 @@ internal sealed partial class VideoEditorViewModel
             ? [.. QuietPartFinder.Find(peaks, edits.Kept, QuietPartFinder.LevelFromDecibels(SelectedQuietLevel.Decibels), SelectedQuietLength.Ms)
                 .Select(range => new EditorQuietPart(
                     range,
-                    DurationConverter.FormatTenths(range.StartMs) + RANGE_SEPARATOR + DurationConverter.FormatTenths(range.EndMs),
+                    Range(edits, range.StartMs, range.EndMs),
                     FormatLength(range.LengthMs)))]
             : [];
 

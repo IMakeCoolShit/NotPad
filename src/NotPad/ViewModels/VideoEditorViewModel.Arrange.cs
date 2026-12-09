@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
-using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 
 namespace NotPad.ViewModels;
@@ -57,7 +56,7 @@ internal sealed partial class VideoEditorViewModel
             }
 
             return string.Format(
-                CultureInfo.CurrentCulture, ORDER_PART_FORMAT, Range(part.StartMs, part.EndMs), Ordinal(edits.PlaceOf(part) + 1), edits.PartOrder.Count);
+                CultureInfo.CurrentCulture, ORDER_PART_FORMAT, Range(Edits, part.StartMs, part.EndMs), Ordinal(edits.PlaceOf(part) + 1), edits.PartOrder.Count);
         }
     }
 
@@ -125,10 +124,10 @@ internal sealed partial class VideoEditorViewModel
         if (where == null)
         {
             var others = edits.PartOrder.Where(other => other != part).ToList();
-            where = string.Format(CultureInfo.CurrentCulture, AFTER_FORMAT, DurationConverter.FormatTenths(others[place - 1].StartMs));
+            where = string.Format(CultureInfo.CurrentCulture, AFTER_FORMAT, TimelineTime(edits, others[place - 1].StartMs));
         }
 
-        return string.Format(CultureInfo.CurrentCulture, MOVE_TITLE_FORMAT, Range(part.StartMs, part.EndMs), where);
+        return string.Format(CultureInfo.CurrentCulture, MOVE_TITLE_FORMAT, Range(edits, part.StartMs, part.EndMs), where);
     }
 
     /// <summary>The part the order buttons move: the selected part, or with nothing selected the one under the playhead.</summary>
@@ -179,13 +178,13 @@ internal sealed partial class VideoEditorViewModel
             var place = edits.PlaceOf(part);
             var where = place == 0 ? TO_START_TEXT
                 : place == edits.PartOrder.Count - 1 ? TO_END_TEXT
-                : string.Format(CultureInfo.CurrentCulture, AFTER_FORMAT, DurationConverter.FormatTenths(edits.PartOrder[place - 1].StartMs));
+                : string.Format(CultureInfo.CurrentCulture, AFTER_FORMAT, TimelineTime(edits, edits.PartOrder[place - 1].StartMs));
             yield return new EditorChange(
                 EditorChangeKind.MovedPart,
                 part.StartMs,
                 part.EndMs,
                 MOVED_PART_TITLE,
-                string.Format(CultureInfo.CurrentCulture, MOVED_DETAIL_FORMAT, Range(part.StartMs, part.EndMs), where),
+                string.Format(CultureInfo.CurrentCulture, MOVED_DETAIL_FORMAT, Range(edits, part.StartMs, part.EndMs), where),
                 PUT_BACK_TIP);
         }
     }

@@ -27,11 +27,11 @@ public sealed partial class VideoEditorViewModelTests
             editor.MovePartLaterCommand.Execute(null);
 
             Assert.Equal([new TimeRange(1_000, 2_000), new TimeRange(2_000, 3_000), new TimeRange(0, 1_000)], editor.PartOrder);
-            Assert.Equal("The part 0:00.0 – 0:01.0 plays 3rd of 3.", editor.ArrangeTargetText);
+            Assert.Equal("The part 0:02.0 – 0:03.0 plays 3rd of 3.", editor.ArrangeTargetText);
             Assert.False(editor.MovePartLaterCommand.CanExecute(null));
             Assert.True(editor.IsReordered);
             var change = Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.MovedPart);
-            Assert.Equal(("Moved part", "0:00.0 – 0:01.0 to the end"), (change.Title, change.Detail));
+            Assert.Equal(("Moved part", "0:02.0 – 0:03.0 to the end"), (change.Title, change.Detail));
 
             editor.UndoCommand.Execute(null);
             Assert.Equal(1, editor.Edits!.PlaceOf(new TimeRange(0, 1_000)));
@@ -53,7 +53,7 @@ public sealed partial class VideoEditorViewModelTests
 
             Assert.Equal(new TimeRange(2_000, 3_000), editor.PartOrder[0]);
             var change = Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.MovedPart);
-            Assert.Equal("0:02.0 – 0:03.0 to the start", change.Detail);
+            Assert.Equal("0:00.0 – 0:01.0 to the start", change.Detail);
             Assert.Equal("Undo “Move part 0:02.0 – 0:03.0 to the start” (Ctrl+Z)", editor.UndoToolTip);
 
             editor.PlayInRecordedOrderCommand.Execute(null);
@@ -92,7 +92,7 @@ public sealed partial class VideoEditorViewModelTests
             Assert.Equal((500, false), (editor.PositionMs, editor.IsInCut));
             editor.GoToEndCommand.Execute(null);
             Assert.Equal((2_499, false), (editor.PositionMs, editor.IsInCut));
-            Assert.Equal("0:01.9 in result", editor.ResultPositionText);
+            Assert.Equal(("0:01.9", "0:02.4 in recording"), (editor.PositionText, editor.RecordingPositionText));
 
             // The second half moved to the front: Home and End are the ends of what plays first and last.
             editor.SeekTo(1_500);
@@ -110,6 +110,20 @@ public sealed partial class VideoEditorViewModelTests
             editor.StepBackCommand.Execute(null);
             Assert.Equal(2_400, editor.PositionMs);
             Assert.False(editor.IsInCut);
+        });
+
+    [Fact]
+    public Task Toasts_QuoteTheTimelinesTimes_SoSplitAtMatchesTheRulerAsync() => RunAsync(
+        async (editor, _) =>
+        {
+            await LoadAsync(editor);
+            editor.TrimEnds(500, DURATION_MS);
+
+            editor.SeekToResult(1_000);
+            editor.Timeline.SplitCommand.Execute(null);
+            Assert.Equal("Split at 0:01.0", editor.ToastText);
+            Assert.Equal("Undo “Split at 0:01.0” (Ctrl+Z)", editor.UndoToolTip);
+            Assert.Equal(("0:01.0", "0:02.5"), (editor.PositionText, editor.DurationText));
         });
 
     private static void SplitIntoThree(VideoEditorViewModel editor)

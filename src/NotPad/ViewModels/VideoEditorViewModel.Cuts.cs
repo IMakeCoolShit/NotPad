@@ -31,7 +31,7 @@ internal sealed partial class VideoEditorViewModel
     /// What has been removed, in time order, for the cuts list: the trims at either end by name, the cuts between
     /// numbered "Cut 1", "Cut 2"…, as the timeline labels them.
     /// </summary>
-    public IReadOnlyList<EditorCut> Cuts => Edits is { } edits ? ToCuts(edits.Removed, edits.SourceDurationMs) : [];
+    public IReadOnlyList<EditorCut> Cuts => Edits is { } edits ? ToCuts(edits, edits.Removed, edits.SourceDurationMs) : [];
 
     public bool HasCuts => Edits is { IsUnchanged: false };
 
@@ -118,7 +118,7 @@ internal sealed partial class VideoEditorViewModel
         : range.EndMs >= sourceDurationMs ? FROM_END_TEXT
         : string.Format(CultureInfo.CurrentCulture, CUT_NUMBER_FORMAT, cutNumber);
 
-    private static List<EditorCut> ToCuts(IReadOnlyList<TimeRange> removed, long sourceDurationMs)
+    private static List<EditorCut> ToCuts(EditDecisionList edits, IReadOnlyList<TimeRange> removed, long sourceDurationMs)
     {
         List<EditorCut> cuts = [];
         var number = 0;
@@ -134,7 +134,7 @@ internal sealed partial class VideoEditorViewModel
                 range.StartMs,
                 range.EndMs,
                 CutName(range, sourceDurationMs, number),
-                DurationConverter.FormatTenths(range.StartMs) + RANGE_SEPARATOR + DurationConverter.FormatTenths(range.EndMs),
+                Range(edits, range.StartMs, range.EndMs),
                 FormatLength(range.LengthMs)));
         }
 

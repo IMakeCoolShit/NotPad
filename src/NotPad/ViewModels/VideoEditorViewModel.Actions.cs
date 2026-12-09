@@ -1,7 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
 using NotPad.ViewModels.Media;
 
@@ -57,11 +56,11 @@ internal sealed partial class VideoEditorViewModel
         : SPLIT_AT_EDGE_TIP;
 
     public string JoinToolTip => JoinTarget() is { } splitMs
-        ? string.Format(CultureInfo.CurrentCulture, JOIN_TIP_FORMAT, DurationConverter.FormatTenths(splitMs))
+        ? string.Format(CultureInfo.CurrentCulture, JOIN_TIP_FORMAT, TimelineTime(Edits, splitMs))
         : HasRecording ? NO_JOIN_TIP : NOT_OPEN_TIP;
 
     public string RestoreToolTip => RestoreTarget() is { } cut
-        ? string.Format(CultureInfo.CurrentCulture, RESTORE_TIP_FORMAT, RestoredName(cut.StartMs, cut.EndMs), Range(cut.StartMs, cut.EndMs))
+        ? string.Format(CultureInfo.CurrentCulture, RESTORE_TIP_FORMAT, RestoredName(cut.StartMs, cut.EndMs), Range(Edits, cut.StartMs, cut.EndMs))
         : HasRecording ? NO_RESTORE_TIP : NOT_OPEN_TIP;
 
     /// <summary>The removed-parts pill: opens the media panel on Changes, where every change is listed.</summary>

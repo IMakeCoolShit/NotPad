@@ -25,6 +25,7 @@ internal sealed partial class VideoEditorViewModel
     private const string SPLIT_FORMAT = "Split at {0}";
     private const string JOINED_FORMAT = "Join parts at {0}";
     private const string RESTORED_FORMAT = "Bring back {0}";
+    private const string AT_CUT_FORMAT = "at {0}";
     private const string RESTORED_START_TEXT = "the trimmed start";
     private const string RESTORED_END_TEXT = "the trimmed end";
     private const string UNDO_FORMAT = "Undo “{0}” (Ctrl+Z)";
@@ -189,20 +190,47 @@ internal sealed partial class VideoEditorViewModel
         RaiseChangesChanged();
     }
 
-    private static string Range(long startMs, long endMs) =>
-        DurationConverter.FormatTenths(Math.Min(startMs, endMs)) + RANGE_SEPARATOR + DurationConverter.FormatTenths(Math.Max(startMs, endMs));
+    /// <summary>
+    /// "0:01.0 – 0:02.5": where <paramref name="startMs"/> to <paramref name="endMs"/> of the recording sit on the
+    /// timeline, as the ruler reads, so a toast or a row in Changes matches what is seen; a stretch cut away is "at" the
+    /// cut it left. Without an edit, the recording's own times.
+    /// </summary>
+    private static string Range(EditDecisionList? edits, long startMs, long endMs)
+    {
+        var (start, end) = (Math.Min(startMs, endMs), Math.Max(startMs, endMs));
+        if (edits == null)
+        {
+            return DurationConverter.FormatTenths(start) + RANGE_SEPARATOR + DurationConverter.FormatTenths(end);
+        }
 
-    private static string At(string format, long ms) =>
-        string.Format(CultureInfo.CurrentCulture, format, DurationConverter.FormatTenths(ms));
+        if (end > start && edits.InResult(new TimeRange(start, end)) is { Count: > 0 } shown)
+        {
+            return DurationConverter.FormatTenths(shown[0].StartMs) + RANGE_SEPARATOR + DurationConverter.FormatTenths(shown[^1].EndMs);
+        }
+
+        return string.Format(CultureInfo.CurrentCulture, AT_CUT_FORMAT, TimelineTime(edits, start));
+    }
+
+    /// <summary>Where <paramref name="sourceMs"/> of the recording sits on the timeline, as the ruler reads it; a moment cut away, at its cut.</summary>
+    private static string TimelineTime(EditDecisionList? edits, long sourceMs) =>
+        DurationConverter.FormatTenths(edits?.ToResultMsAtCut(sourceMs) ?? sourceMs);
+
+    /// <summary><paramref name="format"/> with where <paramref name="sourceMs"/> sits on the timeline before the edit is made.</summary>
+    private string At(string format, long sourceMs) =>
+        string.Format(CultureInfo.CurrentCulture, format, TimelineTime(Edits, sourceMs));
+
+    /// <summary><paramref name="format"/> with a moment already in timeline time, as a gesture on the timeline gives it.</summary>
+    private static string AtResult(string format, long resultMs) =>
+        string.Format(CultureInfo.CurrentCulture, format, DurationConverter.FormatTenths(resultMs));
 
     /// <summary>"Delete part …" when exactly one of the parts is removed, "Cut …" for any other stretch.</summary>
     private string DescribeRemoval(long startMs, long endMs) =>
         Edits is { Segments.Count: > 1 } edits && edits.Segments.Contains(new TimeRange(startMs, endMs))
-            ? string.Format(CultureInfo.CurrentCulture, DELETED_PART_FORMAT, Range(startMs, endMs))
-            : string.Format(CultureInfo.CurrentCulture, CUT_FORMAT, Range(startMs, endMs));
+            ? string.Format(CultureInfo.CurrentCulture, DELETED_PART_FORMAT, Range(Edits, startMs, endMs))
+            : string.Format(CultureInfo.CurrentCulture, CUT_FORMAT, Range(Edits, startMs, endMs));
 
-    private static string DescribeKeep(long startMs, long endMs) =>
-        string.Format(CultureInfo.CurrentCulture, KEPT_ONLY_FORMAT, Range(startMs, endMs));
+    private string DescribeKeep(long startMs, long endMs) =>
+        string.Format(CultureInfo.CurrentCulture, KEPT_ONLY_FORMAT, Range(Edits, startMs, endMs));
 
     /// <summary>"Trim start to 0:02.5", "Trim end to …", or both ends at once, from where the ends were.</summary>
     private string DescribeTrim(long startMs, long endMs)
@@ -210,14 +238,14 @@ internal sealed partial class VideoEditorViewModel
         var (start, end) = (Math.Min(startMs, endMs), Math.Max(startMs, endMs));
         if (Edits is not { } edits)
         {
-            return string.Format(CultureInfo.CurrentCulture, TRIMMED_BOTH_FORMAT, Range(start, end));
+            return string.Format(CultureInfo.CurrentCulture, TRIMMED_BOTH_FORMAT, Range(Edits, start, end));
         }
 
         var startMoved = start != edits.Kept[0].StartMs;
         var endMoved = end != edits.Kept[^1].EndMs;
         return startMoved && !endMoved ? At(TRIMMED_START_FORMAT, start)
             : endMoved && !startMoved ? At(TRIMMED_END_FORMAT, end)
-            : string.Format(CultureInfo.CurrentCulture, TRIMMED_BOTH_FORMAT, Range(start, end));
+            : string.Format(CultureInfo.CurrentCulture, TRIMMED_BOTH_FORMAT, Range(Edits, start, end));
     }
 
     /// <summary>"Bring back Cut 2", or "Bring back the trimmed start" / "end".</summary>
@@ -228,5 +256,5 @@ internal sealed partial class VideoEditorViewModel
     private string RestoredName(long startMs, long endMs) =>
         startMs <= 0 ? RESTORED_START_TEXT
         : endMs >= (Edits?.SourceDurationMs ?? 0) ? RESTORED_END_TEXT
-        : Cuts.FirstOrDefault(cut => cut.StartMs == startMs)?.KindText ?? Range(startMs, endMs);
+        : Cuts.FirstOrDefault(cut => cut.StartMs == startMs)?.KindText ?? Range(Edits, startMs, endMs);
 }
