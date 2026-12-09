@@ -57,19 +57,28 @@ internal sealed class Mp4FrameSource(string ffmpegPath, string sourcePath, long 
 
     public string SourcePath => sourcePath;
 
-    /// <summary>Opens <paramref name="sourcePath"/>: its length from the file's boxes, its size from ffmpeg's listing.</summary>
+    /// <summary>
+    /// Opens <paramref name="sourcePath"/>: its length from the file's boxes, or from ffmpeg's listing when the boxes do not
+    /// say (a fragmented MP4 as phones and stock sites save it, its length only in the fragments); its size from the listing.
+    /// </summary>
     /// <exception cref="RecordingEditException">The file has no readable length.</exception>
     public static async Task<Mp4FrameSource> OpenAsync(string ffmpegPath, string sourcePath, ILogSink log, CancellationToken cancellationToken)
     {
         // Reading the boxes walks the file, which for a long recording on a slow disk is not instant.
         var layout = await Task.Run(() => Mp4BoxInspector.Inspect(sourcePath), cancellationToken).ConfigureAwait(false);
-        if (layout.DurationMs <= 0)
+        var probe = await Mp4Probe.ProbeAsync(ffmpegPath, sourcePath, log, cancellationToken).ConfigureAwait(false);
+        var durationMs = layout.DurationMs > 0 ? layout.DurationMs : probe.DurationMs ?? 0;
+        if (durationMs <= 0)
         {
             throw new RecordingEditException(NO_LENGTH_MESSAGE);
         }
 
-        var probe = await Mp4Probe.ProbeAsync(ffmpegPath, sourcePath, log, cancellationToken).ConfigureAwait(false);
-        return new Mp4FrameSource(ffmpegPath, sourcePath, layout.DurationMs, probe.Width ?? 0, probe.Height ?? 0, log, SavedFrames.FpsFor(probe.FramesPerSecond));
+        if (layout.DurationMs <= 0)
+        {
+            log.Info($"Mp4FrameSource - length taken from ffmpeg's listing; the file's boxes give none. DurationMs={durationMs} File={Path.GetFileName(sourcePath)}");
+        }
+
+        return new Mp4FrameSource(ffmpegPath, sourcePath, durationMs, probe.Width ?? 0, probe.Height ?? 0, log, SavedFrames.FpsFor(probe.FramesPerSecond));
     }
 
     public int? SavedFps => savedFps;
