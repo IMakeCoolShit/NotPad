@@ -353,26 +353,13 @@ internal sealed partial class EditDecisionList
     }
 
     /// <summary>
-    /// Brings back [startMs, endMs): a part removed before is kept again, joining the parts either side. Once the parts
-    /// have been moved, those either side stay parts of their own, so each keeps its place, and what came back plays
-    /// after the part before it in the recording.
+    /// Brings back [startMs, endMs): a part removed before is kept again, joining the parts either side. To grow one part
+    /// over removed footage next to it, keeping the parts apart and in their order, see <see cref="Extend"/>.
     /// </summary>
     public EditDecisionList Restore(long startMs, long endMs)
     {
         var (start, end) = Order(startMs, endMs);
-        if (start == end)
-        {
-            return this;
-        }
-
-        if (!IsReordered)
-        {
-            return WithKept([.. Kept, new TimeRange(start, end)]);
-        }
-
-        var edges = Kept.Where(range => range.EndMs == start).Select(range => range.EndMs)
-            .Concat(Kept.Where(range => range.StartMs == end).Select(range => range.StartMs));
-        return Copy(kept: [.. Kept, new TimeRange(start, end)], splitPoints: [.. SplitPoints, .. edges]);
+        return start == end ? this : WithKept([.. Kept, new TimeRange(start, end)]);
     }
 
     /// <summary>
