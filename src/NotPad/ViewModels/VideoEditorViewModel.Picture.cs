@@ -40,6 +40,14 @@ internal sealed partial class VideoEditorViewModel
     internal const string REMOVE_CROP_TITLE = "Remove crop";
     internal const string ADD_TEXT_TITLE = "Add text";
     internal const string CHANGE_TEXT_TITLE = "Change text";
+    internal const string TEXT_POSITION_TITLE = "Change text position";
+    internal const string TEXT_SIZE_TITLE = "Change text size";
+    internal const string TEXT_FONT_TITLE = "Change text font";
+    internal const string TEXT_COLOUR_TITLE = "Change text colour";
+    internal const string TEXT_TIMING_TITLE = "Change when text shows";
+    internal const string HIDE_STYLE_TITLE = "Change how the area is hidden";
+    internal const string HIDDEN_TIMING_TITLE = "Change when the area is hidden";
+    internal const string ZOOM_TIMING_TITLE = "Change when the zoom shows";
     internal const string TYPE_TEXT_TITLE = "Type words";
     internal const string FADE_IN_TITLE = "Fade in";
     internal const string FADE_OUT_TITLE = "Fade out";
@@ -54,7 +62,6 @@ internal sealed partial class VideoEditorViewModel
     private const string REMOVE_FADE_OUT_TIP = "End without fading out";
     private const string WHOLE_SHOWN_TEXT = "whole recording";
     private const string CROP_PART_TEXT = "Part of the picture";
-    internal const string CHANGE_HIDDEN_TITLE = "Change hidden area";
     private const string BLUR_TEXT = "Blurred";
     private const string SOLID_TEXT = "Covered";
     private const string LOOK_DETAIL_FORMAT = "{0} · {1}";
@@ -395,7 +402,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedCaption is { } caption)
         {
-            ChangeCaption(caption with { Placement = placement });
+            ChangeCaption(caption with { Placement = placement }, TEXT_POSITION_TITLE);
         }
     }
 
@@ -404,7 +411,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedCaption is { } caption)
         {
-            ChangeCaption(caption with { Size = size });
+            ChangeCaption(caption with { Size = size }, TEXT_SIZE_TITLE);
         }
     }
 
@@ -413,7 +420,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedCaption is { } caption)
         {
-            ChangeCaption(caption with { Font = font });
+            ChangeCaption(caption with { Font = font }, TEXT_FONT_TITLE);
         }
     }
 
@@ -422,7 +429,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedCaption is { } caption)
         {
-            ChangeCaption(caption with { Color = color });
+            ChangeCaption(caption with { Color = color }, TEXT_COLOUR_TITLE);
         }
     }
 
@@ -432,7 +439,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedHiddenArea is { } area && area.Style != style)
         {
-            Apply(CHANGE_HIDDEN_TITLE, edits => edits.WithLooks(edits.Looks.WithHidden(area with { Style = style })));
+            Apply(HIDE_STYLE_TITLE, edits => edits.WithLooks(edits.Looks.WithHidden(area with { Style = style })));
         }
     }
 
@@ -534,11 +541,11 @@ internal sealed partial class VideoEditorViewModel
     private TimeRange DefaultShown() =>
         HasSelection ? new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs) : new TimeRange(0, Edits?.SourceDurationMs ?? 0);
 
-    private void ChangeCaption(Caption caption)
+    private void ChangeCaption(Caption caption, string title = CHANGE_TEXT_TITLE)
     {
         if (SelectedCaption is { } current && current != caption)
         {
-            Apply(CHANGE_TEXT_TITLE, edits => edits.WithLooks(edits.Looks.WithCaption(caption)));
+            Apply(title, edits => edits.WithLooks(edits.Looks.WithCaption(caption)));
         }
     }
 
@@ -546,19 +553,19 @@ internal sealed partial class VideoEditorViewModel
     {
         if (SelectedHiddenArea is { } area && area.Shown != shown)
         {
-            Apply(CHANGE_HIDDEN_TITLE, edits => edits.WithLooks(edits.Looks.WithHidden(area with { Shown = shown })));
+            Apply(HIDDEN_TIMING_TITLE, edits => edits.WithLooks(edits.Looks.WithHidden(area with { Shown = shown })));
         }
         else if (SelectedCaption is { } caption)
         {
-            ChangeCaption(caption with { Shown = shown });
+            ChangeCaption(caption with { Shown = shown }, TEXT_TIMING_TITLE);
         }
         else if (SelectedMark is { } mark && mark.Shown != shown)
         {
-            ChangeMark(mark with { Shown = shown }, CHANGE_MARK_TITLE);
+            ChangeMark(mark with { Shown = shown }, MARK_TIMING_TITLE);
         }
         else if (SelectedZoom is { } zoom && zoom.Shown != shown)
         {
-            Apply(CHANGE_ZOOM_TITLE, edits => edits.WithLooks(edits.Looks.WithZoom(zoom with { Shown = shown })));
+            Apply(ZOOM_TIMING_TITLE, edits => edits.WithLooks(edits.Looks.WithZoom(zoom with { Shown = shown })));
         }
     }
 

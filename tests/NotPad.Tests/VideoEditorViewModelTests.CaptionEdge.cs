@@ -37,6 +37,20 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task SelectedCaption_ColourAndFont_SayWhatChangedInTheUndoToolTipAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        editor.NewCaptionText = "Ship it";
+        editor.AddCaptionCommand.Execute(null);
+        editor.SelectedLookId = Assert.Single(editor.Captions).Id;
+
+        editor.SelectedCaptionColorChoice = editor.CaptionColorChoices[^1];
+        Assert.Contains(VideoEditorViewModel.TEXT_COLOUR_TITLE, editor.UndoToolTip, StringComparison.Ordinal);
+        editor.SelectedCaptionFontChoice = editor.CaptionFontChoices[^1];
+        Assert.Contains(VideoEditorViewModel.TEXT_FONT_TITLE, editor.UndoToolTip, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task SelectedCaption_InAStyleWithItsOwnPanel_OffersShadowNotOutline_AndACardNeitherAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
