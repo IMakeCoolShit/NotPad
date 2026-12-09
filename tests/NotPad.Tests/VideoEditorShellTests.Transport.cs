@@ -7,7 +7,7 @@ namespace NotPad.Tests;
 /// <summary>
 /// The player's transport on a laptop: at 1280 by 720 (a 1080p screen at 150%), with a cut so the result clock shows
 /// and sound so the volume shows, every control under the picture keeps its own room, the play button never covered;
-/// on a full-size window nothing is dropped.
+/// down to the smallest window the editor opens at, the play button stays in sight; on a full-size window nothing is dropped.
 /// </summary>
 public sealed partial class VideoEditorShellTests
 {
@@ -15,6 +15,9 @@ public sealed partial class VideoEditorShellTests
     [InlineData(1_280, 720)]
     [InlineData(1_366, 768)]
     [InlineData(1_100, 700)]
+    [InlineData(1_000, 640)]
+    [InlineData(1_024, 600)]
+    [InlineData(760, 540)]
     [InlineData(1_920, 1_080)]
     public Task Transport_OnALaptopWindow_WithResultClockAndVolume_NoControlCoversAnotherAsync(int width, int height) =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>

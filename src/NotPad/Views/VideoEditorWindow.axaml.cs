@@ -86,6 +86,9 @@ public partial class VideoEditorWindow : Window
     private const string OVERLAY_CLASS = "overlay";
     private const string TIGHT_PLAYER_CLASS = "tightPlayer";
 
+    /// <summary>A player too narrow even for the tight transport: Mark start, Mark end and the playback speed go too.</summary>
+    private const string CRAMPED_PLAYER_CLASS = "crampedPlayer";
+
     /// <summary>Below this width the player's transport drops its extras, which keep their keys.</summary>
     private const double TIGHT_PLAYER_WIDTH = 720;
 
@@ -113,6 +116,9 @@ public partial class VideoEditorWindow : Window
 
     /// <summary>How wide the transport was with all its extras, when it last had to give them up.</summary>
     private double _roomyTransportWidth;
+
+    /// <summary>What the tight transport needed when it no longer fitted, so it comes back once there is that room.</summary>
+    private double _tightTransportWidth;
 
     public VideoEditorWindow()
     {
@@ -237,10 +243,11 @@ public partial class VideoEditorWindow : Window
     private void FitTransport()
     {
         var tight = Root.Classes.Contains(TIGHT_PLAYER_CLASS);
+        var wasTight = tight;
         var available = TransportGrid.Bounds.Width;
         if (!tight && !_playerTooNarrow && available > 0)
         {
-            var needed = RowWidth(ClockGroup) + RowWidth(TransportButtons) + RowWidth(PlaybackSettings) + (2 * TRANSPORT_GAP);
+            var needed = TransportNeeds();
             if (needed > available)
             {
                 _roomyTransportWidth = needed;
@@ -252,8 +259,28 @@ public partial class VideoEditorWindow : Window
             tight = false;
         }
 
-        Root.Classes.Set(TIGHT_PLAYER_CLASS, tight || _playerTooNarrow);
+        tight |= _playerTooNarrow;
+        Root.Classes.Set(TIGHT_PLAYER_CLASS, tight);
+
+        // Still too wide once tight: the play button must never be covered, so the marks and playback speed go too, as
+        // CapCut keeps little more than the clock, play and the picture's shape under a small player.
+        var cramped = tight && Root.Classes.Contains(CRAMPED_PLAYER_CLASS);
+        // Measured only once the tight transport is laid out: before that its widths are still the roomy ones.
+        if (wasTight && tight && !cramped && available > 0 && TransportNeeds() is var needs && needs > available)
+        {
+            _tightTransportWidth = needs;
+            cramped = true;
+        }
+        else if (cramped && available >= _tightTransportWidth)
+        {
+            cramped = false;
+        }
+
+        Root.Classes.Set(CRAMPED_PLAYER_CLASS, cramped);
     }
+
+    /// <summary>The width the transport's three groups take side by side, with room between them.</summary>
+    private double TransportNeeds() => RowWidth(ClockGroup) + RowWidth(TransportButtons) + RowWidth(PlaybackSettings) + (2 * TRANSPORT_GAP);
 
     /// <summary>
     /// What a row of controls takes when nothing squeezes it: its shown children's own widths, margins and spacing.

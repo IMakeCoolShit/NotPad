@@ -1425,6 +1425,10 @@
     <Style Selector="Panel.tightPlayer Border.editorTransport StackPanel.volumeGroup">
       <Setter Property="IsVisible" Value="False" />
     </Style>
+    <!-- Too narrow even then: Mark start, Mark end and the playback speed go too (I, O and the speed keys still work), so play is never covered. -->
+    <Style Selector="Panel.crampedPlayer Border.editorTransport :is(Control).spare">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="Button.hidden">
       <Setter Property="IsVisible" Value="False" />
     </Style>
@@ -1977,7 +1981,7 @@
                 <!-- The marks sit either side of the playhead's controls: they are set where the playhead is. -->
                 <StackPanel x:Name="TransportButtons" Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                   <Button x:Name="MarkInButton"
-                          Classes="ed"
+                          Classes="ed spare"
                           Margin="0,0,8,0"
                           Command="{Binding MarkInCommand}"
                           AutomationProperties.Name="Mark start"
@@ -2024,7 +2028,7 @@
                     <Path Classes="icon solid" Data="{StaticResource EditorToEndIcon}" />
                   </Button>
                   <Button x:Name="MarkOutButton"
-                          Classes="ed"
+                          Classes="ed spare"
                           Margin="8,0,0,0"
                           Command="{Binding MarkOutCommand}"
                           AutomationProperties.Name="Mark end"
@@ -2054,7 +2058,7 @@
                     </ComboBox>
                     <Path Classes="laneIcon roomy wide" Data="{StaticResource EditorSpeedIcon}" VerticalAlignment="Center" />
                     <ComboBox x:Name="SpeedBox"
-                              Classes="speed"
+                              Classes="speed spare"
                               ItemsSource="{Binding SpeedOptions}"
                               SelectedItem="{Binding SelectedSpeed, Mode=TwoWay}"
                               AutomationProperties.Name="Playback speed"
