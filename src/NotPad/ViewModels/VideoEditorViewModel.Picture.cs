@@ -448,7 +448,6 @@ internal sealed partial class VideoEditorViewModel
     public void SelectLook(Guid? id)
     {
         SelectedLookId = id;
-        ShowSelectedLookTab();
     }
 
     private bool CanUsePictureTools() => HasRecording && !IsSaving;
@@ -649,7 +648,6 @@ internal sealed partial class VideoEditorViewModel
         OnPropertyChanged(nameof(SelectedCaptionTitle));
         OnPropertyChanged(nameof(AnimationTargetText));
         RaiseSelectedLookChanged();
-        ShowSelectedLookTab();
 
         // A selected close-up shows the whole picture with its box on it, so the picture is drawn again.
         RedrawPreview();
@@ -788,7 +786,6 @@ internal sealed partial class VideoEditorViewModel
             case EditorChangeKind.HiddenArea or EditorChangeKind.Text or EditorChangeKind.Arrow or EditorChangeKind.Box or EditorChangeKind.Zoom:
                 PictureMode = PictureEditMode.None;
                 SelectedLookId = change.LookId;
-                ShowSelectedLookTab();
                 break;
             case EditorChangeKind.Crop:
                 SelectedLookId = null;

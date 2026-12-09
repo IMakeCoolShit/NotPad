@@ -356,6 +356,7 @@ internal sealed partial class VideoEditorViewModel
 
     private void DisposeSequence()
     {
+        Media.PropertyChanged -= OnMediaChanged;
         Media.Dispose();
         Inspector.Dispose();
         Timeline.Dispose();

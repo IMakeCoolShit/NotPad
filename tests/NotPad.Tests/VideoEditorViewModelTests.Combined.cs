@@ -141,19 +141,15 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task Hints_OnANarrowWindow_SayDeletePartIsUnderToolsAsync() => RunAsync(async (editor, _) =>
+    public Task Hints_SayWhereTheToolsAre_InTheTimelineToolbarAsync() => RunAsync(async (editor, _) =>
     {
         await LoadAsync(editor);
+        Assert.Contains("Split and Delete are in the toolbar", editor.HintText, StringComparison.Ordinal);
         editor.SeekTo(1_000);
         editor.SplitAtPlayheadCommand.Execute(null);
-        editor.FitChangesToWidth(roomy: true);
-        Assert.Contains("then press Delete part", editor.HintText, StringComparison.Ordinal);
-
-        editor.FitChangesToWidth(roomy: false);
-        Assert.True(editor.IsNarrow);
-        Assert.Contains("open Tools and press Delete part", editor.HintText, StringComparison.Ordinal);
+        Assert.Contains("then press Delete", editor.HintText, StringComparison.Ordinal);
         Mark(editor, 200, 600);
-        Assert.StartsWith("Open Tools and press Delete part", editor.HintText, StringComparison.Ordinal);
+        Assert.StartsWith("Press Delete to remove the selection", editor.HintText, StringComparison.Ordinal);
     });
 
     [Fact]

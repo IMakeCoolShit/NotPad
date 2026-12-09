@@ -19,6 +19,7 @@ using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.ViewModels;
+using NotPad.ViewModels.Inspector;
 using NotPad.Views;
 using NotPad.Views.Controls;
 using NotPad.Views.Dialogs;
@@ -410,10 +411,10 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
-    public void TracksHeight_ShowsVideoAndSoundOnTheSmallestWindow_AndGrowsOnABigOne()
+    public void TimelineHeight_ShowsVideoAndSoundOnTheSmallestWindow_AndGrowsOnABigOne()
     {
-        var shortest = VideoEditorWindow.TracksHeight(540);
-        var big = VideoEditorWindow.TracksHeight(1_080);
+        var shortest = VideoEditorWindow.TimelineHeight(540);
+        var big = VideoEditorWindow.TimelineHeight(1_080);
 
         var videoAndSound = TimelineMetrics.RULER_HEIGHT
             + TimelineMetrics.TrackHeight(SequenceTrackKind.Text, 1, empty: true)
@@ -422,47 +423,73 @@ public sealed class VideoEditorShellTests
             + TimelineMetrics.TrackHeight(SequenceTrackKind.RecordingSound, 1);
         Assert.True(shortest >= videoAndSound, $"{shortest}");
         Assert.True(big > shortest);
-        Assert.Equal(shortest, VideoEditorWindow.TracksHeight(420));
-        Assert.True(VideoEditorWindow.TracksHeight(4_000) <= 0.25 * 4_000);
+        Assert.True(VideoEditorWindow.TimelineHeight(420) <= shortest);
+        Assert.True(VideoEditorWindow.TimelineHeight(4_000) <= 0.36 * 4_000);
     }
 
     [Fact]
-    public void ToolsWidth_GrowsWithABigWindow_WithinItsBounds()
+    public void PanelWidths_LeaveThePlayerMostOfTheWidth_AndANarrowWindowTheRailOnly()
     {
-        Assert.Equal(280, VideoEditorWindow.ToolsWidth(760));
-        Assert.Equal(300, VideoEditorWindow.ToolsWidth(1_000));
-        Assert.InRange(VideoEditorWindow.ToolsWidth(1_920), 440, 480);
-        Assert.Equal(560, VideoEditorWindow.ToolsWidth(2_560));
+        Assert.Equal((VideoEditorWindow.RAIL_WIDTH, 0.0), VideoEditorWindow.PanelWidths(760));
+        foreach (var width in new[] { 1_000, 1_920, 2_560 })
+        {
+            var (media, inspector) = VideoEditorWindow.PanelWidths(width);
+            Assert.True(width - media - inspector >= 0.4 * width, $"The player has {width - media - inspector} of {width}.");
+        }
+
+        Assert.True(VideoEditorWindow.PanelWidths(2_560).Inspector > VideoEditorWindow.PanelWidths(1_000).Inspector);
     }
 
     [Fact]
-    public Task WindowSize_NarrowKeepsTheToolbarsWords_TallGrowsTheLanesAsync() =>
+    public Task WindowSize_NarrowFoldsThePanelsToARailAndADrawer_TallGrowsTheTimelineAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
             var noteId = await ActiveNoteAsync(viewModel);
             var original = await AddNxrecAsync(services, noteId);
             await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
 
-            var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
+            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
             var root = window.FindControl<Panel>("Root")!;
             var timeline = window.FindControl<ScrollViewer>("TracksScroller")!;
+            var media = window.FindControl<Border>("MediaPanel")!;
+            var page = window.FindControl<Grid>("MediaPage")!;
+            var inspector = window.FindControl<Border>("InspectorPanel")!;
+            var properties = window.FindControl<Button>("PropertiesButton")!;
 
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;
             await HeadlessShell.PumpAsync(50);
-            Assert.Contains("compact", root.Classes);
-            var labels = new[] { "UndoButton", "RedoButton", "ToolsButton", "ChangesButton" }
-                .SelectMany(name => window.FindControl<Button>(name)!.GetVisualDescendants().OfType<TextBlock>())
-                .ToList();
-            Assert.Equal(["Undo", "Redo", "Tools", "Changes"], labels.Select(label => label.Text));
-            Assert.All(labels, label => Assert.True(label.IsEffectivelyVisible));
+            Assert.Contains("narrow", root.Classes);
+            Assert.Equal(VideoEditorWindow.RAIL_WIDTH, media.Bounds.Width, 1);
+            Assert.False(page.IsEffectivelyVisible);
+            Assert.False(inspector.IsEffectivelyVisible);
+            Assert.True(properties.IsEffectivelyVisible);
             var shortTimeline = timeline.Bounds.Height;
+
+            // A page picked on the rail opens as a flyout; Esc folds it away again.
+            await OpenMediaTabAsync(window, "Text");
+            Assert.True(page.IsEffectivelyVisible);
+            Assert.True(window.FindControl<ItemsControl>("MediaTiles")!.ItemCount > 0);
+            HeadlessShell.Press(window, PhysicalKey.Escape, RawInputModifiers.None);
+            await HeadlessShell.PumpAsync(50);
+            Assert.False(page.IsEffectivelyVisible);
+
+            // Properties opens the Inspector as a drawer; its cross closes it.
+            Click(window, properties);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(inspector.IsEffectivelyVisible);
+            Assert.Equal(InspectorSubject.Project, editor.Inspector.Subject);
+            Click(window, window.FindControl<Button>("InspectorCloseButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.False(inspector.IsEffectivelyVisible);
 
             window.Width = 1_600;
             window.Height = 1_000;
             await HeadlessShell.PumpAsync(50);
-            Assert.DoesNotContain("compact", root.Classes);
-            Assert.All(labels, label => Assert.True(label.IsEffectivelyVisible));
+            Assert.DoesNotContain("narrow", root.Classes);
+            Assert.True(page.IsEffectivelyVisible);
+            Assert.True(inspector.IsEffectivelyVisible);
+            Assert.False(properties.IsEffectivelyVisible);
             Assert.True(timeline.Bounds.Height > shortTimeline);
             window.Close();
         });
@@ -523,12 +550,13 @@ public sealed class VideoEditorShellTests
             var picture = window.FindControl<Image>("PreviewImage")!.FindAncestorOfType<Border>()!;
             Assert.True(picture.Bounds.Height >= 0.4 * window.MinHeight, $"The picture's area is {picture.Bounds.Height} tall.");
 
-            // With Tools open beside it, the picture keeps most of the width and all of its height.
-            Click(window, window.FindControl<Button>("ToolsButton")!);
+            // The Inspector's drawer opens over the player's side; the picture keeps its size under it.
+            var width = picture.Bounds.Width;
+            Click(window, window.FindControl<Button>("PropertiesButton")!);
             await HeadlessShell.PumpAsync(50);
-            Assert.True(window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible);
+            Assert.True(window.FindControl<Border>("InspectorPanel")!.IsEffectivelyVisible);
+            Assert.Equal(width, picture.Bounds.Width, 1);
             Assert.True(picture.Bounds.Width >= 0.6 * window.MinWidth, $"The picture's area is {picture.Bounds.Width} wide.");
-            Assert.True(picture.Bounds.Height >= 0.4 * window.MinHeight, $"The picture's area is {picture.Bounds.Height} tall.");
             window.CloseWithoutAsking();
         });
 
@@ -544,19 +572,14 @@ public sealed class VideoEditorShellTests
             Mark(window, editor, 400, 1_600);
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
             editor.SeekTo(200);
-            editor.ShowToolTabCommand.Execute(EditorToolTab.Edit);
-            if (!editor.ShowChangesPanel)
-            {
-                editor.ToggleToolsCommand.Execute(null);
-            }
 
             Assert.True(editor.CanSave);
-            var previous = Application.Current!.RequestedThemeVariant;
+            var previous = window.RequestedThemeVariant;
             try
             {
                 foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
                 {
-                    Application.Current.RequestedThemeVariant = theme;
+                    window.RequestedThemeVariant = theme;
                     await HeadlessShell.PumpAsync(50);
 
                     // Every filled button and picked tab or segment, as the editor draws it now: words on fill.
@@ -582,7 +605,7 @@ public sealed class VideoEditorShellTests
             }
             finally
             {
-                Application.Current.RequestedThemeVariant = previous;
+                window.RequestedThemeVariant = previous;
             }
 
             window.CloseWithoutAsking();
@@ -592,7 +615,7 @@ public sealed class VideoEditorShellTests
                 Button button => button.Classes.Contains("primary") || button.Classes.Contains("save") || button.Classes.Contains("play")
                     || (button.Classes.Contains("saveMore") && button.Classes.Contains("ready")),
                 ListBoxItem { IsSelected: true } item => item.FindAncestorOfType<ListBox>() is { } list
-                    && (list.Classes.Contains("segments") || list.Classes.Contains("toolTabs")),
+                    && (list.Classes.Contains("segments") || list.Classes.Contains("rail")),
                 _ => false,
             };
 
@@ -601,9 +624,11 @@ public sealed class VideoEditorShellTests
         });
 
     [Theory]
-    [InlineData(1_000, 640)]
     [InlineData(760, 540)]
-    public Task ShortWindow_ToolsRunDownBesideTheTransport_WithNothingOverlappingAsync(int width, int height) =>
+    [InlineData(1_000, 640)]
+    [InlineData(1_920, 1_080)]
+    [InlineData(2_560, 1_440)]
+    public Task Layout_MediaPlayerAndInspectorSideBySide_OverAFullWidthTimeline_NothingOverlappingAsync(int width, int height) =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
             var noteId = await ActiveNoteAsync(viewModel);
@@ -619,26 +644,32 @@ public sealed class VideoEditorShellTests
             Mark(window, editor, 400, 1_600);
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
             editor.SeekTo(1_800);
-            if (!editor.ShowChangesPanel)
-            {
-                editor.ToggleToolsCommand.Execute(null);
-            }
-
             await HeadlessShell.PumpAsync(50);
-            var panel = window.FindControl<Border>("ChangesPanel")!;
-            var transport = window.FindControl<Border>("TransportBar")!;
-            var speed = window.FindControl<ComboBox>("SpeedBox")!;
-            var lanes = window.FindControl<TrackTimeline>("Timeline")!;
-            var oneRow = transport.Bounds.Height;
-            Assert.True(window.FindControl<Border>("ResultClock")!.IsEffectivelyVisible);
 
             Rect InWindow(Visual visual) => new(visual.TranslatePoint(default, window)!.Value, visual.Bounds.Size);
-            var panelRect = InWindow(panel);
+            var media = InWindow(window.FindControl<Border>("MediaPanel")!);
+            var player = InWindow(window.FindControl<Border>("ViewerPanel")!);
+            var inspector = window.FindControl<Border>("InspectorPanel")!;
+            var timeline = InWindow(window.FindControl<Border>("TimelinePanel")!);
+            var transport = window.FindControl<Border>("TransportBar")!;
             var transportRect = InWindow(transport);
-            Assert.Equal(transportRect.Bottom, panelRect.Bottom, 1);
-            Assert.True(transportRect.Right <= panelRect.X + 0.5, $"The transport ({transportRect}) runs under Tools ({panelRect}).");
-            Assert.True(InWindow(lanes).Y >= panelRect.Bottom, "The lanes start under Tools.");
-            Assert.True(InWindow(speed).Y >= panelRect.Bottom && speed.IsEffectivelyVisible, "The speed is not in the lanes' header.");
+
+            Assert.True(media.Right <= player.X + 0.5, $"The media panel ({media}) runs under the player ({player}).");
+            Assert.Equal(width >= VideoEditorWindow.NARROW_WIDTH, inspector.IsEffectivelyVisible);
+            if (inspector.IsEffectivelyVisible)
+            {
+                Assert.True(player.Right <= InWindow(inspector).X + 0.5, $"The player ({player}) runs under the Inspector ({InWindow(inspector)}).");
+                Assert.True(InWindow(inspector).Bottom <= timeline.Y + 0.5);
+            }
+            else
+            {
+                Assert.Equal(VideoEditorWindow.RAIL_WIDTH, media.Width, 1);
+            }
+
+            Assert.True(media.Bottom <= timeline.Y + 0.5 && player.Bottom <= timeline.Y + 0.5, "A panel runs into the timeline.");
+            Assert.True(timeline.Width >= window.Bounds.Width - 10, $"The timeline is {timeline.Width} of {window.Bounds.Width} wide.");
+            Assert.True(window.FindControl<Border>("ResultClock")!.IsEffectivelyVisible);
+            Assert.Contains(transport, window.FindControl<ComboBox>("SpeedBox")!.GetVisualAncestors());
             foreach (var control in transport.GetVisualDescendants().OfType<Control>().Where(control => control.IsEffectivelyVisible && control is Button or TextBlock))
             {
                 var rect = InWindow(control);
@@ -647,48 +678,8 @@ public sealed class VideoEditorShellTests
 
             var buttons = transport.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).Select(InWindow).ToList();
             Assert.All(buttons, a => Assert.DoesNotContain(buttons, b => a != b && a.Intersects(b)));
-
-            // Tools put away, or a tall window: the transport spans the window again, its settings back in it.
-            editor.ToggleToolsCommand.Execute(null);
-            await HeadlessShell.PumpAsync(50);
-            Assert.Equal(window.Bounds.Width, transport.Bounds.Width, 1);
-            Assert.Contains(transport, speed.GetVisualAncestors());
-            Assert.Equal(oneRow, transport.Bounds.Height, 1);
-            editor.ToggleToolsCommand.Execute(null);
-            window.Height = 1_080;
-            await HeadlessShell.PumpAsync(50);
-            Assert.True(panel.IsEffectivelyVisible);
-            Assert.Equal(window.Bounds.Width, transport.Bounds.Width, 1);
-            Assert.Contains(transport, speed.GetVisualAncestors());
-            window.CloseWithoutAsking();
-        });
-
-    [Fact]
-    public Task WideWindow_ToolsRunDownBesideTheTransport_WhichKeepsItsSettingsAsync() =>
-        HeadlessShell.RunAsync(async (_, viewModel, services) =>
-        {
-            var noteId = await ActiveNoteAsync(viewModel);
-            var original = await AddNxrecAsync(services, noteId);
-            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
-
-            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
-            window.Width = 1_920;
-            window.Height = 1_080;
-            if (!editor.ShowChangesPanel)
-            {
-                editor.ToggleToolsCommand.Execute(null);
-            }
-
-            await HeadlessShell.PumpAsync(50);
-            var panel = window.FindControl<Border>("ChangesPanel")!;
-            var transport = window.FindControl<Border>("TransportBar")!;
-            Rect InWindow(Visual visual) => new(visual.TranslatePoint(default, window)!.Value, visual.Bounds.Size);
-            var panelRect = InWindow(panel);
-            var transportRect = InWindow(transport);
-            Assert.Equal(transportRect.Bottom, panelRect.Bottom, 1);
-            Assert.True(transportRect.Right <= panelRect.X + 0.5, $"The transport ({transportRect}) runs under Tools ({panelRect}).");
-            Assert.True(panel.Bounds.Width > 400, $"Tools is only {panel.Bounds.Width} wide on a big window.");
-            Assert.Contains(transport, window.FindControl<ComboBox>("SpeedBox")!.GetVisualAncestors());
+            var picture = window.FindControl<Image>("PreviewImage")!.FindAncestorOfType<Border>()!;
+            Assert.True(picture.Bounds.Height >= 0.3 * height, $"The picture's area is {picture.Bounds.Height} tall.");
             window.CloseWithoutAsking();
         });
 
@@ -710,34 +701,26 @@ public sealed class VideoEditorShellTests
             window.Height = window.MinHeight;
             await HeadlessShell.PumpAsync(50);
 
-            // Phones: the longest list, with Fill the frame under it.
+            // Phones: the longest list, with Fill the frame under it; Export opens the dialog with every option in it.
             editor.SelectedShape = editor.ShapeChoices.First(choice => choice.Value == SaveShape.Tall);
-            var button = window.FindControl<Button>("SaveOptionsButton")!;
-            button.Flyout!.ShowAt(button);
+            Click(window, window.FindControl<Button>("ExportButton")!);
             await HeadlessShell.PumpAsync(100);
-            try
-            {
-                var scroller = window.FindControl<ScrollViewer>("SaveOptionsScroller")!;
-                Assert.True(scroller.IsEffectivelyVisible);
-                var top = scroller.PointToScreen(default);
-                var bottom = scroller.PointToScreen(new Point(scroller.Bounds.Width, scroller.Bounds.Height));
-                var client = window.PointToScreen(default);
-                var clientEnd = window.PointToScreen(new Point(window.Bounds.Width, window.Bounds.Height));
-                Assert.True(top.X >= client.X && top.Y >= client.Y && bottom.X <= clientEnd.X && bottom.Y <= clientEnd.Y,
-                    $"The options ({top} to {bottom}) run past the window ({client} to {clientEnd}).");
-                Assert.True(window.FindControl<CheckBox>("FillFrameBox")!.IsEffectivelyVisible);
-                Assert.True(scroller.Extent.Height <= scroller.Viewport.Height + 0.5, "The options need scrolling on the smallest window.");
-            }
-            finally
-            {
-                button.Flyout.Hide();
-            }
-
+            Assert.True(editor.IsExportOpen);
+            var card = window.FindControl<Border>("ExportCard")!;
+            var scroller = window.FindControl<ScrollViewer>("SaveOptionsScroller")!;
+            Assert.True(scroller.IsEffectivelyVisible);
+            var top = card.TranslatePoint(default, window)!.Value;
+            Assert.True(top.X >= 0 && top.Y >= 0 && top.X + card.Bounds.Width <= window.Bounds.Width && top.Y + card.Bounds.Height <= window.Bounds.Height,
+                $"The dialog ({top}, {card.Bounds.Size}) runs past the window ({window.Bounds.Size}).");
+            Assert.True(window.FindControl<CheckBox>("FillFrameBox")!.IsEffectivelyVisible);
+            Assert.True(window.FindControl<Button>("SaveButton")!.IsEffectivelyVisible);
+            HeadlessShell.Press(window, PhysicalKey.Escape, RawInputModifiers.None);
+            Assert.False(editor.IsExportOpen);
             window.CloseWithoutAsking();
         });
 
     [Fact]
-    public Task ChangesPanel_ListsTheEdit_TheCrossRemovesOne_AndANarrowWindowFoldsItAwayAsync() =>
+    public Task ChangesPanel_ListsTheEdit_TheCrossRemovesOne_AndANarrowWindowShowsItAsAFlyoutAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
             var noteId = await ActiveNoteAsync(viewModel);
@@ -749,8 +732,7 @@ public sealed class VideoEditorShellTests
             await HeadlessShell.PumpAsync(50);
             var panel = window.FindControl<Border>("ChangesPanel")!;
             var list = window.FindControl<ItemsControl>("ChangesList")!;
-            Click(window, window.FindControl<Button>("ChangesButton")!);
-            await HeadlessShell.PumpAsync(50);
+            await OpenMediaTabAsync(window, "Changes");
             Assert.True(panel.IsEffectivelyVisible);
             Assert.True(window.FindControl<TextBlock>("NoChangesText")!.IsEffectivelyVisible);
             Assert.Equal(0, list.ItemCount);
@@ -786,8 +768,7 @@ public sealed class VideoEditorShellTests
             window.Width = window.MinWidth;
             await HeadlessShell.PumpAsync(50);
             Assert.False(panel.IsEffectivelyVisible);
-            Click(window, window.FindControl<Button>("ChangesButton")!);
-            await HeadlessShell.PumpAsync(50);
+            await OpenMediaTabAsync(window, "Changes");
             Assert.True(panel.IsEffectivelyVisible);
             window.CloseWithoutAsking();
         });
@@ -831,7 +812,7 @@ public sealed class VideoEditorShellTests
 
             // The Split button, clicked: an edit, so the guide goes.
             editor.SeekTo(1_000);
-            var split = window.FindControl<Button>("SplitButton")!;
+            var split = window.FindControl<Button>("TimelineSplitButton")!;
             var onSplit = split.TranslatePoint(new Point(split.Bounds.Width / 2, split.Bounds.Height / 2), window)!.Value;
             window.MouseDown(onSplit, MouseButton.Left, RawInputModifiers.None);
             window.MouseUp(onSplit, MouseButton.Left, RawInputModifiers.None);
@@ -859,8 +840,8 @@ public sealed class VideoEditorShellTests
 
             foreach (var (name, label) in new[]
             {
-                ("SplitButton", "Split"), ("DeletePartButton", "Delete part"), ("KeepOnlyButton", "Keep only"), ("JoinButton", "Join"),
-                ("RestoreButton", "Restore"), ("MarkInButton", "Mark start"), ("MarkOutButton", "Mark end"), ("ChangesButton", "Changes"),
+                ("TimelineSplitButton", "Split"), ("TimelineDeleteButton", "Delete"), ("CropButton", "Crop"), ("HideAreaButton", "Blur"),
+                ("ExportButton", "Export"),
             })
             {
                 var button = window.FindControl<Button>(name)!;
@@ -869,10 +850,10 @@ public sealed class VideoEditorShellTests
                 Assert.True(ToolTip.GetShowOnDisabled(button) || button.IsEffectivelyEnabled, name);
             }
 
-            // Nothing is selected, so Delete part is off, and its tooltip says how to select.
-            var delete = window.FindControl<Button>("DeletePartButton")!;
+            // Nothing is selected, so Delete is off, and its tooltip still says what it does.
+            var delete = window.FindControl<Button>("TimelineDeleteButton")!;
             Assert.False(delete.IsEffectivelyEnabled);
-            Assert.Contains("click a part", ToolTip.GetTip(delete) as string, StringComparison.Ordinal);
+            Assert.Contains("selected clip", ToolTip.GetTip(delete) as string, StringComparison.Ordinal);
             window.Close();
         });
 
@@ -889,8 +870,7 @@ public sealed class VideoEditorShellTests
             window.Height = 640;
             await HeadlessShell.PumpAsync(50);
 
-            // Hide area on the Picture page, then a drag across the picture draws the box; the guide steps aside for it.
-            await OpenToolPageAsync(window, "Picture");
+            // Hide over the player, then a drag across the picture draws the box; the guide steps aside for it.
             Click(window, window.FindControl<Button>("HideAreaButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.Equal(PictureEditMode.Hide, editor.PictureMode);
@@ -931,7 +911,7 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
-    public Task Nxrec_SmallWindow_ArrowZoomAndSpeedUp_FromTheButtons_StripsNeverCoverThePicture_AndSaveAsync() =>
+    public Task Nxrec_SmallWindow_ArrowZoomAndSpeedUp_FromTheButtons_SettingsInTheDrawer_AndSaveAsync() =>
         HeadlessShell.RunAsync(async (_, viewModel, services) =>
         {
             var noteId = await ActiveNoteAsync(viewModel);
@@ -953,26 +933,22 @@ public sealed class VideoEditorShellTests
                 window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
             }
 
-            // Tools, Picture, then Arrow; Tools sits beside the picture, never over it, and a drag up and to the left points
-            // the arrow there.
-            await OpenToolPageAsync(window, "Picture");
-            var panel = window.FindControl<Border>("ChangesPanel")!;
-            Assert.True(panel.IsEffectivelyVisible);
+            // Arrow over the player; a drag up and to the left points the arrow there, and its strip sits above the picture.
             Click(window, window.FindControl<Button>("DrawArrowButton")!);
             await HeadlessShell.PumpAsync(50);
-            Assert.True(panel.IsEffectivelyVisible);
-            Assert.False(OnWindow(panel).Intersects(OnWindow(image)), "Tools covers the picture");
             Assert.True(window.FindControl<TextBlock>("DrawingModeHint")!.IsEffectivelyVisible);
+            Assert.False(OnWindow(window.FindControl<TextBlock>("DrawingModeHint")!).Intersects(OnWindow(image)), "The drawing strip covers the picture");
             Drag(At(0.7, 0.7), At(0.3, 0.3));
             await HeadlessShell.PumpAsync(50);
 
             var mark = Assert.Single(editor.Marks);
             Assert.Equal((MarkShape.Arrow, ArrowTip.TopLeft), (mark.Shape, mark.Tip));
-            var card = window.FindControl<Border>("MarkCard")!;
-            Assert.True(card.IsEffectivelyVisible);
-            Assert.False(OnWindow(card).Intersects(OnWindow(image)), "The arrow's card covers the picture");
-            Assert.Equal("Picture", (window.FindControl<ListBox>("ToolTabStrip")!.SelectedItem as EditorChoice)?.Label);
-            Click(window, window.FindControl<Button>("RemoveMarkButton")!);
+            var inspector = window.FindControl<Border>("InspectorPanel")!;
+            Click(window, window.FindControl<Button>("PropertiesButton")!);
+            await HeadlessShell.PumpAsync(50);
+            Assert.True(inspector.IsEffectivelyVisible);
+            Assert.True(window.FindControl<Border>("MarkCard")!.IsEffectivelyVisible);
+            Click(window, window.FindControl<Button>("InspectorRemoveButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.Empty(editor.Marks);
             HeadlessShell.Press(window, PhysicalKey.Z, RawInputModifiers.Control);
@@ -980,20 +956,16 @@ public sealed class VideoEditorShellTests
             Assert.Single(editor.Marks);
             editor.DeselectLookCommand.Execute(null);
 
-            // A hidden area's strip, too, sits above the picture at this size.
-            await OpenToolPageAsync(window, "Picture");
+            // A hidden area's settings, too, in the drawer.
             Click(window, window.FindControl<Button>("HideAreaButton")!);
             await HeadlessShell.PumpAsync(50);
             Drag(At(0.1, 0.1), At(0.3, 0.3));
             await HeadlessShell.PumpAsync(50);
-            var hiddenCard = window.FindControl<Border>("HiddenAreaCard")!;
-            Assert.True(hiddenCard.IsEffectivelyVisible);
-            Assert.False(OnWindow(hiddenCard).Intersects(OnWindow(image)), "The hidden area's card covers the picture");
+            Assert.True(window.FindControl<Border>("HiddenAreaCard")!.IsEffectivelyVisible);
             editor.DeselectLookCommand.Execute(null);
 
             // Zoom in over the first half: the drawn box is kept to the picture's shape.
             Mark(window, editor, 0, DURATION_MS / 2);
-            await OpenToolPageAsync(window, "Picture");
             Click(window, window.FindControl<Button>("ZoomPictureButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.Equal(PictureEditMode.Zoom, editor.PictureMode);
@@ -1003,10 +975,19 @@ public sealed class VideoEditorShellTests
             Assert.Equal(new TimeRange(0, DURATION_MS / 2), zoom.Shown);
             Assert.True(window.FindControl<Border>("ZoomCard")!.IsEffectivelyVisible);
             editor.DeselectLookCommand.Execute(null);
+            editor.ClearMarksCommand.Execute(null);
 
-            // Speed up the second half four times: three quarters of that half come off the result.
-            Mark(window, editor, DURATION_MS / 2, DURATION_MS);
-            await OpenToolPageAsync(window, "Edit");
+            // Split in the middle, select the second clip, then 4x on the Inspector's Speed page: three quarters of that
+            // half come off the result.
+            editor.SeekTo(DURATION_MS / 2);
+            Click(window, window.FindControl<Button>("TimelineSplitButton")!);
+            await HeadlessShell.PumpAsync(50);
+            editor.Timeline.Select(editor.Timeline.TrackOf(SequenceTrackKind.Video).Clips[1]);
+            await HeadlessShell.PumpAsync(50);
+            Assert.Equal(InspectorSubject.VideoClip, editor.Inspector.Subject);
+            Click(window, window.FindControl<Button>("PropertiesButton")!);
+            await HeadlessShell.PumpAsync(50);
+            await OpenInspectorTabAsync(window, "Speed");
             var fourTimes = window.FindControl<ItemsControl>("SpeedUpChoices")!.GetVisualDescendants().OfType<Button>()
                 .Single(button => AutomationProperties.GetName(button) == "4x");
             Click(window, fourTimes);
@@ -1039,10 +1020,12 @@ public sealed class VideoEditorShellTests
             window.Height = 640;
             await HeadlessShell.PumpAsync(50);
 
-            await OpenToolPageAsync(window, "Text");
+            // Text on the media panel, then the Caption tile's "+": the words go in at the playhead, their settings showing.
+            await OpenMediaTabAsync(window, "Text");
             editor.NewCaptionText = "Hello";
-            await HeadlessShell.PumpAsync(50);
-            Click(window, window.FindControl<Button>("AddCaptionButton")!);
+            var tile = window.FindControl<ItemsControl>("MediaTiles")!.ContainerFromIndex(0)!;
+            Click(window, tile.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("tileAdd")));
+            await HeadlessShell.SettleUntilAsync(() => editor.Captions.Count == 1);
             Assert.Equal("Hello", Assert.Single(editor.Captions).Text);
             await HeadlessShell.PumpAsync(50);
 
@@ -1055,20 +1038,17 @@ public sealed class VideoEditorShellTests
             Assert.Single(editor.Segments);
             Assert.Single(editor.Captions);
 
-            // Done puts the words' card away; a click on them in Changes opens the Text page on their card again.
+            // Done lets the words go; a click on them in Changes shows their settings again.
             Click(window, window.FindControl<Button>("SelectedLookDoneButton")!);
             await HeadlessShell.PumpAsync(50);
             Assert.False(window.FindControl<Border>("CaptionCard")!.IsEffectivelyVisible);
-            Assert.True(window.FindControl<Button>("AddCaptionButton")!.IsEffectivelyVisible);
-            Click(window, window.FindControl<Button>("ChangesButton")!);
-            await HeadlessShell.PumpAsync(50);
+            await OpenMediaTabAsync(window, "Changes");
             var row = window.FindControl<ItemsControl>("ChangesList")!.ContainerFromIndex(0)!.GetVisualDescendants().OfType<Button>()
                 .First(button => button.Classes.Contains("changeRow"));
             Click(window, row);
             await HeadlessShell.PumpAsync(50);
-            Assert.Equal("Text", (window.FindControl<ListBox>("ToolTabStrip")!.SelectedItem as EditorChoice)?.Label);
+            Assert.Equal(InspectorSubject.Text, editor.Inspector.Subject);
             Assert.True(window.FindControl<Border>("CaptionCard")!.IsEffectivelyVisible);
-            Assert.False(window.FindControl<Button>("AddCaptionButton")!.IsEffectivelyVisible);
             editor.DeselectLookCommand.Execute(null);
 
             editor.FadeIn = true;
@@ -1090,20 +1070,24 @@ public sealed class VideoEditorShellTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    /// <summary>Opens the Tools panel (if it is folded away) on the page named <paramref name="label"/>, with clicks.</summary>
-    private static async Task OpenToolPageAsync(Window window, string label)
+    /// <summary>Picks the media panel's page named <paramref name="label"/> on its rail, with a click.</summary>
+    private static async Task OpenMediaTabAsync(Window window, string label)
     {
-        if (!window.FindControl<Border>("ChangesPanel")!.IsEffectivelyVisible)
-        {
-            Click(window, window.FindControl<Button>("ToolsButton")!);
-            await HeadlessShell.PumpAsync(50);
-        }
-
-        var tab = window.FindControl<ListBox>("ToolTabStrip")!.GetVisualDescendants().OfType<ListBoxItem>()
-            .Single(item => (item.DataContext as EditorChoice)?.Label == label);
+        var rail = window.FindControl<ListBox>("MediaRail")!;
+        var tab = rail.GetVisualDescendants().OfType<ListBoxItem>().Single(item => (item.DataContext as EditorChoice)?.Label == label);
         Click(window, tab);
         await HeadlessShell.PumpAsync(50);
-        Assert.Equal(label, (window.FindControl<ListBox>("ToolTabStrip")!.SelectedItem as EditorChoice)?.Label);
+        Assert.Equal(label, (rail.SelectedItem as EditorChoice)?.Label);
+    }
+
+    /// <summary>Picks the Inspector's tab named <paramref name="label"/>, with a click.</summary>
+    private static async Task OpenInspectorTabAsync(Window window, string label)
+    {
+        var tabs = window.FindControl<ListBox>("InspectorTabs")!;
+        var tab = tabs.GetVisualDescendants().OfType<ListBoxItem>().Single(item => (item.DataContext as EditorChoice)?.Label == label);
+        Click(window, tab);
+        await HeadlessShell.PumpAsync(50);
+        Assert.Equal(label, (tabs.SelectedItem as EditorChoice)?.Label);
     }
 
     /// <summary>A left click in the middle of <paramref name="control"/>.</summary>

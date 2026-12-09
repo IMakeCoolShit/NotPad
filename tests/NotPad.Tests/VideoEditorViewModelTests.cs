@@ -7,6 +7,7 @@ using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sound;
 using NotPad.ViewModels;
+using NotPad.ViewModels.Media;
 using Xunit;
 
 namespace NotPad.Tests;
@@ -760,7 +761,7 @@ public sealed partial class VideoEditorViewModelTests
         Assert.True(editor.CanUndo);
         Assert.False(editor.CanSave);
         Assert.False(editor.HasUnsavedEdits);
-        Assert.Contains("Click a part", editor.HintText, StringComparison.Ordinal);
+        Assert.Contains("Click a clip", editor.HintText, StringComparison.Ordinal);
 
         editor.SplitAtPlayheadCommand.Execute(null);
         editor.UndoCommand.Execute(null);
@@ -1196,34 +1197,26 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
-    public Task ChangesPanel_OpensOnARoomyWindow_FoldsOnANarrowOne_AndTheButtonTogglesItAsync() => RunAsync(async (editor, _) =>
+    public Task Export_OpensOnceOpen_ClosesOnEscape_AndWhenTheSaveStartsAsync() => RunAsync(async (editor, _) =>
     {
-        Assert.False(editor.ShowChangesPanel);
-        editor.FitChangesToWidth(roomy: true);
-        Assert.True(editor.IsChangesOpen);
-        Assert.False(editor.ShowChangesPanel);
+        Assert.False(editor.OpenExportCommand.CanExecute(null));
         await LoadAsync(editor);
-        Assert.True(editor.ShowChangesPanel);
+        editor.OpenExportCommand.Execute(null);
+        Assert.True(editor.IsExportOpen);
+        editor.DismissCommand.Execute(null);
+        Assert.False(editor.IsExportOpen);
 
-        // Open on the tools, the Changes button turns the panel to Changes; pressed again, it puts it away, and that
-        // choice holds while the window stays roomy.
-        Assert.True(editor.IsToolsShowing);
-        editor.ToggleChangesCommand.Execute(null);
-        Assert.True(editor.IsChangesShowing);
-        editor.ToggleChangesCommand.Execute(null);
-        Assert.False(editor.IsChangesOpen);
-        editor.FitChangesToWidth(roomy: true);
-        Assert.False(editor.IsChangesOpen);
+        editor.OpenExportCommand.Execute(null);
+        editor.IsSaving = true;
+        Assert.False(editor.IsExportOpen);
+        editor.IsSaving = false;
 
-        // Crossing to narrow folds it away; it can still be opened there; back to roomy opens it.
-        editor.ToggleChangesCommand.Execute(null);
-        editor.FitChangesToWidth(roomy: false);
-        Assert.False(editor.IsChangesOpen);
-        editor.ToggleChangesCommand.Execute(null);
-        Assert.True(editor.IsChangesOpen);
-        editor.ToggleChangesCommand.Execute(null);
-        editor.FitChangesToWidth(roomy: true);
-        Assert.True(editor.IsChangesOpen);
+        // The pill of removed parts opens Changes in the media panel; on a narrow window as a flyout, which Esc closes.
+        editor.IsNarrowLayout = true;
+        editor.ShowChangesCommand.Execute(null);
+        Assert.Equal((MediaTab.Changes, true), (editor.Media.SelectedTab, editor.Media.IsFlyoutOpen));
+        editor.DismissCommand.Execute(null);
+        Assert.False(editor.Media.IsFlyoutOpen);
     });
 
     [Fact]

@@ -111,6 +111,31 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     public partial MediaTab SelectedTab { get; set; }
 
+    /// <summary>The page showing, as a choice for the rail; picking one shows it.</summary>
+    public EditorChoice<MediaTab> SelectedTabChoice
+    {
+        get => _tabs.First(tab => tab.Value == SelectedTab);
+        set
+        {
+            if (value != null)
+            {
+                SelectedTab = value.Value;
+            }
+        }
+    }
+
+    /// <summary>The tiles of the page showing; none on Changes, which lists the changes instead.</summary>
+    public IReadOnlyList<MediaAssetViewModel> CurrentAssets => AssetsOf(SelectedTab);
+
+    /// <summary>True on the Changes page.</summary>
+    public bool IsChangesTab => SelectedTab == MediaTab.Changes;
+
+    /// <summary>True on the Media page, which says while a clip is being added.</summary>
+    public bool IsMediaTab => SelectedTab == MediaTab.Media;
+
+    /// <summary>True on the Audio page, which shows the microphone while a voice is recorded.</summary>
+    public bool IsAudioTab => SelectedTab == MediaTab.Audio;
+
     /// <summary>True while a page is open as a flyout from the narrow window's rail.</summary>
     [ObservableProperty]
     public partial bool IsFlyoutOpen { get; set; }
@@ -191,8 +216,17 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
         return _editor.LoadClipChoicesCommand.ExecuteAsync(null);
     }
 
+    /// <summary>The × on a flyout's header: the narrow window's rail is left on its own again.</summary>
+    [RelayCommand]
+    private void CloseFlyout() => IsFlyoutOpen = false;
+
     partial void OnSelectedTabChanged(MediaTab value)
     {
+        OnPropertyChanged(nameof(SelectedTabChoice));
+        OnPropertyChanged(nameof(CurrentAssets));
+        OnPropertyChanged(nameof(IsChangesTab));
+        OnPropertyChanged(nameof(IsMediaTab));
+        OnPropertyChanged(nameof(IsAudioTab));
         if (value == MediaTab.Media)
         {
             _ = LoadClipsCommand.ExecuteAsync(null);
@@ -209,6 +243,7 @@ internal sealed partial class MediaPanelViewModel : ObservableObject, IDisposabl
     {
         Clips = ClipsOf(_editor);
         OnPropertyChanged(nameof(Clips));
+        OnPropertyChanged(nameof(CurrentAssets));
     }
 
     private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)

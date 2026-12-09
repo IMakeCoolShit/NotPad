@@ -1,18 +1,18 @@
 using NotPad.Core.Recording.Editing;
-using NotPad.ViewModels;
+using NotPad.ViewModels.Inspector;
+using NotPad.ViewModels.Media;
 using Xunit;
 
 namespace NotPad.Tests;
 
-/// <summary>Whatever is picked on the picture or in Changes opens the Tools page that changes it, with its card.</summary>
+/// <summary>Whatever is picked on the picture or in Changes shows its settings in the Inspector.</summary>
 public sealed partial class VideoEditorViewModelTests
 {
     [Fact]
-    public Task SelectingSomething_OpensThePageThatOwnsIt_FromThePictureOrChangesAsync() => RunAsync(
+    public Task SelectingSomething_ShowsItInTheInspector_FromThePictureOrChangesAsync() => RunAsync(
         async (editor, _) =>
         {
             await LoadAsync(editor);
-            editor.FitChangesToWidth(roomy: false);
 
             editor.NewCaptionText = "Hello";
             editor.AddCaptionCommand.Execute(null);
@@ -33,45 +33,39 @@ public sealed partial class VideoEditorViewModelTests
             var zoom = editor.SelectedLookId!.Value;
             editor.DeselectLookCommand.Execute(null);
 
-            (Guid Id, EditorToolTab Page)[] owners =
+            (Guid Id, InspectorSubject Subject)[] owners =
             [
-                (caption, EditorToolTab.Text), (headline, EditorToolTab.Text), (card, EditorToolTab.Text),
-                (arrow, EditorToolTab.Picture), (box, EditorToolTab.Picture), (hidden, EditorToolTab.Picture), (zoom, EditorToolTab.Picture),
+                (caption, InspectorSubject.Text), (headline, InspectorSubject.Text), (card, InspectorSubject.Text),
+                (arrow, InspectorSubject.Drawing), (box, InspectorSubject.Drawing), (hidden, InspectorSubject.HiddenArea), (zoom, InspectorSubject.Zoom),
             ];
-            foreach (var (id, page) in owners)
+            foreach (var (id, subject) in owners)
             {
-                // Clicked on the picture, with Tools put away on another page: it opens on the owner.
-                editor.ShowToolTabCommand.Execute(EditorToolTab.Sound);
-                editor.ToggleToolsCommand.Execute(null);
-                Assert.False(editor.ShowChangesPanel);
+                // Clicked on the picture: the Inspector shows it, on its first page, with its settings.
                 editor.SelectLook(id);
-                Assert.Equal((page, true, page), (editor.SelectedToolTab, editor.ShowChangesPanel, editor.SelectedLookTab!.Value));
-                Assert.Equal(page == EditorToolTab.Text, editor.HasSelectedCaption);
-                Assert.Equal(page == EditorToolTab.Picture, editor.HasSelectedPictureLook);
+                Assert.Equal(subject, editor.Inspector.Subject);
+                Assert.Equal(subject == InspectorSubject.Text, editor.Inspector.ShowsText);
+                Assert.Equal(subject != InspectorSubject.Text, editor.Inspector.ShowsEffect);
+                Assert.Equal(subject == InspectorSubject.Text, editor.HasSelectedCaption);
+                Assert.Equal(subject != InspectorSubject.Text, editor.HasSelectedPictureLook);
                 Assert.True(editor.ShowSelectedLookStrip);
                 Assert.NotEmpty(editor.SelectedLookHintText);
 
-                // Clicked again after turning to another page, it comes back to its own.
-                editor.ShowToolTabCommand.Execute(EditorToolTab.Effects);
-                editor.SelectLook(id);
-                Assert.Equal(page, editor.SelectedToolTab);
-
-                // Clicked in Changes: the same page, not the list.
+                // Clicked in Changes: the same, and the Changes page stays where it is.
                 editor.DeselectLookCommand.Execute(null);
+                Assert.Equal(InspectorSubject.Project, editor.Inspector.Subject);
                 editor.ShowChangesCommand.Execute(null);
                 editor.JumpToChangeCommand.Execute(editor.Changes.Single(change => change.LookId == id));
-                Assert.Equal((id, page), (editor.SelectedLookId!.Value, editor.SelectedToolTab));
+                Assert.Equal((id, subject), (editor.SelectedLookId!.Value, editor.Inspector.Subject));
+                Assert.Equal(MediaTab.Changes, editor.Media.SelectedTab);
 
-                // Done leaves the page where it is, back to its tools for new things.
+                // Done lets go: the whole video's settings show again.
                 editor.DeselectLookCommand.Execute(null);
-                Assert.Equal((page, false, false), (editor.SelectedToolTab, editor.HasSelectedLook, editor.ShowSelectedLookStrip));
-                Assert.Null(editor.SelectedLookTab);
+                Assert.Equal((InspectorSubject.Project, false, false), (editor.Inspector.Subject, editor.HasSelectedLook, editor.ShowSelectedLookStrip));
             }
 
-            // A click on the bare picture selects nothing and turns no page.
-            editor.ShowToolTabCommand.Execute(EditorToolTab.Sound);
+            // A click on the bare picture selects nothing.
             editor.SelectLook(null);
-            Assert.Equal(EditorToolTab.Sound, editor.SelectedToolTab);
+            Assert.Equal(InspectorSubject.Project, editor.Inspector.Subject);
 
             // Each card says what it is.
             editor.SelectLook(caption);

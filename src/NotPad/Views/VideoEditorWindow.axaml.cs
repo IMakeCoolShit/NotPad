@@ -5,7 +5,12 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using NotPad.ViewModels;
+using Avalonia.Layout;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NotPad.ViewModels.Inspector;
+using NotPad.ViewModels.Media;
 using NotPad.Views.Controls;
 
 namespace NotPad.Views;
@@ -16,54 +21,69 @@ namespace NotPad.Views;
 /// </summary>
 public partial class VideoEditorWindow : Window
 {
-    /// <summary>Below this width the toolbar's tools show their icons only.</summary>
+    /// <summary>Below this width the toolbars' tools show their icons only.</summary>
     internal const double COMPACT_WIDTH = 900;
 
     /// <summary>Below this width undo and redo show their arrows only, and the volume drops its number.</summary>
     internal const double MEDIUM_WIDTH = 1100;
 
     /// <summary>
-    /// Below this height, or from <see cref="WIDE_TOOLS_WIDTH"/> across, an open Tools panel runs down beside the
-    /// transport, which keeps to the picture's width.
+    /// Below this width the media panel is a rail of icons whose pages open as flyouts over the player, and the
+    /// Inspector a drawer over its right side, so the picture keeps its room.
     /// </summary>
-    internal const double TALL_TOOLS_HEIGHT = 800;
+    internal const double NARROW_WIDTH = 1000;
 
-    /// <summary>From this width the transport has room to spare beside Tools, which runs down beside it for a longer page.</summary>
-    internal const double WIDE_TOOLS_WIDTH = 1_400;
+    /// <summary>The narrow window's rail, and the flyout and drawer that open over the player.</summary>
+    internal const double RAIL_WIDTH = 44;
+    private const double FLYOUT_PAGE_WIDTH = 280;
+    private const double DRAWER_WIDTH = 300;
 
-    /// <summary>Tools' width: slimmer on a narrow window, and on a big one a share of it, so its pages need less scrolling.</summary>
-    private const double COMPACT_TOOLS_WIDTH = 280;
-    private const double MIN_TOOLS_WIDTH = 300;
-    private const double MAX_TOOLS_WIDTH = 560;
-    private const double TOOLS_WIDTH_SHARE = 0.24;
+    /// <summary>The media panel's and the Inspector's share of the window's width, and the least and most they take.</summary>
+    private const double MEDIA_SHARE = 0.2;
+    private const double MIN_MEDIA_WIDTH = 260;
+    private const double MAX_MEDIA_WIDTH = 340;
+    private const double INSPECTOR_SHARE = 0.22;
+    private const double MIN_INSPECTOR_WIDTH = 280;
+    private const double MAX_INSPECTOR_WIDTH = 380;
+
+    /// <summary>How far a splitter can widen a panel beyond its usual most.</summary>
+    private const double DRAGGED_PANEL_ROOM = 1.5;
+
+    /// <summary>
+    /// The timeline's share of the window's height, and the least and most it takes: on the smallest window V1 and A1
+    /// still show in full under the ruler; on a big one every track shows without scrolling.
+    /// </summary>
+    private const double TIMELINE_SHARE = 0.36;
+    private const double MIN_TIMELINE_HEIGHT = 190;
+    private const double MAX_TIMELINE_HEIGHT = 520;
+
+    /// <summary>The least the player keeps above the timeline when its splitter is dragged.</summary>
+    private const double MIN_WORKSPACE_HEIGHT = 220;
 
     private const string COMPACT_CLASS = "compact";
     private const string MEDIUM_CLASS = "medium";
-    private const string TOOLS_TALL_CLASS = "toolsTall";
-    private const string WIDE_TRANSPORT_COLUMNS = "*,Auto,*";
-    private const string BESIDE_TOOLS_TRANSPORT_COLUMNS = "Auto,*,Auto";
+    private const string NARROW_CLASS = "narrow";
+    private const string OVERLAY_CLASS = "overlay";
+    private const string TIGHT_PLAYER_CLASS = "tightPlayer";
 
-    /// <summary>How far the save options stay from the window's bottom edge, and the room their frame takes.</summary>
-    private const double SAVE_OPTIONS_BOTTOM_ROOM = 34;
-    private const double MIN_SAVE_OPTIONS_HEIGHT = 160;
-
-    /// <summary>
-    /// The tracks' share of the window's height, and the least and most they take: on the smallest window V1 and A1
-    /// still show in full under the ruler; on a big one every track shows without scrolling.
-    /// </summary>
-    private const double TRACKS_SHARE = 0.3;
-    private const double MIN_TRACKS_HEIGHT = 164;
-    private const double MAX_TRACKS_HEIGHT = 600;
+    /// <summary>Below this width the player's transport drops its extras, which keep their keys.</summary>
+    private const double TIGHT_PLAYER_WIDTH = 720;
+    private const int MEDIA_COLUMN = 0;
+    private const int VIEWER_COLUMN = 2;
+    private const int INSPECTOR_COLUMN = 4;
+    private const int TIMELINE_ROW = 4;
 
     private VideoEditorViewModel? _editor;
     private bool _closeConfirmed;
     private bool _confirming;
 
-    /// <summary>Whether Tools runs down beside the transport now, and the playback settings sit in the lanes' header; unset until the first fit.</summary>
-    private (bool Beside, bool SettingsBelow)? _toolsBeside;
-
     /// <summary>Set by a lane as its menu is asked for, so a right-click anywhere else in the lanes' panel opens nothing.</summary>
     private bool _laneMenuArmed;
+
+    /// <summary>The panels' sizes once a splitter has been dragged: they hold for the session instead of following the window.</summary>
+    private double? _mediaWidth;
+    private double? _inspectorWidth;
+    private double? _timelineHeight;
 
     public VideoEditorWindow()
     {
@@ -73,6 +93,7 @@ public partial class VideoEditorWindow : Window
         // Tunnelling, so the editor's single keys win over whichever button last had focus (Space would press it).
         // The Ctrl shortcuts and Escape are the window's KeyBindings.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnShellPointerPressed, RoutingStrategies.Tunnel);
         Timeline.MenuRequested += OnLaneMenuRequested;
         PictureOverlay.AreaDrawn += OnAreaDrawn;
         PictureOverlay.AreaMoved += OnAreaMoved;
@@ -81,17 +102,28 @@ public partial class VideoEditorWindow : Window
         PictureOverlay.AimDragged += OnAimDragged;
         PictureOverlay.AimDropped += OnAimDropped;
         PictureOverlay.AimCancelled += OnAimCancelled;
+        MediaSplitter.DragCompleted += OnMediaSplitterDragged;
+        InspectorSplitter.DragCompleted += OnInspectorSplitterDragged;
+        TimelineSplitter.DragCompleted += OnTimelineSplitterDragged;
+        ActualThemeVariantChanged += OnThemeChanged;
+        ShowThemeIcon();
     }
 
     /// <summary>
-    /// The most the tracks take of a window <paramref name="windowHeight"/> tall: a share of it, so the picture keeps its
+    /// The media panel's and the Inspector's widths in a window <paramref name="windowWidth"/> across: a share of it
+    /// within bounds, so the player takes the rest; on a narrow window the rail alone, and no Inspector beside it.
+    /// </summary>
+    internal static (double Media, double Inspector) PanelWidths(double windowWidth) =>
+        windowWidth < NARROW_WIDTH
+            ? (RAIL_WIDTH, 0)
+            : (Math.Clamp(windowWidth * MEDIA_SHARE, MIN_MEDIA_WIDTH, MAX_MEDIA_WIDTH),
+               Math.Clamp(windowWidth * INSPECTOR_SHARE, MIN_INSPECTOR_WIDTH, MAX_INSPECTOR_WIDTH));
+
+    /// <summary>
+    /// The timeline's height in a window <paramref name="windowHeight"/> tall: a share of it, so the picture keeps its
     /// room on a short window and the tracks grow on a tall one; what does not fit scrolls up and down.
     /// </summary>
-    internal static double TracksHeight(double windowHeight) => Math.Clamp(windowHeight * TRACKS_SHARE, MIN_TRACKS_HEIGHT, MAX_TRACKS_HEIGHT);
-
-    /// <summary>Tools' width in a window <paramref name="windowWidth"/> across.</summary>
-    internal static double ToolsWidth(double windowWidth) =>
-        windowWidth < COMPACT_WIDTH ? COMPACT_TOOLS_WIDTH : Math.Clamp(windowWidth * TOOLS_WIDTH_SHARE, MIN_TOOLS_WIDTH, MAX_TOOLS_WIDTH);
+    internal static double TimelineHeight(double windowHeight) => Math.Clamp(windowHeight * TIMELINE_SHARE, MIN_TIMELINE_HEIGHT, MAX_TIMELINE_HEIGHT);
 
     /// <summary>Closes without asking, for when the app itself is shutting down.</summary>
     internal void CloseWithoutAsking()
@@ -132,6 +164,8 @@ public partial class VideoEditorWindow : Window
             _editor.CloseRequested -= OnCloseRequested;
             _editor.PropertyChanged -= OnEditorPropertyChanged;
             _editor.Timeline.InspectorRequested -= OnInspectorRequested;
+            _editor.Media.PropertyChanged -= OnOverlayChanged;
+            _editor.Inspector.PropertyChanged -= OnOverlayChanged;
         }
 
         _editor = DataContext as VideoEditorViewModel;
@@ -141,10 +175,11 @@ public partial class VideoEditorWindow : Window
             _editor.CloseRequested += OnCloseRequested;
             _editor.PropertyChanged += OnEditorPropertyChanged;
             _editor.Timeline.InspectorRequested += OnInspectorRequested;
-
-            // The Changes panel starts open on a roomy window; the size it opens at decides until it is resized.
-            _editor.FitChangesToWidth((Bounds.Width > 0 ? Bounds.Width : Width) >= COMPACT_WIDTH);
+            _editor.Media.PropertyChanged += OnOverlayChanged;
+            _editor.Inspector.PropertyChanged += OnOverlayChanged;
         }
+
+        FitPanels();
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -152,52 +187,118 @@ public partial class VideoEditorWindow : Window
         base.OnSizeChanged(e);
         Root.Classes.Set(COMPACT_CLASS, e.NewSize.Width < COMPACT_WIDTH);
         Root.Classes.Set(MEDIUM_CLASS, e.NewSize.Width < MEDIUM_WIDTH);
-        ChangesPanel.Width = ToolsWidth(e.NewSize.Width);
-        _editor?.FitChangesToWidth(e.NewSize.Width >= COMPACT_WIDTH);
-        FitLanes();
-        FitToolsBesideTransport();
+        FitPanels();
     }
-
-    /// <summary>The tracks' room for the window's height.</summary>
-    private void FitLanes() => TracksScroller.MaxHeight = TracksHeight(Bounds.Height > 0 ? Bounds.Height : Height);
 
     /// <summary>
-    /// On a short window, or a wide one, with Tools open, Tools runs down beside the transport so its pages have more
-    /// room, and the transport keeps to the picture's width. On a short (narrower) one its playback settings go to the
-    /// lanes' header, so it stays one row; on a wide one they stay in it, so the lanes' header keeps its slim height and
-    /// the picture its room. Otherwise the transport spans the window, settings and all.
+    /// The panels for the window's size: the media panel, the player and the Inspector side by side, or on a narrow
+    /// window the rail with its flyout and the Inspector's drawer over the player; the timeline's height below them.
     /// </summary>
-    private void FitToolsBesideTransport()
+    private void FitPanels()
     {
-        var height = Bounds.Height > 0 ? Bounds.Height : Height;
         var width = Bounds.Width > 0 ? Bounds.Width : Width;
-        var open = _editor is { ShowChangesPanel: true };
-        var beside = open && (height < TALL_TOOLS_HEIGHT || width >= WIDE_TOOLS_WIDTH);
-        var settingsBelow = beside && width < WIDE_TOOLS_WIDTH;
-        if ((beside, settingsBelow) == _toolsBeside)
+        var height = Bounds.Height > 0 ? Bounds.Height : Height;
+        var narrow = width < NARROW_WIDTH;
+        Root.Classes.Set(NARROW_CLASS, narrow);
+        if (_editor != null)
         {
-            return;
+            _editor.IsNarrowLayout = narrow;
         }
 
-        _toolsBeside = (beside, settingsBelow);
-        Root.Classes.Set(TOOLS_TALL_CLASS, beside);
-        Grid.SetRowSpan(ChangesPanel, beside ? 3 : 2);
-        Grid.SetColumnSpan(TransportBar, beside ? 1 : 2);
-        TransportGrid.ColumnDefinitions = new ColumnDefinitions(settingsBelow ? BESIDE_TOOLS_TRANSPORT_COLUMNS : WIDE_TRANSPORT_COLUMNS);
+        var (media, inspector) = PanelWidths(width);
+        var columns = Workspace.ColumnDefinitions;
+        columns[MEDIA_COLUMN].MinWidth = narrow ? 0 : MIN_MEDIA_WIDTH;
+        columns[MEDIA_COLUMN].MaxWidth = narrow ? RAIL_WIDTH : MAX_MEDIA_WIDTH * DRAGGED_PANEL_ROOM;
+        columns[MEDIA_COLUMN].Width = new GridLength(narrow ? RAIL_WIDTH : _mediaWidth ?? media);
+        columns[INSPECTOR_COLUMN].MinWidth = narrow ? 0 : MIN_INSPECTOR_WIDTH;
+        columns[INSPECTOR_COLUMN].MaxWidth = narrow ? 0 : MAX_INSPECTOR_WIDTH * DRAGGED_PANEL_ROOM;
+        columns[INSPECTOR_COLUMN].Width = new GridLength(narrow ? 0 : _inspectorWidth ?? inspector);
+        var player = width - columns[MEDIA_COLUMN].Width.Value - columns[INSPECTOR_COLUMN].Width.Value;
+        Root.Classes.Set(TIGHT_PLAYER_CLASS, player < TIGHT_PLAYER_WIDTH);
+        MediaSplitter.IsVisible = !narrow;
+        InspectorSplitter.IsVisible = !narrow;
 
-        var (from, to) = settingsBelow ? (TransportSettingsHost, LaneSettingsHost) : (LaneSettingsHost, TransportSettingsHost);
-        if (from.Children.Remove(PlaybackSettings))
-        {
-            to.Children.Add(PlaybackSettings);
-        }
+        var timeline = Shell.RowDefinitions[TIMELINE_ROW];
+        timeline.MinHeight = MIN_TIMELINE_HEIGHT;
+        timeline.MaxHeight = Math.Max(MIN_TIMELINE_HEIGHT, height - MIN_WORKSPACE_HEIGHT);
+        timeline.Height = new GridLength(_timelineHeight ?? TimelineHeight(height));
+        FitOverlays();
     }
 
-    /// <summary>The save options fit the window: what does not fit scrolls inside it rather than running off its edge.</summary>
-    private void OnSaveOptionsOpening(object? sender, EventArgs e)
+    /// <summary>
+    /// On a narrow window, the media page opens as a flyout beside the rail and the Inspector as a drawer from the right,
+    /// both over the player; on a wider one they stand in their own columns.
+    /// </summary>
+    private void FitOverlays()
     {
-        var top = SaveOptionsButton.TranslatePoint(new Point(0, SaveOptionsButton.Bounds.Height), this)?.Y ?? 0;
-        SaveOptionsScroller.MaxHeight = Math.Max(MIN_SAVE_OPTIONS_HEIGHT, Bounds.Height - top - SAVE_OPTIONS_BOTTOM_ROOM);
+        var open = _editor is { HasRecording: true };
+        var narrow = Root.Classes.Contains(NARROW_CLASS);
+        var flyout = narrow && _editor is { Media.IsFlyoutOpen: true };
+        var drawer = narrow && _editor is { Inspector.IsOpenOnNarrow: true };
+
+        MediaPanel.IsVisible = open;
+        MediaPage.IsVisible = !narrow || flyout;
+        Grid.SetColumnSpan(MediaPanel, flyout ? VIEWER_COLUMN + 1 : 1);
+        MediaPanel.Width = flyout ? RAIL_WIDTH + FLYOUT_PAGE_WIDTH : double.NaN;
+        MediaPanel.HorizontalAlignment = flyout ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        MediaPanel.Classes.Set(OVERLAY_CLASS, flyout);
+
+        InspectorPanel.IsVisible = open && (!narrow || drawer);
+        Grid.SetColumn(InspectorPanel, narrow ? VIEWER_COLUMN : INSPECTOR_COLUMN);
+        Grid.SetColumnSpan(InspectorPanel, narrow ? INSPECTOR_COLUMN - VIEWER_COLUMN + 1 : 1);
+        InspectorPanel.Width = narrow ? DRAWER_WIDTH : double.NaN;
+        InspectorPanel.HorizontalAlignment = narrow ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        InspectorPanel.Classes.Set(OVERLAY_CLASS, narrow);
     }
+
+    private void OnMediaSplitterDragged(object? sender, VectorEventArgs e) => _mediaWidth = Workspace.ColumnDefinitions[MEDIA_COLUMN].ActualWidth;
+
+    private void OnInspectorSplitterDragged(object? sender, VectorEventArgs e) =>
+        _inspectorWidth = Workspace.ColumnDefinitions[INSPECTOR_COLUMN].ActualWidth;
+
+    private void OnTimelineSplitterDragged(object? sender, VectorEventArgs e) => _timelineHeight = Shell.RowDefinitions[TIMELINE_ROW].ActualHeight;
+
+    /// <summary>The flyout opened or closed, the drawer, or the recording opened: the panels follow.</summary>
+    private void OnOverlayChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MediaPanelViewModel.IsFlyoutOpen) or nameof(InspectorViewModel.IsOpenOnNarrow))
+        {
+            FitOverlays();
+        }
+    }
+
+    /// <summary>A page picked on the narrow window's rail opens as a flyout.</summary>
+    private void OnRailTapped(object? sender, TappedEventArgs e)
+    {
+        if (_editor is { IsNarrowLayout: true } editor)
+        {
+            editor.Media.IsFlyoutOpen = true;
+        }
+    }
+
+    /// <summary>A press anywhere outside the open flyout closes it, as a menu would.</summary>
+    private void OnShellPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_editor is { IsNarrowLayout: true, Media.IsFlyoutOpen: true } editor
+            && e.Source is Visual source && !MediaPanel.IsVisualAncestorOf(source) && !ReferenceEquals(MediaPanel, source))
+        {
+            editor.Media.IsFlyoutOpen = false;
+        }
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ShowThemeIcon();
+
+    /// <summary>The sun or the moon: what the theme button switches to.</summary>
+    private void ShowThemeIcon()
+    {
+        var dark = ActualThemeVariant == ThemeVariant.Dark;
+        ThemeLightIcon.IsVisible = dark;
+        ThemeDarkIcon.IsVisible = !dark;
+    }
+
+    /// <summary>The editor opens dark, as the major editors do; this switches it to light and back.</summary>
+    private void OnThemeClick(object? sender, RoutedEventArgs e) =>
+        RequestedThemeVariant = ActualThemeVariant == ThemeVariant.Dark ? ThemeVariant.Light : ThemeVariant.Dark;
 
     protected override void OnOpened(EventArgs e)
     {
@@ -227,6 +328,10 @@ public partial class VideoEditorWindow : Window
         base.OnClosed(e);
 
         Timeline.MenuRequested -= OnLaneMenuRequested;
+        ActualThemeVariantChanged -= OnThemeChanged;
+        MediaSplitter.DragCompleted -= OnMediaSplitterDragged;
+        InspectorSplitter.DragCompleted -= OnInspectorSplitterDragged;
+        TimelineSplitter.DragCompleted -= OnTimelineSplitterDragged;
         PictureOverlay.AreaDrawn -= OnAreaDrawn;
         PictureOverlay.AreaMoved -= OnAreaMoved;
         PictureOverlay.LookClicked -= OnLookClicked;
@@ -258,18 +363,17 @@ public partial class VideoEditorWindow : Window
         Close();
     }
 
-    /// <summary>Something newly selected shows its card at the top of its page, scrolled into view.</summary>
+    /// <summary>Something newly selected shows its settings from the top of the Inspector; the recording opening shows the panels.</summary>
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(VideoEditorViewModel.ShowChangesPanel))
+        if (e.PropertyName == nameof(VideoEditorViewModel.HasRecording))
         {
-            FitToolsBesideTransport();
+            FitOverlays();
         }
 
         if (e.PropertyName == nameof(VideoEditorViewModel.SelectedLookId) && _editor?.SelectedLookId != null)
         {
-            TextPageScroller.Offset = default;
-            PicturePageScroller.Offset = default;
+            InspectorScroller.Offset = default;
         }
     }
 
@@ -288,23 +392,14 @@ public partial class VideoEditorWindow : Window
     private void OnMenuPropertiesClick(object? sender, RoutedEventArgs e) =>
         _editor?.Timeline.OpenInInspectorCommand.Execute(_editor.Timeline.SelectedClip);
 
-    /// <summary>A clip double-clicked: its settings open, on the Tools page that changes it.</summary>
+    /// <summary>A clip double-clicked: its settings show in the Inspector (the drawer opens on a narrow window), words ready to type.</summary>
     private void OnInspectorRequested(object? sender, EventArgs e)
     {
-        if (_editor is not { } editor)
+        InspectorScroller.Offset = default;
+        if (_editor?.Inspector.Subject == InspectorSubject.Text)
         {
-            return;
+            Dispatcher.UIThread.Post(() => CaptionTextBox.Focus());
         }
-
-        var tab = editor.Inspector.Subject switch
-        {
-            InspectorSubject.SoundClip or InspectorSubject.Music or InspectorSubject.Voice => EditorToolTab.Sound,
-            InspectorSubject.Text => EditorToolTab.Text,
-            InspectorSubject.HiddenArea or InspectorSubject.Drawing or InspectorSubject.Zoom or InspectorSubject.FrameKeyframe => EditorToolTab.Picture,
-            InspectorSubject.Transition => EditorToolTab.Effects,
-            _ => EditorToolTab.Edit
-        };
-        editor.ShowToolTabCommand.Execute(tab);
     }
 
     /// <summary>Opens only for a lane, which has just said where; not for the header's buttons or the scroll bar.</summary>
@@ -315,9 +410,6 @@ public partial class VideoEditorWindow : Window
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
-
-    /// <summary>A clip picked in the Add clip list: the list goes away while it is added.</summary>
-    private void OnClipChosen(object? sender, RoutedEventArgs e) => AddClipButton.Flyout?.Hide();
 
     private void OnAreaDrawn(object? sender, PictureAreaEventArgs e) => _editor?.AddDrawn(e.Area, e.Tip);
 
@@ -339,10 +431,6 @@ public partial class VideoEditorWindow : Window
 
     private void OnCropChanged(object? sender, PictureAreaEventArgs e) => _editor?.SetCrop(e.Area);
 
-    /// <summary>The words are on the picture: the popover has done its job.</summary>
-    /// <summary>A speed picked: the drop-down closes, so the timeline shows the part played faster.</summary>
-    /// <summary>A tool picked from the narrow window's Cut drop-down: the drop-down closes, as a menu would.</summary>
-    /// <summary>Arrow or Box picked: the drop-down closes, so the picture is free to draw on.</summary>
     /// <summary>Enter in the selected caption's box applies the words typed.</summary>
     private void OnCaptionTextKeyDown(object? sender, KeyEventArgs e)
     {

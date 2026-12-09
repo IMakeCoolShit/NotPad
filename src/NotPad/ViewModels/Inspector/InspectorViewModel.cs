@@ -68,6 +68,58 @@ internal sealed partial class InspectorViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial InspectorTab SelectedTab { get; set; }
 
+    /// <summary>The page showing, as a choice for the tab strip; picking one shows it.</summary>
+    public EditorChoice<InspectorTab> SelectedTabChoice
+    {
+        get => Tabs.FirstOrDefault(tab => tab.Value == SelectedTab) ?? Tabs[0];
+        set
+        {
+            if (value != null)
+            {
+                SelectedTab = value.Value;
+            }
+        }
+    }
+
+    /// <summary>The whole video's picture: its fades, crop and the transitions at every cut.</summary>
+    public bool ShowsProjectVideo => Shows(InspectorSubject.Project, InspectorTab.Video);
+
+    /// <summary>The whole recording's sound: clean-up and quiet parts.</summary>
+    public bool ShowsProjectAudio => Shows(InspectorSubject.Project, InspectorTab.Audio);
+
+    /// <summary>A video clip's own page: its edits and its place in the order.</summary>
+    public bool ShowsClipVideo => Shows(InspectorSubject.VideoClip, InspectorTab.Video);
+
+    /// <summary>A clip's sound: volume, fades and mute.</summary>
+    public bool ShowsClipAudio => SelectedTab == InspectorTab.Audio && Subject is InspectorSubject.VideoClip or InspectorSubject.SoundClip;
+
+    /// <summary>A video clip's speed.</summary>
+    public bool ShowsSpeed => Shows(InspectorSubject.VideoClip, InspectorTab.Speed);
+
+    /// <summary>The selected words: what they say and how they look.</summary>
+    public bool ShowsText => Shows(InspectorSubject.Text, InspectorTab.Text);
+
+    /// <summary>The selected hidden area, drawing or zoom: how it looks.</summary>
+    public bool ShowsEffect => SelectedTab == InspectorTab.Effect;
+
+    /// <summary>How the selected words or drawing come in and go out.</summary>
+    public bool ShowsAnimation => SelectedTab == InspectorTab.Animation;
+
+    /// <summary>When the selected words, area, drawing or zoom shows.</summary>
+    public bool ShowsTiming => SelectedTab == InspectorTab.Timing;
+
+    /// <summary>The selected cut's transition.</summary>
+    public bool ShowsTransition => Subject == InspectorSubject.Transition;
+
+    /// <summary>The music's volume, ducking and fades.</summary>
+    public bool ShowsMusic => Subject == InspectorSubject.Music;
+
+    /// <summary>The voice-overs' volume.</summary>
+    public bool ShowsVoice => Subject == InspectorSubject.Voice;
+
+    /// <summary>A phone or square frame's aim.</summary>
+    public bool ShowsFrame => Subject == InspectorSubject.FrameKeyframe;
+
     /// <summary>True while it is open as a drawer on a narrow window.</summary>
     [ObservableProperty]
     public partial bool IsOpenOnNarrow { get; set; }
@@ -90,7 +142,7 @@ internal sealed partial class InspectorViewModel : ObservableObject, IDisposable
         InspectorSubject.HiddenArea or InspectorSubject.Zoom => [_effectTab, _timingTab],
         InspectorSubject.Drawing => [_effectTab, _animationTab, _timingTab],
         InspectorSubject.Transition => [_transitionTab],
-        InspectorSubject.Voice => [_audioTab, _timingTab],
+        InspectorSubject.Voice => [_audioTab],
         _ => [_frameTab]
     };
 
@@ -115,6 +167,10 @@ internal sealed partial class InspectorViewModel : ObservableObject, IDisposable
         IsOpenOnNarrow = false;
     }
 
+    /// <summary>Properties in the narrow window's timeline toolbar: opens the drawer.</summary>
+    [RelayCommand]
+    private void Open() => IsOpenOnNarrow = true;
+
     /// <summary>Takes what it shows away, as Delete on the timeline does.</summary>
     [RelayCommand(CanExecute = nameof(CanRemove))]
     private void Remove()
@@ -131,6 +187,28 @@ internal sealed partial class InspectorViewModel : ObservableObject, IDisposable
         {
             _remembered[Subject] = value;
         }
+
+        RaisePagesChanged();
+    }
+
+    private bool Shows(InspectorSubject subject, InspectorTab tab) => Subject == subject && SelectedTab == tab;
+
+    private void RaisePagesChanged()
+    {
+        OnPropertyChanged(nameof(SelectedTabChoice));
+        OnPropertyChanged(nameof(ShowsProjectVideo));
+        OnPropertyChanged(nameof(ShowsProjectAudio));
+        OnPropertyChanged(nameof(ShowsClipVideo));
+        OnPropertyChanged(nameof(ShowsClipAudio));
+        OnPropertyChanged(nameof(ShowsSpeed));
+        OnPropertyChanged(nameof(ShowsText));
+        OnPropertyChanged(nameof(ShowsEffect));
+        OnPropertyChanged(nameof(ShowsAnimation));
+        OnPropertyChanged(nameof(ShowsTiming));
+        OnPropertyChanged(nameof(ShowsTransition));
+        OnPropertyChanged(nameof(ShowsMusic));
+        OnPropertyChanged(nameof(ShowsVoice));
+        OnPropertyChanged(nameof(ShowsFrame));
     }
 
     private void OnTimelineChanged(object? sender, PropertyChangedEventArgs e)
@@ -143,7 +221,7 @@ internal sealed partial class InspectorViewModel : ObservableObject, IDisposable
 
     private void OnLayoutChanged(object? sender, EventArgs e) => Refresh();
 
-    private void OnInspectorRequested(object? sender, EventArgs e) => IsOpenOnNarrow = true;
+    private void OnInspectorRequested(object? sender, EventArgs e) => IsOpenOnNarrow = _editor.IsNarrowLayout;
 
     /// <summary>The subject, title and tabs worked out again from the timeline's selection.</summary>
     private void Refresh()
@@ -167,7 +245,13 @@ internal sealed partial class InspectorViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Tabs));
         OnPropertyChanged(nameof(CanRemove));
         RemoveCommand.NotifyCanExecuteChanged();
-        SelectedTab = _remembered.TryGetValue(subject, out var remembered) ? remembered : Tabs[0].Value;
+        var tab = _remembered.TryGetValue(subject, out var remembered) ? remembered : Tabs[0].Value;
+        if (tab == SelectedTab)
+        {
+            RaisePagesChanged();
+        }
+
+        SelectedTab = tab;
     }
 
     /// <summary>What the timeline's selection makes the Inspector show.</summary>

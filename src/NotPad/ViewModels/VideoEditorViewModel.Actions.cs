@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NotPad.Converters;
 using NotPad.Core.Recording.Editing;
+using NotPad.ViewModels.Media;
 
 namespace NotPad.ViewModels;
 
@@ -29,16 +30,7 @@ internal sealed partial class VideoEditorViewModel
     private const double JOIN_REACH_SHARE = 0.005;
 
     private bool _guideDismissed;
-    private bool? _changesRoomy;
     private (long? Join, TimeRange? Restore, bool Split, (TimeRange Range, bool Unmute)? Mute) _actionsAtPlayhead;
-
-    /// <summary>True when the Changes panel is showing; see <see cref="FitChangesToWidth"/>.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowChangesPanel), nameof(HintText))]
-    public partial bool IsChangesOpen { get; set; }
-
-    /// <summary>The panel shows once there is a recording to change.</summary>
-    public bool ShowChangesPanel => IsChangesOpen && HasRecording;
 
     /// <summary>True while the guide has been asked for again with the help button.</summary>
     [ObservableProperty]
@@ -72,48 +64,12 @@ internal sealed partial class VideoEditorViewModel
         ? string.Format(CultureInfo.CurrentCulture, RESTORE_TIP_FORMAT, RestoredName(cut.StartMs, cut.EndMs), Range(cut.StartMs, cut.EndMs))
         : HasRecording ? NO_RESTORE_TIP : NOT_OPEN_TIP;
 
-    /// <summary>
-    /// True on a narrow window, where Delete part, Keep only, Join and Restore are under the Cut drop-down: the hints
-    /// say where to find them.
-    /// </summary>
-    public bool IsNarrow => _changesRoomy == false;
-
-    /// <summary>
-    /// Follows the window's width: the panel opens on a roomy window and folds away on a narrow one. Only crossing from
-    /// one to the other changes it, so the Changes button's choice holds while the window keeps its size class.
-    /// </summary>
-    public void FitChangesToWidth(bool roomy)
-    {
-        if (_changesRoomy == roomy)
-        {
-            return;
-        }
-
-        _changesRoomy = roomy;
-        IsChangesOpen = roomy;
-        OnPropertyChanged(nameof(IsNarrow));
-        OnPropertyChanged(nameof(HintText));
-    }
-
-    /// <summary>The Changes button: shows the list of changes in the panel, or puts the panel away.</summary>
-    [RelayCommand]
-    private void ToggleChanges()
-    {
-        if (IsChangesShowing)
-        {
-            IsChangesOpen = false;
-            return;
-        }
-
-        ShowChanges();
-    }
-
-    /// <summary>The removed-parts pill: opens the panel on Changes, where every change is listed.</summary>
+    /// <summary>The removed-parts pill: opens the media panel on Changes, where every change is listed.</summary>
     [RelayCommand]
     private void ShowChanges()
     {
-        SelectedToolTab = EditorToolTab.Changes;
-        IsChangesOpen = true;
+        Media.SelectedTab = MediaTab.Changes;
+        Media.IsFlyoutOpen = IsNarrowLayout;
     }
 
     /// <summary>The help button: shows the guide again, or puts it away.</summary>

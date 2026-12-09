@@ -25,7 +25,7 @@ public sealed partial class VideoEditorViewModelTests
             [InspectorSubject.Zoom] = [InspectorTab.Effect, InspectorTab.Timing],
             [InspectorSubject.Transition] = [InspectorTab.Transition],
             [InspectorSubject.Music] = [InspectorTab.Audio],
-            [InspectorSubject.Voice] = [InspectorTab.Audio, InspectorTab.Timing],
+            [InspectorSubject.Voice] = [InspectorTab.Audio],
             [InspectorSubject.FrameKeyframe] = [InspectorTab.Frame],
         };
 
@@ -58,6 +58,12 @@ public sealed partial class VideoEditorViewModelTests
             timeline.Select(timeline.TrackOf(SequenceTrackKind.Video).Clips[0]);
             Assert.Equal(InspectorTab.Speed, inspector.SelectedTab);
 
+            timeline.OpenInInspectorCommand.Execute(timeline.TrackOf(SequenceTrackKind.Video).Clips[1]);
+            Assert.False(inspector.IsOpenOnNarrow);
+            Assert.True(inspector.ShowsSpeed);
+
+            // On a narrow window the Inspector is a drawer, which a double-click opens.
+            editor.IsNarrowLayout = true;
             timeline.OpenInInspectorCommand.Execute(timeline.TrackOf(SequenceTrackKind.Video).Clips[2]);
             Assert.True(inspector.IsOpenOnNarrow);
             Assert.Equal(new TimeRange(2_000, 3_000), timeline.SelectedClip?.Part?.Source);

@@ -25,14 +25,12 @@ namespace NotPad.ViewModels;
 internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 {
     private const string TITLE_PREFIX = "Edit recording — ";
-    private const string FIRST_USE_HINT = "Drag the blue handles at either end of the timeline to trim, or press Split in Tools to cut the recording into parts.";
+    private const string FIRST_USE_HINT = "Click a clip on the timeline to select it: Split and Delete are in the toolbar above it.";
     private const string MARK_OUT_HINT = "Now move the playhead to where the part ends and press Mark end.";
-    private const string SELECTION_HINT = "Press Delete part to remove the selection, or Keep only to keep just that.";
-    private const string NARROW_SELECTION_HINT = "Open Tools and press Delete part to remove the selection, or Keep only to keep just that.";
-    private const string PARTS_HINT = "Click a part to select it, then press Delete part. Right-click the timeline for more.";
-    private const string NARROW_PARTS_HINT = "Click a part to select it, then open Tools and press Delete part. Right-click the timeline for more.";
-    private const string EDITED_HINT = "When you're happy, press Save as new. Your original recording stays as it is.";
-    private const string QUIET_HINT = "The orange stretches on the sound lane are quiet. Remove them in Find quiet parts, all at once or one by one.";
+    private const string SELECTION_HINT = "Press Delete to remove the selection, or right-click it for Keep only.";
+    private const string PARTS_HINT = "Click a clip to select it, then press Delete. Right-click the timeline for more.";
+    private const string EDITED_HINT = "When you're happy, press Export. Your original recording stays as it is.";
+    private const string QUIET_HINT = "The orange stretches on the sound track are quiet: remove them under Audio on the right.";
     private const string SELECTION_FORMAT = "Selection {0}";
     private const string TRIM_TIP = "Keep only the selected part and remove the rest (T)";
     private const string CUT_TIP = "Remove the selected part (Delete)";
@@ -94,6 +92,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         _preview = new LatestOnlyLoader<double>(ChoosePreview, LoadPreviewAsync);
         WatchViewport();
         (Timeline, Inspector, Media) = StartSequence();
+        Media.PropertyChanged += OnMediaChanged;
     }
 
     /// <summary>Raised once the edit has been saved and its tile added; the window closes on it.</summary>
@@ -195,8 +194,8 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         nameof(NeedsCloseConfirmation), nameof(CloseText), nameof(HasRecording), nameof(IsInCut), nameof(ShowCutNotice), nameof(HintText),
         nameof(SaveToolTip), nameof(ResultText), nameof(Segments), nameof(Cuts), nameof(HasCuts), nameof(CutsSummaryText), nameof(CutsCountText),
         nameof(ResultPositionText), nameof(ShowResultPosition), nameof(ShowGuide), nameof(MarkInToolTip), nameof(MarkOutToolTip),
-        nameof(ShowChangesPanel), nameof(MutedRanges), nameof(EstimatedSizeText), nameof(CanSaveFrame), nameof(SaveFrameToolTip))]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand), nameof(SaveFrameCommand))]
+        nameof(MutedRanges), nameof(EstimatedSizeText), nameof(CanSaveFrame), nameof(SaveFrameToolTip))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(OpenExportCommand), nameof(MarkInCommand), nameof(MarkOutCommand), nameof(SplitAtPlayheadCommand), nameof(SaveFrameCommand))]
     public partial EditDecisionList? Edits { get; private set; }
 
     /// <summary>True once the recording is open: a .nxrec plays from its frames, an MP4 streams with its sound.</summary>
@@ -270,15 +269,12 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : PictureMode == PictureEditMode.Box ? BOX_HINT
         : PictureMode == PictureEditMode.Zoom ? (_zoomEndFor != null ? ZOOM_END_HINT : ZOOM_HINT)
         : Edits.HasChanges && Edits.WhyNotSavable is { } whyNot ? whyNot
-        : HasSelection ? (ToolsFolded ? NARROW_SELECTION_HINT : SELECTION_HINT)
+        : HasSelection ? SELECTION_HINT
         : InMs.HasValue ? MARK_OUT_HINT
         : QuietParts.Count > 0 ? QUIET_HINT
-        : Edits.Segments.Count > Edits.Kept.Count ? (ToolsFolded ? NARROW_PARTS_HINT : PARTS_HINT)
+        : Edits.Segments.Count > Edits.Kept.Count ? PARTS_HINT
         : !Edits.HasChanges ? FIRST_USE_HINT
         : EDITED_HINT;
-
-    /// <summary>True when Delete part and Keep only are out of sight: a narrow window with Tools put away. The hints say to open it.</summary>
-    private bool ToolsFolded => IsNarrow && !ShowChangesPanel;
 
     /// <summary>True when a moment of the result is not the same moment of the recording: a part is cut or plays faster.</summary>
     private static bool ResultTimeDiffers(EditDecisionList edits) => !edits.IsUnchanged || edits.SpedUp.Count > 0;
@@ -407,6 +403,11 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void Dismiss()
     {
+        if (!IsSaving && CloseOverlay())
+        {
+            return;
+        }
+
         if (!IsSaving && PictureMode != PictureEditMode.None)
         {
             PictureMode = PictureEditMode.None;
@@ -491,6 +492,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     partial void OnIsSavingChanged(bool value)
     {
+        IsExportOpen &= !value;
         RaiseSpeedAndSoundChanged();
         RaiseHistoryChanged();
         RefreshActionsAtPlayhead(always: true);
