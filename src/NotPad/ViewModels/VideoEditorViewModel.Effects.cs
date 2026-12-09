@@ -187,7 +187,7 @@ internal sealed partial class VideoEditorViewModel
     private bool PaintsPicture(EditDecisionList edits) =>
         !edits.Looks.IsEmpty || edits.Transitions.Any(transition => transition.Kind == TransitionKind.DipToBlack) || IsShapePreview;
 
-    private static string ChoiceLabel(TransitionKind kind) => _transitionChoices.First(choice => choice.Value == kind).Label;
+    internal static string ChoiceLabel(TransitionKind kind) => _transitionChoices.First(choice => choice.Value == kind).Label;
 
     /// <summary>" · fades in and out" after a caption's or mark's words in Changes; nothing when it is still.</summary>
     internal static string MotionSuffix(LookMotion motion) =>

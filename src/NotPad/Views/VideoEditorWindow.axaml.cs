@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using NotPad.ViewModels;
+using NotPad.ViewModels.Inspector;
 using NotPad.Views.Controls;
 
 namespace NotPad.Views;
@@ -30,12 +31,6 @@ public partial class VideoEditorWindow : Window
     /// <summary>From this width the transport has room to spare beside Tools, which runs down beside it for a longer page.</summary>
     internal const double WIDE_TOOLS_WIDTH = 1_400;
 
-    /// <summary>
-    /// Below this height an open Tools panel folds the sound, music and voice lanes to slim strips (but not on its Sound
-    /// page, which works on them), so the picture keeps a useful size; the timeline stays as it is.
-    /// </summary>
-    internal const double FOLD_LANES_HEIGHT = 640;
-
     /// <summary>Tools' width: slimmer on a narrow window, and on a big one a share of it, so its pages need less scrolling.</summary>
     private const double COMPACT_TOOLS_WIDTH = 280;
     private const double MIN_TOOLS_WIDTH = 300;
@@ -51,35 +46,14 @@ public partial class VideoEditorWindow : Window
     /// <summary>How far the save options stay from the window's bottom edge, and the room their frame takes.</summary>
     private const double SAVE_OPTIONS_BOTTOM_ROOM = 34;
     private const double MIN_SAVE_OPTIONS_HEIGHT = 160;
-    private const double BASE_WINDOW_HEIGHT = 640;
-    private const double MIN_TIMELINE_HEIGHT = 76;
-    private const double MAX_TIMELINE_HEIGHT = 150;
-    private const double TIMELINE_GROWTH = 0.08;
-    private const double MIN_SOUND_HEIGHT = 48;
-    private const double MAX_SOUND_HEIGHT = 96;
-    private const double SOUND_GROWTH = 0.07;
-    private const double MAX_MUSIC_HEIGHT = 48;
-    private const double MAX_VOICE_HEIGHT = 60;
 
     /// <summary>
-    /// Up to this height the picture has the first claim on the room (on a 1080p screen it is no smaller than before);
-    /// above it the lanes keep growing, the music and voice lanes too, on these shares of the rest.
+    /// The tracks' share of the window's height, and the least and most they take: on the smallest window V1 and A1
+    /// still show in full under the ruler; on a big one every track shows without scrolling.
     /// </summary>
-    private const double PICTURE_FIRST_HEIGHT = 1_080;
-    private const double TALL_TIMELINE_GROWTH = 0.1;
-    private const double TALL_SOUND_GROWTH = 0.05;
-    private const double TALL_MUSIC_GROWTH = 0.04;
-    private const double TALL_VOICE_GROWTH = 0.05;
-    private const double FOLDED_SOUND_HEIGHT = 14;
-    private const double FOLDED_MUSIC_HEIGHT = 10;
-    private const double FOLDED_VOICE_HEIGHT = 14;
-    private const double SHORT_WINDOW_HEIGHT = 540;
-    private const double SHORT_TIMELINE_HEIGHT = 58;
-    private const double SHORT_SOUND_HEIGHT = 34;
-    private const double MUSIC_HEIGHT = 30;
-    private const double SHORT_MUSIC_HEIGHT = 22;
-    private const double VOICE_HEIGHT = 40;
-    private const double SHORT_VOICE_HEIGHT = 28;
+    private const double TRACKS_SHARE = 0.3;
+    private const double MIN_TRACKS_HEIGHT = 164;
+    private const double MAX_TRACKS_HEIGHT = 600;
 
     private VideoEditorViewModel? _editor;
     private bool _closeConfirmed;
@@ -99,15 +73,7 @@ public partial class VideoEditorWindow : Window
         // Tunnelling, so the editor's single keys win over whichever button last had focus (Space would press it).
         // The Ctrl shortcuts and Escape are the window's KeyBindings.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
-        Timeline.SeekStarted += OnSeekStarted;
-        Timeline.SeekEnded += OnSeekEnded;
-        Timeline.TrimRequested += OnTrimRequested;
-        Timeline.PartClicked += OnPartClicked;
-        Timeline.JoinRequested += OnJoinRequested;
-        Timeline.PartMoveRequested += OnPartMoveRequested;
         Timeline.MenuRequested += OnLaneMenuRequested;
-        VoiceLane.VoiceEdited += OnVoiceEdited;
-        SoundLane.Waveform.MenuRequested += OnLaneMenuRequested;
         PictureOverlay.AreaDrawn += OnAreaDrawn;
         PictureOverlay.AreaMoved += OnAreaMoved;
         PictureOverlay.LookClicked += OnLookClicked;
@@ -118,37 +84,10 @@ public partial class VideoEditorWindow : Window
     }
 
     /// <summary>
-    /// How tall the timeline and the lanes are in a window <paramref name="windowHeight"/> tall: their usual size at the
-    /// default height, growing on a big window so the filmstrip, the waveforms and the voice-overs are easier to read and
-    /// take hold of, and slimmer on a short one so the picture keeps a useful size. With <paramref name="folded"/> (Tools
-    /// open on a short window), the sound, music and voice lanes are slim strips.
+    /// The most the tracks take of a window <paramref name="windowHeight"/> tall: a share of it, so the picture keeps its
+    /// room on a short window and the tracks grow on a tall one; what does not fit scrolls up and down.
     /// </summary>
-    internal static (double Timeline, double Sound, double Music, double Voice) LaneHeights(double windowHeight, bool folded = false)
-    {
-        if (folded)
-        {
-            return (LaneHeights(windowHeight).Timeline, FOLDED_SOUND_HEIGHT, FOLDED_MUSIC_HEIGHT, FOLDED_VOICE_HEIGHT);
-        }
-
-        if (windowHeight < BASE_WINDOW_HEIGHT)
-        {
-            var room = Math.Clamp((windowHeight - SHORT_WINDOW_HEIGHT) / (BASE_WINDOW_HEIGHT - SHORT_WINDOW_HEIGHT), 0, 1);
-            static double Between(double low, double high, double at) => low + ((high - low) * at);
-            return (
-                Between(SHORT_TIMELINE_HEIGHT, MIN_TIMELINE_HEIGHT, room),
-                Between(SHORT_SOUND_HEIGHT, MIN_SOUND_HEIGHT, room),
-                Between(SHORT_MUSIC_HEIGHT, MUSIC_HEIGHT, room),
-                Between(SHORT_VOICE_HEIGHT, VOICE_HEIGHT, room));
-        }
-
-        var extra = Math.Min(windowHeight, PICTURE_FIRST_HEIGHT) - BASE_WINDOW_HEIGHT;
-        var tall = Math.Max(0, windowHeight - PICTURE_FIRST_HEIGHT);
-        return (
-            Math.Min(MIN_TIMELINE_HEIGHT + (extra * TIMELINE_GROWTH) + (tall * TALL_TIMELINE_GROWTH), MAX_TIMELINE_HEIGHT),
-            Math.Min(MIN_SOUND_HEIGHT + (extra * SOUND_GROWTH) + (tall * TALL_SOUND_GROWTH), MAX_SOUND_HEIGHT),
-            Math.Min(MUSIC_HEIGHT + (tall * TALL_MUSIC_GROWTH), MAX_MUSIC_HEIGHT),
-            Math.Min(VOICE_HEIGHT + (tall * TALL_VOICE_GROWTH), MAX_VOICE_HEIGHT));
-    }
+    internal static double TracksHeight(double windowHeight) => Math.Clamp(windowHeight * TRACKS_SHARE, MIN_TRACKS_HEIGHT, MAX_TRACKS_HEIGHT);
 
     /// <summary>Tools' width in a window <paramref name="windowWidth"/> across.</summary>
     internal static double ToolsWidth(double windowWidth) =>
@@ -192,6 +131,7 @@ public partial class VideoEditorWindow : Window
             _editor.Saved -= OnSaved;
             _editor.CloseRequested -= OnCloseRequested;
             _editor.PropertyChanged -= OnEditorPropertyChanged;
+            _editor.Timeline.InspectorRequested -= OnInspectorRequested;
         }
 
         _editor = DataContext as VideoEditorViewModel;
@@ -200,6 +140,7 @@ public partial class VideoEditorWindow : Window
             _editor.Saved += OnSaved;
             _editor.CloseRequested += OnCloseRequested;
             _editor.PropertyChanged += OnEditorPropertyChanged;
+            _editor.Timeline.InspectorRequested += OnInspectorRequested;
 
             // The Changes panel starts open on a roomy window; the size it opens at decides until it is resized.
             _editor.FitChangesToWidth((Bounds.Width > 0 ? Bounds.Width : Width) >= COMPACT_WIDTH);
@@ -217,17 +158,8 @@ public partial class VideoEditorWindow : Window
         FitToolsBesideTransport();
     }
 
-    /// <summary>The lanes' heights for the window's height, folded while Tools is open on a short window away from its Sound page.</summary>
-    private void FitLanes()
-    {
-        var height = Bounds.Height > 0 ? Bounds.Height : Height;
-        var folded = height < FOLD_LANES_HEIGHT && _editor is { ShowChangesPanel: true, IsSoundTab: false };
-        var (timeline, sound, music, voice) = LaneHeights(height, folded);
-        Timeline.Height = timeline;
-        SoundLane.Waveform.Height = sound;
-        MusicLane.Height = music;
-        VoiceLane.Height = voice;
-    }
+    /// <summary>The tracks' room for the window's height.</summary>
+    private void FitLanes() => TracksScroller.MaxHeight = TracksHeight(Bounds.Height > 0 ? Bounds.Height : Height);
 
     /// <summary>
     /// On a short window, or a wide one, with Tools open, Tools runs down beside the transport so its pages have more
@@ -294,15 +226,7 @@ public partial class VideoEditorWindow : Window
     {
         base.OnClosed(e);
 
-        Timeline.SeekStarted -= OnSeekStarted;
-        Timeline.SeekEnded -= OnSeekEnded;
-        Timeline.TrimRequested -= OnTrimRequested;
-        Timeline.PartClicked -= OnPartClicked;
-        Timeline.JoinRequested -= OnJoinRequested;
-        Timeline.PartMoveRequested -= OnPartMoveRequested;
         Timeline.MenuRequested -= OnLaneMenuRequested;
-        VoiceLane.VoiceEdited -= OnVoiceEdited;
-        SoundLane.Waveform.MenuRequested -= OnLaneMenuRequested;
         PictureOverlay.AreaDrawn -= OnAreaDrawn;
         PictureOverlay.AreaMoved -= OnAreaMoved;
         PictureOverlay.LookClicked -= OnLookClicked;
@@ -339,13 +263,7 @@ public partial class VideoEditorWindow : Window
     {
         if (e.PropertyName == nameof(VideoEditorViewModel.ShowChangesPanel))
         {
-            FitLanes();
             FitToolsBesideTransport();
-        }
-
-        if (e.PropertyName == nameof(VideoEditorViewModel.SelectedToolTab))
-        {
-            FitLanes();
         }
 
         if (e.PropertyName == nameof(VideoEditorViewModel.SelectedLookId) && _editor?.SelectedLookId != null)
@@ -363,44 +281,30 @@ public partial class VideoEditorWindow : Window
 
     private void OnCloseRequested(object? sender, EventArgs e) => Close();
 
-    private void OnSeekStarted(object? sender, EventArgs e) => _editor?.BeginSeek();
+    /// <summary>The timeline has selected what was right-clicked and made the menu ready: it may open.</summary>
+    private void OnLaneMenuRequested(object? sender, EventArgs e) => _laneMenuArmed = true;
 
-    private void OnSeekEnded(object? sender, EventArgs e) => _editor?.EndSeek();
+    /// <summary>"Settings for this" in the timeline's menu: the selected clip's or cut's settings.</summary>
+    private void OnMenuPropertiesClick(object? sender, RoutedEventArgs e) =>
+        _editor?.Timeline.OpenInInspectorCommand.Execute(_editor.Timeline.SelectedClip);
 
-    private void OnTrimRequested(object? sender, TrimRequestedEventArgs e) => _editor?.TrimEnds(e.Range.StartMs, e.Range.EndMs);
-
-    private void OnPartClicked(object? sender, PartClickedEventArgs e) => _editor?.SelectPartAt(e.SourceMs);
-
-    private void OnJoinRequested(object? sender, PartClickedEventArgs e) => _editor?.JoinAt(e.SourceMs);
-
-    private void OnPartMoveRequested(object? sender, PartMoveRequestedEventArgs e) => _editor?.MovePartBefore(e.Part, e.Before);
-
-    /// <summary>A voice-over dragged on its lane becomes one change, undoable like any other.</summary>
-    private void OnVoiceEdited(object? sender, VoiceEditedEventArgs e)
+    /// <summary>A clip double-clicked: its settings open, on the Tools page that changes it.</summary>
+    private void OnInspectorRequested(object? sender, EventArgs e)
     {
-        switch (e.Kind)
+        if (_editor is not { } editor)
         {
-            case VoiceEdit.Move:
-                _editor?.MoveVoice(e.After.Id, e.After.AtResultMs);
-                break;
-
-            case VoiceEdit.Trim:
-                _editor?.TrimVoice(e.After.Id, e.After.AtResultMs, e.After.InResult.EndMs);
-                break;
-
-            case VoiceEdit.Volume:
-                _editor?.SetVoiceVolume(e.After.Id, e.After.Volume);
-                break;
+            return;
         }
-    }
 
-    private void OnLaneMenuRequested(object? sender, PartClickedEventArgs e)
-    {
-        if (_editor is { HasRecording: true, IsSaving: false } editor)
+        var tab = editor.Inspector.Subject switch
         {
-            editor.OpenMenuAt(e.SourceMs, e.ReachMs);
-            _laneMenuArmed = true;
-        }
+            InspectorSubject.SoundClip or InspectorSubject.Music or InspectorSubject.Voice => EditorToolTab.Sound,
+            InspectorSubject.Text => EditorToolTab.Text,
+            InspectorSubject.HiddenArea or InspectorSubject.Drawing or InspectorSubject.Zoom or InspectorSubject.FrameKeyframe => EditorToolTab.Picture,
+            InspectorSubject.Transition => EditorToolTab.Effects,
+            _ => EditorToolTab.Edit
+        };
+        editor.ShowToolTabCommand.Execute(tab);
     }
 
     /// <summary>Opens only for a lane, which has just said where; not for the header's buttons or the scroll bar.</summary>
@@ -482,8 +386,14 @@ public partial class VideoEditorWindow : Window
         }
     }
 
-    private static ICommand? MapKey(VideoEditorViewModel editor, Key key, KeyModifiers modifiers) =>
-        (key, modifiers) switch
+    /// <summary>
+    /// The editor's keys: the major editors' own (Space, J K L, I O, S or Ctrl+B to split, V and B for the tools,
+    /// Delete and Shift+Delete, Alt+arrows to move a clip, the arrows to step), each also a button or a menu item.
+    /// </summary>
+    private static ICommand? MapKey(VideoEditorViewModel editor, Key key, KeyModifiers modifiers)
+    {
+        var timeline = editor.Timeline;
+        return (key, modifiers) switch
         {
             (Key.Space, KeyModifiers.None) => editor.TogglePlayCommand,
             (Key.J, KeyModifiers.None) => editor.ShuttleBackCommand,
@@ -491,26 +401,36 @@ public partial class VideoEditorWindow : Window
             (Key.L, KeyModifiers.None) => editor.ShuttleForwardCommand,
             (Key.Home, KeyModifiers.None) => editor.GoToStartCommand,
             (Key.End, KeyModifiers.None) => editor.GoToEndCommand,
-            (Key.M, KeyModifiers.None) => editor.ToggleMuteCommand,
+            (Key.M, KeyModifiers.None or KeyModifiers.Shift) => editor.ToggleMuteCommand,
             (Key.OemComma, KeyModifiers.Shift) => editor.SlowerCommand,
             (Key.OemPeriod, KeyModifiers.Shift) => editor.FasterCommand,
             (Key.I, KeyModifiers.None) => editor.MarkInCommand,
             (Key.O, KeyModifiers.None) => editor.MarkOutCommand,
             (Key.T, KeyModifiers.None) => editor.TrimToSelectionCommand,
-            (Key.S, KeyModifiers.None) => editor.SplitAtPlayheadCommand,
+            (Key.S, KeyModifiers.None) or (Key.B, KeyModifiers.Control) or (Key.K, KeyModifiers.Control) => timeline.SplitCommand,
+            (Key.V, KeyModifiers.None) => timeline.SelectToolCommand,
+            (Key.B, KeyModifiers.None) => timeline.RazorToolCommand,
+            (Key.N, KeyModifiers.None) => timeline.ToggleSnapCommand,
             (Key.Z, KeyModifiers.None) => editor.ZoomToSelectionCommand,
-            (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) when editor.HasSelectedLook && !editor.HasSelection =>
+            (Key.Z, KeyModifiers.Shift) => timeline.ZoomToFitCommand,
+            (Key.D, KeyModifiers.Control) => timeline.DuplicateCommand,
+            (Key.Delete, KeyModifiers.Shift) => timeline.RippleDeleteCommand,
+            (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) when !timeline.DeleteCommand.CanExecute(null) && editor.HasSelectedLook =>
                 editor.RemoveSelectedLookCommand,
-            (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) => editor.CutSelectionCommand,
+            (Key.Delete, KeyModifiers.None) or (Key.Back, KeyModifiers.None) => timeline.DeleteCommand,
+            (Key.Left, KeyModifiers.Alt) => editor.MovePartEarlierCommand,
+            (Key.Right, KeyModifiers.Alt) => editor.MovePartLaterCommand,
             (Key.Left, KeyModifiers.None) => editor.StepBackCommand,
             (Key.Right, KeyModifiers.None) => editor.StepForwardCommand,
             (Key.Left, KeyModifiers.Shift) => editor.JumpBackCommand,
             (Key.Right, KeyModifiers.Shift) => editor.JumpForwardCommand,
-            (Key.Left, KeyModifiers.Control) or (Key.OemComma, KeyModifiers.None) => editor.PreviousEditPointCommand,
-            (Key.Right, KeyModifiers.Control) or (Key.OemPeriod, KeyModifiers.None) => editor.NextEditPointCommand,
-            (Key.OemPlus, KeyModifiers.None or KeyModifiers.Shift) or (Key.Add, KeyModifiers.None) => editor.ZoomInCommand,
-            (Key.OemMinus, KeyModifiers.None) or (Key.Subtract, KeyModifiers.None) => editor.ZoomOutCommand,
-            (Key.D0, KeyModifiers.None) or (Key.NumPad0, KeyModifiers.None) => editor.ZoomToFitCommand,
+            (Key.Left, KeyModifiers.Control) or (Key.OemComma, KeyModifiers.None) or (Key.Up, KeyModifiers.None) => editor.PreviousEditPointCommand,
+            (Key.Right, KeyModifiers.Control) or (Key.OemPeriod, KeyModifiers.None) or (Key.Down, KeyModifiers.None) => editor.NextEditPointCommand,
+            (Key.OemPlus, KeyModifiers.None or KeyModifiers.Shift) or (Key.Add, KeyModifiers.None) => timeline.ZoomInCommand,
+            (Key.OemMinus, KeyModifiers.None) or (Key.Subtract, KeyModifiers.None) => timeline.ZoomOutCommand,
+            (Key.D0, KeyModifiers.None) or (Key.NumPad0, KeyModifiers.None) => timeline.ZoomToFitCommand,
+            (Key.F1, KeyModifiers.None) => editor.ToggleGuideCommand,
             _ => null
         };
+    }
 }

@@ -17,6 +17,7 @@ using NotPad.Core;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.ViewModels;
 using NotPad.Views;
 using NotPad.Views.Controls;
@@ -97,12 +98,12 @@ public sealed class VideoEditorShellTests
             HeadlessShell.Press(window, PhysicalKey.S, RawInputModifiers.None);
             Assert.Equal(3, editor.Segments.Count);
 
-            var timeline = window.FindControl<EditTimeline>("Timeline")!;
-            var middle = timeline.TranslatePoint(
-                new Point(EditTimeline.XAtMs(800, timeline.Bounds.Width, editor.DurationMs), EditTimeline.TRACK_TOP + 20), window)!.Value;
+            var timeline = window.FindControl<TrackTimeline>("Timeline")!;
+            var middle = timeline.TranslatePoint(timeline.PointAt(SequenceTrackKind.Video, 800), window)!.Value;
             window.MouseDown(middle, MouseButton.Left, RawInputModifiers.None);
             window.MouseUp(middle, MouseButton.Left, RawInputModifiers.None);
-            Assert.Equal((600L, 1_000L), (editor.InMs!.Value, editor.OutMs!.Value));
+            Assert.Equal(new TimeRange(600, 1_000), editor.SelectedPart);
+            Assert.Null(editor.InMs);
 
             HeadlessShell.Press(window, PhysicalKey.Delete, RawInputModifiers.None);
             Assert.Equal(2, editor.KeptRanges.Count);
@@ -330,7 +331,7 @@ public sealed class VideoEditorShellTests
                 Assert.True(name?.Any(char.IsLetter) == true, $"A button has no readable name: {button.Content}");
             }
 
-            Assert.Equal("Timeline", AutomationProperties.GetName(window.FindControl<EditTimeline>("Timeline")!));
+            Assert.Equal("Timeline", AutomationProperties.GetName(window.FindControl<TrackTimeline>("Timeline")!));
             Assert.All(buttons.Where(button => button.Classes.Contains("toolbar")), button => Assert.True(button.Focusable));
             window.Close();
         });
@@ -409,37 +410,20 @@ public sealed class VideoEditorShellTests
         });
 
     [Fact]
-    public void LaneHeights_GrowModestlyOnABigWindow_AndSlimOnAShortOne()
+    public void TracksHeight_ShowsVideoAndSoundOnTheSmallestWindow_AndGrowsOnABigOne()
     {
-        var small = VideoEditorWindow.LaneHeights(640);
-        var big = VideoEditorWindow.LaneHeights(1_080);
-        var huge = VideoEditorWindow.LaneHeights(4_000);
-        var shortest = VideoEditorWindow.LaneHeights(540);
+        var shortest = VideoEditorWindow.TracksHeight(540);
+        var big = VideoEditorWindow.TracksHeight(1_080);
 
-        Assert.True(big.Timeline > small.Timeline && big.Sound > small.Sound);
-        Assert.True(shortest.Timeline < small.Timeline && shortest.Sound < small.Sound && shortest.Music < small.Music && shortest.Voice < small.Voice);
-        Assert.Equal(shortest, VideoEditorWindow.LaneHeights(420));
-        Assert.True(huge.Timeline <= 2 * small.Timeline && huge.Sound <= 2 * small.Sound);
-    }
-
-    [Fact]
-    public void LaneHeights_OnA1080pWindow_LeaveThePictureItsRoom_AndATallerOneGrowsEveryLane()
-    {
-        var fullHd = VideoEditorWindow.LaneHeights(1_080);
-        var tall = VideoEditorWindow.LaneHeights(1_440);
-
-        Assert.True(fullHd.Timeline + fullHd.Sound + fullHd.Music + fullHd.Voice <= 262, $"{fullHd}");
-        Assert.True(tall.Timeline > fullHd.Timeline && tall.Sound > fullHd.Sound && tall.Music > fullHd.Music && tall.Voice > fullHd.Voice);
-    }
-
-    [Fact]
-    public void FoldedLanes_KeepTheTimeline_AndSlimTheSoundMusicAndVoice()
-    {
-        var open = VideoEditorWindow.LaneHeights(540);
-        var folded = VideoEditorWindow.LaneHeights(540, folded: true);
-
-        Assert.Equal(open.Timeline, folded.Timeline);
-        Assert.True(folded.Sound < open.Sound / 2 && folded.Music < open.Music && folded.Voice < open.Voice, $"{folded}");
+        var videoAndSound = TimelineMetrics.RULER_HEIGHT
+            + TimelineMetrics.TrackHeight(SequenceTrackKind.Text, 1, empty: true)
+            + TimelineMetrics.TrackHeight(SequenceTrackKind.Effects, 1, empty: true)
+            + TimelineMetrics.TrackHeight(SequenceTrackKind.Video, 1)
+            + TimelineMetrics.TrackHeight(SequenceTrackKind.RecordingSound, 1);
+        Assert.True(shortest >= videoAndSound, $"{shortest}");
+        Assert.True(big > shortest);
+        Assert.Equal(shortest, VideoEditorWindow.TracksHeight(420));
+        Assert.True(VideoEditorWindow.TracksHeight(4_000) <= 0.25 * 4_000);
     }
 
     [Fact]
@@ -461,9 +445,10 @@ public sealed class VideoEditorShellTests
 
             var (window, _) = await OpenFromTileAsync(viewModel, original.Id);
             var root = window.FindControl<Panel>("Root")!;
-            var timeline = window.FindControl<EditTimeline>("Timeline")!;
+            var timeline = window.FindControl<ScrollViewer>("TracksScroller")!;
 
             window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
             await HeadlessShell.PumpAsync(50);
             Assert.Contains("compact", root.Classes);
             var labels = new[] { "UndoButton", "RedoButton", "ToolsButton", "ChangesButton" }
@@ -493,28 +478,28 @@ public sealed class VideoEditorShellTests
             var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
             editor.SeekTo(1_000);
             HeadlessShell.Press(window, PhysicalKey.S, RawInputModifiers.None);
-            var timeline = window.FindControl<EditTimeline>("Timeline")!;
+            var timeline = window.FindControl<TrackTimeline>("Timeline")!;
             var menu = window.FindControl<ContextMenu>("LaneMenu")!;
 
-            var header = window.FindControl<TextBlock>("ZoomLabel")!;
+            var header = window.FindControl<Button>("TimelineSplitButton")!;
             var onHeader = header.TranslatePoint(new Point(4, 4), window)!.Value;
             window.MouseDown(onHeader, MouseButton.Right, RawInputModifiers.None);
             window.MouseUp(onHeader, MouseButton.Right, RawInputModifiers.None);
             await HeadlessShell.PumpAsync(50);
             Assert.False(menu.IsOpen);
 
-            var x = EditTimeline.XAtMs(500, timeline.Bounds.Width, DURATION_MS);
-            var onPart = timeline.TranslatePoint(new Point(x, timeline.Bounds.Height - 10), window)!.Value;
+            var onPart = timeline.TranslatePoint(timeline.PointAt(SequenceTrackKind.Video, 500), window)!.Value;
             window.MouseDown(onPart, MouseButton.Right, RawInputModifiers.None);
             window.MouseUp(onPart, MouseButton.Right, RawInputModifiers.None);
             await HeadlessShell.PumpAsync(50);
             Assert.True(menu.IsOpen);
 
             var items = menu.Items.OfType<MenuItem>().ToList();
-            var delete = Assert.Single(items, item => Equals(item.Header, "Delete this part"));
+            var delete = Assert.Single(items, item => Equals(item.Header, "Delete"));
             Assert.True(delete.IsEffectivelyEnabled);
             Assert.Equal("S", Assert.Single(items, item => Equals(item.Header, "Split here")).InputGesture?.ToString());
-            Assert.False(Assert.Single(items, item => Equals(item.Header, "Restore this cut")).IsVisible);
+            Assert.True(Assert.Single(items, item => Equals(item.Header, "Keep only this")).IsVisible);
+            Assert.False(Assert.Single(items, item => Equals(item.Header, "Bring back what was cut here")).IsVisible);
 
             delete.Command!.Execute(null);
             menu.Close();
@@ -643,7 +628,7 @@ public sealed class VideoEditorShellTests
             var panel = window.FindControl<Border>("ChangesPanel")!;
             var transport = window.FindControl<Border>("TransportBar")!;
             var speed = window.FindControl<ComboBox>("SpeedBox")!;
-            var lanes = window.FindControl<EditTimeline>("Timeline")!;
+            var lanes = window.FindControl<TrackTimeline>("Timeline")!;
             var oneRow = transport.Bounds.Height;
             Assert.True(window.FindControl<Border>("ResultClock")!.IsEffectivelyVisible);
 
@@ -704,40 +689,6 @@ public sealed class VideoEditorShellTests
             Assert.True(transportRect.Right <= panelRect.X + 0.5, $"The transport ({transportRect}) runs under Tools ({panelRect}).");
             Assert.True(panel.Bounds.Width > 400, $"Tools is only {panel.Bounds.Width} wide on a big window.");
             Assert.Contains(transport, window.FindControl<ComboBox>("SpeedBox")!.GetVisualAncestors());
-            window.CloseWithoutAsking();
-        });
-
-    [Fact]
-    public Task ShortWindow_ToolsOpen_FoldTheSoundLanes_ButNotOnTheSoundPageAsync() =>
-        HeadlessShell.RunAsync(async (_, viewModel, services) =>
-        {
-            var noteId = await ActiveNoteAsync(viewModel);
-            var original = await AddNxrecAsync(services, noteId);
-            await viewModel.Attachments.LoadAsync(noteId, CancellationToken.None);
-
-            var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
-            window.Width = 760;
-            window.Height = 540;
-            await HeadlessShell.PumpAsync(50);
-            var timeline = window.FindControl<EditTimeline>("Timeline")!;
-            var sound = window.FindControl<SoundLaneView>("SoundLane")!.Waveform;
-            if (editor.ShowChangesPanel)
-            {
-                editor.ToggleToolsCommand.Execute(null);
-            }
-
-            await HeadlessShell.PumpAsync(50);
-            var (closedTimeline, closedSound) = (timeline.Height, sound.Height);
-
-            editor.ShowToolTabCommand.Execute(EditorToolTab.Text);
-            await HeadlessShell.PumpAsync(50);
-            Assert.True(editor.ShowChangesPanel);
-            Assert.Equal(closedTimeline, timeline.Height);
-            Assert.True(sound.Height < closedSound / 2, $"The sound lane is {sound.Height} tall with Tools open.");
-
-            editor.ShowToolTabCommand.Execute(EditorToolTab.Sound);
-            await HeadlessShell.PumpAsync(50);
-            Assert.Equal(closedSound, sound.Height);
             window.CloseWithoutAsking();
         });
 
@@ -1061,7 +1012,7 @@ public sealed class VideoEditorShellTests
             Click(window, fourTimes);
             await HeadlessShell.PumpAsync(50);
             Assert.Equal((DURATION_MS / 2) + (DURATION_MS / 8), editor.Edits!.ResultDurationMs);
-            Assert.Single(window.FindControl<EditTimeline>("Timeline")!.SpedUpRanges!);
+            Assert.Single(editor.Timeline.TrackOf(SequenceTrackKind.Video).Clips, clip => clip.Part!.IsSpedUp);
 
             PressClosingKey(window, PhysicalKey.S, RawInputModifiers.Control);
             await HeadlessShell.SettleUntilAsync(() => !window.IsVisible && viewModel.Attachments.Items.Count == 2);

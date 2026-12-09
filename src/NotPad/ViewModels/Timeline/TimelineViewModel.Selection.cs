@@ -1,11 +1,11 @@
-using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Sequence;
 
 namespace NotPad.ViewModels.Timeline;
 
 /// <summary>
 /// The one place the timeline's selection and the editor's are kept in step, both ways. Clicking a V1 or A1 clip
-/// selects exactly that part (the marks go to its ends, so the part commands act on it and nothing wider); a caption,
+/// selects exactly that part, as a major editor does: no start or end is marked, and the part commands act on it and
+/// nothing wider (<see cref="VideoEditorViewModel.SelectedPart"/>); a caption,
 /// drawing, voice-over or the music selects that; a cut selects its join. Picking something on the picture or in
 /// Changes selects its clip here in turn. After every edit the selection is found again by id, and let go when its clip
 /// is gone.
@@ -22,7 +22,6 @@ internal sealed partial class TimelineViewModel
             return;
         }
 
-        var previous = SelectedClip;
         _bridging = true;
         try
         {
@@ -45,6 +44,11 @@ internal sealed partial class TimelineViewModel
                 _editor.IsMusicSelected = false;
             }
 
+            if (track is not (SequenceTrackKind.Video or SequenceTrackKind.RecordingSound))
+            {
+                _editor.SelectedPart = null;
+            }
+
             switch (track)
             {
                 case SequenceTrackKind.Video or SequenceTrackKind.RecordingSound:
@@ -63,12 +67,7 @@ internal sealed partial class TimelineViewModel
                     _editor.IsMusicSelected = true;
                     break;
                 default:
-                    // Letting go of a part lets go of its marks; marks set by hand (I and O) stay.
-                    if (previous?.Part is { } part && MarksAre(part.Source))
-                    {
-                        ClearMarks();
-                    }
-
+                    // Letting go of a clip leaves a start and end marked by hand (I and O) as they are.
                     break;
             }
         }
@@ -90,7 +89,15 @@ internal sealed partial class TimelineViewModel
         SelectedCut = cut;
         if (cut != null && _editor.Joins.FirstOrDefault(join => join.AtMs == cut.JoinSourceMs) is { } join)
         {
-            _editor.SelectedJoin = join;
+            _bridging = true;
+            try
+            {
+                _editor.SelectedJoin = join;
+            }
+            finally
+            {
+                _bridging = false;
+            }
         }
     }
 
@@ -104,6 +111,20 @@ internal sealed partial class TimelineViewModel
 
         Select(null);
         SelectedKeyframeId = aimId;
+    }
+
+    /// <summary>
+    /// The join picked in the editor (on the Effects page) changed: the timeline selects its cut, so the two show the
+    /// same thing. Only while a cut, or nothing, is selected here: a clip or aim picked since stays selected.
+    /// </summary>
+    private void FollowEditorJoin()
+    {
+        if (_bridging || _disposed || SelectedClip != null || SelectedKeyframeId != null)
+        {
+            return;
+        }
+
+        SelectedCut = _editor.SelectedJoin is { } join ? Layout.CutAt(join.AtMs) : null;
     }
 
     /// <summary>The editor's selection changed elsewhere (the picture, Changes, the marks): the timeline follows.</summary>
@@ -133,7 +154,7 @@ internal sealed partial class TimelineViewModel
         SetSelected(EditorSelection());
     }
 
-    /// <summary>The clip the editor's own selection is: a look, a voice-over, the music, or the part the marks are exactly on.</summary>
+    /// <summary>The clip the editor's own selection is: a look, a voice-over, the music, or the part selected.</summary>
     private TimelineClipViewModel? EditorSelection()
     {
         if (_editor.SelectedLookId is { } look)
@@ -151,16 +172,15 @@ internal sealed partial class TimelineViewModel
             return TrackOf(SequenceTrackKind.Music).Find(SequenceLayout.MusicId);
         }
 
-        if (_editor.InMs is not { } inMs || _editor.OutMs is not { } outMs || outMs <= inMs)
+        if (_editor.SelectedPart is not { } selectedPart)
         {
             return null;
         }
 
         // The part's sound stays selected as its sound, not its picture, while it is the same part.
-        TimeRange marked = new(inMs, outMs);
-        return SelectedClip is { Part: { } part } selected && part.Source == marked && selected.Track.Clips.Contains(selected)
+        return SelectedClip is { Part: { } part } selected && part.Source == selectedPart && selected.Track.Clips.Contains(selected)
             ? selected
-            : TrackOf(SequenceTrackKind.Video).Find(SequenceLayout.PartId(marked));
+            : TrackOf(SequenceTrackKind.Video).Find(SequenceLayout.PartId(selectedPart));
     }
 
     private void SetSelected(TimelineClipViewModel? clip)
@@ -180,8 +200,6 @@ internal sealed partial class TimelineViewModel
         SelectedClip = clip;
         RaiseCommandsChanged();
     }
-
-    private bool MarksAre(TimeRange range) => _editor.InMs == range.StartMs && _editor.OutMs == range.EndMs;
 
     private void ClearMarks()
     {

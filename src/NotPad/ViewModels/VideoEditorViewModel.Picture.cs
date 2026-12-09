@@ -237,7 +237,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Says when a new caption will show: over the selection, or the whole recording.</summary>
     public string NewCaptionWhenText => HasSelection
-        ? string.Format(CultureInfo.CurrentCulture, NEW_TEXT_WHEN_SELECTION_FORMAT, Range(InMs!.Value, OutMs!.Value))
+        ? string.Format(CultureInfo.CurrentCulture, NEW_TEXT_WHEN_SELECTION_FORMAT, Range(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs))
         : NEW_TEXT_WHEN_WHOLE;
 
     public string AddCaptionToolTip => PictureLooks.CleanCaption(NewCaptionText).Length > 0 ? ADD_TEXT_TIP : NO_TEXT_TIP;
@@ -375,7 +375,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (HasSelection)
         {
-            ChangeSelectedShown(new TimeRange(InMs!.Value, OutMs!.Value));
+            ChangeSelectedShown(new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs));
         }
     }
 
@@ -461,7 +461,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Over the selection when there is one, else the whole recording.</summary>
     private TimeRange DefaultShown() =>
-        HasSelection ? new TimeRange(InMs!.Value, OutMs!.Value) : new TimeRange(0, Edits?.SourceDurationMs ?? 0);
+        HasSelection ? new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs) : new TimeRange(0, Edits?.SourceDurationMs ?? 0);
 
     private void ChangeCaption(Caption caption)
     {

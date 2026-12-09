@@ -139,9 +139,18 @@ internal sealed partial class VideoEditorViewModel
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void ZoomToSelection()
     {
-        var length = OutMs!.Value - InMs!.Value;
-        var margin = length * ZOOM_TO_SELECTION_MARGIN;
-        Viewport.ShowRange(InMs.Value - margin, OutMs.Value + margin);
+        var selection = SelectionRange!.Value;
+        var margin = selection.LengthMs * ZOOM_TO_SELECTION_MARGIN;
+        Viewport.ShowRange(selection.StartMs - margin, selection.EndMs + margin);
+
+        // The timeline shows the result: it zooms to where the selection plays in it.
+        if (Edits?.InResult(selection) is { Count: > 0 } played)
+        {
+            var start = played.Min(range => range.StartMs);
+            var end = played.Max(range => range.EndMs);
+            var resultMargin = (end - start) * ZOOM_TO_SELECTION_MARGIN;
+            Timeline.Viewport.ShowRange(start - resultMargin, end + resultMargin);
+        }
     }
 
     private bool CanSplitHere() =>
@@ -157,7 +166,7 @@ internal sealed partial class VideoEditorViewModel
     private bool CanRestoreHere() => !IsSaving && MenuCut() != null;
 
     private bool MenuSelectionHit() =>
-        HasSelection && MenuMs is { } ms && ms >= InMs!.Value && ms < OutMs!.Value;
+        HasSelection && MenuMs is { } ms && ms >= SelectionRange!.Value.StartMs && ms < SelectionRange!.Value.EndMs;
 
     /// <summary>
     /// What Delete and Keep act on: the selection when the menu was opened inside it; else the part under the pointer,
@@ -167,7 +176,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (MenuSelectionHit())
         {
-            return new TimeRange(InMs!.Value, OutMs!.Value);
+            return new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
         }
 
         if (Edits is not { Segments.Count: > 1 } edits || MenuMs is not { } ms)

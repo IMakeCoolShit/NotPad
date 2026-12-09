@@ -4,6 +4,7 @@
         xmlns:editing="using:NotPad.Core.Recording.Editing"
         xmlns:controls="using:NotPad.Views.Controls"
         xmlns:views="using:NotPad.Views"
+        xmlns:timeline="using:NotPad.ViewModels.Timeline"
         x:Class="NotPad.Views.VideoEditorWindow"
         x:DataType="vm:VideoEditorViewModel"
         x:CompileBindings="True"
@@ -79,6 +80,11 @@
       <StreamGeometry x:Key="EditorJoinIcon">M8,2.5 V13.5 M2.5,5.5 L5,8 L2.5,10.5 M13.5,5.5 L11,8 L13.5,10.5</StreamGeometry>
       <StreamGeometry x:Key="EditorRestoreIcon">M2.5,4.5 H13.5 V11.5 H2.5 Z M8,6 V10 M6,8 H10</StreamGeometry>
       <StreamGeometry x:Key="EditorDeleteIcon">M3,4.5 H13 M6.5,4.5 V2.8 H9.5 V4.5 M4.5,4.5 L5.2,13.5 H10.8 L11.5,4.5 M7,7 V11 M9,7 V11</StreamGeometry>
+      <StreamGeometry x:Key="EditorSelectIcon">M4,2.5 L4,13 L6.8,10.4 L8.8,14 L10.6,13.1 L8.7,9.6 L12.5,9.3 Z</StreamGeometry>
+      <StreamGeometry x:Key="EditorRazorIcon">M4.5,2.5 A2,2 0 1 0 4.5,6.5 A2,2 0 1 0 4.5,2.5 M4.5,9.5 A2,2 0 1 0 4.5,13.5 A2,2 0 1 0 4.5,9.5 M6.2,5.6 L13.5,12 M6.2,10.4 L13.5,4</StreamGeometry>
+      <StreamGeometry x:Key="EditorMagnetIcon">M3.5,2.5 V8 A4.5,4.5 0 0 0 12.5,8 V2.5 H9.5 V8 A1.5,1.5 0 0 1 6.5,8 V2.5 Z M3.5,5 H6.5 M9.5,5 H12.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorLockIcon">M4.5,7.5 H11.5 V13.5 H4.5 Z M6,7.5 V5.5 A2,2 0 0 1 10,5.5 V7.5</StreamGeometry>
+      <StreamGeometry x:Key="EditorRippleDeleteIcon">M2.5,4.5 H9.5 M4,4.5 L4.6,12.5 H7.4 L8,4.5 M10.5,8.5 H14 M12,6.5 L10,8.5 L12,10.5</StreamGeometry>
       <StreamGeometry x:Key="EditorHandlesIcon">M6,2.5 H3.5 V13.5 H6 M10,2.5 H12.5 V13.5 H10</StreamGeometry>
       <StreamGeometry x:Key="EditorChangesIcon">M6,4.5 H13.2 M6,8 H13.2 M6,11.5 H13.2 M2.9,4.5 H3.1 M2.9,8 H3.1 M2.9,11.5 H3.1</StreamGeometry>
       <StreamGeometry x:Key="EditorStartOverIcon">M3,8 A5,5 0 1 0 4.5,4.5 M4.5,1.8 V4.5 H7.2</StreamGeometry>
@@ -101,6 +107,7 @@
       <StreamGeometry x:Key="EditorEvenIcon">M2,5.5 H14 M2,10.5 H14 M4.5,6.5 V9.5 M8,6.5 V9.5 M11.5,6.5 V9.5</StreamGeometry>
       <StreamGeometry x:Key="EditorCleanSoundIcon">M2,6.2 H4.3 L7.6,3.3 V12.7 L4.3,9.8 H2 Z M11.5,3 V5.4 M10.3,4.2 H12.7 M12.3,8.6 V11.4 M10.9,10 H13.7</StreamGeometry>
       <views:VideoEditorMarkColorConverter x:Key="MarkColorBrush" />
+      <controls:TrackHeightConverter x:Key="TrackHeight" />
       <views:VideoEditorCaptionStyleConverter x:Key="CaptionStyleSample" />
       <views:VideoEditorCaptionFontConverter x:Key="CaptionFontFamily" />
       <views:VideoEditorChangeIconConverter x:Key="ChangeIcon"
@@ -589,6 +596,58 @@
     <Style Selector="Panel.compact.toolsTall Border#ResultClock">
       <Setter Property="Margin" Value="0" />
       <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <!-- The timeline's toolbar: a tool or toggle that is on is filled, as in every major editor. -->
+    <Style Selector="Button.ed.on /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
+    </Style>
+    <Style Selector="Border.toolbarDivider">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Margin" Value="4,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+    </Style>
+    <Style Selector="Slider.timelineZoom">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="2,-8" />
+    </Style>
+
+    <!-- Each track's header beside its rows: its short name, what it holds, and its lock. -->
+    <Style Selector="Border.trackHeader">
+      <Setter Property="Background" Value="{DynamicResource TileBackgroundBrush}" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Padding" Value="6,0,2,0" />
+    </Style>
+    <Style Selector="TextBlock.trackShort">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Width" Value="22" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.trackName">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.trackLock">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinWidth" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedForegroundBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.trackLock:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintStrongBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentTextBrush}" />
     </Style>
 
     <!-- The lanes' panel and its little captions. -->
@@ -3078,107 +3137,141 @@
         </Grid>
       </Border>
 
-      <Border Grid.Row="4"
+      <!-- The timeline, as every major editor has it: a toolbar, then the tracks with their headers beside them, in the
+           result's own time. Right-click anything on it for what can be done to that. -->
+      <Border x:Name="TimelinePanel"
+              Grid.Row="4"
               Grid.ColumnSpan="2"
               Background="{DynamicResource PanelBackgroundBrush}"
-              Padding="6,6,8,8"
+              Padding="6,4,8,6"
               IsVisible="{Binding !HasLoadFailure}">
-        <!-- Right-click on either lane: what can be done at that moment, with the key that does it at the playhead.
-             Only the lanes open it; the header's buttons and the scroll bar do not. -->
-        <Border.ContextMenu>
-          <ContextMenu x:Name="LaneMenu" Opening="OnLaneMenuOpening">
-            <!-- On a cut part the only edit is bringing it back; on a kept part, the edits that act on it. -->
-            <MenuItem Header="Restore this cut" IsVisible="{Binding MenuOnCut}" Command="{Binding RestoreHereCommand}" />
-            <MenuItem Header="Split here" InputGesture="S" IsVisible="{Binding !MenuOnCut}" Command="{Binding SplitHereCommand}" />
-            <MenuItem Header="Join the two parts here" IsVisible="{Binding MenuOnSplit}" Command="{Binding JoinHereCommand}" />
-            <Separator IsVisible="{Binding !MenuOnCut}" />
-            <MenuItem Header="{Binding DeleteHereText}" InputGesture="Delete" IsVisible="{Binding !MenuOnCut}" Command="{Binding DeleteHereCommand}" />
-            <MenuItem Header="{Binding KeepHereText}" InputGesture="T" IsVisible="{Binding !MenuOnCut}" Command="{Binding KeepHereCommand}" />
-            <MenuItem Header="Change this part's speed" IsVisible="{Binding !MenuOnCut}">
-              <MenuItem Header="½x slow motion" Command="{Binding SpeedUpHereCommand}">
-                <MenuItem.CommandParameter><x:Double>0.5</x:Double></MenuItem.CommandParameter>
-              </MenuItem>
-              <MenuItem Header="1.5x faster" Command="{Binding SpeedUpHereCommand}">
-                <MenuItem.CommandParameter><x:Double>1.5</x:Double></MenuItem.CommandParameter>
-              </MenuItem>
-              <MenuItem Header="2x faster" Command="{Binding SpeedUpHereCommand}">
-                <MenuItem.CommandParameter><x:Double>2</x:Double></MenuItem.CommandParameter>
-              </MenuItem>
-              <MenuItem Header="4x faster" Command="{Binding SpeedUpHereCommand}">
-                <MenuItem.CommandParameter><x:Double>4</x:Double></MenuItem.CommandParameter>
-              </MenuItem>
-              <MenuItem Header="8x faster (silent)" Command="{Binding SpeedUpHereCommand}">
-                <MenuItem.CommandParameter><x:Double>8</x:Double></MenuItem.CommandParameter>
-              </MenuItem>
-            </MenuItem>
-            <MenuItem Header="Back to normal speed" IsVisible="{Binding MenuOnSpedUp}" Command="{Binding NormalSpeedHereCommand}" />
-            <MenuItem Header="Mute this part" IsVisible="{Binding MenuOffersMute}" Command="{Binding MuteHereCommand}" />
-            <MenuItem Header="Turn the sound back on here" IsVisible="{Binding MenuOnMuted}" Command="{Binding UnmuteHereCommand}" />
-            <Separator />
-            <MenuItem Header="Mark start here" InputGesture="I" Command="{Binding MarkInHereCommand}" />
-            <MenuItem Header="Mark end here" InputGesture="O" Command="{Binding MarkOutHereCommand}" />
-            <Separator />
-            <MenuItem Header="Zoom to the selection" InputGesture="Z" Command="{Binding ZoomToSelectionCommand}" />
-            <MenuItem Header="Show the whole recording" InputGesture="D0" Command="{Binding ZoomToFitCommand}" />
-          </ContextMenu>
-        </Border.ContextMenu>
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="30,*">
-          <!-- The lanes' header: the selection and the result's length, and how much of the recording is shown. -->
-          <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="8,0,0,2">
-            <TextBlock Grid.Column="0" Classes="laneCaption roomy wide" Margin="0,0,8,0" Text="TIMELINE" />
-            <Border Grid.Column="1" Classes="pill" Margin="0" ToolTip.Tip="How long the saved recording will be">
-              <TextBlock Text="{Binding ResultDurationText}" />
-            </Border>
-            <Button x:Name="CutsButton"
-                    Grid.Column="2"
-                    Classes="ed cuts"
-                    IsVisible="{Binding HasCuts}"
-                    AutomationProperties.Name="Cuts"
-                    AutomationProperties.HelpText="{Binding CutsSummaryText}"
-                    Command="{Binding ShowChangesCommand}"
-                    ToolTip.Tip="What has been removed: open Changes to go to a cut, or bring it back">
-              <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Classes="toolLabel" VerticalAlignment="Center" FontFeatures="+tnum" Text="{Binding CutsSummaryText}" />
-                <TextBlock Classes="compactText" VerticalAlignment="Center" Text="{Binding CutsCountText}" />
-                <Path Classes="icon" Data="{StaticResource EditorStepForwardIcon}" />
-              </StackPanel>
-           </Button>
-            <Border Grid.Column="3" Classes="pill selection" IsVisible="{Binding HasSelection}" ToolTip.Tip="The marked part's length">
-              <TextBlock Text="{Binding SelectionText}" />
-            </Border>
-            <Panel x:Name="LaneSettingsHost" Grid.Column="5" VerticalAlignment="Center" Margin="8,0,10,0" />
-            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-              <!-- On a narrow window the buttons stay and the words give way: the ruler shows what is in view. -->
-              <TextBlock x:Name="ZoomLabel"
-                         Classes="muted roomy"
-                         FontSize="11.5"
-                         FontFeatures="+tnum"
-                         VerticalAlignment="Center"
-                         Margin="0,0,6,0"
-                         Text="{Binding ZoomText}"
-                         ToolTip.Tip="The part of the recording the timeline and the sound show" />
+        <Grid RowDefinitions="Auto,Auto,Auto">
+          <!-- The timeline's toolbar: the tools and the edits on the selected clip in words, the result's length, zoom. -->
+          <Grid x:Name="TimelineToolbar" Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,0,0,4">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <Button x:Name="SelectToolButton"
+                      Classes="ed square"
+                      Classes.on="{Binding !Timeline.IsRazor}"
+                      Height="28"
+                      Command="{Binding Timeline.SelectToolCommand}"
+                      AutomationProperties.Name="Select tool"
+                      ToolTip.Tip="Select: click a clip to select it, drag it to move it, drag its ends to trim it (V)">
+                <Path Classes="icon" Data="{StaticResource EditorSelectIcon}" />
+              </Button>
+              <Button x:Name="RazorToolButton"
+                      Classes="ed square"
+                      Classes.on="{Binding Timeline.IsRazor}"
+                      Height="28"
+                      Command="{Binding Timeline.RazorToolCommand}"
+                      AutomationProperties.Name="Razor tool"
+                      ToolTip.Tip="Razor: click a clip on the Video track to split it there (B). Esc goes back to Select.">
+                <Path Classes="icon" Data="{StaticResource EditorRazorIcon}" />
+              </Button>
+              <Border Classes="toolbarDivider" />
+              <Button x:Name="TimelineSplitButton"
+                      Classes="ed"
+                      Height="28"
+                      Command="{Binding Timeline.SplitCommand}"
+                      AutomationProperties.Name="Split"
+                      ToolTip.Tip="Split the clip under the playhead in two (S)"
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon" Data="{StaticResource EditorSplitIcon}" />
+                  <TextBlock Classes="label" Text="Split" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="TimelineDeleteButton"
+                      Classes="ed"
+                      Height="28"
+                      Command="{Binding Timeline.DeleteCommand}"
+                      AutomationProperties.Name="Delete"
+                      ToolTip.Tip="Delete the selected clip; on the Video track the clips after it close up (Delete)"
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon" Data="{StaticResource EditorDeleteIcon}" />
+                  <TextBlock Classes="label roomy" Text="Delete" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="RippleDeleteButton"
+                      Classes="ed"
+                      Height="28"
+                      Command="{Binding Timeline.RippleDeleteCommand}"
+                      AutomationProperties.Name="Ripple delete"
+                      ToolTip.Tip="Delete the selected video clip and close the gap it leaves (Shift+Delete). The Video track never has gaps, so Delete does the same there."
+                      ToolTip.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon" Data="{StaticResource EditorRippleDeleteIcon}" />
+                  <TextBlock Classes="label wide" Text="Ripple delete" />
+                </StackPanel>
+              </Button>
+              <Border Classes="toolbarDivider" />
+              <Button x:Name="SnapButton"
+                      Classes="ed"
+                      Classes.on="{Binding Timeline.IsSnapping}"
+                      Height="28"
+                      Command="{Binding Timeline.ToggleSnapCommand}"
+                      AutomationProperties.Name="Snap"
+                      ToolTip.Tip="Snap: a dragged clip lines up with cuts, clip edges and the playhead (N). Hold Alt while dragging to drag freely.">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon" Data="{StaticResource EditorMagnetIcon}" />
+                  <TextBlock Classes="label roomy" Text="Snap" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Classes="pill" ToolTip.Tip="How long the saved video will be">
+                <TextBlock Text="{Binding ResultDurationText}" />
+              </Border>
+              <Button x:Name="CutsButton"
+                      Classes="ed cuts"
+                      Height="28"
+                      IsVisible="{Binding HasCuts}"
+                      AutomationProperties.Name="Cuts"
+                      AutomationProperties.HelpText="{Binding CutsSummaryText}"
+                      Command="{Binding ShowChangesCommand}"
+                      ToolTip.Tip="What has been removed: open Changes to go to a cut, or bring it back">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Classes="toolLabel" VerticalAlignment="Center" FontFeatures="+tnum" Text="{Binding CutsSummaryText}" />
+                  <TextBlock Classes="compactText" VerticalAlignment="Center" Text="{Binding CutsCountText}" />
+                  <Path Classes="icon" Data="{StaticResource EditorStepForwardIcon}" />
+                </StackPanel>
+              </Button>
+              <Border Classes="pill selection" IsVisible="{Binding HasSelection}" ToolTip.Tip="How long the selected clip or marked stretch is">
+                <TextBlock Text="{Binding SelectionText}" />
+              </Border>
+            </StackPanel>
+            <Panel x:Name="LaneSettingsHost" Grid.Column="3" VerticalAlignment="Center" Margin="8,0,10,0" />
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <Button x:Name="ZoomOutButton"
                       Classes="ed square"
                       Height="26"
                       AutomationProperties.Name="Zoom out"
-                      Command="{Binding ZoomOutCommand}"
+                      Command="{Binding Timeline.ZoomOutCommand}"
                       ToolTip.Tip="Zoom out (-, or Ctrl+wheel)">
                 <Path Classes="icon" Data="{StaticResource EditorZoomOutIcon}" />
               </Button>
+              <Slider x:Name="ZoomSlider"
+                      Classes="timelineZoom"
+                      Width="96"
+                      Minimum="0"
+                      Maximum="1"
+                      Value="{Binding Timeline.ZoomLevel, Mode=TwoWay}"
+                      AutomationProperties.Name="Timeline zoom"
+                      ToolTip.Tip="Drag to zoom the timeline in and out" />
               <Button x:Name="ZoomInButton"
                       Classes="ed square"
                       Height="26"
                       AutomationProperties.Name="Zoom in"
-                      Command="{Binding ZoomInCommand}"
+                      Command="{Binding Timeline.ZoomInCommand}"
                       ToolTip.Tip="Zoom in around the playhead (+, or Ctrl+wheel)">
                 <Path Classes="icon" Data="{StaticResource EditorZoomInIcon}" />
               </Button>
               <Button x:Name="ZoomFitButton"
                       Classes="ed"
                       Height="26"
-                      AutomationProperties.Name="Show the whole recording"
-                      Command="{Binding ZoomToFitCommand}"
-                      ToolTip.Tip="Show the whole recording (0)">
+                      AutomationProperties.Name="Show the whole video"
+                      Command="{Binding Timeline.ZoomToFitCommand}"
+                      ToolTip.Tip="Show the whole video (0)">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <Path Classes="icon" Data="{StaticResource EditorFitIcon}" />
                   <TextBlock Classes="label" Text="Fit" />
@@ -3187,101 +3280,114 @@
             </StackPanel>
           </Grid>
 
-          <!-- Each lane's icon in a gutter, so both lanes keep one width and one time scale. -->
-          <Path Grid.Row="1"
-                Grid.Column="0"
-                Classes="laneIcon"
-                Margin="0,20,0,0"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Center"
-                Data="{StaticResource EditorFilmIcon}"
-                ToolTip.Tip="Video" />
-          <controls:EditTimeline x:Name="Timeline"
-                                 Grid.Row="1"
-                                 Grid.Column="1"
-                                 Height="76"
-                                 AutomationProperties.Name="Timeline"
-                                 ToolTip.Tip="Click or drag to move the playhead · drag the blue handles at either end to trim · click a part to select it · right-click for more · things snap together while you drag; hold Alt to drag freely"
-                                 ToolTip.ShowDelay="1200"
-                                 Viewport="{Binding Viewport}"
-                                 Filmstrip="{Binding Filmstrip}"
-                                 DurationMs="{Binding DurationMs}"
-                                 PositionMs="{Binding PositionMs, Mode=TwoWay}"
-                                 InMs="{Binding InMs, Mode=TwoWay}"
-                                 OutMs="{Binding OutMs, Mode=TwoWay}"
-                                 KeptRanges="{Binding KeptRanges}"
-                                 Segments="{Binding Segments}"
-                                 PartOrder="{Binding PartOrder}"
-                                 SpedUpRanges="{Binding SpedUpRanges}"
-                                 SnapTargets="{Binding SnapTargets}" />
-          <Panel Grid.Row="2" Grid.Column="0" Margin="0,6,0,0">
-            <Path Classes="laneIcon solid" Data="{StaticResource EditorSpeakerIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip.Tip="Sound" />
-            <Path Classes="laneIcon" Data="{StaticResource EditorSoundWavesIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-          </Panel>
-          <!-- The sound lane, the same width as the timeline so the two share one time scale. -->
-          <views:SoundLaneView x:Name="SoundLane" Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" />
-          <!-- The music, once there is some: its own lane on the same scale, looping under the result. -->
-          <Path Grid.Row="3"
-                Grid.Column="0"
-                Margin="0,6,0,0"
-                Classes="laneIcon solid"
-                Data="{StaticResource EditorMusicIcon}"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Center"
-                IsVisible="{Binding HasMusic}"
-                ToolTip.Tip="Music" />
-          <controls:MusicLane x:Name="MusicLane"
-                              Grid.Row="3"
-                              Grid.Column="1"
-                              Margin="0,6,0,0"
-                              Height="30"
-                              IsVisible="{Binding HasMusic}"
-                              AutomationProperties.Name="Music"
-                              ToolTip.Tip="The music under the video · click to move the playhead · drag its line up or down for volume · change it on the Sound page"
-                              ToolTip.ShowDelay="1200"
-                              Viewport="{Binding Viewport}"
-                              Peaks="{Binding MusicPeaks}"
-                              VolumePercent="{Binding MusicVolumePercent, Mode=TwoWay}"
-                              Edits="{Binding Edits}"
-                              DurationMs="{Binding DurationMs}"
-                              PositionMs="{Binding PositionMs, Mode=TwoWay}" />
-          <!-- The voice-overs, once there are some: drag one to move it, its ends to trim, its line to set its volume. -->
-          <Path Grid.Row="4"
-                Grid.Column="0"
-                Margin="0,6,0,0"
-                Classes="laneIcon solid"
-                Data="{StaticResource EditorMicIcon}"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Center"
-                IsVisible="{Binding HasVoices}"
-                ToolTip.Tip="Voice-overs" />
-          <controls:VoiceLane x:Name="VoiceLane"
-                              Grid.Row="4"
-                              Grid.Column="1"
-                              Margin="0,6,0,0"
-                              Height="40"
-                              IsVisible="{Binding HasVoices}"
-                              AutomationProperties.Name="Voice-overs"
-                              ToolTip.Tip="Your voice-overs · drag one to move it · drag its ends to trim · drag its line up or down for volume · things snap together while you drag; hold Alt to drag freely"
-                              ToolTip.ShowDelay="1200"
-                              Viewport="{Binding Viewport}"
-                              Peaks="{Binding VoicePeaks}"
-                              Edits="{Binding Edits}"
-                              DurationMs="{Binding DurationMs}"
-                              PositionMs="{Binding PositionMs, Mode=TwoWay}"
-                              SnapTargets="{Binding SnapTargets}" />
-          <!-- Zoomed in, the rest of the recording is a scroll away; the wheel over either lane scrolls too. -->
+          <!-- The tracks, top to bottom, each with its header: what it holds, and a lock. They scroll up and down when
+               the window is too short to show them all. -->
+          <ScrollViewer x:Name="TracksScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Grid ColumnDefinitions="116,*">
+              <ItemsControl x:Name="TrackHeaders" Grid.Column="0" Margin="0,22,4,0" ItemsSource="{Binding Timeline.Tracks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="timeline:TimelineTrackViewModel">
+                    <Border Classes="trackHeader" ToolTip.Tip="{Binding Name}">
+                      <Border.Height>
+                        <MultiBinding Converter="{StaticResource TrackHeight}">
+                          <Binding Path="Kind" />
+                          <Binding Path="Rows" />
+                          <Binding Path="IsEmpty" />
+                        </MultiBinding>
+                      </Border.Height>
+                      <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,2">
+                        <TextBlock Grid.Column="0" Classes="trackShort" Text="{Binding ShortName}" />
+                        <TextBlock Grid.Column="1" Classes="trackName" Text="{Binding Name}" />
+                        <ToggleButton Grid.Column="2"
+                                      Classes="trackLock"
+                                      IsChecked="{Binding IsLocked}"
+                                      AutomationProperties.Name="{Binding LockToolTip}"
+                                      ToolTip.Tip="{Binding LockToolTip}">
+                          <Path Classes="icon" Data="{StaticResource EditorLockIcon}" />
+                        </ToggleButton>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <controls:TrackTimeline x:Name="Timeline"
+                                      Grid.Column="1"
+                                      AutomationProperties.Name="Timeline"
+                                      ToolTip.Tip="Click the ruler to move the playhead · click a clip to select it · drag it to move it, its ends to trim it · double-click for its settings · right-click for more · hold Alt to drag without snapping"
+                                      ToolTip.ShowDelay="1500"
+                                      Timeline="{Binding Timeline}"
+                                      Filmstrip="{Binding Filmstrip}"
+                                      SoundPeaks="{Binding SoundPeaks}"
+                                      MusicPeaks="{Binding MusicPeaks}"
+                                      VoicePeaks="{Binding VoicePeaks}"
+                                      SoundStatus="{Binding SoundStatusText}">
+                <controls:TrackTimeline.ContextMenu>
+                  <ContextMenu x:Name="LaneMenu" Opening="OnLaneMenuOpening">
+                    <!-- A video clip or its sound. -->
+                    <MenuItem Header="Split here" InputGesture="S" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding SplitHereCommand}" />
+                    <MenuItem Header="Delete" InputGesture="Delete" IsVisible="{Binding !Timeline.MenuOnEmpty}" Command="{Binding Timeline.DeleteCommand}" />
+                    <MenuItem Header="Ripple delete" InputGesture="Shift+Delete" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding Timeline.RippleDeleteCommand}" />
+                    <MenuItem Header="Keep only this" InputGesture="T" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding KeepHereCommand}" />
+                    <MenuItem Header="Duplicate" InputGesture="Ctrl+D" IsVisible="{Binding Timeline.MenuOffersDuplicate}" Command="{Binding Timeline.DuplicateCommand}" />
+                    <Separator IsVisible="{Binding Timeline.MenuOnPart}" />
+                    <MenuItem Header="Speed" IsVisible="{Binding Timeline.MenuOnPart}">
+                      <MenuItem Header="½x slow motion" Command="{Binding SpeedUpHereCommand}">
+                        <MenuItem.CommandParameter><x:Double>0.5</x:Double></MenuItem.CommandParameter>
+                      </MenuItem>
+                      <MenuItem Header="1.5x faster" Command="{Binding SpeedUpHereCommand}">
+                        <MenuItem.CommandParameter><x:Double>1.5</x:Double></MenuItem.CommandParameter>
+                      </MenuItem>
+                      <MenuItem Header="2x faster" Command="{Binding SpeedUpHereCommand}">
+                        <MenuItem.CommandParameter><x:Double>2</x:Double></MenuItem.CommandParameter>
+                      </MenuItem>
+                      <MenuItem Header="4x faster" Command="{Binding SpeedUpHereCommand}">
+                        <MenuItem.CommandParameter><x:Double>4</x:Double></MenuItem.CommandParameter>
+                      </MenuItem>
+                      <MenuItem Header="8x faster (silent)" Command="{Binding SpeedUpHereCommand}">
+                        <MenuItem.CommandParameter><x:Double>8</x:Double></MenuItem.CommandParameter>
+                      </MenuItem>
+                      <MenuItem Header="Normal speed" Command="{Binding NormalSpeedHereCommand}" />
+                    </MenuItem>
+                    <MenuItem Header="Mute this clip's sound" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding MuteHereCommand}" />
+                    <MenuItem Header="Turn its sound back on" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding UnmuteHereCommand}" />
+                    <Separator IsVisible="{Binding Timeline.MenuOnPart}" />
+                    <MenuItem Header="Move earlier" InputGesture="Alt+Left" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding MovePartEarlierCommand}" />
+                    <MenuItem Header="Move later" InputGesture="Alt+Right" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding MovePartLaterCommand}" />
+                    <MenuItem Header="Play in recorded order" IsVisible="{Binding IsReordered}" Command="{Binding PlayInRecordedOrderCommand}" />
+                    <MenuItem Header="Zoom to this clip" InputGesture="Z" IsVisible="{Binding Timeline.MenuOnPart}" Command="{Binding ZoomToSelectionCommand}" />
+                    <!-- A cut between two video clips. -->
+                    <MenuItem Header="Transition" IsVisible="{Binding Timeline.MenuOnCut}">
+                      <MenuItem Header="Crossfade" Command="{Binding Timeline.SetSelectedCutTransitionCommand}" CommandParameter="{x:Static editing:TransitionKind.Crossfade}" />
+                      <MenuItem Header="Dip to black" Command="{Binding Timeline.SetSelectedCutTransitionCommand}" CommandParameter="{x:Static editing:TransitionKind.DipToBlack}" />
+                      <MenuItem Header="Slide" Command="{Binding Timeline.SetSelectedCutTransitionCommand}" CommandParameter="{x:Static editing:TransitionKind.Slide}" />
+                    </MenuItem>
+                    <MenuItem Header="Remove the transition" IsVisible="{Binding Timeline.MenuCutHasTransition}" Command="{Binding Timeline.SetSelectedCutTransitionCommand}" CommandParameter="{x:Static editing:TransitionKind.None}" />
+                    <MenuItem Header="Join the two clips" IsVisible="{Binding Timeline.MenuCutCanJoin}" Command="{Binding Timeline.JoinSelectedCutCommand}" />
+                    <MenuItem Header="Bring back what was cut here" IsVisible="{Binding Timeline.MenuCutCanRestore}" Command="{Binding Timeline.RestoreAtSelectedCutCommand}" />
+                    <!-- The ruler or an empty stretch. -->
+                    <MenuItem Header="Split at the playhead" InputGesture="S" IsVisible="{Binding Timeline.MenuOnEmpty}" Command="{Binding Timeline.SplitCommand}" />
+                    <MenuItem Header="Mark start here" InputGesture="I" IsVisible="{Binding Timeline.MenuOnEmpty}" Command="{Binding MarkInHereCommand}" />
+                    <MenuItem Header="Mark end here" InputGesture="O" IsVisible="{Binding Timeline.MenuOnEmpty}" Command="{Binding MarkOutHereCommand}" />
+                    <Separator />
+                    <MenuItem Header="Settings for this" IsVisible="{Binding !Timeline.MenuOnEmpty}" Click="OnMenuPropertiesClick" />
+                    <MenuItem Header="Show the whole video" InputGesture="D0" Command="{Binding Timeline.ZoomToFitCommand}" />
+                  </ContextMenu>
+                </controls:TrackTimeline.ContextMenu>
+              </controls:TrackTimeline>
+            </Grid>
+          </ScrollViewer>
+
+          <!-- Zoomed in, the rest of the video is a scroll away; the wheel over the tracks scrolls too. -->
           <ScrollBar x:Name="TimelineScroll"
-                     Grid.Row="5"
-                     Grid.Column="1"
+                     Grid.Row="2"
                      Orientation="Horizontal"
-                     Margin="8,6,8,0"
+                     Margin="124,4,8,0"
                      AllowAutoHide="False"
                      Minimum="0"
-                     Maximum="{Binding Viewport.MaxStartMs}"
-                     ViewportSize="{Binding Viewport.LengthMs}"
-                     Value="{Binding Viewport.StartMs, Mode=TwoWay}"
-                     IsVisible="{Binding Viewport.IsZoomed}"
+                     Maximum="{Binding Timeline.Viewport.MaxStartMs}"
+                     ViewportSize="{Binding Timeline.Viewport.LengthMs}"
+                     Value="{Binding Timeline.Viewport.StartMs, Mode=TwoWay}"
+                     IsVisible="{Binding Timeline.Viewport.IsZoomed}"
                      AutomationProperties.Name="Scroll the timeline" />
         </Grid>
       </Border>

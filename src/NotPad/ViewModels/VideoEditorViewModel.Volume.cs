@@ -56,7 +56,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>What the volume controls act on: the selection, or the whole recording.</summary>
     public string VolumeTargetText => HasSelection
-        ? string.Format(CultureInfo.CurrentCulture, VOLUME_TARGET_FORMAT, Range(InMs!.Value, OutMs!.Value))
+        ? string.Format(CultureInfo.CurrentCulture, VOLUME_TARGET_FORMAT, Range(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs))
         : VOLUME_TARGET_WHOLE;
 
     /// <summary>
@@ -192,7 +192,7 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>The selection, or the whole recording without one.</summary>
     private TimeRange VolumeTarget() =>
-        HasSelection ? new TimeRange(InMs!.Value, OutMs!.Value) : new TimeRange(0, Edits?.SourceDurationMs ?? 0);
+        HasSelection ? new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs) : new TimeRange(0, Edits?.SourceDurationMs ?? 0);
 
     /// <summary>The part the fade buttons act on: the one the selection starts in, else the one under the playhead.</summary>
     private TimeRange? FadePart()
@@ -202,7 +202,7 @@ internal sealed partial class VideoEditorViewModel
             return null;
         }
 
-        var at = HasSelection ? InMs!.Value : (long)PositionMs;
+        var at = HasSelection ? SelectionRange!.Value.StartMs : (long)PositionMs;
         foreach (var segment in edits.Segments)
         {
             if (segment.Contains(at))

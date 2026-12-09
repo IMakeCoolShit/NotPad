@@ -59,12 +59,12 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>"The selection, 0:02.0 – 0:06.0 (4.0 s)." over the speed choices.</summary>
     public string SpeedUpTargetText => HasSelection
-        ? string.Format(CultureInfo.CurrentCulture, SPEED_TARGET_FORMAT, Range(InMs!.Value, OutMs!.Value), FormatLength(OutMs!.Value - InMs!.Value))
+        ? string.Format(CultureInfo.CurrentCulture, SPEED_TARGET_FORMAT, Range(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs), FormatLength(SelectionRange!.Value.EndMs - SelectionRange!.Value.StartMs))
         : NO_SELECTION_FOR_SPEED_TIP;
 
     /// <summary>True when part of the selection plays faster, so it can be put back to normal speed.</summary>
     public bool SelectionIsSpedUp =>
-        HasSelection && Edits is { } edits && edits.SpedUp.Any(speed => speed.Range.StartMs < OutMs!.Value && InMs!.Value < speed.Range.EndMs);
+        HasSelection && Edits is { } edits && edits.SpedUp.Any(speed => speed.Range.StartMs < SelectionRange!.Value.EndMs && SelectionRange!.Value.StartMs < speed.Range.EndMs);
 
     /// <summary>Where the result plays faster, for the timeline to show.</summary>
     public IReadOnlyList<SpeedRange> SpedUpRanges => Edits?.SpedUp ?? [];
@@ -100,7 +100,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        var (start, end) = (InMs!.Value, OutMs!.Value);
+        var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
         var ramp = EaseSpeedChanges;
         Apply(SpeedTitle(factor), edits => edits.SpeedUp(start, end, factor, ramp));
     }
@@ -111,7 +111,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (HasSelection)
         {
-            var (start, end) = (InMs!.Value, OutMs!.Value);
+            var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
             Apply(NORMAL_SPEED_TITLE, edits => edits.NormalSpeed(start, end));
         }
     }

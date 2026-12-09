@@ -7,8 +7,7 @@ using Xunit;
 namespace NotPad.Tests;
 
 /// <summary>
-/// The timeline in result time: its tracks follow the edit, a click selects exactly a part (the marks go to its ends)
-/// or a look, voice or the music, and every gesture (trim, move, razor, transition, fade, volume, delete) is one undo
+/// The timeline in result time: its tracks follow the edit, a click selects exactly a part (and marks nothing) or a look, voice or the music, and every gesture (trim, move, razor, transition, fade, volume, delete) is one undo
 /// step through the editor's own edits, with the voice-overs kept in step with the picture while Link is on.
 /// </summary>
 public sealed partial class VideoEditorViewModelTests
@@ -48,33 +47,37 @@ public sealed partial class VideoEditorViewModelTests
 
             timeline.Select(clip);
 
-            Assert.Equal((2_000L, 3_000L), (editor.InMs, editor.OutMs));
+            Assert.Equal(new TimeRange(2_000, 3_000), editor.SelectedPart);
+            Assert.Equal(new TimeRange(2_000, 3_000), editor.SelectionRange);
+            Assert.Equal((null, null), (editor.InMs, editor.OutMs));
             Assert.True(clip.IsSelected);
             Assert.Same(clip, timeline.SelectedClip);
 
             var sound = timeline.TrackOf(SequenceTrackKind.RecordingSound).Clips[1];
             timeline.Select(sound);
-            Assert.Equal((0L, 1_000L), (editor.InMs, editor.OutMs));
+            Assert.Equal(new TimeRange(0, 1_000), editor.SelectedPart);
             Assert.False(clip.IsSelected);
             Assert.Same(sound, timeline.SelectedClip);
 
             timeline.Select(null);
-            Assert.Null(editor.InMs);
+            Assert.Null(editor.SelectedPart);
+            Assert.False(editor.HasSelection);
         });
 
     [Fact]
-    public Task Timeline_MarksSetElsewhere_OnAPart_SelectIt_AndLooksPickedElsewhereSelectTheirClipAsync() => RunAsync(
+    public Task Timeline_MarksSetByHand_LetGoOfTheClip_AndLooksPickedElsewhereSelectTheirClipAsync() => RunAsync(
         async (editor, _) =>
         {
             await LoadAsync(editor);
             SplitIntoThree(editor);
             var timeline = editor.Timeline;
+            timeline.Select(timeline.TrackOf(SequenceTrackKind.Video).Clips[1]);
 
-            Mark(editor, 1_000, 2_000);
-            Assert.Equal(new TimeRange(1_000, 2_000), timeline.SelectedClip?.Part?.Source);
-
+            // Marking a start and end by hand: they are what the part commands act on now, not the clip.
             Mark(editor, 1_000, 1_500);
             Assert.Null(timeline.SelectedClip);
+            Assert.Null(editor.SelectedPart);
+            Assert.Equal(new TimeRange(1_000, 1_500), editor.SelectionRange);
 
             Assert.True(editor.AddCaptionAt(CaptionCard.None, new TimeRange(500, 1_500)));
             var caption = Assert.Single(timeline.TrackOf(SequenceTrackKind.Text).Clips);
@@ -100,7 +103,7 @@ public sealed partial class VideoEditorViewModelTests
             Assert.True(timeline.TrimClip(second, ClipEdge.Start, 1_500));
             Assert.Equal([new TimeRange(0, 1_000), new TimeRange(1_500, DURATION_MS)], editor.Edits!.Kept);
             Assert.Equal(new TimeRange(1_500, DURATION_MS), timeline.SelectedClip?.Part?.Source);
-            Assert.Equal((1_500L, DURATION_MS), (editor.InMs!.Value, editor.OutMs!.Value));
+            Assert.Equal(new TimeRange(1_500, DURATION_MS), editor.SelectedPart);
 
             second = timeline.TrackOf(SequenceTrackKind.Video).Clips[1];
             Assert.True(timeline.TrimClip(second, ClipEdge.Start, -5_000));

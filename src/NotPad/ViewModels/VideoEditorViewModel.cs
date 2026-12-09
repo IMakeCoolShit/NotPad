@@ -8,6 +8,7 @@ using NotPad.Core.Imaging;
 using NotPad.Core.Models;
 using NotPad.Core.Recording.Editing;
 using NotPad.Services;
+using NotPad.ViewModels.Timeline;
 
 namespace NotPad.ViewModels;
 
@@ -134,6 +135,17 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand), nameof(ZoomToSelectionCommand))]
     public partial long? OutMs { get; set; }
 
+    /// <summary>
+    /// The V1 or A1 clip selected on the timeline, as its part in source time, or null. Clicking a clip selects just
+    /// that clip, as a major editor does, without marking a start and end; the part commands (speed, volume, mute,
+    /// delete, keep only) act on it. Marking a start and end by hand lets go of it, so they act on the marks.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectionRange), nameof(SelectionText), nameof(TrimToolTip), nameof(CutToolTip), nameof(HintText))]
+    [NotifyPropertyChangedFor(nameof(NewCaptionWhenText), nameof(UseSelectionToolTip))]
+    [NotifyCanExecuteChangedFor(nameof(TrimToSelectionCommand), nameof(CutSelectionCommand), nameof(ZoomToSelectionCommand))]
+    public partial TimeRange? SelectedPart { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PlayText))]
     public partial bool IsPlaying { get; set; }
@@ -230,11 +242,16 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
         : Edits == null || !HasSomethingToSave ? NOTHING_TO_SAVE_TIP
         : Edits.WhyNotSavable ?? SAVE_TIP;
 
-    public bool HasSelection => InMs.HasValue && OutMs.HasValue && OutMs.Value > InMs.Value;
+    /// <summary>True when the part commands have something to act on: a selected clip, or a marked stretch.</summary>
+    public bool HasSelection => SelectionRange != null;
+
+    /// <summary>What the part commands act on, in source time: the selected clip's part, else the marked stretch, else null.</summary>
+    public TimeRange? SelectionRange =>
+        SelectedPart ?? (InMs is { } inMs && OutMs is { } outMs && outMs > inMs ? new TimeRange(inMs, outMs) : null);
 
     /// <summary>The marked part's length, or empty when nothing is marked.</summary>
     public string SelectionText => HasSelection
-        ? string.Format(CultureInfo.CurrentCulture, SELECTION_FORMAT, DurationConverter.FormatTenths(OutMs!.Value - InMs!.Value))
+        ? string.Format(CultureInfo.CurrentCulture, SELECTION_FORMAT, DurationConverter.FormatTenths(SelectionRange!.Value.EndMs - SelectionRange!.Value.StartMs))
         : string.Empty;
 
     public bool HasRecording => Edits != null;
@@ -396,9 +413,22 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (!IsSaving && Timeline.IsRazor)
+        {
+            Timeline.Tool = TimelineTool.Select;
+            return;
+        }
+
         if (!IsSaving && SelectedLookId != null)
         {
             SelectedLookId = null;
+            return;
+        }
+
+        if (!IsSaving && (Timeline.SelectedClip != null || Timeline.SelectedCut != null || Timeline.SelectedKeyframeId != null || SelectedPart != null))
+        {
+            Timeline.Select(null);
+            SelectedPart = null;
             return;
         }
 
@@ -421,10 +451,11 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void TrimToSelection()
     {
-        var start = InMs!.Value;
-        if (Apply(DescribeKeep(start, OutMs!.Value), edits => edits.Trim(start, OutMs!.Value)))
+        var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
+        if (Apply(DescribeKeep(start, end), edits => edits.Trim(start, end)))
         {
             ClearMarks();
+            SelectedPart = null;
 
             // The playhead was at Mark end, now the trimmed edge: it goes to the start of what is kept, ready to play it.
             JumpTo(Edits?.Kept[0].StartMs ?? start);
@@ -435,10 +466,11 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void CutSelection()
     {
-        var title = DescribeRemoval(InMs!.Value, OutMs!.Value);
-        if (Apply(title, edits => edits.Cut(InMs!.Value, OutMs!.Value)))
+        var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
+        if (Apply(DescribeRemoval(start, end), edits => edits.Cut(start, end)))
         {
             ClearMarks();
+            SelectedPart = null;
         }
     }
 
@@ -489,6 +521,7 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     partial void OnInMsChanged(long? value)
     {
+        LetGoOfPartForMarks();
         RaiseLanesChanged();
         Notice = string.Empty;
         RefreshActionsAtPlayhead();
@@ -497,10 +530,27 @@ internal sealed partial class VideoEditorViewModel : ViewModelBase, IDisposable
 
     partial void OnOutMsChanged(long? value)
     {
+        LetGoOfPartForMarks();
         RaiseLanesChanged();
         Notice = string.Empty;
         RefreshActionsAtPlayhead();
         RaiseSpeedAndSoundChanged();
+    }
+
+    partial void OnSelectedPartChanged(TimeRange? value)
+    {
+        RaiseLanesChanged();
+        RefreshActionsAtPlayhead();
+        RaiseSpeedAndSoundChanged();
+    }
+
+    /// <summary>A start and end marked by hand are what the part commands act on now: the selected clip is let go.</summary>
+    private void LetGoOfPartForMarks()
+    {
+        if (SelectedPart != null && InMs is { } inMs && OutMs is { } outMs && outMs > inMs)
+        {
+            SelectedPart = null;
+        }
     }
 
     partial void OnPositionMsChanged(double value)

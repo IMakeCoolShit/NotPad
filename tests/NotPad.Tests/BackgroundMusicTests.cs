@@ -8,6 +8,7 @@ using NotPad.Core.Models;
 using NotPad.Core.Recording;
 using NotPad.Core.Recording.Editing;
 using NotPad.Core.Recording.Editing.Playback;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.Core.Recording.Editing.Sound;
 using NotPad.ViewModels;
 using NotPad.Views;
@@ -196,11 +197,11 @@ public sealed class BackgroundMusicTests
 
                     // Its own lane, with its waveform once read.
                     await HeadlessShell.SettleUntilAsync(() => editor.MusicPeaks != null);
-                    var lane = window.FindControl<MusicLane>("MusicLane")!;
+                    var lane = window.FindControl<TrackTimeline>("Timeline")!;
                     using (window.CaptureRenderedFrame())
                     {
-                        Assert.True(lane.IsEffectivelyVisible);
-                        Assert.True(lane.DrawnColumns > 0);
+                        Assert.NotEmpty(editor.Timeline.TrackOf(SequenceTrackKind.Music).Clips);
+                        Assert.True(lane.DrawnWaveColumns(SequenceTrackKind.Music) > 0);
                     }
 
                     editor.UndoCommand.Execute(null);
@@ -268,7 +269,7 @@ public sealed class BackgroundMusicTests
                     // On its own lane: moved, trimmed and made quieter there, each one undo step, the trim listed.
                     using (window.CaptureRenderedFrame())
                     {
-                        Assert.True(window.FindControl<VoiceLane>("VoiceLane")!.IsEffectivelyVisible);
+                        Assert.NotEmpty(editor.Timeline.TrackOf(SequenceTrackKind.Voice).Clips);
                     }
 
                     Assert.Contains(editor.SnapTargets, target => target == 1_000);

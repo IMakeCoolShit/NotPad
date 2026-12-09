@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using NotPad.Core;
 using NotPad.Core.Models;
 using NotPad.Core.Recording;
+using NotPad.Core.Recording.Editing.Sequence;
 using NotPad.ViewModels;
 using NotPad.Views;
 using NotPad.Views.Controls;
@@ -51,7 +52,7 @@ public sealed class SoundLaneTests
             using (window.CaptureRenderedFrame())
             {
                 Assert.True(lane.IsShowingWaveform);
-                Assert.True(lane.DrawnColumns > 0);
+                Assert.True(lane.DrawnWaveColumns(SequenceTrackKind.RecordingSound) > 0);
             }
 
             Assert.Equal(string.Empty, editor.SoundStatusText);
@@ -85,7 +86,7 @@ public sealed class SoundLaneTests
             using (window.CaptureRenderedFrame())
             {
                 Assert.False(lane.IsShowingWaveform);
-                Assert.Equal(VideoEditorViewModel.NO_SOUND_TEXT, lane.StatusText);
+                Assert.Equal(VideoEditorViewModel.NO_SOUND_TEXT, lane.SoundStatus);
             }
 
             Assert.False(editor.HasSound);
@@ -114,7 +115,7 @@ public sealed class SoundLaneTests
             using (window.CaptureRenderedFrame())
             {
                 Assert.False(lane.IsShowingWaveform);
-                Assert.Equal(VideoEditorViewModel.NO_SOUND_TEXT, lane.StatusText);
+                Assert.Equal(VideoEditorViewModel.NO_SOUND_TEXT, lane.SoundStatus);
             }
 
             Assert.False(editor.HasSound);
@@ -187,35 +188,32 @@ public sealed class SoundLaneTests
             var (window, editor) = await OpenFromTileAsync(viewModel, original.Id);
             await HeadlessShell.SettleUntilAsync(() => editor.HasSound);
             var lane = LaneOf(window);
-            var timeline = Assert.Single(window.GetVisualDescendants().OfType<EditTimeline>());
             var scroll = window.GetVisualDescendants().OfType<ScrollBar>().Single(bar => bar.Name == "TimelineScroll");
-            Assert.Same(editor.Viewport, lane.Viewport);
-            Assert.Same(editor.Viewport, timeline.Viewport);
+            var viewport = editor.Timeline.Viewport;
             Assert.False(scroll.IsVisible);
 
-            // A click two thirds of the way along the waveform puts the editor's playhead there.
-            var x = EditTimeline.XAtMs(2_000, lane.Bounds.Width, editor.DurationMs);
-            var point = lane.TranslatePoint(new Point(x, lane.Bounds.Height / 2), window)!.Value;
+            // A click on the ruler two thirds of the way along puts the editor's playhead there.
+            var point = lane.TranslatePoint(new Point(lane.XAt(2_000), TimelineMetrics.RULER_HEIGHT / 2), window)!.Value;
             window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
             window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
             await HeadlessShell.SettleUntilAsync(() => Math.Abs(editor.PositionMs - 2_000) < 1);
 
-            // Ctrl+wheel over the waveform zooms both lanes; the scroll bar appears for the rest.
-            window.MouseWheel(point, new Vector(0, 1), RawInputModifiers.Control);
+            // Ctrl+wheel over the sound zooms every track; the scroll bar appears for the rest.
+            var sound = lane.TranslatePoint(lane.PointAt(SequenceTrackKind.RecordingSound, 2_000), window)!.Value;
+            window.MouseWheel(sound, new Vector(0, 1), RawInputModifiers.Control);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(editor.Viewport.IsZoomed);
+            Assert.True(viewport.IsZoomed);
             Assert.True(scroll.IsVisible);
-            Assert.Equal(editor.Viewport.MaxStartMs, scroll.Maximum);
-            Assert.NotEqual("Whole recording", editor.ZoomText);
+            Assert.Equal(viewport.MaxStartMs, scroll.Maximum);
 
-            // 0 shows the whole recording again; + and - zoom from the keyboard.
+            // 0 shows the whole video again; + and - zoom from the keyboard.
             HeadlessShell.Press(window, PhysicalKey.Digit0, RawInputModifiers.None);
-            Assert.False(editor.Viewport.IsZoomed);
+            Assert.False(viewport.IsZoomed);
             Assert.False(scroll.IsVisible);
             HeadlessShell.Press(window, PhysicalKey.Equal, RawInputModifiers.None);
-            Assert.True(editor.Viewport.IsZoomed);
+            Assert.True(viewport.IsZoomed);
             HeadlessShell.Press(window, PhysicalKey.Minus, RawInputModifiers.None);
-            Assert.False(editor.Viewport.IsZoomed);
+            Assert.False(viewport.IsZoomed);
 
             // The picture is bounded by twice the recording's own size, not by whichever bitmap is showing.
             var image = window.GetVisualDescendants().OfType<Image>().Single(item => item.Name == "PreviewImage");
@@ -224,7 +222,7 @@ public sealed class SoundLaneTests
             window.Close();
         });
 
-    private static WaveformLane LaneOf(Window window) => Assert.Single(window.GetVisualDescendants().OfType<WaveformLane>());
+    private static TrackTimeline LaneOf(Window window) => Assert.Single(window.GetVisualDescendants().OfType<TrackTimeline>());
 
     private static async Task<(VideoEditorWindow Window, VideoEditorViewModel Editor)> OpenFromTileAsync(MainWindowViewModel viewModel, Guid attachmentId)
     {

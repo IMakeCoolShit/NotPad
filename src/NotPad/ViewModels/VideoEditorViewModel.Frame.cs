@@ -108,7 +108,7 @@ internal sealed partial class VideoEditorViewModel
     }
 
     /// <summary>Shows <paramref name="text"/> over the picture, until <see cref="ToastDuration"/> has passed or another replaces it.</summary>
-    private void ShowToast(string text)
+    internal void ShowToast(string text)
     {
         _toastCancellation?.Cancel();
         _toastCancellation?.Dispose();

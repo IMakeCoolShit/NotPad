@@ -31,6 +31,8 @@ internal sealed partial class VideoEditorViewModel
     private const string REDO_FORMAT = "Redo “{0}” (Ctrl+Y)";
     private const string NOTHING_TO_UNDO_TIP = "Nothing to undo yet";
     private const string NOTHING_TO_REDO_TIP = "Nothing to redo";
+    private const string UNDONE_FORMAT = "Undone: {0}";
+    private const string REDONE_FORMAT = "Redone: {0}";
 
     private readonly List<EditorHistoryEntry> _history = [];
     private int _historyIndex = -1;
@@ -51,10 +53,23 @@ internal sealed partial class VideoEditorViewModel
         : NOTHING_TO_REDO_TIP;
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
-    private void Undo() => GoToStep(_historyIndex - 1);
+    private void Undo()
+    {
+        var undone = _history[_historyIndex].Title;
+        if (GoToStep(_historyIndex - 1))
+        {
+            ShowToast(string.Format(CultureInfo.CurrentCulture, UNDONE_FORMAT, undone));
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanRedo))]
-    private void Redo() => GoToStep(_historyIndex + 1);
+    private void Redo()
+    {
+        if (GoToStep(_historyIndex + 1))
+        {
+            ShowToast(string.Format(CultureInfo.CurrentCulture, REDONE_FORMAT, _history[_historyIndex].Title));
+        }
+    }
 
     /// <summary>Starts the stack afresh at the recording as opened.</summary>
     private void StartHistory(EditDecisionList opened)
@@ -66,18 +81,19 @@ internal sealed partial class VideoEditorViewModel
         RaiseHistoryChanged();
     }
 
-    /// <summary>Moves the edit to step <paramref name="index"/>; refused while saving or out of range.</summary>
-    private void GoToStep(int index)
+    /// <summary>Moves the edit to step <paramref name="index"/>; false when refused while saving or out of range.</summary>
+    private bool GoToStep(int index)
     {
         if (IsSaving || index < 0 || index >= _history.Count || index == _historyIndex)
         {
-            return;
+            return false;
         }
 
         _historyIndex = index;
         Edits = _history[index].Edits;
         ErrorText = string.Empty;
         RaiseHistoryChanged();
+        return true;
     }
 
     /// <summary>
@@ -130,6 +146,9 @@ internal sealed partial class VideoEditorViewModel
         _guideDismissed = true;
         IsGuideRequested = false;
         RaiseHistoryChanged();
+
+        // Every edit says what it did, briefly, over the picture: a change made with a drag or a key is seen to land.
+        ShowToast(title);
         return true;
     }
 

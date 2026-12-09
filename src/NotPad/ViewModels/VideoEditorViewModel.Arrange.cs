@@ -141,7 +141,7 @@ internal sealed partial class VideoEditorViewModel
 
         if (HasSelection)
         {
-            var selected = new TimeRange(InMs!.Value, OutMs!.Value);
+            var selected = new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
             return edits.PlaceOf(selected) >= 0 ? selected : null;
         }
 

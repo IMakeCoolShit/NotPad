@@ -18,6 +18,9 @@ internal sealed partial class VideoEditorViewModel
     internal const string MOVE_CLIP_TITLE = "Move on the timeline";
     internal const string TRIM_CLIP_TITLE = "Trim on the timeline";
 
+    /// <summary>What the toast says once an effect is dropped: it is drawn on the picture next.</summary>
+    internal const string DRAW_ON_PICTURE_TEXT = "Now drag a box on the picture to place it";
+
     /// <summary>The words a caption dropped on the timeline starts with, when none were typed.</summary>
     internal const string DEFAULT_CAPTION_TEXT = "Your words";
 
@@ -94,17 +97,18 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>"Move part … to the start": what moving <paramref name="part"/> to <paramref name="place"/> is called.</summary>
     internal string PartMoveTitle(TimeRange part, int place) => Edits is { } edits ? MoveTitle(edits, part, place) : MOVE_CLIP_TITLE;
 
-    /// <summary>Selects exactly <paramref name="part"/>: the marks go to its ends, so the part commands act on it.</summary>
+    /// <summary>
+    /// Selects exactly <paramref name="part"/>, as a click on its clip does: the part commands act on it. No start or
+    /// end is marked, and any marked by hand are let go, so nothing wider is acted on.
+    /// </summary>
     internal void SelectPart(TimeRange part)
     {
-        if (InMs == part.StartMs && OutMs == part.EndMs)
+        if (InMs.HasValue || OutMs.HasValue)
         {
-            return;
+            ClearMarks();
         }
 
-        OutMs = null;
-        InMs = part.StartMs;
-        OutMs = part.EndMs;
+        SelectedPart = part;
     }
 
     /// <summary>A caption, drawing, close-up or hidden area shown over <paramref name="shown"/> instead: one undo step.</summary>
@@ -171,10 +175,14 @@ internal sealed partial class VideoEditorViewModel
         }
 
         SelectedLookId = null;
-        SelectPart(shown);
+        SelectedPart = null;
+        OutMs = null;
+        InMs = shown.StartMs;
+        OutMs = shown.EndMs;
         _zoomEndFor = null;
         PictureMode = mode;
         _newHideStyle = style;
+        ShowToast(DRAW_ON_PICTURE_TEXT);
         return true;
     }
 
@@ -358,6 +366,11 @@ internal sealed partial class VideoEditorViewModel
     {
         OnPropertyChanged(nameof(PlayheadResultMs));
         OnPropertyChanged(nameof(OutputEdits));
+        if (SelectedPart is { } part && edits?.Segments.Contains(part) != true)
+        {
+            SelectedPart = null;
+        }
+
         if (SelectedVoiceId is { } id && edits?.Voices.Any(voice => voice.Id == id) != true)
         {
             SelectedVoiceId = null;

@@ -196,7 +196,7 @@ internal sealed partial class VideoEditorViewModel
             return null;
         }
 
-        var (start, end) = (InMs!.Value, OutMs!.Value);
+        var (start, end) = (SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs);
         return edits.SplitPoints.Contains(end) ? end
             : edits.SplitPoints.Contains(start) ? start
             : null;

@@ -37,6 +37,7 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
         }
 
         editor.PropertyChanged += OnEditorChanged;
+        Viewport.Changed += OnViewportChanged;
         Rebuild();
     }
 
@@ -94,6 +95,33 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
     /// <summary>The markers on the ruler, in result time.</summary>
     public IReadOnlyList<TimelineMarkerViewModel> Markers { get; } = [];
 
+    /// <summary>
+    /// How far the timeline is zoomed in, from 0 (the whole video) to 1 (the closest it goes), evenly in steps of
+    /// doubling, for the zoom slider; set, it zooms about the playhead.
+    /// </summary>
+    public double ZoomLevel
+    {
+        get
+        {
+            var duration = Viewport.DurationMs;
+            return duration <= TimelineViewport.MIN_VISIBLE_MS || Viewport.LengthMs <= 0
+                ? 0
+                : Math.Clamp(Math.Log(duration / Viewport.LengthMs) / Math.Log(duration / TimelineViewport.MIN_VISIBLE_MS), 0, 1);
+        }
+
+        set
+        {
+            var duration = Viewport.DurationMs;
+            if (duration <= TimelineViewport.MIN_VISIBLE_MS || !double.IsFinite(value) || Math.Abs(value - ZoomLevel) < 0.001)
+            {
+                return;
+            }
+
+            var length = duration / Math.Pow(duration / TimelineViewport.MIN_VISIBLE_MS, Math.Clamp(value, 0, 1));
+            Viewport.ZoomBy(Viewport.LengthMs / length, ZoomAnchorMs());
+        }
+    }
+
     /// <summary>The editor the timeline edits.</summary>
     internal VideoEditorViewModel Editor => _editor;
 
@@ -109,6 +137,7 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _editor.PropertyChanged -= OnEditorChanged;
+        Viewport.Changed -= OnViewportChanged;
         foreach (var track in Tracks)
         {
             track.PropertyChanged -= OnTrackChanged;
@@ -192,9 +221,7 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(Layout));
         ResolveSelection();
-        ZoomInCommand.NotifyCanExecuteChanged();
-        ZoomOutCommand.NotifyCanExecuteChanged();
-        ZoomToFitCommand.NotifyCanExecuteChanged();
+        OnViewportChanged(this, EventArgs.Empty);
         LayoutChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -212,14 +239,25 @@ internal sealed partial class TimelineViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(PlayheadMs));
                 Viewport.Reveal(PlayheadMs, _editor.IsPlaying);
                 break;
-            case nameof(VideoEditorViewModel.InMs):
-            case nameof(VideoEditorViewModel.OutMs):
+            case nameof(VideoEditorViewModel.SelectedPart):
             case nameof(VideoEditorViewModel.SelectedLookId):
             case nameof(VideoEditorViewModel.SelectedVoiceId):
             case nameof(VideoEditorViewModel.IsMusicSelected):
                 FollowEditorSelection();
                 break;
+            case nameof(VideoEditorViewModel.SelectedJoin):
+                FollowEditorJoin();
+                break;
         }
+    }
+
+    /// <summary>Zoomed or scrolled: the zoom buttons and the slider follow.</summary>
+    private void OnViewportChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(ZoomLevel));
+        ZoomInCommand.NotifyCanExecuteChanged();
+        ZoomOutCommand.NotifyCanExecuteChanged();
+        ZoomToFitCommand.NotifyCanExecuteChanged();
     }
 
     private void OnTrackChanged(object? sender, PropertyChangedEventArgs e)

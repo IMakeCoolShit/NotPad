@@ -225,7 +225,7 @@ internal sealed partial class VideoEditorViewModel
 
         if (HasSelection)
         {
-            return (new TimeRange(InMs!.Value, OutMs!.Value), edits.IsMuted(InMs.Value, OutMs.Value));
+            return (new TimeRange(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs), edits.IsMuted(SelectionRange!.Value.StartMs, SelectionRange!.Value.EndMs));
         }
 
         return edits.MutedRangeAt((long)PositionMs) is { } muted ? (muted, true) : null;

@@ -47,8 +47,8 @@ internal sealed class LaneAutoScroll(Func<TimelineViewport?> viewport, Action<do
     /// </summary>
     internal static double RateFor(double x, double width, double lengthMs)
     {
-        var left = EditTimeline.TRACK_PADDING + EDGE_ZONE;
-        var right = width - EditTimeline.TRACK_PADDING - EDGE_ZONE;
+        var left = TimelineMetrics.TRACK_PADDING + EDGE_ZONE;
+        var right = width - TimelineMetrics.TRACK_PADDING - EDGE_ZONE;
         if (lengthMs <= 0 || right <= left)
         {
             return 0;
