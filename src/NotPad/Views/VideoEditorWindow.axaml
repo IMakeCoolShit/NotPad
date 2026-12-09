@@ -1204,13 +1204,14 @@
                 <!-- Nothing being drawn or adjusted: the shape the picture is shown in, as the save will make it, and for a
                      phone or square, aiming its frame. -->
                 <WrapPanel x:Name="ShapeBar" Orientation="Horizontal" HorizontalAlignment="Center" IsVisible="{Binding ShowShapeBar}">
-                  <TextBlock Classes="shapeLabel" Text="Preview as" />
+                  <TextBlock Classes="shapeLabel roomy" Text="Preview as" />
                   <ListBox x:Name="PreviewShapes"
                            Classes="segments"
                            ItemsSource="{Binding PreviewShapeChoices}"
                            SelectedItem="{Binding SelectedPreviewShape, Mode=TwoWay}"
                            SelectionMode="Single,AlwaysSelected"
-                           AutomationProperties.Name="Preview as">
+                           AutomationProperties.Name="Preview as"
+                           ToolTip.Tip="Preview the picture in the shape it will be saved in">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:EditorChoice">
                         <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Description}" />
@@ -1229,7 +1230,10 @@
                           Command="{Binding AimHereCommand}"
                           ToolTip.Tip="{Binding AimHereToolTip}"
                           ToolTip.ShowOnDisabled="True" />
-                  <TextBlock x:Name="ShapeHint" Classes="shapeHint" IsVisible="{Binding HasShapeHint}" Text="{Binding ShapeHintText}" />
+                  <!-- Beside Tools on a narrow window the advice gives way, so the bar stays one row; Aim here's tooltip says it. -->
+                  <Panel Classes="roomy">
+                    <TextBlock x:Name="ShapeHint" Classes="shapeHint" IsVisible="{Binding HasShapeHint}" Text="{Binding ShapeHintText}" />
+                  </Panel>
                 </WrapPanel>
   
                 <!-- Hide, Arrow, Box or Zoom in: one line on what to do, and a way out. -->
