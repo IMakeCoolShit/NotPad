@@ -76,15 +76,27 @@ internal sealed partial class EditDecisionList
         Transitions = asked.Count == 0 ? [] : NormaliseTransitions(asked, BreakAt(played, atSplits), PlayedSpeeds);
         Runs = BreakAt(played, [.. atSplits.Where(point => Transitions.Any(transition => transition.AtMs == point))]);
         Pieces = CutIntoPieces(Runs, PlayedSpeeds, Transitions);
-        ResultDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
+        VideoDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
+
+        // A caption or effect running past the video's end makes the result longer, black under it, as CapCut does.
+        ResultDurationMs = VideoDurationMs > 0 ? Math.Max(VideoDurationMs, Looks.TimelineEndMs) : 0;
     }
 
     public long SourceDurationMs { get; }
 
     public IReadOnlyList<TimeRange> Kept { get; }
 
-    /// <summary>The edited recording's duration: what is kept, the sped-up parts counting for less.</summary>
+    /// <summary>
+    /// How long the result (the timeline, and what a save writes) is: the video (<see cref="VideoDurationMs"/>), or longer
+    /// when a caption or effect runs past its end, black under it there, as CapCut lengthens a project.
+    /// </summary>
     public long ResultDurationMs { get; }
+
+    /// <summary>How long the video itself plays: what is kept, the sped-up parts counting for less.</summary>
+    public long VideoDurationMs { get; }
+
+    /// <summary>How long the result runs on past the video's end, black under a caption or effect; 0 for none.</summary>
+    public long TailMs => ResultDurationMs - VideoDurationMs;
 
     /// <summary>Where the result plays faster, in source time: sorted, never overlapping, each at one speed.</summary>
     public IReadOnlyList<SpeedRange> SpedUp { get; }
@@ -655,7 +667,7 @@ internal sealed partial class EditDecisionList
     /// </summary>
     public long ToSourceMs(long resultMs)
     {
-        var wanted = Math.Clamp(resultMs, 0, ResultDurationMs);
+        var wanted = Math.Clamp(resultMs, 0, VideoDurationMs);
         foreach (var piece in Pieces)
         {
             if (wanted < piece.ResultEndMs)
@@ -839,8 +851,8 @@ internal sealed partial class EditDecisionList
 
     /// <summary>Why this list cannot be saved, in words for the user, or null when it can.</summary>
     public string? WhyNotSavable =>
-        ResultDurationMs <= 0 ? NOTHING_TO_SAVE_MESSAGE
-        : ResultDurationMs < MIN_RESULT_MS ? TOO_SHORT_MESSAGE
+        VideoDurationMs <= 0 ? NOTHING_TO_SAVE_MESSAGE
+        : VideoDurationMs < MIN_RESULT_MS ? TOO_SHORT_MESSAGE
         : null;
 
     /// <summary>True when a save would produce something: see <see cref="WhyNotSavable"/> for the reason when not.</summary>

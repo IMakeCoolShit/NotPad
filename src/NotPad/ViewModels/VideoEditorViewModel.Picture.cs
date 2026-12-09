@@ -77,8 +77,8 @@ internal sealed partial class VideoEditorViewModel
     private const string FADE_TIP = "Fade in from black at the start, or out to black at the end";
     private const string SHOWN_FORMAT = "Shown {0}";
 
-    /// <summary>Said of a caption or effect wholly past the video's end: kept, ready for a longer video, but not shown.</summary>
-    internal const string PAST_END_SUFFIX = " · past the end of the video";
+    /// <summary>Said of a caption or effect running past the video's end, where the result goes on black under it.</summary>
+    internal const string PAST_VIDEO_END_SUFFIX = " · runs past the video, on black";
     private const string SHOWN_WHOLE_TEXT = "Shown for the whole recording";
     private const string NEW_TEXT_WHEN_SELECTION_FORMAT = "Shown over the selection, {0}.";
     private const string NEW_TEXT_WHEN_WHOLE = "Shown for the whole recording. Select a part first to show it only there.";
@@ -622,7 +622,7 @@ internal sealed partial class VideoEditorViewModel
     private PictureMoment PreviewMoment(EditDecisionList edits, long sourceMs)
     {
         var at = Math.Clamp(sourceMs, 0, Math.Max(0, edits.SourceDurationMs - 1));
-        var resultMs = edits.ToResultMs(at);
+        var resultMs = _tailMs is { } tail ? (long)Math.Round(tail) : edits.ToResultMs(at);
         var level = Math.Min(edits.Looks.LevelAt(resultMs, edits.ResultDurationMs), DipLevelAt(edits, at));
 
         // A close-up is seen as it will be saved while watching; while drawing or adjusting, the whole picture shows.
@@ -816,11 +816,11 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>
     /// "Blurred · whole recording", "Bottom · 0:02.0 – 0:05.0": how and when (on the timeline, where the item is), for a
-    /// row in Changes; one wholly past the video's end says so.
+    /// row in Changes; one running past the video's end, on black, says so.
     /// </summary>
     private static string LookDetail(string how, TimeRange shown, EditDecisionList edits) =>
         string.Format(CultureInfo.CurrentCulture, LOOK_DETAIL_FORMAT, how, IsWholeVideo(edits, shown) ? WHOLE_SHOWN_TEXT : TimelineRange(shown))
-        + (edits.LookInResult(shown) == null ? PAST_END_SUFFIX : string.Empty);
+        + (shown.EndMs > edits.VideoDurationMs ? PAST_VIDEO_END_SUFFIX : string.Empty);
 
     /// <summary>True when an item over <paramref name="shown"/> covers the whole video.</summary>
     private static bool IsWholeVideo(EditDecisionList edits, TimeRange shown) => shown.StartMs <= 0 && shown.EndMs >= edits.ResultDurationMs;

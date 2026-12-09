@@ -13,6 +13,9 @@ internal sealed partial class VideoEditorViewModel
 {
     private const long NO_FRAME_SHOWN = long.MinValue;
 
+    /// <summary>How far a frame step moves past the video's end, where there are no frames: one at thirty a second.</summary>
+    private const long TAIL_STEP_MS = 33;
+
     /// <summary>Shift+Left/Right: a second at a time, where stepping frames would take too long.</summary>
     private const long JUMP_MS = 1_000;
 
@@ -82,7 +85,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        _clock.Speed = ClockSpeedAt((long)PositionMs);
+        _clock.Speed = _tailMs != null ? value.Value : ClockSpeedAt((long)PositionMs);
         if (IsStreaming)
         {
             RestartStream();
@@ -115,7 +118,15 @@ internal sealed partial class VideoEditorViewModel
     public void EndSeek()
     {
         var resume = _clock.EndSeek();
-        SetPosition(PositionMs);
+        if (_tailMs is { } tail && Edits is { } edits)
+        {
+            EnterTail(edits, tail);
+        }
+        else
+        {
+            SetPosition(PositionMs);
+        }
+
         if (resume)
         {
             Play();
@@ -134,6 +145,13 @@ internal sealed partial class VideoEditorViewModel
 
         if (Edits == null)
         {
+            return;
+        }
+
+        // Past the video's end, on through the black there; at the result's very end, back to the start.
+        if (_tailMs is { } tail && tail < Edits.ResultDurationMs)
+        {
+            Play();
             return;
         }
 
@@ -321,6 +339,12 @@ internal sealed partial class VideoEditorViewModel
         }
 
         Pause();
+        if (_tailMs is { } tail)
+        {
+            SeekToResult(tail + (direction * TAIL_STEP_MS));
+            return;
+        }
+
         var from = (long)PositionMs;
         var to = _frames.StepMs(from, direction);
 
@@ -360,7 +384,10 @@ internal sealed partial class VideoEditorViewModel
 
         IsPlaying = true;
         _clock.Start();
-        StartStream();
+        if (_tailMs == null)
+        {
+            StartStream();
+        }
     }
 
     private void Pause()
@@ -377,6 +404,16 @@ internal sealed partial class VideoEditorViewModel
 
     private void SetPosition(double positionMs)
     {
+        // A moment of the recording: back on the video from past its end.
+        var leftTail = _tailMs != null;
+        _tailMs = null;
+        if (leftTail)
+        {
+            _clock.Speed = ClockSpeedAt((long)positionMs);
+            OnPropertyChanged(nameof(IsPastVideoEnd));
+            OnPropertyChanged(nameof(PlayheadResultMs));
+        }
+
         var clamped = Math.Clamp(positionMs, 0, DurationMs);
         _clock.MoveTo(clamped);
         PositionMs = clamped;
@@ -397,6 +434,12 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
+        if (_tailMs != null)
+        {
+            TickTail(Edits);
+            return;
+        }
+
         if (IsStreaming)
         {
             TickStream();
@@ -407,9 +450,9 @@ internal sealed partial class VideoEditorViewModel
         var next = Edits.NextPlayedMs((long)PositionMs, (long)elapsed);
         if (next == null)
         {
-            // Past the last part the result plays: stop on its final moment, as the saved result ends there.
-            Pause();
-            SetPosition(LastShownMs(Edits.Runs[^1], Edits.SourceDurationMs));
+            // Past the last part the video plays: on into the black under a caption or effect, else stop on its final
+            // moment, as the saved result ends there.
+            ReachVideoEnd(Edits);
             return;
         }
 
@@ -451,7 +494,8 @@ internal sealed partial class VideoEditorViewModel
 
         // Playing a mostly static recording asks for the same picture every tick; it is already on screen, unless what
         // is drawn on it has changed (a caption coming on, a fade, a box just drawn).
-        return _frames.FrameKeyAt((long)ShownMomentMs(_frames, positionMs)) == _shownFrameKey && LooksKeyAt((long)positionMs) == _shownLooksKey ? null : positionMs;
+        var frameKey = _tailMs != null ? TAIL_FRAME_KEY : _frames.FrameKeyAt((long)ShownMomentMs(_frames, positionMs));
+        return frameKey == _shownFrameKey && LooksKeyAt((long)positionMs) == _shownLooksKey ? null : positionMs;
     }
 
     /// <summary>
@@ -468,19 +512,21 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
+        var inTail = _tailMs != null;
         var shownMs = ShownMomentMs(frames, positionMs);
-        var frameKey = frames.FrameKeyAt((long)shownMs);
+        var frameKey = inTail ? TAIL_FRAME_KEY : frames.FrameKeyAt((long)shownMs);
         var looksKey = LooksKeyAt((long)positionMs);
         PictureMoment? moment = OutputEdits is { } edits && PaintsPicture(edits) ? PreviewMoment(edits, (long)positionMs) : null;
         try
         {
             // Off the UI thread from the start: an MP4 grab starts ffmpeg, and starting a process takes tens of
             // milliseconds that a pause or a seek would otherwise freeze the window for. The looks are drawn there too.
-            var encoded = await Task.Run(() => frames.GetFrameAtAsync(shownMs, _lifetime.Token), _lifetime.Token);
+            // Past the video's end there is no frame: black, with the looks drawn on it.
+            var encoded = inTail ? null : await Task.Run(() => frames.GetFrameAtAsync(shownMs, _lifetime.Token), _lifetime.Token);
             using var decoded = await Task.Run(
                 () =>
                 {
-                    var image = _codec.Decode(encoded);
+                    var image = encoded == null ? BlackPicture() : _codec.Decode(encoded);
                     return moment is { } drawn ? PictureLooksPainter.Apply(image, drawn) : image;
                 },
                 _lifetime.Token);

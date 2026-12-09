@@ -115,4 +115,53 @@ public sealed partial class VideoEditorViewModelTests
                 editor.Edits!.Looks.Captions.Select(caption => caption.Shown).OrderBy(range => range.StartMs));
             Assert.Equal(VideoEditorViewModel.SPLIT_LOOK_TITLE, editor.ToastText);
         });
+
+    [Fact]
+    public Task TimelineLooks_PastTheVideosEnd_TheResultGoesOnBlack_ThePlayheadGoesThere_AndPlayingRunsToItsEndAsync() => RunAsync(
+        async (editor, service) =>
+        {
+            await LoadAsync(editor);
+            Assert.True(editor.AddCaptionAt(CaptionCard.None, new TimeRange(2_000, DURATION_MS)));
+            Mark(editor, 0, 1_000);
+            editor.CutSelectionCommand.Execute(null);
+
+            // 2 s of video under a caption to 3 s: the result, its clock and the ruler all say 3 s.
+            Assert.Equal((2_000L, DURATION_MS), (editor.Edits!.VideoDurationMs, editor.Edits!.ResultDurationMs));
+            Assert.Equal(DURATION_MS, editor.Timeline.Layout.DurationMs);
+            Assert.Equal(editor.ResultText, editor.DurationText);
+            Assert.Equal("0:03.0", editor.ResultText);
+
+            // The ruler past the video's end: the playhead goes there, black with the caption on it.
+            editor.Timeline.SeekTo(2_500);
+            Assert.True(editor.IsPastVideoEnd);
+            Assert.Equal(2_500, editor.PlayheadResultMs);
+            Assert.Equal(2_500, editor.LookPositionMs);
+            Assert.Equal("0:02.5", editor.PositionText);
+            await TestWait.UntilAsync(() => editor.Preview != null, "the picture past the video's end");
+
+            // Playing from the video runs on through the black to the result's end, and stops there.
+            editor.SeekTo(2_500);
+            Assert.False(editor.IsPastVideoEnd);
+            editor.TogglePlayCommand.Execute(null);
+            for (var tick = 0; editor.IsPlaying && tick < 100; tick++)
+            {
+                var before = editor.PlayheadResultMs;
+                service.Time.Advance(TimeSpan.FromMilliseconds(PLAY_STEP_MS));
+                await TestWait.UntilAsync(() => editor.PlayheadResultMs != before || !editor.IsPlaying, "a playback tick");
+            }
+
+            Assert.False(editor.IsPlaying);
+            Assert.True(editor.IsPastVideoEnd);
+            Assert.Equal(DURATION_MS, editor.PlayheadResultMs);
+
+            // Undone, the video is long enough again: no black, the playhead back on the video.
+            editor.UndoCommand.Execute(null);
+            Assert.Equal(DURATION_MS, editor.Edits!.ResultDurationMs);
+            Assert.Equal(0, editor.Edits!.TailMs);
+            Assert.False(editor.IsPastVideoEnd);
+            editor.RedoCommand.Execute(null);
+            editor.GoToEndCommand.Execute(null);
+            Assert.True(editor.IsPastVideoEnd);
+            Assert.Equal(DURATION_MS, editor.PlayheadResultMs);
+        });
 }

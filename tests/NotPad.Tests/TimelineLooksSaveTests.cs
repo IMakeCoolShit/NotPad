@@ -21,6 +21,13 @@ public sealed class TimelineLooksSaveTests
     private const int HEIGHT = 240;
     private const int FRAME_SPACING_MS = 100;
     private const int BLOCKS = 6;
+    private const int SAMPLE_RATE = 48_000;
+
+    /// <summary>How far a caption runs past the video's end.</summary>
+    private const int TAIL_MS = 2_000;
+
+    /// <summary>The saved length may stray this far from the edit's: frame rounding and AAC priming.</summary>
+    private const long LENGTH_SLACK_MS = 150;
 
     /// <summary>How far a block of the saved picture may stray from the preview's, on average per channel: H.264 noise.</summary>
     private const double MP4_SLACK = 12;
@@ -29,6 +36,9 @@ public sealed class TimelineLooksSaveTests
 
     /// <summary>How far the caption's own block of the picture is from the same block without it, at the least.</summary>
     private const double CAPTION_CHANGES_A_BLOCK = 30;
+
+    /// <summary>How far the caption's block is from black alone: its white words on a dark box over black.</summary>
+    private const double CAPTION_ON_BLACK_CHANGES_A_BLOCK = 15;
 
     /// <summary>The caption: on the timeline from 0.5 s to 2.5 s, over the 2x clip (0–1 s) and on over the moved one.</summary>
     private static readonly TimeRange _captionShown = new(500, 2_500);
@@ -98,6 +108,58 @@ public sealed class TimelineLooksSaveTests
     }
 
     [Fact]
+    public Task Mp4_ACaptionTwoSecondsPastTheEnd_MakesItTwoSecondsLonger_BlackAndSilentUnderItAsync() => WithClipAsync(async (source, directory) =>
+    {
+        var edits = PastTheEnd();
+        var saved = Path.Combine(directory, "longer.mp4");
+        Mp4Cutter cutter = new(new FfmpegCapabilities(NullLogSink.Instance, TimeProvider.System), NullLogSink.Instance);
+
+        var result = await cutter.CutAsync(TestFfmpeg.Path!, source, edits, new VideoSaveOptions(SaveQuality.Best), saved, null, CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Detail);
+        Assert.Equal(CLIP_MS + TAIL_MS, edits.ResultDurationMs);
+        Assert.InRange(result.DurationMs, edits.ResultDurationMs - LENGTH_SLACK_MS, edits.ResultDurationMs + LENGTH_SLACK_MS);
+        var probe = await Mp4Probe.ProbeAsync(TestFfmpeg.Path!, saved, NullLogSink.Instance, CancellationToken.None);
+        Assert.InRange(probe.DurationMs!.Value, edits.ResultDurationMs - LENGTH_SLACK_MS, edits.ResultDurationMs + LENGTH_SLACK_MS);
+
+        // Over the video the caption is on the picture; past its end, on black, as the preview draws it there.
+        using var frames = await Mp4FrameSource.OpenAsync(TestFfmpeg.Path!, source, NullLogSink.Instance, CancellationToken.None);
+        SkiaImageCodec codec = new();
+        AssertShowsAsPreviewed(codec, await frames.GetFrameAsync(9_000, CancellationToken.None), edits, 9_000, true, await GrabRgbAsync(saved, 9_000, directory), MP4_SLACK);
+        foreach (var atMs in new long[] { 10_500, 11_500 })
+        {
+            AssertBlackWithTheCaption(edits, atMs, await GrabRgbAsync(saved, atMs, directory), MP4_SLACK);
+        }
+
+        // The sound plays to the video's end, then is silent under the caption.
+        var samples = await DecodeSoundAsync(saved, directory);
+        Assert.InRange(samples.Length * 1_000L / SAMPLE_RATE, edits.ResultDurationMs - LENGTH_SLACK_MS, edits.ResultDurationMs + LENGTH_SLACK_MS);
+        Assert.True(Rms(samples, 9_000, 800) > 0.02, "The sound plays over the video.");
+        Assert.True(Rms(samples, 10_300, 1_400) < 0.001, "The sound is silent past the video's end.");
+    });
+
+    [Fact]
+    public void Nxrec_ACaptionTwoSecondsPastTheEnd_MakesItTwoSecondsLonger_BlackUnderIt()
+    {
+        var edits = PastTheEnd();
+        using var source = RecordingReader.Open(WriteNxrec());
+        MemoryStream destination = new();
+
+        var result = NxrecCutter.Cut(source, edits, destination, null, CancellationToken.None);
+
+        Assert.Equal(CLIP_MS + TAIL_MS, result.DurationMs);
+        destination.Position = 0;
+        using var saved = RecordingReader.Open(destination);
+        Assert.Equal(CLIP_MS + TAIL_MS, saved.DurationMs);
+        SkiaImageCodec codec = new();
+        foreach (var atMs in new long[] { 10_000, 10_500, 11_900 })
+        {
+            using var shown = codec.Decode(saved.ReadFramePayload(saved.FindFrameIndexAt((int)atMs)));
+            AssertBlackWithTheCaption(edits, atMs, ToRgb(shown), NXREC_SLACK);
+        }
+    }
+
+    [Fact]
     public void Nxrec_AnimatesCaptionsAndFadesCardBackgrounds_AsThePreviewDoes()
     {
         // A caption sliding up in and away over 1–3 s, and a card over 4–6 s whose background fades in and out.
@@ -163,6 +225,67 @@ public sealed class TimelineLooksSaveTests
         var context = string.Create(CultureInfo.InvariantCulture, $"At {atMs} ms: worst block from the caption {toWith:0.0}, from none {toWithout:0.0}.");
         Assert.True(WorstBlock(withRgb, withoutRgb) >= CAPTION_CHANGES_A_BLOCK || !edits.Looks.CaptionsAt(atMs).Any(), context);
         Assert.True((shows ? toWith : toWithout) <= slack, context);
+    }
+
+    /// <summary>The whole clip, and a caption from 8 s to 2 s past its end.</summary>
+    private static EditDecisionList PastTheEnd()
+    {
+        var edits = EditDecisionList.Whole(CLIP_MS);
+        return edits.WithLooks(edits.Looks.WithCaption(new Caption(
+            Guid.NewGuid(), "PAST THE END", CaptionPlacement.Middle, CaptionSize.Large, new TimeRange(8_000, CLIP_MS + TAIL_MS))));
+    }
+
+    /// <summary>
+    /// The saved picture at <paramref name="atMs"/> is the preview's past the video's end: black with the caption drawn
+    /// on it, plainly not black alone.
+    /// </summary>
+    private static void AssertBlackWithTheCaption(EditDecisionList edits, long atMs, byte[] savedRgb, double slack)
+    {
+        using var black = Black();
+        using var preview = PictureLooksPainter.Apply(Black(), Moment(edits, atMs));
+        var previewRgb = ToRgb(preview);
+        var fromBlack = WorstBlock(ToRgb(black), savedRgb);
+        var context = string.Create(CultureInfo.InvariantCulture, $"At {atMs} ms: worst block from black alone {fromBlack:0.0}.");
+        Assert.True(WorstBlock(previewRgb, savedRgb) <= slack, context);
+        Assert.True(fromBlack >= CAPTION_ON_BLACK_CHANGES_A_BLOCK, context);
+        Assert.True(BlockMean(savedRgb, 0, 0).R < slack, context);
+    }
+
+    /// <summary>A black picture, as the preview shows past the video's end.</summary>
+    private static DecodedImage Black()
+    {
+        var length = WIDTH * HEIGHT * 4;
+        var bgra = DecodedImage.RentBuffer(length);
+        Array.Clear(bgra, 0, length);
+        for (var alpha = 3; alpha < length; alpha += 4)
+        {
+            bgra[alpha] = 255;
+        }
+
+        return new DecodedImage(WIDTH, HEIGHT, WIDTH * 4, bgra, length);
+    }
+
+    private static async Task<float[]> DecodeSoundAsync(string path, string directory)
+    {
+        var raw = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pcm");
+        var run = await FfmpegProcess.RunAsync(
+            TestFfmpeg.Path!,
+            FfmpegProcess.Quiet("-y", "-i", path, "-vn", "-ac", "1", "-ar", SAMPLE_RATE.ToString(CultureInfo.InvariantCulture), "-f", "f32le", raw),
+            TimeSpan.FromMinutes(1),
+            null,
+            CancellationToken.None);
+        Assert.True(run.Succeeded, run.StderrTail);
+        var bytes = await File.ReadAllBytesAsync(raw);
+        var samples = new float[bytes.Length / sizeof(float)];
+        Buffer.BlockCopy(bytes, 0, samples, 0, samples.Length * sizeof(float));
+        return samples;
+    }
+
+    private static double Rms(float[] samples, long startMs, long lengthMs)
+    {
+        var first = (int)Math.Clamp(startMs * SAMPLE_RATE / 1_000, 0, samples.Length);
+        var count = (int)Math.Clamp(lengthMs * SAMPLE_RATE / 1_000, 0, samples.Length - first);
+        return count == 0 ? 0 : Math.Sqrt(samples.Skip(first).Take(count).Average(sample => (double)sample * sample));
     }
 
     /// <summary>What the preview draws at <paramref name="resultMs"/> when nothing is selected.</summary>

@@ -48,6 +48,12 @@ internal static class NxrecCutter
     /// <summary>The closest two frames of a sped-up part are written: sixty a second, as smooth as any screen shows.</summary>
     internal const int MIN_SPED_FRAME_GAP_MS = 16;
 
+    /// <summary>The plan's index for a black picture, past the video's end under a caption or effect.</summary>
+    private const int BLACK_FRAME = -1;
+
+    private const int BGRA_BYTES_PER_PIXEL = 4;
+    private const byte OPAQUE = 255;
+
     /// <summary>
     /// Copies <paramref name="edits"/>' kept ranges of <paramref name="source"/> into <paramref name="destination"/>,
     /// which is left open. Reports progress from 0 to 1.
@@ -85,12 +91,14 @@ internal static class NxrecCutter
         var (width, height) = PictureLooksPainter.CroppedSize(source.Width, source.Height, looks, even: false);
         var drawer = codec ?? new SkiaImageCodec();
 
+        var black = edits.TailMs > 0 ? BlackPayload(drawer, source.Codec, source.Width, source.Height) : null;
+
         using var writer = RecordingWriter.Create(destination, width, height, source.Codec, source.StartedUtc, leaveOpen: true);
         for (var written = 0; written < plan.Count; written++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (index, timestampMs) = plan[written];
-            var payload = source.ReadFramePayload(index);
+            var payload = index == BLACK_FRAME ? black! : source.ReadFramePayload(index);
             writer.WriteFrame(timestampMs, looks.IsEmpty ? payload : Draw(drawer, source.Codec, payload, edits, timestampMs));
 
             if (written % PROGRESS_EVERY_FRAMES == 0)
@@ -102,6 +110,21 @@ internal static class NxrecCutter
         writer.Complete(durationMs);
         progress?.Report(1);
         return new NxrecCutResult(writer.FrameCount, durationMs, width, height);
+    }
+
+    /// <summary>A black picture the source's size, in its format: what shows past the video's end.</summary>
+    private static byte[] BlackPayload(IImageCodec codec, RecordingCodec format, int width, int height)
+    {
+        var bgra = new byte[width * height * BGRA_BYTES_PER_PIXEL];
+        for (var alpha = BGRA_BYTES_PER_PIXEL - 1; alpha < bgra.Length; alpha += BGRA_BYTES_PER_PIXEL)
+        {
+            bgra[alpha] = OPAQUE;
+        }
+
+        var stride = width * BGRA_BYTES_PER_PIXEL;
+        return format == RecordingCodec.Png
+            ? codec.EncodePng(bgra, width, height, stride, 0)
+            : codec.EncodeJpeg(bgra, width, height, stride, DRAWN_JPEG_QUALITY, 0);
     }
 
     /// <summary>One frame as the edit shows it at <paramref name="resultMs"/>: decoded, drawn on, encoded again.</summary>
@@ -187,6 +210,13 @@ internal static class NxrecCutter
         }
 
         var resultMs = edits.ResultDurationMs;
+
+        // Black from the video's end on, under the captions and effects that run past it.
+        if (edits.TailMs > 0)
+        {
+            moments.Add(edits.VideoDurationMs);
+        }
+
         var fadeMs = PictureLooks.FadeLengthMs(resultMs, edits.Looks.FadeMs);
         if (edits.Looks.FadeIn)
         {
@@ -224,7 +254,7 @@ internal static class NxrecCutter
                 next++;
             }
 
-            byTime.TryAdd((int)moment, onScreen);
+            byTime.TryAdd((int)moment, moment >= edits.VideoDurationMs ? BLACK_FRAME : onScreen);
         }
 
         return [.. byTime.OrderBy(entry => entry.Key).Select(entry => (entry.Value, entry.Key))];
