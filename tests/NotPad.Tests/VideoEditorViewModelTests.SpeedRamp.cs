@@ -82,6 +82,28 @@ public sealed partial class VideoEditorViewModelTests
     });
 
     [Fact]
+    public Task SpeedTab_MarksTheSpeedTheSelectedClipPlaysAt_AsMajorEditorsDoAsync() => RunAsync(async (editor, _) =>
+    {
+        await LoadAsync(editor);
+        SplitInThree(editor);
+        editor.SelectPartAt(1_500);
+        Assert.Equal(1, editor.SelectionSpeedFactor);
+        Assert.DoesNotContain(editor.ClipSpeedChoices, choice => choice.IsCurrent);
+
+        editor.SpeedUpSelectionCommand.Execute(4d);
+        Assert.Equal(4d, Assert.Single(editor.ClipSpeedChoices, choice => choice.IsCurrent).Value);
+
+        // Another clip shows its own speed; a selection across two speeds marks none.
+        editor.SelectPartAt(2_500);
+        Assert.DoesNotContain(editor.ClipSpeedChoices, choice => choice.IsCurrent);
+        editor.SpeedUpSelectionCommand.Execute(0.5);
+        Assert.Equal(0.5, Assert.Single(editor.ClipSpeedChoices, choice => choice.IsCurrent).Value);
+        Mark(editor, 1_500, 2_500);
+        Assert.Null(editor.SelectionSpeedFactor);
+        Assert.DoesNotContain(editor.ClipSpeedChoices, choice => choice.IsCurrent);
+    });
+
+    [Fact]
     public void WithSpeedRamp_ChangesOnlyTheEase_OfTheSpeedsItTouches()
     {
         var edits = EditDecisionList.Whole(10_000).SpeedUp(1_000, 3_000, 2).SpeedUp(5_000, 7_000, 0.5);

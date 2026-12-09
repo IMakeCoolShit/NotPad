@@ -344,6 +344,16 @@
       <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
+    <!-- The choice in effect, as a selected segment shows it. -->
+    <Style Selector="Button.ed.outline.current /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentFillBrush}" />
+    </Style>
+    <Style Selector="Button.ed.outline.current:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource EditorAccentFillBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorOnAccentBrush}" />
+    </Style>
 
     <!-- The Tools panel: a tab strip of plain words, then one page of tools in plain sight. -->
     <Style Selector="ListBox.toolTabs">
@@ -2701,19 +2711,21 @@
                 <!-- A video clip's speed. -->
                 <StackPanel x:Name="SpeedPage" Classes="inspectorPage" IsVisible="{Binding Inspector.ShowsSpeed}">
                   <TextBlock Classes="sectionTitle first" Text="Speed" />
-                  <ItemsControl x:Name="SpeedUpChoices" ItemsSource="{Binding SpeedUpChoices}">
+                  <!-- The clip's own speed is marked, as in every major editor. -->
+                  <ItemsControl x:Name="SpeedUpChoices" ItemsSource="{Binding ClipSpeedChoices}">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate>
                         <UniformGrid Rows="1" />
                       </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:EditorChoice">
+                      <DataTemplate x:DataType="vm:SpeedChoice">
                         <Button Classes="ed outline"
+                                Classes.current="{Binding IsCurrent}"
                                 Margin="0,0,4,0"
                                 HorizontalContentAlignment="Center"
                                 Command="{Binding $parent[ItemsControl].((vm:VideoEditorViewModel)DataContext).SpeedUpSelectionCommand}"
-                                CommandParameter="{Binding Choice}"
+                                CommandParameter="{Binding Value}"
                                 Content="{Binding Label}"
                                 AutomationProperties.Name="{Binding Label}"
                                 ToolTip.Tip="{Binding Description}" />

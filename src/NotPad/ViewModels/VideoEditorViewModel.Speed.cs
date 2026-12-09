@@ -49,6 +49,33 @@ internal sealed partial class VideoEditorViewModel
     public IReadOnlyList<EditorChoice<double>> SpeedUpChoices => _speedUpChoices;
 
     /// <summary>
+    /// The speed buttons of the Speed tab, the one the selected clip plays at marked, as every major editor shows the
+    /// clip's current speed.
+    /// </summary>
+    public IReadOnlyList<SpeedChoice> ClipSpeedChoices =>
+        [.. _speedUpChoices.Select(choice => new SpeedChoice(choice, SelectionSpeedFactor is { } factor && Math.Abs(factor - choice.Value) < 1e-9))];
+
+    /// <summary>The one speed the whole selection plays at: 1 as recorded, or null with nothing selected or more than one speed in it.</summary>
+    public double? SelectionSpeedFactor
+    {
+        get
+        {
+            if (SelectionRange is not { } range)
+            {
+                return null;
+            }
+
+            var speeds = SelectedSpeeds().ToList();
+            return speeds.Count switch
+            {
+                0 => 1,
+                1 when speeds[0].Range.StartMs <= range.StartMs && speeds[0].Range.EndMs >= range.EndMs => speeds[0].Factor,
+                _ => null
+            };
+        }
+    }
+
+    /// <summary>
     /// The selected clip's "Ease in and out": true when its speed glides in and out (a speed ramp) rather than jumps.
     /// Ticking it eases the clip's speed at once, as one undo step and one row in Changes; a new speed for the clip keeps
     /// it eased.
@@ -65,6 +92,8 @@ internal sealed partial class VideoEditorViewModel
 
             // A refused change (nothing sped up, or saving) must put the box back as it was.
             OnPropertyChanged(nameof(SelectionSpeedEased));
+        OnPropertyChanged(nameof(SelectionSpeedFactor));
+        OnPropertyChanged(nameof(ClipSpeedChoices));
         }
     }
 
@@ -289,4 +318,16 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>The speed the clock runs at for <paramref name="sourceMs"/>: the speed chosen, times the part's own.</summary>
     private double ClockSpeedAt(long sourceMs) => SelectedSpeed.Value * (Edits?.SpeedAt(sourceMs) ?? 1);
 
+}
+
+/// <summary>One speed button of the Speed tab: the speed, and whether the selected clip plays at it now.</summary>
+internal sealed record SpeedChoice(EditorChoice<double> Choice, bool IsCurrent)
+{
+    private const string CURRENT_SUFFIX = " This clip plays at this speed now.";
+
+    public double Value => Choice.Value;
+
+    public string Label => Choice.Label;
+
+    public string Description => IsCurrent ? Choice.Description + CURRENT_SUFFIX : Choice.Description;
 }
