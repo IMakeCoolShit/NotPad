@@ -277,7 +277,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         {
             // One concat even for one piece keeps a single code path.
             graph.AppendJoin(string.Empty, played.Select(index => string.Create(CultureInfo.InvariantCulture, $"[v{index}]")))
-                .Append(CultureInfo.InvariantCulture, $"concat=n={played.Count}:v=1:a=0[vc]");
+                .Append(CultureInfo.InvariantCulture, $"concat=n={played.Count}:v=1:a=0,{Renumbered(fps)}[vc]");
             if (withAudio)
             {
                 graph.Append(';')
@@ -458,7 +458,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         {
             var pieces = groups[group].Pieces;
             graph.Append(Labels(pieces, 'v'))
-                .Append(CultureInfo.InvariantCulture, $"concat=n={pieces.Count}:v=1:a=0,fps={fps},settb=AVTB,format=yuv420p[gv{group}];");
+                .Append(CultureInfo.InvariantCulture, $"concat=n={pieces.Count}:v=1:a=0,{Renumbered(fps)},format=yuv420p[gv{group}];");
             if (withAudio)
             {
                 graph.Append(Labels(pieces, 'a')).Append(CultureInfo.InvariantCulture, $"concat=n={pieces.Count}:v=0:a=1[ga{group}];");
@@ -527,6 +527,13 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             + $"setpts='if(isnan(PREV_INPTS),0,round({sinceStart})+1)',fps={fps}:round=up:start_time=0,"
             + $"tpad=stop_mode=clone:stop={held},trim=end_frame={count}");
     }
+
+    /// <summary>
+    /// After joining pieces' pictures: each frame stamped one saved frame after the one before. Every piece is exactly its
+    /// frames, but a piece of one frame has no length to <c>concat</c>, so the next piece starts on the same moment and a
+    /// frame-rate filter after it would drop one of the two; counting the frames instead keeps every one in its place.
+    /// </summary>
+    internal static string Renumbered(int fps) => string.Create(CultureInfo.InvariantCulture, $"settb=1/{fps},setpts=N,settb=AVTB");
 
     /// <summary>
     /// A piece's sound: cut from the source, retimed as its speed asks, faded where it meets a cut, then padded or cut to

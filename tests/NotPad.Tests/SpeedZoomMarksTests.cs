@@ -138,7 +138,7 @@ public sealed class SpeedZoomMarksTests
         Assert.Contains("atempo=2,atempo=2,atempo=2,volume=volume=0", graph, StringComparison.Ordinal);
         // Each piece made exactly its frames on the steady rate, and picture and sound joined apart so neither drifts.
         Assert.Contains("round((PREV_INPTS-60000)/4)+1)',fps=30:round=up:start_time=0,tpad=stop_mode=clone:stop=3,trim=end_frame=15[v1]", graph, StringComparison.Ordinal);
-        Assert.Contains("concat=n=5:v=1:a=0[vc]", graph, StringComparison.Ordinal);
+        Assert.Contains("concat=n=5:v=1:a=0,settb=1/30,setpts=N,settb=AVTB[vc]", graph, StringComparison.Ordinal);
         Assert.Contains("concat=n=5:v=0:a=1", graph, StringComparison.Ordinal);
     }
 

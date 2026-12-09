@@ -85,6 +85,46 @@ public sealed class FrameAccurateSaveTests
         });
 
     [Fact]
+    public Task EasedSpeedRamps_ManyOneFramePieces_SaveExactFramesAsync() =>
+        WithPatternAsync(20, async (source, directory) =>
+        {
+            // Easing a speed change cuts it into short steps, many of them a single saved frame; each must be kept.
+            var edits = EditDecisionList.Whole(20_000).Cut(9_000, 9_500)
+                .SpeedUp(1_000, 6_000, 2, ramp: true).SpeedUp(10_000, 12_000, 0.5, ramp: true).SpeedUp(13_000, 18_000, 1.5, ramp: true);
+            Assert.Contains(edits.Pieces, piece => SavedFrames.Frames(piece, FPS).Count == 1);
+
+            var saved = await SaveAsync(source, edits, directory);
+
+            AssertEveryFrame(edits, await DecodeFramesAsync(saved, directory), skip: null);
+        });
+
+    [Fact]
+    public Task EasedSpeedRamps_BetweenTransitions_SaveExactFramesOutsideTheBlendsAsync() =>
+        WithPatternAsync(20, async (source, directory) =>
+        {
+            var edits = EditDecisionList.Whole(20_000).Cut(7_000, 8_000).Cut(14_000, 14_500)
+                .SpeedUp(1_000, 6_000, 2, ramp: true).SpeedUp(9_000, 13_000, 0.5, ramp: true);
+            edits = edits.WithTransitionEverywhere(TransitionKind.Crossfade, 300);
+            Assert.Equal(2, edits.Transitions.Count);
+
+            var saved = await SaveAsync(source, edits, directory);
+
+            List<(long First, long Last)> blends = [];
+            for (var index = 1; index < edits.Pieces.Count; index++)
+            {
+                var (previousFirst, previousCount) = SavedFrames.Frames(edits.Pieces[index - 1], FPS);
+                var start = SavedFrames.Frames(edits.Pieces[index], FPS).First;
+                if (start < previousFirst + previousCount)
+                {
+                    blends.Add((start, previousFirst + previousCount - 1));
+                }
+            }
+
+            Assert.Equal(2, blends.Count);
+            AssertEveryFrame(edits, await DecodeFramesAsync(saved, directory), frame => blends.Any(blend => frame >= blend.First && frame <= blend.Last));
+        });
+
+    [Fact]
     public Task Transitions_SaveTheEditsLength_AndExactFramesOutsideTheBlendsAsync() =>
         WithPatternAsync(20, async (source, directory) =>
         {

@@ -328,7 +328,7 @@ public sealed class PictureLooksTests
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, false, FfmpegArgumentsBuilder.LIBX264, "out", null, 240, 320));
 
-        Assert.EndsWith("concat=n=2:v=1:a=0[vc];[vc]" + FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER + "[v]", graph, StringComparison.Ordinal);
+        Assert.EndsWith("concat=n=2:v=1:a=0,settb=1/30,setpts=N,settb=AVTB[vc];[vc]" + FfmpegArgumentsBuilder.EVEN_DIMENSIONS_FILTER + "[v]", graph, StringComparison.Ordinal);
     }
 
     [Fact]

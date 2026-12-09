@@ -54,7 +54,7 @@ public sealed class Mp4CutterTests
         Assert.Contains("[0:a]atrim=start=0:end=2,asetpts=PTS-STARTPTS,aresample=48000,afade=t=out:st=1.98:d=0.02,apad=whole_len=96000,atrim=end_sample=96000[a0];", graph, StringComparison.Ordinal);
         Assert.Contains("[0:a]atrim=start=3:end=6,asetpts=PTS-STARTPTS,aresample=48000,afade=t=in:st=0:d=0.02,apad=whole_len=144000,atrim=end_sample=144000[a1];", graph, StringComparison.Ordinal);
         Assert.Contains("[0:v]trim=start=3:end=7,settb=1/30000,setpts='if(isnan(PREV_INPTS),0,round(PREV_INPTS-90000)+1)',fps=30:round=up:start_time=0,tpad=stop_mode=clone:stop=3,trim=end_frame=90[v1];", graph, StringComparison.Ordinal);
-        Assert.Contains("[v0][v1]concat=n=2:v=1:a=0[vc];[a0][a1]concat=n=2:v=0:a=1[a]", graph, StringComparison.Ordinal);
+        Assert.Contains("[v0][v1]concat=n=2:v=1:a=0,settb=1/30,setpts=N,settb=AVTB[vc];[a0][a1]concat=n=2:v=0:a=1[a]", graph, StringComparison.Ordinal);
         Assert.Contains("[a]", arguments);
         Assert.Contains("aac", arguments);
     }
