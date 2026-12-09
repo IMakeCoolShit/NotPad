@@ -117,12 +117,9 @@ internal sealed partial class CaptureOptionsViewModel(
     [ObservableProperty]
     public partial int FramesPerSecond { get; set; } = RecordingFormat.FPS_30;
 
-    /// <summary>Whether a completed capture is auto-copied to the clipboard.</summary>
+    /// <summary>Whether a finished screenshot or recording is copied to the clipboard; on by default.</summary>
     [ObservableProperty]
-    public partial bool AutoAddCapturesToClipboard { get; set; }
-
-    /// <summary>Whether the one-time auto-clipboard prompt has been answered.</summary>
-    public bool ClipboardPromptShown { get; private set; }
+    public partial bool CopyCapturesToClipboard { get; set; } = true;
 
     /// <summary>The selected display's name, for the status hint.</summary>
     public string SelectedDisplayName
@@ -168,8 +165,7 @@ internal sealed partial class CaptureOptionsViewModel(
         FramesPerSecond = preferences.FramesPerSecond is RecordingFormat.FPS_30 or RecordingFormat.FPS_45 or RecordingFormat.FPS_60
             ? preferences.FramesPerSecond
             : RecordingFormat.FPS_30;
-        AutoAddCapturesToClipboard = preferences.AutoAddCapturesToClipboard;
-        ClipboardPromptShown = preferences.ClipboardPromptShown;
+        CopyCapturesToClipboard = preferences.CopyCapturesToClipboard;
 
         var support = await capture.GetSupportAsync(cancellationToken);
         IsSupported = support.IsSupported;
@@ -239,22 +235,13 @@ internal sealed partial class CaptureOptionsViewModel(
     }
 
     [RelayCommand]
-    private Task ToggleAutoClipboardAsync() => ExecuteGuardedAsync(
+    private Task ToggleCopyToClipboardAsync() => ExecuteGuardedAsync(
         async () =>
         {
-            AutoAddCapturesToClipboard = !AutoAddCapturesToClipboard;
-            ClipboardPromptShown = true;   // an explicit choice also counts as answered
+            CopyCapturesToClipboard = !CopyCapturesToClipboard;
             await PersistAsync(CancellationToken.None);
         },
-        nameof(ToggleAutoClipboardAsync));
-
-    /// <summary>Records the answer to the one-time "auto-copy captures?" prompt and persists it.</summary>
-    public async Task SetClipboardPromptResultAsync(bool autoCopy)
-    {
-        AutoAddCapturesToClipboard = autoCopy;
-        ClipboardPromptShown = true;
-        await PersistAsync(CancellationToken.None);
-    }
+        nameof(ToggleCopyToClipboardAsync));
 
     [RelayCommand]
     private Task SetFrameRateAsync(string? framesPerSecond) => ExecuteGuardedAsync(
@@ -426,8 +413,7 @@ internal sealed partial class CaptureOptionsViewModel(
             MicrophoneDevice = ChosenMicrophoneDevice,
             RecordSystemAudio = RecordSystemAudio,
             RecordAppWindowOnly = RecordAppWindowOnly,
-            AutoAddCapturesToClipboard = AutoAddCapturesToClipboard,
-            ClipboardPromptShown = ClipboardPromptShown
+            CopyCapturesToClipboard = CopyCapturesToClipboard
         };
 
         _lastPersist = PersistAfterAsync(_lastPersist, snapshot, cancellationToken);

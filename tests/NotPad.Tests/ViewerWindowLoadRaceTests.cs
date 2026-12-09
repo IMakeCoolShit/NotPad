@@ -29,7 +29,7 @@ public sealed class ViewerWindowLoadRaceTests
                 var first = WriteRecording(services, 64, 48);
                 var second = WriteRecording(services, 128, 96);
                 using ViewerWindowViewModel viewer = new(
-                    services.FileStore, services.Codec, services.Attachments, services.Thumbnails, _ => Task.CompletedTask, null, services.Dialogs, services.Log);
+                    services.FileStore, services.Codec, services.Attachments, services.Thumbnails, _ => Task.CompletedTask, null, (_, _) => Task.CompletedTask, services.Dialogs, services.Log);
 
                 var firstLoad = viewer.ShowAsync([first], first.Id);
                 var secondLoad = viewer.ShowAsync([second], second.Id);
@@ -65,7 +65,7 @@ public sealed class ViewerWindowLoadRaceTests
                     CreatedUtc = DateTime.UtcNow
                 };
                 using ViewerWindowViewModel viewer = new(
-                    services.FileStore, services.Codec, services.Attachments, services.Thumbnails, _ => Task.CompletedTask, null, services.Dialogs, services.Log);
+                    services.FileStore, services.Codec, services.Attachments, services.Thumbnails, _ => Task.CompletedTask, null, (_, _) => Task.CompletedTask, services.Dialogs, services.Log);
 
                 await viewer.ShowAsync([recording, video], recording.Id);
                 Dispatcher.UIThread.RunJobs();

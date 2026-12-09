@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
+using NotPad.Core;
+using NotPad.Core.Models;
 using NotPad.Core.Services;
 
 namespace NotPad.ViewModels;
@@ -14,6 +16,12 @@ internal sealed partial class AttachmentsPanelViewModel
 
     /// <summary>Why a screenshot is refused while a recording is being set up: both would hide and restore the window.</summary>
     private const string RECORDING_STARTING_MESSAGE = "A recording is starting. Take the screenshot once it is running.";
+
+    /// <summary>Added to a screenshot's outcome once it is on the clipboard.</summary>
+    private const string COPIED_SUFFIX = " and copied to the clipboard";
+
+    /// <summary>Added to a recording's outcome once its video file is on the clipboard.</summary>
+    private const string RECORDING_COPIED_MESSAGE = "Copied to the clipboard.";
 
     [RelayCommand]
     private Task TakeScreenshotAsync() => ExecuteGuardedAsync(
@@ -79,52 +87,69 @@ internal sealed partial class AttachmentsPanelViewModel
                 CancellationToken.None);
 
             await AppendAndPreviewAsync(attachment, noteId);
-            await MaybeAutoCopyCaptureAsync(isImage: true, shot.PngBytes, filePath: null);
+            var copied = await CopyCaptureToClipboardAsync(() => _clipboard.SetImageAsync(shot.PngBytes), attachment);
 
-            ReportCaptureOutcome($"Screenshot attached ({shot.Width}x{shot.Height}). Click the pencil on it to mark it up.");
+            ReportCaptureOutcome(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Screenshot attached ({shot.Width}x{shot.Height}){(copied ? COPIED_SUFFIX : string.Empty)}. Click the pencil on it to mark it up."));
         },
         nameof(TakeScreenshotAsync));
 
-    /// <summary>
-    /// After a capture completes: the first time, ask once whether captures should auto-copy to the
-    /// clipboard and remember the answer; thereafter copy silently when enabled. Never throws into the
-    /// capture path — a clipboard failure is logged and ignored.
-    /// </summary>
-    /// <remarks>
-    /// The prompt waits for a capture that finishes with the shell in view: a modal cannot be shown over a window
-    /// hidden to the tray, and one the user cannot see would be answered by nobody.
-    /// </remarks>
-    private async Task MaybeAutoCopyCaptureAsync(bool isImage, ReadOnlyMemory<byte>? png, string? filePath)
+    /// <summary>Puts a picture whose marks were just saved on the clipboard in place of the unmarked capture, when the setting is on.</summary>
+    /// <remarks>Called by the viewer; says so in the status strip, since the viewer window has none of its own.</remarks>
+    internal async Task CopyMarkedUpImageAsync(Attachment image, ReadOnlyMemory<byte> png)
     {
-        if (!_captureOptions.ClipboardPromptShown && Host?.IsStatusVisibleToUser == true)
+        if (await CopyCaptureToClipboardAsync(() => _clipboard.SetImageAsync(png), image))
         {
-            var auto = await Dialogs.ConfirmAsync(
-                "Copy captures to the clipboard?",
-                "Automatically copy screenshots and recordings to the clipboard, so you can paste them straight into another app? You can change this later in Settings.",
-                confirmText: "Yes",
-                cancelText: "No");
-            await _captureOptions.SetClipboardPromptResultAsync(auto);
+            _statusBar.ShowTransientMessage("Marks saved and the marked-up picture copied to the clipboard.");
+        }
+    }
+
+    /// <summary>Copies a recording as a file under its display name, so a paste into a folder, chat or email gets the video.</summary>
+    /// <remarks>Stored names are GUIDs, so the clipboard gets a staged copy, exactly as Copy does for any attachment.</remarks>
+    private Task<bool> CopyRecordingToClipboardAsync(Attachment recording) =>
+        CopyCaptureToClipboardAsync(
+            async () =>
+            {
+                var stagingDirectory = Path.Combine(_paths.TempDirectory, AppConstants.CLIPBOARD_STAGING_DIRECTORY_NAME);
+                var staged = await Task.Run(() => StageCopies([recording], stagingDirectory));
+                return staged.Count > 0 && await _clipboard.SetFilesAsync(staged);
+            },
+            recording);
+
+    /// <summary>Runs one clipboard copy of a finished capture, unless the user turned copying off in Settings.</summary>
+    /// <returns>True when the capture is on the clipboard.</returns>
+    /// <remarks>
+    /// The capture is already saved when this runs, so nothing here may fail it: a clipboard that is missing, refuses
+    /// or throws is logged and the capture is reported as saved, just not copied.
+    /// </remarks>
+    private async Task<bool> CopyCaptureToClipboardAsync(Func<Task<bool>> copy, Attachment capture)
+    {
+        if (!_captureOptions.CopyCapturesToClipboard)
+        {
+            return false;
         }
 
-        if (!_captureOptions.AutoAddCapturesToClipboard || !_clipboard.IsAvailable)
+        if (!_clipboard.IsAvailable)
         {
-            return;
+            Log.Warn($"AttachmentsPanel - A capture was not copied because there is no clipboard. AttachmentId={capture.Id}");
+            return false;
         }
 
         try
         {
-            if (isImage && png is { } bytes)
+            var copied = await copy();
+            if (!copied)
             {
-                await _clipboard.SetImageAsync(bytes);
+                Log.Warn($"AttachmentsPanel - The clipboard refused a capture. AttachmentId={capture.Id}");
             }
-            else if (!isImage && !string.IsNullOrEmpty(filePath))
-            {
-                await _clipboard.SetFilesAsync([filePath]);
-            }
+
+            return copied;
         }
         catch (Exception exception)
         {
-            Log.Error("AttachmentsPanel - Could not copy the capture to the clipboard.", exception);
+            Log.Error($"AttachmentsPanel - Could not copy the capture to the clipboard. AttachmentId={capture.Id}", exception);
+            return false;
         }
     }
 

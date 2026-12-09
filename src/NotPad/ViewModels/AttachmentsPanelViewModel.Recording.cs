@@ -382,13 +382,21 @@ internal sealed partial class AttachmentsPanelViewModel
             : string.Create(
                 CultureInfo.InvariantCulture,
                 $"Recording saved: {DurationConverter.Format(result.DurationMs)}, {ByteSizeConverter.Format(result.ByteSize)}.");
-        ReportCaptureOutcome(result.Notice == null ? outcome : outcome + " " + result.Notice);
+        var reported = result.Notice == null ? outcome : outcome + " " + result.Notice;
+        ReportCaptureOutcome(reported);
 
         await AppendAndPreviewAsync(attachment, noteId);
-        await MaybeAutoCopyCaptureAsync(isImage: false, png: null, filePath: AttachmentLocator.GetPath(_fileStore, attachment));
-        if (!result.FileName.EndsWith(AppConstants.MP4_EXTENSION, StringComparison.OrdinalIgnoreCase))
+
+        // The MP4 is what plays in a chat or an email, so it is the copy; the .nxrec goes only when no MP4 could be made.
+        var playable = result.FileName.EndsWith(AppConstants.MP4_EXTENSION, StringComparison.OrdinalIgnoreCase)
+            ? attachment
+            : await TryExportMp4Async(attachment, noteId, cancellationToken);
+        var copied = await CopyRecordingToClipboardAsync(playable ?? attachment);
+
+        // Without an MP4 a warning about it may be on show; it matters more than the copy and is left there.
+        if (copied && playable != null)
         {
-            await TryExportMp4Async(attachment, noteId, cancellationToken);
+            ReportCaptureOutcome(reported + " " + RECORDING_COPIED_MESSAGE);
         }
 
         return attachment;
@@ -399,7 +407,8 @@ internal sealed partial class AttachmentsPanelViewModel
     /// <c>.nxrec</c> stays, because it is what the built-in player replays and what survives a
     /// crash; the MP4 is the one that opens everywhere else.
     /// </summary>
-    private async Task TryExportMp4Async(Attachment recording, Guid noteId, CancellationToken cancellationToken)
+    /// <returns>The MP4 attachment, or null when none was written (ffmpeg missing or the export failed, already reported).</returns>
+    private async Task<Attachment?> TryExportMp4Async(Attachment recording, Guid noteId, CancellationToken cancellationToken)
     {
         var ffmpeg = Mp4Exporter.FindFfmpeg();
         if (ffmpeg == null)
@@ -413,7 +422,7 @@ internal sealed partial class AttachmentsPanelViewModel
                         : "ffmpeg is not installed. Install it with your package manager (for example: sudo apt install ffmpeg).");
             }
 
-            return;
+            return null;
         }
 
         var mp4Name = FileNameSanitizer.ToSafeAttachmentFileName(recording.DisplayName, Mp4Exporter.MP4_EXTENSION);
@@ -429,12 +438,14 @@ internal sealed partial class AttachmentsPanelViewModel
 
             var mp4 = await _attachments.ImportFileAsync(noteId, mp4Path, cancellationToken);
             await AppendAndPreviewAsync(mp4, noteId);
+            return mp4;
         }
         catch (Exception exception) when (exception
             is InvalidOperationException or IOException or UnauthorizedAccessException or RecordingFormatException)
         {
             Log.Error($"AttachmentsPanel - MP4 export failed. AttachmentId={recording.Id}", exception);
             _statusBar.ShowStickyMessage($"The MP4 could not be written; the .nxrec recording is safe. {Describe(exception)}");
+            return null;
         }
         finally
         {

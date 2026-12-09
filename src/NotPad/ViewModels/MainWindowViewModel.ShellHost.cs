@@ -114,7 +114,8 @@ internal sealed partial class MainWindowViewModel
     /// <summary>A fresh viewer ViewModel. The window disposes whichever one it is showing.</summary>
     /// <remarks>One per open: a viewer holds a recording reader and a frame cache, too much to keep after it closes.</remarks>
     private ViewerWindowViewModel CreateViewer() =>
-        new(_fileStore, _codec, _attachmentService, _thumbnails, Attachments.RefreshItemAsync, Attachments.EditViewedVideoAsync, Dialogs, Log);
+        new(_fileStore, _codec, _attachmentService, _thumbnails, Attachments.RefreshItemAsync, Attachments.EditViewedVideoAsync,
+            Attachments.CopyMarkedUpImageAsync, Dialogs, Log);
 
     /// <summary>A fresh editor ViewModel for one recording. The window disposes it.</summary>
     internal VideoEditorViewModel CreateVideoEditor(

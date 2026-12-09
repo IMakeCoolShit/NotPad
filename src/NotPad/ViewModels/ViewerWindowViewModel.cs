@@ -35,6 +35,7 @@ internal sealed partial class ViewerWindowViewModel(
     IThumbnailService thumbnails,
     Func<Attachment, Task> onAttachmentEdited,
     Func<Attachment, Task>? editRecording,
+    Func<Attachment, ReadOnlyMemory<byte>, Task> onMarksSaved,
     IDialogService dialogs,
     ILogSink log) : ViewModelBase(dialogs, log), IDisposable
 {
@@ -319,6 +320,9 @@ internal sealed partial class ViewerWindowViewModel(
             var updated = await attachmentService.ReplaceImageAsync(attachment.Id, png, CancellationToken.None);
             await AdoptEditAsync(attachment, updated);
             Log.Info($"Viewer - marks saved - AttachmentId={attachment.Id} Marks={viewer.Annotations.Items.Count}");
+
+            // The marked-up picture is the one to paste now, so it takes the unmarked capture's place on the clipboard.
+            await onMarksSaved(attachment, png);
         },
         nameof(SaveMarksAsync));
 

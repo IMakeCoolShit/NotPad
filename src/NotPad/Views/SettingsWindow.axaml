@@ -249,10 +249,10 @@
 
         <StackPanel Spacing="8">
           <TextBlock Text="CAPTURES" Classes="muted" FontSize="11" FontWeight="SemiBold" />
-          <CheckBox Content="Auto-add screenshots and recordings to the clipboard"
-                    IsChecked="{Binding Capture.AutoAddCapturesToClipboard, Mode=OneWay}"
-                    Command="{Binding Capture.ToggleAutoClipboardCommand}" />
-          <TextBlock Text="When on, a capture is copied to the clipboard so you can paste it straight into another app."
+          <CheckBox Content="Copy screenshots and recordings to the clipboard"
+                    IsChecked="{Binding Capture.CopyCapturesToClipboard, Mode=OneWay}"
+                    Command="{Binding Capture.ToggleCopyToClipboardCommand}" />
+          <TextBlock Text="A screenshot is copied as a picture and a recording as a video file, ready to paste into a folder, chat or email."
                      Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
           </StackPanel>
