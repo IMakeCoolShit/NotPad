@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://imakecoolshit.github.io/NotPad/img/hero.jpg" alt="NotPad with a note, todos and a link to a recording">
+  <a href="https://imakecoolshit.github.io/NotPad/"><img src="https://imakecoolshit.github.io/NotPad/img/og.jpg" alt="NotPad: notes, screenshots, screen recorder and video editor in one free app"></a>
 </p>
 
 NotPad is a tabbed text and code editor where every tab is a note that is kept for good. Each note
