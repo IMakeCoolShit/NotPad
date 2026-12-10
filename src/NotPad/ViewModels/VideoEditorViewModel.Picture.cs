@@ -466,7 +466,7 @@ internal sealed partial class VideoEditorViewModel
     {
         if (Edits is { } edits)
         {
-            ChangeSelectedShown(new TimeRange(0, edits.ResultDurationMs));
+            ChangeSelectedShown(new TimeRange(0, SelectedCaption != null ? edits.ResultDurationMs : edits.VideoDurationMs));
         }
     }
 
@@ -499,7 +499,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>A box drawn on the picture in Hide mode: hidden (blurred) over the selection, or the whole recording.</summary>
     public void AddHiddenArea(PictureRect area)
     {
-        HiddenArea hidden = new(Guid.NewGuid(), area.Inside(), NextHideStyle(), DefaultShown());
+        HiddenArea hidden = new(Guid.NewGuid(), area.Inside(), NextHideStyle(), DefaultEffectShown());
         if (Apply(HIDE_TITLE, edits => edits.WithLooks(edits.Looks.WithHidden(hidden))))
         {
             PictureMode = PictureEditMode.None;
@@ -549,6 +549,17 @@ internal sealed partial class VideoEditorViewModel
     /// video as it is now.
     /// </summary>
     private TimeRange DefaultShown() => _drawOver ?? SelectionOnTimeline() ?? new TimeRange(0, Edits?.ResultDurationMs ?? 0);
+
+    /// <summary>
+    /// <see cref="DefaultShown"/> for a new hidden area, mark or close-up: kept within the video, so adding one never
+    /// makes the result longer (only captions run on past the video's end).
+    /// </summary>
+    private TimeRange DefaultEffectShown()
+    {
+        var shown = DefaultShown();
+        var end = Edits?.VideoDurationMs ?? shown.EndMs;
+        return shown.EndMs <= end ? shown : new TimeRange(Math.Min(shown.StartMs, Math.Max(0, end - 1)), end);
+    }
 
     /// <summary>
     /// The selection as a stretch of the timeline: the selected part where it plays, else the marked stretch from where
@@ -630,7 +641,7 @@ internal sealed partial class VideoEditorViewModel
         var poses = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.For(edits, resultMs) : null;
         var cards = PictureMode == PictureEditMode.None && SelectedLookId == null ? LookPoses.CardLevels(edits, resultMs) : null;
         return new PictureMoment(
-            edits.Looks, resultMs ?? NOT_IN_RESULT_MS, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses, CardLevels: cards, Shape: PreviewShape(edits, resultMs ?? 0));
+            resultMs is { } on ? edits.LooksAt(on) : edits.Looks, resultMs ?? NOT_IN_RESULT_MS, level, ApplyCrop: PictureMode != PictureEditMode.Crop, ZoomWindow: zoom, Poses: poses, CardLevels: cards, Shape: PreviewShape(edits, resultMs ?? 0));
     }
 
     /// <summary>What the preview draws at a moment, as one number: when it differs, the picture is drawn again.</summary>
@@ -646,19 +657,19 @@ internal sealed partial class VideoEditorViewModel
         key.Add(edits.Looks);
         key.Add(moment.ApplyCrop);
         key.Add((int)Math.Round(moment.Level * 64));
-        foreach (var area in edits.Looks.HiddenAt(moment.ResultMs))
+        foreach (var area in moment.Looks.HiddenAt(moment.ResultMs))
         {
             key.Add(area.Id);
         }
 
-        foreach (var caption in edits.Looks.CaptionsAt(moment.ResultMs))
+        foreach (var caption in moment.Looks.CaptionsAt(moment.ResultMs))
         {
             key.Add(caption.Id);
             key.Add(PoseKey(moment, caption.Id));
             key.Add((int)Math.Round((moment.CardLevels?.Invoke(caption.Id) ?? 1) * POSE_STEPS));
         }
 
-        foreach (var mark in edits.Looks.MarksAt(moment.ResultMs))
+        foreach (var mark in moment.Looks.MarksAt(moment.ResultMs))
         {
             key.Add(mark.Id);
             key.Add(PoseKey(moment, mark.Id));
@@ -823,7 +834,7 @@ internal sealed partial class VideoEditorViewModel
         + (shown.EndMs > edits.VideoDurationMs ? PAST_VIDEO_END_SUFFIX : string.Empty);
 
     /// <summary>True when an item over <paramref name="shown"/> covers the whole video.</summary>
-    private static bool IsWholeVideo(EditDecisionList edits, TimeRange shown) => shown.StartMs <= 0 && shown.EndMs >= edits.ResultDurationMs;
+    private static bool IsWholeVideo(EditDecisionList edits, TimeRange shown) => shown.StartMs <= 0 && shown.EndMs >= edits.VideoDurationMs;
 
     /// <summary>"0:02.0 – 0:05.0": a stretch already in timeline time.</summary>
     private static string TimelineRange(TimeRange shown) =>
@@ -835,7 +846,8 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     private static EditorChange LookChange(EditDecisionList edits, EditorChangeKind kind, TimeRange shown, string title, string detail, string tip, Guid id)
     {
-        var (startMs, endMs) = edits.LookInResult(shown) is { } played
+        var inResult = kind == EditorChangeKind.Text ? edits.TextInResult(shown) : edits.EffectInResult(shown);
+        var (startMs, endMs) = inResult is { } played
             ? (edits.ToSourceMs(played.StartMs), edits.ToSourceMs(played.EndMs))
             : (edits.SourceDurationMs, edits.SourceDurationMs);
         return new EditorChange(kind, startMs, Math.Max(startMs, endMs), title, detail, tip, id);

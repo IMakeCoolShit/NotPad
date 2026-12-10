@@ -50,7 +50,7 @@ public sealed class TimelineAnchoredLooksTests : IDisposable
         {
             Assert.True(changed.ResultDurationMs >= shown.EndMs, name);
             Assert.All(TimesOf(changed.Looks), time => Assert.Equal(shown, time));
-            Assert.Equal(shown, changed.LookInResult(shown));
+            Assert.Equal(shown, changed.TextInResult(shown));
             Assert.Single(changed.Looks.CaptionsAt(shown.StartMs));
             Assert.Single(changed.Looks.CaptionsAt(shown.EndMs - 1));
             Assert.Empty(changed.Looks.CaptionsAt(shown.EndMs));
@@ -66,32 +66,44 @@ public sealed class TimelineAnchoredLooksTests : IDisposable
     }
 
     [Fact]
-    public void Looks_PastTheNewEnd_LengthenTheResult_BlackUnderThem_UntilTheVideoIsLongEnoughAgain()
+    public void TextPastTheNewEnd_LengthensTheResult_BlackUnderIt_WhileEffectsStopAtTheVideosEnd()
     {
         var edits = WithEveryLook(EditDecisionList.Whole(SOURCE_MS), new TimeRange(6_000, 9_000));
         Assert.Equal((SOURCE_MS, SOURCE_MS, 0L), (edits.VideoDurationMs, edits.ResultDurationMs, edits.TailMs));
 
-        // 8 s of video under a caption to 9 s: the result is 9 s, the last second black under it, as CapCut does.
+        // 8 s of video under a caption to 9 s: the result is 9 s, the last second black under the caption, as CapCut
+        // does for text. The effects (hidden area, mark, close-up) stop at the video's end, and add no black.
         var shorter = edits.Cut(0, 2_000);
         Assert.Equal((8_000L, 9_000L, 1_000L), (shorter.VideoDurationMs, shorter.ResultDurationMs, shorter.TailMs));
-        Assert.Equal(new TimeRange(6_000, 9_000), shorter.LookInResult(shorter.Looks.Captions[0].Shown));
+        Assert.Equal(new TimeRange(6_000, 9_000), shorter.TextInResult(shorter.Looks.Captions[0].Shown));
+        Assert.Equal(new TimeRange(6_000, 8_000), shorter.EffectInResult(shorter.Looks.Hidden[0].Shown));
         var layout = SequenceLayout.Build(shorter, SequenceLayoutOptions.Default);
         Assert.Equal(9_000, layout.DurationMs);
         Assert.Equal(new TimeRange(6_000, 9_000), Assert.Single(layout.ItemsOn(SequenceTrackKind.Text)).Result);
+        Assert.All(layout.ItemsOn(SequenceTrackKind.Effects), item => Assert.Equal(new TimeRange(6_000, 8_000), item.Result));
         Assert.Equal(8_000, layout.ItemsOn(SequenceTrackKind.Video)[^1].Result.EndMs);
         Assert.Contains(8_000L, layout.SnapPointsMs);
-        Assert.Equal(new TimeRange(6_000, 9_000), PictureLooks.ZoomTiming(shorter.Looks.Zooms[0], shorter) is { } timing ? new TimeRange(timing.StartMs, timing.EndMs) : default);
+        Assert.Equal(new TimeRange(6_000, 8_000), PictureLooks.ZoomTiming(shorter.Looks.Zooms[0], shorter) is { } timing ? new TimeRange(timing.StartMs, timing.EndMs) : default);
 
-        // Wholly past the video: still all there, on black.
+        // Past the video's end the picture shows the caption only, on black.
+        var onBlack = shorter.LooksAt(8_500);
+        Assert.Equal((1, 0, 0, 0), (onBlack.CaptionsAt(8_500).Count(), onBlack.HiddenAt(8_500).Count(), onBlack.MarksAt(8_500).Count(), onBlack.Zooms.Count));
+        Assert.Same(shorter.Looks, shorter.LooksAt(7_500));
+
+        // Wholly past the video: the caption still all there, on black; the effects play nowhere, kept for a longer video.
         var tooShort = shorter.Cut(2_000, 6_000);
         Assert.Equal((4_000L, 9_000L), (tooShort.VideoDurationMs, tooShort.ResultDurationMs));
-        Assert.Equal(new TimeRange(6_000, 9_000), tooShort.LookInResult(tooShort.Looks.Captions[0].Shown));
+        Assert.Equal(new TimeRange(6_000, 9_000), tooShort.TextInResult(tooShort.Looks.Captions[0].Shown));
+        Assert.Null(tooShort.EffectInResult(tooShort.Looks.Hidden[0].Shown));
+        Assert.Null(PictureLooks.ZoomTiming(tooShort.Looks.Zooms[0], tooShort));
         Assert.Equal(SOURCE_MS, tooShort.ToSourceMs(7_000));
         Assert.Null(tooShort.WhyNotSavable);
 
-        // A longer video takes the black back; without the looks there is none.
+        // A longer video takes the black back; without the caption, or with the Text track hidden, there is none.
         Assert.Equal(0, tooShort.Restore(0, SOURCE_MS).TailMs);
-        Assert.Equal(4_000, tooShort.WithLooks(PictureLooks.None).ResultDurationMs);
+        Assert.Equal(4_000, tooShort.WithLooks(tooShort.Looks.Without(text: true, effects: false)).ResultDurationMs);
+        Assert.Equal(4_000, tooShort.WithSilenced(SequenceTrack.Text).ResultDurationMs);
+        Assert.Equal(4_000, tooShort.WithSilenced(SequenceTrack.Text).ForOutput().ResultDurationMs);
     }
 
     [Fact]
@@ -104,6 +116,7 @@ public sealed class TimelineAnchoredLooksTests : IDisposable
 
         Assert.All(TimesOf(without.Looks), time => Assert.Equal(new TimeRange(9_000, 12_000), time));
         Assert.Equal((SOURCE_MS, 12_000L), (without.VideoDurationMs, without.ResultDurationMs));
+        Assert.Equal(new TimeRange(9_000, SOURCE_MS), without.EffectInResult(without.Looks.Hidden[0].Shown));
     }
 
     [Fact]

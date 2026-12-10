@@ -295,7 +295,7 @@ internal static class Reframe
     {
         var window = looks.ZoomWindowAt(resultMs, edits);
         var region = looks.Crop ?? PictureRect.Whole;
-        var marks = looks.MarksAt(resultMs).ToList();
+        var marks = edits.LooksAt(resultMs).MarksAt(resultMs).ToList();
         if (marks.Count > 0)
         {
             var middle = marks.Average(mark => (mark.Area.X + (mark.Area.Width / 2) - region.X) / region.Width);

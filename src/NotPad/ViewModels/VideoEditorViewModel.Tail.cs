@@ -1,5 +1,6 @@
 using NotPad.Core.Imaging;
 using NotPad.Core.Recording.Editing;
+using NotPad.Core.Recording.Editing.Playback;
 
 namespace NotPad.ViewModels;
 
@@ -7,7 +8,8 @@ namespace NotPad.ViewModels;
 /// The playhead past the video's end: where a caption or effect runs on past it, the result goes on black under it, as
 /// CapCut lengthens a project (<see cref="EditDecisionList.TailMs"/>). There is no moment of the recording there, so the
 /// playhead keeps its own place on the timeline, the recording's position stays on the video's last moment, and the
-/// preview shows black with the looks drawn on it. Playing runs the clock through it at the chosen speed.
+/// preview shows black with the looks drawn on it. Playing runs the clock through it at the chosen speed, the music
+/// and voice-overs heard on over it, as a save has them (<see cref="Mp4PlaybackRequest.TailMs"/>).
 /// </summary>
 internal sealed partial class VideoEditorViewModel
 {
@@ -19,6 +21,12 @@ internal sealed partial class VideoEditorViewModel
 
     /// <summary>Where the playhead is on the timeline while past the video's end; null while on the video.</summary>
     private double? _tailMs;
+
+    /// <summary>The music and voice-overs heard while playing past the video's end; null when none are playing.</summary>
+    private Mp4Playback? _tailSound;
+
+    /// <summary>Counts each start of <see cref="_tailSound"/>, so a speaker opened for one that has since stopped is let go.</summary>
+    private int _tailSoundGeneration;
 
     /// <summary>True while the playhead is past the video's end, on black under a caption or effect.</summary>
     public bool IsPastVideoEnd => _tailMs != null;
@@ -39,6 +47,78 @@ internal sealed partial class VideoEditorViewModel
         _clock.MoveTo(_tailMs.Value);
         _clock.Speed = SelectedSpeed.Value;
         RaiseTailMoved();
+        if (IsPlaying)
+        {
+            StartTailSound();
+        }
+    }
+
+    /// <summary>
+    /// Plays the music and voice-overs from the playhead past the video's end to the result's end, over silence, as a
+    /// save has them there; nothing when there are none, or no ffmpeg to decode them.
+    /// </summary>
+    private void StartTailSound()
+    {
+        StopTailSound();
+        if (_disposed || _tailMs is not { } tail || _streamSource is not { } mp4 || OutputEdits is not { } output
+            || (output.Music == null && output.Voices.Count == 0) || tail >= output.ResultDurationMs)
+        {
+            return;
+        }
+
+        var atMs = (long)Math.Round(tail);
+        Mp4PlaybackRequest request = new(mp4.FfmpegPath, mp4.SourcePath, [], PreviewSize.Fit(mp4.Width, mp4.Height), WithAudio: true, SelectedSpeed.Value)
+        {
+            SourceHasSound = false,
+            Music = output.Music is { } song ? new PlaybackMusic(song, atMs, output.ResultDurationMs) : null,
+            Voices = output.Voices.Count > 0 ? new PlaybackVoices(output.Voices, atMs) : null,
+            TailMs = output.ResultDurationMs - atMs
+        };
+        var generation = ++_tailSoundGeneration;
+        _ = ExecuteGuardedAsync(() => OpenSpeakerThenPlayTailAsync(request, generation), nameof(OpenSpeakerThenPlayTailAsync));
+    }
+
+    /// <summary>Opens the speaker off the UI thread, then plays the tail's sound, unless it was stopped meanwhile.</summary>
+    private async Task OpenSpeakerThenPlayTailAsync(Mp4PlaybackRequest request, int generation)
+    {
+        var audio = await Task.Run(() => PcmOutputs.TryOpen(Log));
+        if (audio == null)
+        {
+            return;
+        }
+
+        if (_disposed || generation != _tailSoundGeneration || !IsPlaying || _tailMs == null)
+        {
+            _ = Task.Run(audio.Dispose);
+            return;
+        }
+
+        _tailSound = new Mp4Playback(request, audio, TimeProvider.System, Log)
+        {
+            Volume = EffectiveVolume
+        };
+        _tailSound.Start();
+    }
+
+    /// <summary>Stops the music past the video's end; closing the editor (<paramref name="atOnce"/>) waits for it.</summary>
+    private void StopTailSound(bool atOnce = false)
+    {
+        _tailSoundGeneration++;
+        var sound = _tailSound;
+        _tailSound = null;
+        if (sound == null)
+        {
+            return;
+        }
+
+        if (atOnce)
+        {
+            sound.Dispose();
+        }
+        else
+        {
+            _ = Task.Run(sound.Dispose);
+        }
     }
 
     /// <summary>A tick while playing past the video's end: on to the result's end, where it stops.</summary>

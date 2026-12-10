@@ -124,7 +124,7 @@ internal sealed partial class TimelineViewModel
                 SeekTo(resultMs);
                 return Run(_editor.RecordVoiceCommand);
             case MediaAssetKind.TextStyle when asset.Payload is CaptionCard style:
-                return LookResultAt(edits, resultMs) is { } shown && _editor.AddCaptionAt(style, shown);
+                return LookResultAt(resultMs, edits.ResultDurationMs) is { } shown && _editor.AddCaptionAt(style, shown);
             case MediaAssetKind.TitleCard:
                 return Run(_editor.AddTitleCardCommand);
             case MediaAssetKind.EndCard:
@@ -132,7 +132,7 @@ internal sealed partial class TimelineViewModel
             case MediaAssetKind.Transition when asset.Payload is TransitionKind kind:
                 return Layout.NearestCut(resultMs) is { } cut && SetTransitionAt(cut, kind);
             case MediaAssetKind.Blur or MediaAssetKind.BlackBox or MediaAssetKind.Arrow or MediaAssetKind.Box or MediaAssetKind.Zoom:
-                return LookResultAt(edits, resultMs) is { } span && _editor.StartDrawingOver(span, DrawModeOf(asset.Kind), asset.Kind == MediaAssetKind.BlackBox ? HideStyle.Solid : HideStyle.Blur);
+                return LookResultAt(resultMs, edits.VideoDurationMs) is { } span && _editor.StartDrawingOver(span, DrawModeOf(asset.Kind), asset.Kind == MediaAssetKind.BlackBox ? HideStyle.Solid : HideStyle.Blur);
             default:
                 return false;
         }
@@ -342,7 +342,7 @@ internal sealed partial class TimelineViewModel
         }
 
         // Right after it on the timeline, as long as it is, whatever plays under it there.
-        if (VideoEditorViewModel.LookShown(edits.Looks, clip.Id) is { } shown && shown.EndMs < edits.ResultDurationMs)
+        if (VideoEditorViewModel.LookShown(edits.Looks, clip.Id) is { } shown && shown.EndMs < LookEndOf(edits, clip))
         {
             _editor.DuplicateLook(clip.Id, new TimeRange(shown.EndMs, shown.EndMs + shown.LengthMs));
         }
@@ -526,7 +526,7 @@ internal sealed partial class TimelineViewModel
             return false;
         }
 
-        var start = (long)Math.Round(Math.Clamp(resultStartMs, 0, Math.Max(0, edits.ResultDurationMs - whole.LengthMs)));
+        var start = (long)Math.Round(Math.Clamp(resultStartMs, 0, Math.Max(0, LookEndOf(edits, clip) - whole.LengthMs)));
         TimeRange shown = new(start, start + whole.LengthMs);
         return shown != whole && _editor.ChangeLookShown(clip.Id, shown, VideoEditorViewModel.MOVE_CLIP_TITLE);
     }
@@ -542,9 +542,13 @@ internal sealed partial class TimelineViewModel
         var at = (long)Math.Round(resultMs);
         TimeRange next = edge == ClipEdge.Start
             ? new TimeRange(Math.Clamp(at, 0, Math.Max(0, shown.EndMs - MIN_LOOK_MS)), shown.EndMs)
-            : new TimeRange(shown.StartMs, Math.Clamp(at, shown.StartMs + MIN_LOOK_MS, Math.Max(shown.StartMs + MIN_LOOK_MS, edits.ResultDurationMs)));
+            : new TimeRange(shown.StartMs, Math.Clamp(at, shown.StartMs + MIN_LOOK_MS, Math.Max(shown.StartMs + MIN_LOOK_MS, LookEndOf(edits, clip))));
         return next.LengthMs > 0 && next != shown && _editor.ChangeLookShown(clip.Id, next, VideoEditorViewModel.TRIM_CLIP_TITLE);
     }
+
+    /// <summary>How far on the timeline <paramref name="clip"/> may go: a caption to the result's end, an effect to the video's.</summary>
+    private static long LookEndOf(EditDecisionList edits, TimelineClipViewModel clip) =>
+        clip.Item.Track == SequenceTrackKind.Text ? edits.ResultDurationMs : edits.VideoDurationMs;
 
     private static PictureEditMode DrawModeOf(MediaAssetKind kind) => kind switch
     {

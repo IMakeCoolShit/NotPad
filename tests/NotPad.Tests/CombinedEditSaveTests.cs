@@ -47,7 +47,7 @@ public sealed class CombinedEditSaveTests
         Assert.Equal(9_000, edits.ToSourceMs(edits.ToResultMs(9_000)!.Value));
 
         // The text over the cut shows on over the join.
-        Assert.Equal(new TimeRange(1_500, 3_500), edits.LookInResult(edits.Looks.Captions[0].Shown));
+        Assert.Equal(new TimeRange(1_500, 3_500), edits.TextInResult(edits.Looks.Captions[0].Shown));
         Assert.Equal(0, edits.TailMs);
         Assert.Equal([new TimeRange(500, 1_500)], edits.MutedInResult());
     }

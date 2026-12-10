@@ -151,7 +151,7 @@ internal sealed partial class VideoEditorViewModel
     /// </summary>
     private void JumpToLook(EditDecisionList edits, EditorChange change, TimeRange shown)
     {
-        var played = edits.LookInResult(shown);
+        var played = change.Kind == EditorChangeKind.Text ? edits.TextInResult(shown) : edits.EffectInResult(shown);
         if (played is { } stretch && !stretch.Contains(PlayheadResultMs))
         {
             SeekToResult(stretch.StartMs);

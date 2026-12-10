@@ -113,10 +113,10 @@ internal static class LookPoses
         }
 
         Dictionary<Guid, LookPose> poses = [];
-        foreach (var (id, shown, motion) in edits.Looks.Captions.Select(caption => (caption.Id, caption.Shown, caption.Motion))
-            .Concat(edits.Looks.Marks.Select(mark => (mark.Id, mark.Shown, mark.Motion))))
+        foreach (var (id, played, motion) in edits.Looks.Captions.Select(caption => (caption.Id, edits.TextInResult(caption.Shown), caption.Motion))
+            .Concat(edits.Looks.Marks.Select(mark => (mark.Id, edits.EffectInResult(mark.Shown), mark.Motion))))
         {
-            if (motion.IsNone || ShownInResult(edits, shown) is not { } range || at < range.StartMs || at >= range.EndMs)
+            if (motion.IsNone || played is not { } range || at < range.StartMs || at >= range.EndMs)
             {
                 continue;
             }
@@ -154,6 +154,6 @@ internal static class LookPoses
         return levels.Count == 0 ? null : id => levels.TryGetValue(id, out var level) ? level : 1;
     }
 
-    /// <summary>When <paramref name="shown"/> (timeline time) runs in the result; null when it is wholly past the end.</summary>
-    public static TimeRange? ShownInResult(EditDecisionList edits, TimeRange shown) => edits.LookInResult(shown);
+    /// <summary>When a caption over <paramref name="shown"/> (timeline time) runs in the result; null for a span of no length.</summary>
+    public static TimeRange? ShownInResult(EditDecisionList edits, TimeRange shown) => edits.TextInResult(shown);
 }

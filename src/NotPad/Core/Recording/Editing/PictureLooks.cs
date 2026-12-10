@@ -225,7 +225,7 @@ internal sealed record FrameAim(Guid Id, long AtMs, double X);
 /// <para>
 /// Captions, hidden areas, marks and close-ups are timeline items, as on the Text and Effects tracks of CapCut or
 /// Premiere: each keeps its own start and length in result time whatever is trimmed, split, deleted, moved or sped up
-/// on the video track under it (<see cref="EditDecisionList.LookInResult"/>). Only the frame's aims, which belong to
+/// on the video track under it (<see cref="EditDecisionList.TextInResult"/>, <see cref="EditDecisionList.EffectInResult"/>). Only the frame's aims, which belong to
 /// the video, are in source time.
 /// </para>
 /// </remarks>
@@ -318,14 +318,8 @@ internal sealed class PictureLooks
     /// <summary>Where a phone's or a square's frame is aimed, in time order; only a save for one of those shapes uses them.</summary>
     public IReadOnlyList<FrameAim> Aims { get; }
 
-    /// <summary>Where the last caption, hidden area, mark or close-up ends on the timeline; 0 with none.</summary>
-    public long TimelineEndMs =>
-        Captions.Select(item => item.Shown.EndMs)
-            .Concat(Hidden.Select(item => item.Shown.EndMs))
-            .Concat(Marks.Select(item => item.Shown.EndMs))
-            .Concat(Zooms.Select(item => item.Shown.EndMs))
-            .DefaultIfEmpty(0)
-            .Max();
+    /// <summary>Where the last caption or card ends on the timeline; 0 with none.</summary>
+    public long TextEndMs => Captions.Count == 0 ? 0 : Captions.Max(item => item.Shown.EndMs);
 
     /// <summary>True when nothing is done to the picture, so a save can copy it as it is.</summary>
     public bool IsEmpty =>
@@ -612,7 +606,7 @@ internal sealed class PictureLooks
     /// </summary>
     public static ZoomTimes? ZoomTiming(PictureZoom zoom, EditDecisionList edits)
     {
-        if (edits.LookInResult(zoom.Shown) is not { } shown)
+        if (edits.EffectInResult(zoom.Shown) is not { } shown)
         {
             return null;
         }
@@ -639,7 +633,7 @@ internal sealed class PictureLooks
         var framed = looks.Framing(zoom);
         foreach (var other in looks.Zooms)
         {
-            if (other.Id == zoom.Id || edits.LookInResult(other.Shown) is not { } otherShown)
+            if (other.Id == zoom.Id || edits.EffectInResult(other.Shown) is not { } otherShown)
             {
                 continue;
             }

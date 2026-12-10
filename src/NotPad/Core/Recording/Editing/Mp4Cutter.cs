@@ -728,7 +728,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             for (var index = 0; index < (hiddenGroups == null ? looks.Hidden.Count : 0); index++)
             {
                 var area = looks.Hidden[index];
-                var shown = edits.LookStretches(area.Shown);
+                var shown = edits.EffectStretches(area.Shown);
                 if (shown.Count == 0)
                 {
                     continue;
@@ -770,7 +770,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
                 if (markLayers[layer].IsAnimatedTrack)
                 {
                     picture = AppendAnimatedTrack(
-                        graph, picture, input, markLayers[layer], [.. markLayers[layer].Items.Select(item => Animated(edits, looks.Marks[item].Shown, looks.Marks[item].Motion, MarkCentre(looks.Marks[item])))],
+                        graph, picture, input, markLayers[layer], [.. markLayers[layer].Items.Select(item => Animated(edits, isText: false, looks.Marks[item].Shown, looks.Marks[item].Motion, MarkCentre(looks.Marks[item])))],
                         CommandsFile(MARK_PREFIX, layer), Next);
                     continue;
                 }
@@ -804,7 +804,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
         // Cards' backgrounds first, under every caption's words, as the preview draws them.
         for (var index = 0; index < Math.Min(captionImages, looks.Captions.Count); index++)
         {
-            if (looks.Captions[index] is { IsCard: true } card && edits.LookStretches(card.Shown) is { Count: > 0 } shown)
+            if (looks.Captions[index] is { IsCard: true } card && edits.TextStretches(card.Shown) is { Count: > 0 } shown)
             {
                 picture = AppendCardBackground(graph, picture, card.Card, shown, edits.ResultDurationMs, wordFrame, index, Next);
             }
@@ -820,7 +820,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             {
                 picture = AppendAnimatedTrack(
                     graph, picture, 1 + layer, captionLayers[layer],
-                    [.. captionLayers[layer].Items.Select(item => Animated(edits, looks.Captions[item].Shown, looks.Captions[item].Motion, CaptionCentre(looks.Captions[item])))],
+                    [.. captionLayers[layer].Items.Select(item => Animated(edits, isText: true, looks.Captions[item].Shown, looks.Captions[item].Motion, CaptionCentre(looks.Captions[item])))],
                     CommandsFile(CAPTION_PREFIX, layer), Next);
                 continue;
             }
@@ -987,11 +987,14 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// <summary>The name of the commands file of animated track <paramref name="layer"/> of captions or marks.</summary>
     private static string CommandsFile(string prefix, int layer) => string.Format(CultureInfo.InvariantCulture, TRACK_COMMANDS_FORMAT, prefix, layer);
 
-    /// <summary>One item of an animated track: when it shows in the result, first moment to last, how, and about where.</summary>
+    /// <summary>
+    /// One item of an animated track: when it shows in the result (a caption, <paramref name="isText"/>, on past the
+    /// video's end; a mark within it), first moment to last, how, and about where.
+    /// </summary>
     private static (TimeRange Span, LookMotion Motion, (double X, double Y) Centre) Animated(
-        EditDecisionList edits, TimeRange shown, LookMotion motion, (double X, double Y) centre)
+        EditDecisionList edits, bool isText, TimeRange shown, LookMotion motion, (double X, double Y) centre)
     {
-        var inResult = edits.LookStretches(shown);
+        var inResult = isText ? edits.TextStretches(shown) : edits.EffectStretches(shown);
         return (new TimeRange(inResult[0].StartMs, inResult[^1].EndMs), motion, centre);
     }
 
@@ -1151,9 +1154,9 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     {
         var looks = edits.Looks;
         var captions = OverlayTrack.Plan(
-            [.. looks.Captions.Take(captionImages).Select((caption, index) => new OverlayItem(index, edits.LookStretches(caption.Shown), caption.Motion.IsNone, caption.Motion.Kind))]);
+            [.. looks.Captions.Take(captionImages).Select((caption, index) => new OverlayItem(index, edits.TextStretches(caption.Shown), caption.Motion.IsNone, caption.Motion.Kind))]);
         var marks = OverlayTrack.Plan(
-            [.. looks.Marks.Take(markImages).Select((mark, index) => new OverlayItem(index, edits.LookStretches(mark.Shown), mark.Motion.IsNone, mark.Motion.Kind))]);
+            [.. looks.Marks.Take(markImages).Select((mark, index) => new OverlayItem(index, edits.EffectStretches(mark.Shown), mark.Motion.IsNone, mark.Motion.Kind))]);
         return (captions, marks);
     }
 
@@ -1206,7 +1209,7 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
     /// </summary>
     internal static IReadOnlyList<HiddenGroup>? PlanHidden(EditDecisionList edits, int width, int height)
     {
-        var areas = edits.Looks.Hidden.Select((area, index) => (Area: area, Item: new OverlayItem(index, edits.LookStretches(area.Shown), Still: true)))
+        var areas = edits.Looks.Hidden.Select((area, index) => (Area: area, Item: new OverlayItem(index, edits.EffectStretches(area.Shown), Still: true)))
             .Where(pair => pair.Item.Shown.Count > 0)
             .ToList();
         if (areas.Count <= MAX_SEPARATE_HIDDEN)
@@ -1320,8 +1323,8 @@ internal sealed class Mp4Cutter(FfmpegCapabilities capabilities, ILogSink log)
             folder, CAPTION_PREFIX, captionLayers, captions, items => PictureLooksPainter.RenderCaptionsPng([.. items.Select(item => allCaptions[item])], wordWidth, wordHeight), cancellationToken);
         await WriteTracksAsync(
             folder, MARK_PREFIX, markLayers, marks, items => PictureLooksPainter.RenderMarksPng([.. items.Select(item => allMarks[item])], width, height, region), cancellationToken);
-        await WriteAlphaCommandsAsync(folder, CAPTION_PREFIX, captionLayers, item => Animated(edits, allCaptions[item].Shown, allCaptions[item].Motion, default), cancellationToken);
-        await WriteAlphaCommandsAsync(folder, MARK_PREFIX, markLayers, item => Animated(edits, allMarks[item].Shown, allMarks[item].Motion, default), cancellationToken);
+        await WriteAlphaCommandsAsync(folder, CAPTION_PREFIX, captionLayers, item => Animated(edits, isText: true, allCaptions[item].Shown, allCaptions[item].Motion, default), cancellationToken);
+        await WriteAlphaCommandsAsync(folder, MARK_PREFIX, markLayers, item => Animated(edits, isText: false, allMarks[item].Shown, allMarks[item].Motion, default), cancellationToken);
         return (captions, marks);
     }
 

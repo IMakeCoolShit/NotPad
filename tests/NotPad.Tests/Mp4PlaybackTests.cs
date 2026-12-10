@@ -261,6 +261,38 @@ public sealed class Mp4PlaybackTests
         });
 
     [Fact]
+    public Task Stream_PastTheVideosEnd_PlaysTheMusicOverSilence_ForTheTailsLengthAsync() =>
+        WithClipAsync(withAudio: false, async path =>
+        {
+            var music = Path.Combine(Path.GetDirectoryName(path)!, "music.wav");
+            var made = await FfmpegProcess.RunAsync(
+                TestFfmpeg.Path!,
+                FfmpegProcess.Quiet("-y", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000", "-t", "3", music),
+                TimeSpan.FromMinutes(1),
+                null,
+                CancellationToken.None);
+            Assert.True(made.Succeeded, made.StderrTail);
+
+            // No spans at all: only the 800 ms past a video's end at 2.0 s of a 2.8 s result, the music heard over it.
+            CollectingOutput speaker = new();
+            BackgroundMusic song = new(music, "music.wav", 3_000, Volume: 1, FadeInMs: 0, FadeOutMs: 0);
+            Mp4PlaybackRequest request = new(TestFfmpeg.Path!, path, [], PreviewSize.Fit(160, 120), WithAudio: true)
+            {
+                SourceHasSound = false,
+                Music = new PlaybackMusic(song, 2_000, 2_800),
+                TailMs = 800
+            };
+            using Mp4Playback playback = new(request, speaker, TimeProvider.System, NullLogSink.Instance);
+            Assert.Equal(800, playback.TotalMs);
+            playback.Start();
+
+            await WaitUntilAsync(() => playback.IsEnded);
+
+            Assert.Equal(Mp4Playback.AudioBytesFor(800, speaker.SampleRate, speaker.Channels), speaker.Written);
+            Assert.True(speaker.HeardSound);
+        });
+
+    [Fact]
     public Task Stream_Disposed_StopsTheSpeakerAndDropsQueuedPicturesAsync() =>
         WithClipAsync(withAudio: true, async path =>
         {

@@ -132,7 +132,7 @@ internal static class NxrecCutter
     {
         // Posed and faded as the preview has them at this moment: animated captions and marks, cards' backgrounds.
         PictureMoment moment = new(
-            edits.Looks,
+            edits.LooksAt(resultMs),
             resultMs,
             edits.Looks.LevelAt(resultMs, edits.ResultDurationMs),
             ApplyCrop: true,
@@ -153,11 +153,11 @@ internal static class NxrecCutter
     private static List<(int Index, int TimestampMs)> AddLookMoments(List<(int Index, int TimestampMs)> plan, EditDecisionList edits)
     {
         SortedSet<long> moments = [];
-        foreach (var shown in edits.Looks.Hidden.Select(area => area.Shown)
-            .Concat(edits.Looks.Captions.Select(caption => caption.Shown))
-            .Concat(edits.Looks.Marks.Select(mark => mark.Shown)))
+        foreach (var played in edits.Looks.Hidden.Select(area => edits.EffectInResult(area.Shown))
+            .Concat(edits.Looks.Captions.Select(caption => edits.TextInResult(caption.Shown)))
+            .Concat(edits.Looks.Marks.Select(mark => edits.EffectInResult(mark.Shown))))
         {
-            if (edits.LookInResult(shown) is { } range)
+            if (played is { } range)
             {
                 moments.Add(range.StartMs);
                 moments.Add(range.EndMs);
@@ -166,10 +166,10 @@ internal static class NxrecCutter
 
         // Through each animated caption's and mark's coming on and going off, and each card's background coming and
         // going, step by step, as the preview draws them (LookPoses).
-        foreach (var (shown, motion) in edits.Looks.Captions.Select(caption => (caption.Shown, caption.Motion))
-            .Concat(edits.Looks.Marks.Select(mark => (mark.Shown, mark.Motion))))
+        foreach (var (played, motion) in edits.Looks.Captions.Select(caption => (edits.TextInResult(caption.Shown), caption.Motion))
+            .Concat(edits.Looks.Marks.Select(mark => (edits.EffectInResult(mark.Shown), mark.Motion))))
         {
-            if (!motion.IsNone && edits.LookInResult(shown) is { } range)
+            if (!motion.IsNone && played is { } range)
             {
                 var length = (long)Math.Ceiling(motion.EndLengthMs(range.LengthMs));
                 AddSteps(moments, range.StartMs, range.StartMs + length);
@@ -179,7 +179,7 @@ internal static class NxrecCutter
 
         foreach (var card in edits.Looks.Captions.Where(caption => caption.IsCard))
         {
-            if (edits.LookInResult(card.Shown) is { } range)
+            if (edits.TextInResult(card.Shown) is { } range)
             {
                 var length = PictureLooks.CardFadeMs(range);
                 AddSteps(moments, range.StartMs, range.StartMs + length);

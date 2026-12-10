@@ -33,6 +33,12 @@ internal sealed record Mp4PlaybackRequest(
     /// <summary>False when the recording has no sound of its own, so only the music (if any) is decoded.</summary>
     public bool SourceHasSound { get; init; } = true;
 
+    /// <summary>
+    /// How long to play on after the spans, in the result: silence, with the music and voice-overs mixed over it, as a
+    /// save goes on past the video's end under a caption. No pictures come in it.
+    /// </summary>
+    public long TailMs { get; init; }
+
     /// <summary>The speed asked for, within what the decoders can do.</summary>
     public double ClampedSpeed => Math.Clamp(Speed, Mp4Playback.MIN_SPEED, Mp4Playback.MAX_SPEED);
 }
@@ -121,7 +127,7 @@ internal sealed class Mp4Playback : IDisposable
         _time = time;
         _log = log;
         Speed = request.ClampedSpeed;
-        TotalMs = PlaybackSegments.PlayedMs(request.Segments, request.SpedUp, Speed);
+        TotalMs = PlaybackSegments.PlayedMs(request.Segments, request.SpedUp, Speed) + (request.TailMs / Speed);
         _frames = Channel.CreateBounded<PlaybackFrame>(new BoundedChannelOptions(QUEUED_FRAMES)
         {
             SingleReader = true,
@@ -442,6 +448,20 @@ internal sealed class Mp4Playback : IDisposable
                     await FeedAsync(audio, silence, count, token);
                     written += count;
                 }
+            }
+
+            // On past the video's end: silence, the music and voice-overs mixed over it.
+            var tail = AudioBytesFor(_request.TailMs / Speed, audio.SampleRate, audio.Channels);
+            for (long fed = 0; fed < tail;)
+            {
+                if (!await WaitForRoomAsync(audio, token))
+                {
+                    return;
+                }
+
+                var count = (int)Math.Min(silence.Length, tail - fed);
+                await FeedAsync(audio, silence, count, token);
+                fed += count;
             }
 
             // A clip shorter than the pre-buffer: start it now it is all there.

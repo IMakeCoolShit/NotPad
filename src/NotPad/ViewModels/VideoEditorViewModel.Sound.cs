@@ -127,6 +127,11 @@ internal sealed partial class VideoEditorViewModel
 
     private void ApplyVolume()
     {
+        if (_tailSound != null)
+        {
+            _tailSound.Volume = EffectiveVolume;
+        }
+
         if (_stream != null)
         {
             _stream.Volume = EffectiveVolume;
@@ -411,6 +416,7 @@ internal sealed partial class VideoEditorViewModel
     private void DisposeSound()
     {
         StopStreamCore(atOnce: true);
+        StopTailSound(atOnce: true);
         _streamSource = null;
     }
 }

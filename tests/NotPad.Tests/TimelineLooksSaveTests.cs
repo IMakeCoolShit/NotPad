@@ -57,7 +57,7 @@ public sealed class TimelineLooksSaveTests
         Assert.Equal(3_000, edits.ToSourceMs(0));
         Assert.Equal(5_000, edits.ToSourceMs(1_000));
         Assert.Equal(0, edits.ToSourceMs(6_000));
-        Assert.Equal(_captionShown, edits.LookInResult(edits.Looks.Captions[0].Shown));
+        Assert.Equal(_captionShown, edits.TextInResult(edits.Looks.Captions[0].Shown));
         foreach (var (atMs, shows) in _moments)
         {
             Assert.Equal(shows, edits.Looks.CaptionsAt(atMs).Any());

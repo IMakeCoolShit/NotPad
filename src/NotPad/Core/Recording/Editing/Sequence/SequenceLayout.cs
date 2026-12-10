@@ -91,23 +91,23 @@ internal sealed class SequenceLayout
         var looks = edits.Looks;
         foreach (var caption in looks.Captions)
         {
-            AddLook(text, edits, caption.Id, SequenceTrackKind.Text, caption.IsCard ? SequenceItemKind.Card : SequenceItemKind.Caption, caption.Shown, caption.Text);
+            AddLook(text, edits.TextInResult(caption.Shown), caption.Id, SequenceTrackKind.Text, caption.IsCard ? SequenceItemKind.Card : SequenceItemKind.Caption, caption.Text);
         }
 
         foreach (var hidden in looks.Hidden)
         {
-            AddLook(effects, edits, hidden.Id, SequenceTrackKind.Effects, SequenceItemKind.HiddenArea, hidden.Shown, hidden.Style == HideStyle.Solid ? BLACK_BOX_LABEL : BLUR_LABEL);
+            AddLook(effects, edits.EffectInResult(hidden.Shown), hidden.Id, SequenceTrackKind.Effects, SequenceItemKind.HiddenArea, hidden.Style == HideStyle.Solid ? BLACK_BOX_LABEL : BLUR_LABEL);
         }
 
         foreach (var mark in looks.Marks)
         {
             var isBox = mark.Shape == MarkShape.Box;
-            AddLook(effects, edits, mark.Id, SequenceTrackKind.Effects, isBox ? SequenceItemKind.Box : SequenceItemKind.Arrow, mark.Shown, isBox ? BOX_LABEL : ARROW_LABEL);
+            AddLook(effects, edits.EffectInResult(mark.Shown), mark.Id, SequenceTrackKind.Effects, isBox ? SequenceItemKind.Box : SequenceItemKind.Arrow, isBox ? BOX_LABEL : ARROW_LABEL);
         }
 
         foreach (var zoom in looks.Zooms)
         {
-            AddLook(effects, edits, zoom.Id, SequenceTrackKind.Effects, SequenceItemKind.Zoom, zoom.Shown, zoom.Moves ? PANNING_ZOOM_LABEL : ZOOM_LABEL);
+            AddLook(effects, edits.EffectInResult(zoom.Shown), zoom.Id, SequenceTrackKind.Effects, SequenceItemKind.Zoom, zoom.Moves ? PANNING_ZOOM_LABEL : ZOOM_LABEL);
         }
 
         List<SequenceItem> music = [];
@@ -345,14 +345,14 @@ internal sealed class SequenceLayout
     }
 
     /// <summary>
-    /// A look's clip: where it is on the timeline, its own start and length whatever the video under it does, up to the
-    /// video's end. One wholly past the end has no clip, as one over a part cut away had none before: Changes still
-    /// lists it.
+    /// A look's clip: where it plays on the timeline (<paramref name="played"/>), its own start and length whatever the
+    /// video under it does; a caption on past the video's end, an effect up to it. An effect wholly past the end has no
+    /// clip: Changes still lists it.
     /// </summary>
     private static void AddLook(
-        List<SequenceItem> items, EditDecisionList edits, Guid id, SequenceTrackKind track, SequenceItemKind kind, TimeRange shown, string label)
+        List<SequenceItem> items, TimeRange? played, Guid id, SequenceTrackKind track, SequenceItemKind kind, string label)
     {
-        if (edits.LookInResult(shown) is { } result)
+        if (played is { } result)
         {
             items.Add(new SequenceItem(id, track, kind, result, 0, label));
         }

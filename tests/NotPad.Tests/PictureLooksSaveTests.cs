@@ -134,7 +134,7 @@ public sealed class PictureLooksSaveTests
                 .WithHidden(new HiddenArea(Guid.NewGuid(), _box, HideStyle.Blur, new TimeRange(0, CLIP_MS)))
                 .WithHidden(new HiddenArea(Guid.NewGuid(), new PictureRect(0, 0, 0.2, 0.2), HideStyle.Solid, new TimeRange(500, 2_000)))
                 .WithCrop(new PictureRect(0.1, 0.1, 0.8, 0.8))
-                .WithCaption(new Caption(Guid.NewGuid(), "It's 100% \"done\": [ok]; a=b, c\\d", CaptionPlacement.Top, CaptionSize.Small, new TimeRange(0, CLIP_MS)))
+                .WithCaption(new Caption(Guid.NewGuid(), "It's 100% \"done\": [ok]; a=b, c\\d", CaptionPlacement.Top, CaptionSize.Small, new TimeRange(0, edits.ResultDurationMs)))
                 .WithCaption(new Caption(Guid.NewGuid(), "Two", CaptionPlacement.Middle, CaptionSize.Medium, new TimeRange(2_000, 3_000)))
                 .WithFades(fadeIn: true, fadeOut: true));
 

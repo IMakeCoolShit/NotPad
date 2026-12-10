@@ -226,7 +226,7 @@ internal sealed partial class VideoEditorViewModel
     /// <summary>An arrow or box drawn on the picture, in the colour and thickness chosen.</summary>
     public void AddMark(PictureRect area, MarkShape shape, ArrowTip tip)
     {
-        PictureMark mark = new(Guid.NewGuid(), shape, area.Inside(), tip, NewMarkColor.Value, NewMarkThickness.Value, DefaultShown());
+        PictureMark mark = new(Guid.NewGuid(), shape, area.Inside(), tip, NewMarkColor.Value, NewMarkThickness.Value, DefaultEffectShown());
         if (Apply(shape == MarkShape.Box ? BOX_TITLE : ARROW_TITLE, edits => edits.WithLooks(edits.Looks.WithMark(mark))))
         {
             PictureMode = PictureEditMode.None;
@@ -242,7 +242,7 @@ internal sealed partial class VideoEditorViewModel
             return;
         }
 
-        PictureZoom zoom = new(Guid.NewGuid(), PictureLooks.ZoomArea(area.Inside(), current.Looks.Crop), DefaultShown());
+        PictureZoom zoom = new(Guid.NewGuid(), PictureLooks.ZoomArea(area.Inside(), current.Looks.Crop), DefaultEffectShown());
         if (Apply(ZOOM_TITLE, edits => edits.WithLooks(edits.Looks.WithZoom(zoom))))
         {
             PictureMode = PictureEditMode.None;

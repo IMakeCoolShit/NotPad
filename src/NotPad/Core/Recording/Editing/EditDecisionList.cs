@@ -78,8 +78,9 @@ internal sealed partial class EditDecisionList
         Pieces = CutIntoPieces(Runs, PlayedSpeeds, Transitions);
         VideoDurationMs = Pieces.Count == 0 ? 0 : (long)Math.Round(Pieces[^1].ResultEndMs);
 
-        // A caption or effect running past the video's end makes the result longer, black under it, as CapCut does.
-        ResultDurationMs = VideoDurationMs > 0 ? Math.Max(VideoDurationMs, Looks.TimelineEndMs) : 0;
+        // A caption running past the video's end makes the result longer, black under it, as CapCut does for text; not
+        // while the Text track is hidden, when nothing would show there. Effects stop at the video's end.
+        ResultDurationMs = VideoDurationMs > 0 && !Silenced.HasFlag(SequenceTrack.Text) ? Math.Max(VideoDurationMs, Looks.TextEndMs) : VideoDurationMs;
     }
 
     public long SourceDurationMs { get; }
@@ -88,14 +89,14 @@ internal sealed partial class EditDecisionList
 
     /// <summary>
     /// How long the result (the timeline, and what a save writes) is: the video (<see cref="VideoDurationMs"/>), or longer
-    /// when a caption or effect runs past its end, black under it there, as CapCut lengthens a project.
+    /// when a caption runs past its end, black under it there, as CapCut lengthens a project for text.
     /// </summary>
     public long ResultDurationMs { get; }
 
     /// <summary>How long the video itself plays: what is kept, the sped-up parts counting for less.</summary>
     public long VideoDurationMs { get; }
 
-    /// <summary>How long the result runs on past the video's end, black under a caption or effect; 0 for none.</summary>
+    /// <summary>How long the result runs on past the video's end, black under a caption; 0 for none.</summary>
     public long TailMs => ResultDurationMs - VideoDurationMs;
 
     /// <summary>Where the result plays faster, in source time: sorted, never overlapping, each at one speed.</summary>

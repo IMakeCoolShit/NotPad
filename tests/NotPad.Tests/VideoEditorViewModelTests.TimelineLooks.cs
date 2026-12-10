@@ -51,7 +51,7 @@ public sealed partial class VideoEditorViewModelTests
                 var edits = editor.Edits!;
                 Assert.True(edits.Looks.Captions.Single().Shown == shown, step);
                 Assert.True(edits.Looks.Hidden.Single().Shown == shown, step);
-                Assert.Equal(shown, edits.LookInResult(shown));
+                Assert.Equal(shown, edits.TextInResult(shown));
                 Assert.Equal(shown, timeline.TrackOf(SequenceTrackKind.Text).Clips.Single().Item.Result);
                 Assert.Equal(shown, timeline.TrackOf(SequenceTrackKind.Effects).Clips.Single().Item.Result);
                 var text = Assert.Single(editor.Changes, change => change.Kind == EditorChangeKind.Text);

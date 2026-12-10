@@ -285,7 +285,7 @@ public sealed class PictureLooksTests
     }
 
     [Fact]
-    public void BuildArguments_Solid_IsADrawbox_AndPastTheVideosEndThePictureGoesOnBlack()
+    public void BuildArguments_Solid_IsADrawbox_StoppingAtTheVideosEnd_WithNoBlackAfterIt()
     {
         var edits = EditDecisionList.Whole(6_000).Cut(1_000, 2_000);
         edits = edits.WithLooks(edits.Looks
@@ -293,8 +293,8 @@ public sealed class PictureLooksTests
 
         var graph = GraphOf(Mp4Cutter.BuildArguments("in.mp4", edits, false, FfmpegArgumentsBuilder.LIBX264, "out", null, 240, 320));
 
-        Assert.Contains("[vc]tpad=stop_mode=add:stop_duration=0.5:color=black[vt]", graph, StringComparison.Ordinal);
-        Assert.Contains("[vt]drawbox=x=0:y=0:w=160:h=120:color=black:t=fill:enable='between(t,0,5.5)'[p0]", graph, StringComparison.Ordinal);
+        Assert.DoesNotContain("color=black[vt]", graph, StringComparison.Ordinal);
+        Assert.Contains("[vc]drawbox=x=0:y=0:w=160:h=120:color=black:t=fill:enable='between(t,0,5)'[p0]", graph, StringComparison.Ordinal);
         Assert.DoesNotContain("boxblur", graph, StringComparison.Ordinal);
     }
 

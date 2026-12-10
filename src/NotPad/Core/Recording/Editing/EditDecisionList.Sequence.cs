@@ -130,20 +130,38 @@ internal sealed partial class EditDecisionList
     }
 
     /// <summary>
-    /// Where a Text or Effects item kept over <paramref name="shown"/> (timeline time, as every caption, hidden area,
-    /// mark and close-up is) plays: <paramref name="shown"/> itself, kept inside the result. The result reaches the end of
-    /// every item (<see cref="ResultDurationMs"/>), black past the video's end, so only a span of no length plays nowhere
-    /// (null).
+    /// Where a caption or card (a Text item) kept over <paramref name="shown"/> (timeline time) plays:
+    /// <paramref name="shown"/> itself, kept inside the result. The result runs on black past the video's end to the
+    /// end of the last caption (<see cref="ResultDurationMs"/>), as CapCut lengthens a project for text, so only a span of
+    /// no length plays nowhere (null).
     /// </summary>
-    public TimeRange? LookInResult(TimeRange shown)
+    public TimeRange? TextInResult(TimeRange shown) => Within(shown, ResultDurationMs);
+
+    /// <summary>
+    /// Where a hidden area, mark or close-up (an Effects item) kept over <paramref name="shown"/> (timeline time) plays:
+    /// <paramref name="shown"/> kept inside the video, as effects work on the picture and there is none past its end.
+    /// One wholly past the end plays nowhere (null) but stays in the edit, so a longer video, or an undo, brings it back.
+    /// </summary>
+    public TimeRange? EffectInResult(TimeRange shown) => Within(shown, VideoDurationMs);
+
+    /// <summary><see cref="TextInResult"/> as a list: one stretch, or none.</summary>
+    public IReadOnlyList<TimeRange> TextStretches(TimeRange shown) => TextInResult(shown) is { } inResult ? [inResult] : [];
+
+    /// <summary><see cref="EffectInResult"/> as a list: one stretch, or none.</summary>
+    public IReadOnlyList<TimeRange> EffectStretches(TimeRange shown) => EffectInResult(shown) is { } inResult ? [inResult] : [];
+
+    /// <summary>
+    /// The looks as the picture shows them at <paramref name="resultMs"/>: past the video's end, on black, the captions
+    /// only, the effects having no picture to work on there.
+    /// </summary>
+    public PictureLooks LooksAt(long resultMs) => resultMs >= VideoDurationMs && TailMs > 0 ? Looks.Without(text: false, effects: true) : Looks;
+
+    private static TimeRange? Within(TimeRange shown, long endMs)
     {
         var start = Math.Max(0, shown.StartMs);
-        var end = Math.Min(ResultDurationMs, shown.EndMs);
+        var end = Math.Min(endMs, shown.EndMs);
         return end > start ? new TimeRange(start, end) : null;
     }
-
-    /// <summary><see cref="LookInResult"/> as a list: one stretch, or none for a span of no length.</summary>
-    public IReadOnlyList<TimeRange> LookStretches(TimeRange shown) => LookInResult(shown) is { } inResult ? [inResult] : [];
 
     /// <summary>
     /// This edit with each voice-over from <paramref name="fromResultMs"/> on moved to where the picture it was spoken

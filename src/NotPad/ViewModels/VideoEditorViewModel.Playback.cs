@@ -388,6 +388,10 @@ internal sealed partial class VideoEditorViewModel
         {
             StartStream();
         }
+        else
+        {
+            StartTailSound();
+        }
     }
 
     private void Pause()
@@ -398,6 +402,7 @@ internal sealed partial class VideoEditorViewModel
         }
 
         StopStream();
+        StopTailSound();
         _clock.Stop();
         IsPlaying = false;
     }
@@ -409,6 +414,7 @@ internal sealed partial class VideoEditorViewModel
         _tailMs = null;
         if (leftTail)
         {
+            StopTailSound();
             _clock.Speed = ClockSpeedAt((long)positionMs);
             OnPropertyChanged(nameof(IsPastVideoEnd));
             OnPropertyChanged(nameof(PlayheadResultMs));

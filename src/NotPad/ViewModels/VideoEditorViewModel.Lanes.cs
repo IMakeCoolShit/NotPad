@@ -38,13 +38,13 @@ internal sealed partial class VideoEditorViewModel
         }
 
         var looks = edits.Looks;
-        foreach (var shown in looks.Captions.Select(item => item.Shown)
-            .Concat(looks.Marks.Select(item => item.Shown))
-            .Concat(looks.Zooms.Select(item => item.Shown))
-            .Concat(looks.Hidden.Select(item => item.Shown)))
+        foreach (var inResult in looks.Captions.Select(item => edits.TextInResult(item.Shown))
+            .Concat(looks.Marks.Select(item => edits.EffectInResult(item.Shown)))
+            .Concat(looks.Zooms.Select(item => edits.EffectInResult(item.Shown)))
+            .Concat(looks.Hidden.Select(item => edits.EffectInResult(item.Shown))))
         {
             // On the timeline: snapped to where in the recording those moments play now.
-            if (edits.LookInResult(shown) is { } played)
+            if (inResult is { } played)
             {
                 targets.Add(edits.ToSourceMs(played.StartMs));
                 targets.Add(edits.ToSourceMs(played.EndMs));
