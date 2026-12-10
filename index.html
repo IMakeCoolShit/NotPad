@@ -84,7 +84,7 @@ h1 { color: #ffd640; }
 
 .video { position: relative; z-index: 1; margin: 24px auto 0; max-width: 1080px; border-radius: 18px; overflow: hidden;
   border: 1px solid rgba(255,255,255,.08); box-shadow: 0 40px 120px rgba(0,0,0,.65), 0 0 0 1px rgba(59,130,246,.15); background: #000; }
-.video video { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; }
+.video iframe { width: 100%; aspect-ratio: 16 / 9; display: block; border: 0; background: #000; }
 .made { position: relative; z-index: 1; margin: 18px auto 0; color: var(--muted); font-size: 16px; }
 .made strong { color: var(--text); }
 .made a { white-space: nowrap; }
@@ -194,10 +194,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
     </div>
     <div class="meta">Free and open source (GPL-3.0) &middot; Windows and Linux &middot; No account, no cloud</div>
     <div class="video">
-      <video controls playsinline preload="metadata" poster="img/og.jpg" aria-label="NotPad ad: planning a trip to Lisbon in NotPad">
-        <source src="video/notpad-ad.mp4" type="video/mp4">
-        Your browser can't play this video. <a href="video/notpad-ad.mp4">Download the MP4</a>.
-      </video>
+      <iframe src="https://www.youtube-nocookie.com/embed/UGJ8oYl6MBQ?rel=0" title="NotPad: notes, screenshots, screen recorder and video editor in one free app" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe>
     </div>
     <p class="made"><strong>This whole ad was made in NotPad.</strong> The notes, the screenshots, the recordings and the edit. More on <a href="https://www.youtube.com/@IMakeCoolShit">YouTube</a>.</p>
   </div>
