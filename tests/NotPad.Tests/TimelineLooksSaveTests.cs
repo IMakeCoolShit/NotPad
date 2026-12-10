@@ -177,6 +177,7 @@ public sealed class TimelineLooksSaveTests
         using var saved = RecordingReader.Open(destination);
         SkiaImageCodec codec = new();
         Dictionary<long, byte[]> savedAt = [];
+        Dictionary<long, byte[]> previewAt = [];
 
         // Coming on, held, going off: for the caption, then for the card's background.
         foreach (var atMs in new long[] { 1_150, 1_400, 2_000, 2_600, 2_850, 4_200, 5_000, 5_800 })
@@ -188,13 +189,15 @@ public sealed class TimelineLooksSaveTests
             var still = source.ReadFramePayload(source.FindFrameIndexAt(frameMs));
             using var preview = PictureLooksPainter.Apply(codec.Decode(still), Moment(edits, frameMs));
             savedAt[atMs] = ToRgb(shown);
-            var worst = WorstBlock(ToRgb(preview), savedAt[atMs]);
+            previewAt[atMs] = ToRgb(preview);
+            var worst = WorstBlock(previewAt[atMs], savedAt[atMs]);
             Assert.True(worst <= NXREC_SLACK, string.Create(CultureInfo.InvariantCulture, $"At {atMs} ms (frame {frameMs}): worst block {worst:0.0}."));
         }
 
-        // Plainly animated, not drawn still: part-way on differs from held.
-        Assert.True(WorstBlock(savedAt[1_150], savedAt[2_000]) >= CAPTION_CHANGES_A_BLOCK);
-        Assert.True(WorstBlock(savedAt[4_200], savedAt[5_000]) >= CAPTION_CHANGES_A_BLOCK);
+        // Plainly animated, not drawn still: part-way on differs from held as much as it does in the preview.
+        // Measured against the preview, not a fixed amount, so a machine with other fonts draws a fair test.
+        AssertChangesAsThePreviewDoes(savedAt, previewAt, 1_150, 2_000);
+        AssertChangesAsThePreviewDoes(savedAt, previewAt, 4_200, 5_000);
     }
 
     /// <summary>
@@ -359,6 +362,15 @@ public sealed class TimelineLooksSaveTests
     private static byte LumaAt(long ms, int x) => (byte)Math.Min(255, 120 + (ms / 100) + (x < WIDTH / 2 ? 0 : 30));
 
     /// <summary>A .nxrec of the same picture as the MP4 clip, a frame every 100 ms.</summary>
+    private static void AssertChangesAsThePreviewDoes(Dictionary<long, byte[]> savedAt, Dictionary<long, byte[]> previewAt, long partWayMs, long heldMs)
+    {
+        var previewChange = WorstBlock(previewAt[partWayMs], previewAt[heldMs]);
+        var savedChange = WorstBlock(savedAt[partWayMs], savedAt[heldMs]);
+        var context = string.Create(CultureInfo.InvariantCulture, $"{partWayMs} vs {heldMs} ms: preview changes {previewChange:0.0}, save changes {savedChange:0.0}.");
+        Assert.True(previewChange > 2 * NXREC_SLACK, context);
+        Assert.True(savedChange >= previewChange - (2 * NXREC_SLACK), context);
+    }
+
     private static MemoryStream WriteNxrec()
     {
         SkiaImageCodec codec = new();
