@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NotPad - Not another notepad</title>
+<title>NotPad - Notes, screenshots, screen recorder and video editor in one free app</title>
 <meta name="description" content="NotPad is a free, open source notepad for Windows and Linux. Take notes, grab screenshots, mark them up, record your screen and edit the video, all in one place on your PC.">
-<meta property="og:title" content="NotPad - Not another notepad">
-<meta property="og:description" content="Notes, screenshots, mark-up, screen recording and a built-in video editor in one fast, free app. This whole ad was made in NotPad.">
-<meta property="og:image" content="https://imakecoolshit.github.io/NotPad/img/poster.jpg">
+<meta property="og:title" content="NotPad - Notes, screenshots, screen recorder and video editor in one free app">
+<meta property="og:description" content="New in 1.1: a real video editor, built in. Notes, screenshots, mark-up and screen recording in one free app for Windows and Linux. This whole ad was made in NotPad.">
+<meta property="og:image" content="https://imakecoolshit.github.io/NotPad/img/og.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/favicon.png">
@@ -68,6 +68,18 @@ h1 { font-size: clamp(52px, 9vw, 104px); line-height: 1; margin: 0; font-weight:
 .btn.primary { background: var(--blue); border-color: var(--blue); }
 .btn.primary:hover { background: #2f74e6; }
 .btn svg { width: 20px; height: 20px; fill: currentColor; }
+.new-pill { display: inline-flex; gap: 10px; align-items: center; padding: 6px 16px 6px 6px; border-radius: 999px; margin-bottom: 22px;
+  background: rgba(52,211,153,.1); border: 1px solid rgba(52,211,153,.35); color: #a7f3d0; font-size: 15px; }
+.new-pill b { background: #34d399; color: #04261a; padding: 3px 10px; border-radius: 999px; font-size: 13px; }
+.new-pill:hover { text-decoration: none; background: rgba(52,211,153,.18); }
+h1 { color: #ffd640; }
+.pillars { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; margin: 22px 0 14px; }
+.pillars span { font-size: clamp(18px, 2.4vw, 26px); font-weight: 800; padding: 8px 20px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.free { display: inline-block; font-size: clamp(18px, 2.2vw, 24px); font-weight: 900; letter-spacing: 1px; text-transform: uppercase;
+  background: #e62828; color: #fff; padding: 8px 22px; border-radius: 12px; margin: 6px 0 22px; }
+.new-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+.new-grid .card h3 { display: flex; align-items: center; gap: 10px; }
+.new-foot { text-align: center; margin-top: 32px; color: var(--muted); }
 .meta { margin-top: 18px; color: var(--muted); font-size: 14px; }
 
 .video { position: relative; z-index: 1; margin: 24px auto 0; max-width: 1080px; border-radius: 18px; overflow: hidden;
@@ -141,6 +153,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
   nav .links a.opt, nav .links a.social { display: none; }
   section { padding: 72px 0; }
   header { padding-top: 64px; }
+  .pillars span { font-size: 16px; padding: 6px 12px; }
+  .new-pill { font-size: 13px; }
 }
 </style>
 </head>
@@ -150,6 +164,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
   <div class="wrap">
     <a class="brand" href="#"><img src="img/logo.png" alt="">NotPad</a>
     <div class="links">
+      <a class="opt" href="#new">New in 1.1</a>
       <a class="opt" href="#features">Features</a>
       <a class="opt" href="#editor">Video editor</a>
       <a class="opt" href="#shortcuts">Shortcuts</a>
@@ -164,9 +179,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
   <div class="glow"></div>
   <div class="wrap">
     <img class="logo" src="img/logo.png" alt="NotPad logo">
+    <a class="new-pill" href="#new"><b>New in 1.1</b> A real video editor, built in &rarr;</a>
     <h1>NotPad</h1>
-    <div class="tag">Not another notepad.</div>
-    <p class="lead">Planning a trip, a project or just your week? Write it down, grab what you see, circle the good bit, record it and cut it into a little film. Notes, screenshots, mark-up, screen recording and a real video editor, all in one fast, free app.</p>
+    <div class="pillars"><span>Notes</span><span>Screenshots</span><span>Screen recorder</span><span>Video editor</span></div>
+    <div class="free">One free app.</div>
+    <p class="lead">Write it down, grab any part of the screen, mark it up, record it and edit the video, without opening another program. Everything stays together in your notes.</p>
     <div class="cta">
       <a class="btn primary" href="#download">
         <svg viewBox="0 0 24 24"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/></svg>Download free
@@ -177,7 +194,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
     </div>
     <div class="meta">Free and open source (GPL-3.0) &middot; Windows and Linux &middot; No account, no cloud</div>
     <div class="video">
-      <video controls playsinline preload="metadata" poster="img/poster.jpg" aria-label="NotPad ad: planning a trip to Lisbon in NotPad">
+      <video controls playsinline preload="metadata" poster="img/og.jpg" aria-label="NotPad ad: planning a trip to Lisbon in NotPad">
         <source src="video/notpad-ad.mp4" type="video/mp4">
         Your browser can't play this video. <a href="video/notpad-ad.mp4">Download the MP4</a>.
       </video>
@@ -186,7 +203,26 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
   </div>
 </header>
 
-<section id="features">
+<section id="new">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker" style="color:#34d399">What's new in NotPad 1.1</div>
+      <h2>Record it, then make it a video worth sending.</h2>
+      <p>1.1 turns NotPad's recorder into a full video editor, laid out like CapCut and Premiere, so you already know where everything is.</p>
+    </div>
+    <div class="new-grid">
+      <div class="card" style="--acc:#34d399"><div class="dot"></div><h3>A real timeline</h3><p>Text, effects, video, sound, music and voice-over tracks. Split, trim, ripple delete, drag clips in from the media panel, lock and hide tracks, add markers.</p></div>
+      <div class="card" style="--acc:#fbbf24"><div class="dot"></div><h3>Captions that look good</h3><p>Headlines, lower thirds, subtitles and big statements in five letterings, any colour, with outline and shadow. They show on the picture as you type.</p></div>
+      <div class="card" style="--acc:#c084fc"><div class="dot"></div><h3>Music and your voice</h3><p>Put music under the whole video and it steps back when someone talks. Record a voice-over from your mic with a 3-2-1 countdown.</p></div>
+      <div class="card" style="--acc:#60a5fa"><div class="dot"></div><h3>Zoom, glide and slow-mo</h3><p>Close-ups that glide smoothly across the picture, arrows and boxes, blur for private bits, 1.5x to 8x or half speed with easing.</p></div>
+      <div class="card" style="--acc:#f87171"><div class="dot"></div><h3>Made for where it goes</h3><p>Export for YouTube (16:9), phones (9:16), square posts or a GIF, and preview the phone frame before you save. Your original recording is never touched.</p></div>
+      <div class="card" style="--acc:#2dd4bf"><div class="dot"></div><h3>Straight to the clipboard</h3><p>Every screenshot and recording is copied as you take it, ready to paste into a chat or an email. No prompt, no extra step.</p></div>
+    </div>
+    <p class="new-foot">Plus Ctrl+D to duplicate a clip, S to split, named undo steps and a window that works in portrait. <a href="https://github.com/IMakeCoolShit/NotPad/releases/latest">See the latest release &rarr;</a></p>
+  </div>
+</section>
+
+<section id="features" style="padding-top:0">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker" style="color:#60a5fa">Write it. Grab it. Show it.</div>
@@ -212,7 +248,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
       <div class="text">
         <div class="kicker" style="color:#fbbf24">Screenshots</div>
         <h2>Grab any part of the screen.</h2>
-        <p>Spot a good deal? Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>1</kbd> in any app, drag around it, and the screenshot lands in your note, linked right from the text.</p>
+        <p>Spot a good deal? Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>1</kbd> in any app, drag around it, and the screenshot lands in your note, linked right from the text, and on your clipboard.</p>
         <ul>
           <li>The hotkey works from any app, even with NotPad in the tray</li>
           <li>Links like <code>[Screenshot1]</code> open it with a click</li>
@@ -238,7 +274,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: cent
       <div class="text">
         <div class="kicker" style="color:#c084fc">Screen recording</div>
         <h2>Show it. Record your screen.</h2>
-        <p>Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>2</kbd>, show what you mean, press it again. The video lands in your note, ready to play, edit or send.</p>
+        <p>Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>2</kbd>, show what you mean, press it again. The video lands in your note and on your clipboard, ready to play, edit or send.</p>
         <ul>
           <li>Recordings play back inside NotPad</li>
           <li>Link to a moment: <code>[Recording1 @ 00:02]</code> opens it at that second</li>
